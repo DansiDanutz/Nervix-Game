@@ -3,19 +3,44 @@ import { signInAs } from "./helpers/sliceWalk";
 
 /**
  * C6 crowd rendering on the GPU: 100 presence bots on the plaza, seen by one signed-in player.
- * Records FPS and draw calls for desktop and mobile emulation (attached to the report and printed),
+ * Records FPS and real draw calls (crowd and whole frame) for desktop and mobile emulation (attached to the report and printed),
  * checks the LOD caps from world/remoteCrowd.ts, and saves a labelled-crowd screenshot.
  *
  * Needs world3d/RemoteCrowd.tsx mounted in SceneView (it publishes the DEV hook
  * `window.__nervixCrowd`). Bots are plain same-origin WebSockets from a second, cookie-less
  * context, so they pass the presence Origin allow-list as guests (C4 bots, no fixture ids).
  */
-type CrowdDebug = { total: number; full: number; impostor: number; labels: number; shadows: number; calls: number; triangles: number };
+type CrowdDebug = {
+  total: number; full: number; impostor: number; labels: number; shadows: number;
+  /** The crowd's own draws in the last whole frame, over every pass (world3d/RemoteCrowd.tsx). */
+  crowdCalls: number; crowdShadowCalls: number;
+  /** The whole last frame, all passes and shadow maps. */
+  frameCalls: number; frameTriangles: number;
+};
 
 const BOTS = 100;
 const BOT_HZ = 5;
 const FPS_SAMPLE_MS = 3000;
 const CAPS = { full: 30, labels: 12, shadows: 8 };
+
+/**
+ * Crowd draw-call bound per frame, from world3d/RemoteCrowd.tsx. Measured 2026-11-28 on the plaza.
+ * On the WebGL backend every crowd mesh is drawn in two main passes (the scene pass and the GTAO
+ * normal pass of scene/ArrivalAmbientOcclusion.tsx); WebGPU (the default on hardware GPUs) draws it
+ * once and uses one shadow map, so this two-pass bound covers both. Labels are sprites, drawn once.
+ *   main   = passes × (13 instanced part/impostor meshes + one contact-shadow decal per full figure) + labels
+ *          = 2 × (13 + 30) + 12 = 98
+ *   shadow = shadow maps × 6 near part meshes = 2 × 6 = 12
+ * The bound does not grow with the room: 100 bots must stay inside it.
+ */
+const MAIN_PASSES = 2;
+const CROWD_MESHES = 13;
+const NEAR_PART_MESHES = 6;
+const SHADOW_MAPS = 2;
+const CALL_CAPS = {
+  main: MAIN_PASSES * (CROWD_MESHES + CAPS.full) + CAPS.labels,
+  shadow: SHADOW_MAPS * NEAR_PART_MESHES,
+};
 
 const crowd = (page: Page) =>
   page.evaluate(() => (window as unknown as { __nervixCrowd?: CrowdDebug }).__nervixCrowd ?? null);
@@ -87,6 +112,11 @@ async function runCrowd(browser: Browser, page: Page, label: string) {
     expect(stats.shadows).toBeLessThanOrEqual(CAPS.shadows);
     expect(stats.full + stats.impostor).toBe(stats.total);
     expect(stats.labels, "near players are labelled").toBeGreaterThan(0);
+    // Real draws, counted per object over the whole frame: at least the 13 crowd meshes once.
+    expect(stats.crowdCalls, "crowd draw calls are counted, not the last pass").toBeGreaterThanOrEqual(CROWD_MESHES);
+    expect(stats.crowdCalls).toBeLessThanOrEqual(CALL_CAPS.main);
+    expect(stats.crowdShadowCalls).toBeLessThanOrEqual(CALL_CAPS.shadow);
+    expect(stats.frameCalls, "frame calls cover every pass").toBeGreaterThan(stats.crowdCalls);
     const record = { label, bots: BOTS, fps: Math.round(fps * 10) / 10, ...stats };
     console.log(`[crowd] ${JSON.stringify(record)}`);
     await test.info().attach(`crowd-${label}.json`, { body: JSON.stringify(record, null, 2), contentType: "application/json" });

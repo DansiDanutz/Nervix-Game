@@ -1,0 +1,657 @@
+# Nervix World Platform Architecture (plan of record)
+
+Paths are relative to the repository root. Migration numbers are assigned **only** in [`server/db/migrations/README.md`](../../server/db/migrations/README.md); the numbers below mirror it, and the README wins on any conflict. Deployment and the public demo are in [`DEPLOY.md`](../../DEPLOY.md); contributor rules are in [`AGENTS.md`](../../AGENTS.md).
+
+**The one rule.** The client is open source and untrusted. The server enforces every rule: identity, prices, payment state, entitlements, ownership, counters and rewards. Anything the browser sends (including what an app iframe, an agent tool or `localStorage` produces) is input to validate, never a decision.
+
+Code is cited by function or module name, not by line number. Placeholders: `<repo>` is a checkout of this repository, `<public-host>` the public demo hostname, `<domainA>` the world domain, `<domainB>` the separate apps/assets domain.
+
+## Glossary
+
+| Term | Meaning |
+|---|---|
+| **A01** | The reference camera and judged visual rubric for the arrival square (`docs/art-direction/`, `scripts/compare_a01.py`). |
+| **B5** | Build-plan milestone "second street or district"; owns migration 020. |
+| **Business Passport** | The proof a merchant must hold before a house opens: a NervixPay account, a verified website and one real offer (section 7A). |
+| **Capability token** | A short-lived, HMAC-signed token minted by the server for one app install and held only by the host page; never given to the app iframe. |
+| **Counter App** | A no-code app tier: the host renders declared widgets and the **server** runs their rules (counters, bookings, rewards). |
+| **Booth App** | A sandboxed iframe app with creator code (Later, Appendix A). Untrusted by construction. |
+| **CT6** | Build-plan item "camera zoom" (merged as PR #9). |
+| **Deed** | The merchant onboarding flow: plan, plot hold, construction site, draft, publish. |
+| **devCode** | The sign-in code returned in the HTTP response when no email provider is configured. Safe only when nobody else can reach the API. |
+| **K1-K4** | Blender kits: K1 characters, K2 houses and interiors, K3 product displays, K4 furniture/decor/facade parts (planned, M6). |
+| **Night Shift** | The nightly job that bakes recipes into assets and publishes a world release (M8). |
+| **Recipe** | A declarative, schema-validated spec (avatar, house design, creator asset). The server stores recipes; the pipeline bakes them. No uploaded geometry. |
+
+## 0. How this architecture was chosen
+
+Three proposals were scored 1-10 on five criteria.
+
+| Proposal | Fit to code | Security | Uniqueness | Player/merchant delight | Incremental delivery | Total |
+|---|---|---|---|---|---|---|
+| A. Recipes, Counter Apps and the Night Shift | 9 | 8 | 10 | 7 | 9 | **43** |
+| B. Trust-First Architecture | 8 | 10 | 6 | 5 | 8 | 37 |
+| C. Player and Merchant Experience ("Walk in, Dress up, Set up shop") | 8 | 8 | 8 | 10 | 8 | 42 |
+
+Reasons:
+- **A wins as the base.** "Creators author recipes, the city bakes them" fits the existing whitelist validators, K1/K2/K3 manifests and Blender kit scripts best, and it explains why the world can improve every night without breaking anyone's house. Its no-code Counter Apps and per-house keep-yesterday rollback are the strongest ideas across all three.
+- **B is the strongest on security** but turns `resolveLevel` async across every guard (high churn, and a missed `await` grants BUILD). Grafted from B: host-held capability tokens, the quarantine/process-worker asset path, a separate registrable domain for apps and assets, browser-side hash checks, CSRF and security headers, non-2xx webhook responses, a single webhook dispatcher, `resolveLevel` kept synchronous by preloading.
+- **C has the best experience design.** Grafted from C: the construction site, the Deed flow with draft-before-verification, 60-second character creation on a curated palette, in-house Build Mode with snap points, the Morning Gazette and merchant build reports, diegetic discovery (Directory Board, `/h/:slug`, open-now glow), a route-classification test for public demo, and item-level fallback.
+
+**Scope discipline.** Nothing beyond M9 is built before one real merchant pays. Booth Apps, the template marketplace, baked lighting and the desktop shell are in Appendix A (Later).
+
+## 1. Vision: what makes Nervix World unique
+
+Nervix World is a walkable city where every shop is a real merchant's house, every visitor has a character they made, and the city itself gets better every night.
+
+1. **Recipes, not uploads.** Avatars, houses and creator assets are declarative, versioned, schema-validated specs. The Night Shift bakes them at house quality. When the kits improve, every house improves overnight.
+2. **A coherent city by construction.** Houses use only curated catalogue parts (Blender-generated and CC0), quantised transforms and server-enforced budgets.
+3. **Apps inside the shop, rules on the server.** Counter Apps attach to anchors (counter screen, shelf slot, NPC station); anything with value (stamps, bookings, rewards) is counted and redeemed by the server.
+4. **Commerce always happens in the host.** Apps and agents can only propose a purchase. The host's confirm panel and the server's NervixPay flow complete it.
+5. **Real businesses only.** A house opens only with a Business Passport: a NervixPay account, a proven website and one real offer.
+6. **Paying unlocks tools, not authority.** Membership raises the access level only through a signed webhook. Editing a live house still requires a verified merchant record owned by the session user.
+7. **Discovery that cannot be bought.** Ranking comes from server-side verified footfall and ratings from verified visitors only.
+
+## 2. Roles, plans and entitlements
+
+### 2.1 Plans
+
+All prices are server configuration (`membership_plans` rows), settled in USDC through NervixPay. Each paid plan's first month is free (`trial_days`, default 30, once per user per entitlement kind).
+
+| Plan | Price / month | Grants | Default |
+|---|---|---|---|
+| Free | $0 | nothing (no row) | every player |
+| Creator | $2.99 | `creator_membership` | |
+| Merchant | $7.99 | `merchant_membership` | |
+| Both | $9.99 | `creator_membership` + `merchant_membership` | |
+
+### 2.2 Roles
+
+| Role | How you get it | Level (`entitlement.mjs`) | Can do |
+|---|---|---|---|
+| **Visitor** | Opens the page, no account | `signed_out` | Walk the plaza, enter published houses, make a character locally, read Gazette and Directory Board, view Counter Apps |
+| **Player** | Signs in with an emailed code | `explore` / `browse` (completed profile) | Save the character, chat, follow shops, rate after a verified visit, buy goods, use Counter Apps, start membership checkout (`browse` only) |
+| **Merchant member** | Active `merchant_membership` from the signed webhook (or trial) | `build` | Hold a plot, edit a **draft** house, upload product photos, configure Counter Apps, build a Business Passport. With an **approved passport and verified merchant**: publish the house, sell live listings, buy creator assets |
+| **Creator member** | Active `creator_membership` | flag on the preloaded user (`isCreator`), level unchanged | List recipe assets in the Creator Asset Market (M12), receive payouts |
+| Admin | Seeded operator account | separate admin guard | Verify/suspend merchants, decide passports, moderate media and assets, roll back world builds |
+
+Rules:
+- `resolveLevel` stays the single level gate and stays **synchronous**: the session resolver preloads the user's active entitlement rows (one indexed query) and attaches them to the user object.
+- Write authority stays in `house-authority.mjs`. Two new authorizers are mapped explicitly per route by a test:
+  - `authorizeDraftEdit`: `build`, owner match, merchant `pending` or `verified`, not suspended.
+  - `authorizePublish`: everything in `authorizeHouseEdit` (verified merchant, owner and merchant ids match) **plus** an active merchant membership **plus** an `approved` Business Passport.
+- `authorizeHouseEdit` keeps its meaning for live-profile edits.
+
+### 2.3 Membership lifecycle
+
+| State | Condition | Effect |
+|---|---|---|
+| **trial** | `source='trial'` row active | Same as active. One trial per user per kind (unique index). Opening a house still needs a passport, which bounds trial abuse |
+| **active** | `revoked_at IS NULL AND now() BETWEEN starts_at AND ends_at` | Level `build` (merchant) / `isCreator` (creator) |
+| **renewal** | A new paid membership order while active or in grace | New entitlement row with `starts_at = max(now, latest ends_at)`, serialized per user (section 4.1). NervixPay has no subscription primitive, so renewal is a re-purchase with reminders at T-7 and T-1 days |
+| **grace** | `ends_at < now() <= ends_at + GRACE` (default 14 days) | Level drops to `browse`, edits stop. House stays published and read-only |
+| **lapsed** | After grace | Nightly job sets `properties.stage='closed'`, unpublishes, audits. Designs, media, apps and plot binding are kept |
+| **revoked** | Refund or chargeback sets `revoked_at` | Immediate drop, no grace |
+| **demo** | Local demo adapter | `source='demo', is_test=true` through the same signed code path; ignored whenever `NERVIXPAY_MODE=live` |
+| **public demo** | `public-demo.mjs` mode | Checkout, trial, plot hold, publish, passport, upload and market routes are `PUBLIC_DEMO_DISABLED` |
+
+A redirect back from NervixPay is never proof of payment; the client polls `GET /me/membership`. **Hard gate:** M3 does not start until a production email provider is configured (otherwise sign-in hands out devCode and membership accounts can be taken over).
+
+## 3. System architecture
+
+```mermaid
+flowchart LR
+  subgraph Browser["Player browser (untrusted)"]
+    Host["Host app (React + R3F)<br/>world.&lt;domainA&gt;"]
+  end
+
+  subgraph Server["Game server (node:http, server/)"]
+    Routes["Route table + dispatch<br/>CSRF, Host guard, headers, demo policy"]
+    Auth["Sessions / resolveUser<br/>entitlement.mjs / house-authority.mjs"]
+    Member["memberships + payments-webhook"]
+    Passport["business passport checks"]
+    Design["house-design / avatar-spec validators"]
+    Media["media upload + quarantine"]
+    AppReg["counter app registry + rules"]
+    Market["creator asset market"]
+    Release["world release API"]
+  end
+
+  Worker["Process worker<br/>(child proc, no network)"]
+  DB[("Postgres")]
+  Quar[("Quarantine store<br/>never served")]
+  Assets[("Content-addressed asset store<br/>assets.&lt;domainB&gt;/a/&lt;sha256&gt;")]
+  Pay["NervixPay"]
+  Web["Merchant website<br/>(DNS TXT / meta tag)"]
+
+  subgraph Night["Night Shift (launchd)"]
+    Snap["snapshot (read-only role)"] --> San["sanitize"] --> Bl["Blender headless<br/>allowlisted ns_*.py"] --> Chk["checks"] --> Pub["publish / keep-yesterday"]
+  end
+
+  Host -- "cookie, JSON" --> Routes
+  Routes --> Auth & Member & Passport & Design & Media & AppReg & Market & Release
+  Member <-- "server-only" --> Pay
+  Pay -- "signed webhook" --> Member
+  Passport -- "SSRF-guarded fetch" --> Web
+  Media --> Quar --> Worker --> Assets
+  Host -- "GLB/KTX2 (hash-checked)" --> Assets
+  Server <--> DB
+  Snap --> DB
+  Pub --> Assets
+  Pub --> DB
+```
+
+### Components
+
+| Component | Location | Status |
+|---|---|---|
+| Game server | `server/src/` | Reused. New route modules: `memberships`, `passports`, `plots`, `designs`, `media`, `apps`, `market`, `release`, `social` |
+| Webhook dispatcher | `server/src/payments-webhook.mjs` (extracted from `applyWebhook` in `routes/orders.mjs`) | New; one raw-body route, dispatch by `world_payment_links.subject_kind` |
+| Membership logic | `server/src/membership.mjs` (pure: price, active, next state) | New |
+| Passport checks | `server/src/passport.mjs` (pure state) + `server/src/passport-fetch.mjs` (DNS/HTTP probe) | New |
+| Validators | `avatar-spec.mjs`, `house-design.mjs`, `app-manifest.mjs`, `asset-recipe.mjs`; schemas in `shared/contracts/*.schema.json` | New, same whitelist style as `validateHouseProfile` |
+| Asset worker | `server/src/assets/process-worker.mjs` (child process, memory cap, no network, no DB creds) | New |
+| Asset store | `var/assets/<sha256>.<ext>`, served at `assets.<domainB>` (locally a second port) | New; never in git |
+| Night Shift | `pipeline/nightshift/*.mjs`, `blender/scripts/ns_*.py` | New |
+| Client panels | `app/src/features/*`, registered in `features/registry.ts` | Reused registry |
+
+## 4. Data model
+
+All migrations are plain SQL in `BEGIN/COMMIT`, recorded in the migrations README and in `nervix_deploy_migrations`. Composite `(merchant_id, owner_id)` FKs follow the 015/017 pattern on every merchant-owned table. Ids are `text` (migrations 002-004).
+
+| Migration | Milestone | Tables / columns |
+|---|---|---|
+| `021_trust_fixes.sql` | M1 | `campaigns.owner_id` with composite FK; `merchants.agent_config jsonb` |
+| `022_code_attempts.sql` | M1 | `verification_codes.failed_attempts` (H1: a code burns after five wrong tries) |
+| `023_avatar_specs.sql` | M2 | `avatar_specs(hash pk, spec jsonb, spec_version int, created_at)`; `user_avatars.spec_hash` (legacy `preset` kept, read via `presetToSpec`) |
+| `024_memberships.sql` | M3 | Exact DDL in 4.1 |
+| `025_merchant_onboarding.sql` | M3/M4 | `merchants.status text check in ('pending','verified','suspended')` (backfilled), `merchants.created_via`; `merchant_verifications(merchant_id, method, result, actor, at)`; `plot_holds(plot_id pk, user_id, merchant_id, expires_at)`; `properties.slug unique`, `properties.stage check in ('construction','open','closed')`, `published_at`, `published_by` |
+| `026_business_passport.sql` | M14-lite (with M4) | Section 7A |
+| `027_house_designs.sql` | M5 | `house_designs(id pk, property_id fk, version int, status check in ('draft','published','archived'), schema_version, spec jsonb, spec_hash, created_by, created_at, published_at, unique(property_id, version))`; one `draft` and one `published` per property; `properties.current_design_id`; backfill v1 |
+| `028_catalog_parts.sql` | M6 | `catalog_parts(part_id pk, kit, kind, glb_sha256, tri_count, bounds jsonb, license, provenance jsonb, district_styles text[], active)` seeded from the K4 manifest |
+| `029_product_media.sql` | M7 | `assets(...)` with status `quarantined → processing → pending_review → approved/rejected/taken_down`; `listing_assets`; `asset_quotas`; `moderation_cases`; view `listings_unified` |
+| `030_world_builds.sql` | M8 | `world_builds`, `build_items`, `world_release` (single row), `asset_objects`; role `nervix_pipeline` with SELECT on `v_ns_*` views only |
+| `031_counter_apps.sql` | M9 | `apps(app_id pk, owner_merchant_id, owner_id, slug unique, tier check in ('counter'), suspended_at)`; `app_versions(..., manifest jsonb, manifest_hash, review_status, unique(app_id, semver))`; `app_installs(install_id pk, property_id, app_version_id, anchor_id, config jsonb, pinned, unique(property_id, anchor_id))`; `app_shop_kv(install_id, key, value jsonb, bytes, pk(install_id, key))` (owner-written only); `app_counters(install_id, subject, counter, value int, pk(...))`; `app_counter_events(id pk, install_id, subject, counter, delta, cause_kind check in ('order_paid','owner_confirm','reward_redeemed'), cause_id, at, unique(install_id, cause_kind, cause_id, counter))` |
+| `032_social_discovery.sql` | M11 | `shop_follows`, `guestbook_entries`, `shop_events`, `house_visit_daily` (no user ids), `verified_visits`, `house_ratings` |
+| `033_creator_assets.sql` | M12 | Section 7B |
+
+Deliberately **not** built (L7): `app_rate_counters` and `app_token_revocations`. One API process runs today; the in-memory `client-limiter.mjs` is enough, and capability tokens live 10 minutes with every call rechecking the install. Postgres counters come only with a second instance.
+
+### 4.1 Memberships (`024_memberships.sql`)
+
+**Decision: a separate `membership_orders` table, not `orders` with a nullable `merchant_id`.** A membership is bought before any merchant exists, and `orders.merchant_id` is `NOT NULL` with an FK that goods code relies on. More importantly, every goods path (`POST /orders/:id/events` with `demoVerify`, `/fulfil`, `/refund`, the `ledger.mjs` state machine with its `fulfilled` state) takes an order id. Keeping memberships in their own table makes them unreachable from those paths by construction (C1), with no relaxed constraint and no `kind` check to forget. The buyer column is `buyer_id`, matching `orders`.
+
+```sql
+BEGIN;
+
+CREATE TABLE membership_plans (
+  id            text PRIMARY KEY,                      -- 'creator','merchant','both'; Free has no row
+  name          text NOT NULL,
+  grants        text[] NOT NULL CHECK (cardinality(grants) > 0
+                  AND grants <@ ARRAY['creator_membership','merchant_membership']::text[]),
+  price_minor   integer NOT NULL CHECK (price_minor > 0),   -- US cents; USDC settles 1:1
+  currency      text NOT NULL DEFAULT 'USDC',
+  network       text NOT NULL DEFAULT 'polygon',
+  period_days   integer NOT NULL DEFAULT 30 CHECK (period_days > 0),
+  trial_days    integer NOT NULL DEFAULT 30 CHECK (trial_days >= 0),
+  active        boolean NOT NULL DEFAULT true
+);
+INSERT INTO membership_plans (id, name, grants, price_minor) VALUES
+  ('creator',  'Creator',  ARRAY['creator_membership'], 299),
+  ('merchant', 'Merchant', ARRAY['merchant_membership'], 799),
+  ('both',     'Both',     ARRAY['creator_membership','merchant_membership'], 999);
+
+CREATE TABLE membership_orders (
+  id            text PRIMARY KEY,
+  buyer_id      text NOT NULL REFERENCES users(id),
+  plan_id       text NOT NULL REFERENCES membership_plans(id),
+  price_minor   integer NOT NULL CHECK (price_minor > 0),  -- copied from the plan at checkout
+  currency      text NOT NULL,
+  network       text NOT NULL,
+  is_test       boolean NOT NULL,
+  state         text NOT NULL DEFAULT 'pending'
+                  CHECK (state IN ('pending','paid','refunded','expired')),
+  created_at    timestamptz NOT NULL DEFAULT now(),
+  updated_at    timestamptz NOT NULL DEFAULT now()
+);
+CREATE UNIQUE INDEX membership_orders_one_pending ON membership_orders (buyer_id) WHERE state = 'pending';
+
+-- One registry for every NervixPay link the server created; the webhook resolves only through it.
+CREATE TABLE world_payment_links (
+  payment_link_id text PRIMARY KEY,
+  subject_kind  text NOT NULL CHECK (subject_kind IN ('order','membership','campaign')),
+  subject_id    text NOT NULL,
+  expected_minor integer NOT NULL,
+  currency      text NOT NULL,
+  network       text NOT NULL,
+  is_test       boolean NOT NULL,
+  created_at    timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (subject_kind, subject_id)
+);
+
+-- payment_events stays the dedupe table (event_id PK); it now covers non-goods subjects.
+ALTER TABLE payment_events ALTER COLUMN order_id DROP NOT NULL;
+ALTER TABLE payment_events
+  ADD COLUMN payment_link_id text REFERENCES world_payment_links(payment_link_id),
+  ADD COLUMN payload_hash text,
+  ADD COLUMN signature_t bigint;
+
+ALTER TABLE entitlements
+  ADD COLUMN membership_order_id text REFERENCES membership_orders(id),
+  ADD COLUMN starts_at   timestamptz,
+  ADD COLUMN ends_at     timestamptz,
+  ADD COLUMN revoked_at  timestamptz,
+  ADD COLUMN source      text CHECK (source IN ('nervixpay','trial','demo','admin_grant')),
+  ADD COLUMN is_test     boolean NOT NULL DEFAULT false,
+  ADD COLUMN source_event_id text UNIQUE,
+  ADD CONSTRAINT entitlements_membership_window CHECK (
+    kind NOT IN ('creator_membership','merchant_membership')
+    OR (starts_at IS NOT NULL AND ends_at > starts_at AND source IS NOT NULL));
+CREATE UNIQUE INDEX entitlements_one_trial ON entitlements (user_id, kind) WHERE source = 'trial';
+CREATE INDEX entitlements_active ON entitlements (user_id, kind, ends_at) WHERE revoked_at IS NULL;
+
+COMMIT;
+```
+
+**Webhook contract** (`POST /webhooks/nervixpay`, header `x-nervixpay-signature: t=<unix>,v1=<hex>`, HMAC-SHA256 of `<t>.<raw body>`, 300 s tolerance; see `verifyWebhook` in `nervixpay.live.mjs`). The adapter supports only `payment.paid` today; refund and expiry event names are **assumed** and must be confirmed in the M3 NervixPay test-mode round trip before live mode. Every rejection returns non-2xx and is written to `audit_events` (event id and code only), never to `payment_events`, so a later valid redelivery is not mistaken for a duplicate.
+
+| Event / condition | Action (one transaction) | Status | Idempotency key |
+|---|---|---|---|
+| Missing, malformed, stale or wrong signature | Nothing | 401 | none |
+| Webhook secret not configured | Nothing | 503 | none |
+| Signed, unknown event type | Audit `ignored` | 200 `{ignored:true}` | `event_id` |
+| `event_id` already in `payment_events` | Nothing | 200 `{duplicate:true}` | `event_id` PK |
+| `payment.paid`, `payment_link_id` not in `world_payment_links` | Audit `unknown_link` | 422 | none |
+| `payment.paid`, amount/currency/network/`is_test` differ from the link | Audit `mismatch`, no grant | 422 | none |
+| `payment.paid`, membership order `pending` | Lock buyer's membership entitlements (`SELECT ... FOR UPDATE`); CAS `pending → paid`; insert one entitlement per plan grant with `starts_at = max(now, latest active ends_at)`, `ends_at = starts_at + period_days`; merchant grant runs `ensureMerchant(owner=buyer_id, status='pending')`; insert `payment_events`; audit | 200 | `event_id` PK; `entitlements.source_event_id` UNIQUE (suffixed per grant kind); order CAS |
+| `payment.paid`, order already `paid` (new event id: double payment) | Insert `payment_events`; audit `double_payment` to the admin refund queue; no second grant | 200 | order CAS |
+| `payment.paid`, order `refunded` or `expired` (out of order) | Insert `payment_events`; no grant; audit | 200 `{ignored:true}` | order CAS |
+| `payment.refunded`, order `paid` | CAS `paid → refunded`; set `revoked_at` on that order's entitlements; audit | 200 | `event_id` PK |
+| `payment.refunded`, order `pending` (refund before paid) | CAS `pending → refunded`; a later paid event is ignored (row above) | 200 | `event_id` PK |
+| `payment.expired` / `payment.failed`, order `pending` | CAS `pending → expired` | 200 | `event_id` PK |
+| Database or other transient error | Roll back | 503 (NervixPay retries) | none |
+
+Concurrent renewals are serialized by the per-buyer row lock, so two paid renewals chain (`starts_at` of the second is the `ends_at` of the first) instead of overlapping. **Known gap:** the merged webhook answers 200 even on rejection, because `createRequestHandler` in `routes/dispatch.mjs` does not pass the handler's status through. M3 fixes that and adds a test per row above.
+
+```mermaid
+sequenceDiagram
+  autonumber
+  actor P as Player (browser)
+  participant S as Game server
+  participant D as Postgres
+  participant N as NervixPay
+  P->>S: POST /memberships/checkout {planId}
+  S->>D: insert membership_orders (server price), world_payment_links
+  S->>N: create payment link (server-only token)
+  S-->>P: {checkoutUrl}
+  P->>N: pays
+  N->>S: payment.paid (signed)
+  S->>S: verify signature, dedupe event_id
+  S->>D: tx: lock buyer, CAS pending→paid, insert entitlement(s), ensureMerchant
+  S-->>N: 200
+  P->>S: GET /me/membership (poll)
+  S-->>P: {status:active, endsAt}
+  Note over P,N: Renewal = a new checkout while active or in grace
+  N->>S: payment.paid (renewal order)
+  S->>D: tx: lock buyer, starts_at = latest ends_at
+  S-->>N: 200
+  Note over S,N: Redelivery of the same event
+  N->>S: payment.paid (same event_id)
+  S-->>N: 200 {duplicate:true}
+  Note over S,N: Refund
+  N->>S: payment.refunded (signed)
+  S->>D: tx: CAS paid→refunded, set revoked_at
+  S-->>N: 200
+  Note over S,N: Out of order: refund arrives before paid
+  N->>S: payment.refunded (order still pending)
+  S->>D: CAS pending→refunded
+  N->>S: payment.paid (late)
+  S->>D: order is refunded: no grant, audit
+  S-->>N: 200 {ignored:true}
+  Note over S,N: Rejection (bad signature or mismatch)
+  N->>S: forged or mismatched event
+  S-->>N: 401 / 422, audit only
+```
+
+## 5. APIs
+
+Conventions: identity only from `resolveUser`; every write audits; JSON-only writes (415 otherwise) with a same-origin `Origin`/`Sec-Fetch-Site` check when cookie-authenticated; a Host allow-list (421 `untrusted_host`) whenever the server hands out devCode; every write route is classified in `public-demo-policy.mjs`, and anything touching money, creator content or admin is `PUBLIC_DEMO_DISABLED` unless reviewed otherwise.
+
+| Method | Path | Auth | Purpose |
+|---|---|---|---|
+| GET | `/memberships/plans` | public | Plans and server prices |
+| GET | `/me/membership` | session | `{status, plan, endsAt, graceEndsAt, source}` display only |
+| POST | `/memberships/checkout` | `browse` + completed profile; demo-disabled | Create membership order and NervixPay link; returns `{checkoutUrl}` |
+| POST | `/memberships/trial` | `browse`; demo-disabled | Start the free first month once per kind |
+| POST | `/webhooks/nervixpay` | HMAC over raw body | Single dispatcher; contract in 4.1 |
+| GET | `/plots/available` | public | Free plots joined with manifest plots |
+| POST / DELETE | `/plots/:plotId/hold` | `build`; demo-disabled | 48 h row-locked hold, then `allocateHouse` |
+| POST | `/merchants` | `build` | Explicit merchant creation if the webhook did not create one (idempotent) |
+| POST | `/admin/merchants/:id/verify` | admin | Existing; writes `merchant_verifications` |
+| | `/merchants/:id/passport/*`, `/admin/passports/*` | | Section 7A |
+| GET | `/houses/:id/design` | public (published) / owner (`?draft=1`) | Read design |
+| PUT | `/houses/:id/design/draft` | `authorizeDraftEdit` | Save draft with `baseVersion` CAS (409 on stale); placements of market assets need a license |
+| POST | `/houses/:id/design/publish`, `/restore/:version` | `authorizePublish` | Publish or restore one of the last 10 versions |
+| POST | `/houses/:id/publish`, `/unpublish` | `authorizePublish`; demo-disabled | Open or close the shop |
+| GET | `/houses/:id/report` | owner | Night Shift build report |
+| GET | `/catalog/parts` | public | Placeable parts and facade skins |
+| GET / PUT | `/me/avatar` | session | Accepts `{spec}`; legacy `{preset}` mapped |
+| GET | `/avatars/:hash` | public, immutable cache | Resolve spec by hash |
+| POST | `/listings/:listingId/assets` | `authorizeDraftEdit` on owning house; demo-disabled | Raw-body photo upload (8 MB cap) into quarantine; keeps the Origin check |
+| GET | `/assets/:id` | owner | Status and reject reason |
+| POST | `/admin/assets/:id/{approve,reject,takedown}` | admin | Moderation |
+| GET | `/world/houses`, `/world/houses/:slug` | public | Directory and deep link `/h/:slug` |
+| GET | `/world/release` | public, 60 s cache | Current build manifest |
+| POST | `/admin/world/rollback` | admin | Swap `world_release` pointer back |
+| GET | `/world/gazette`, `/world/search?q=`, `/world/discover` | public | Gazette, search, footfall ranking |
+| GET | `/apps/templates` | public | First-party Counter App templates |
+| POST | `/apps`, `/apps/:id/versions`, `/apps/:id/versions/:v/submit` | verified merchant + membership; demo-disabled | Counter App manifests |
+| POST | `/admin/apps/:id/versions/:v/{approve,reject,revoke}`, `/admin/apps/:id/suspend` | admin | Review and kill switch |
+| PUT | `/houses/:id/apps/:anchorId` | `authorizePublish` | Install/pin an approved version; owner config and `storage.shop` writes |
+| GET | `/world/apps/:propertyId` | public | Published installs and `storage.shop` (read-only) |
+| POST | `/apps/:installId/actions/:action` | session | Visitor action on a Counter App widget (e.g. request a booking); the server applies the declared rule |
+| POST | `/houses/:id/apps/:installId/confirm` | house owner | Owner confirms a stamp, booking or redemption (`owner_confirm` cause) |
+| POST | `/campaigns` | verified owner (`requireMerchantOwner`) | Fixed in M1 |
+| POST | `/campaigns/:id/{pause,cancel}` | ownership only (`requireOwnershipOnly`): stopping an ad never needs good standing | Fixed in M1 |
+| POST | `/campaigns/:id/pay` | 403 until M3 | Paid only via webhook dispatcher |
+| | `/market/*` | | Section 7B |
+| POST | `/shops/:id/follow`, `/houses/:id/guestbook`, `/houses/:id/rating`, `/houses/:id/events` | session / owner | Social, M11 |
+
+## 6. Client modules (`app/src`)
+
+**Character creator** (`features/characterCreator/`: `CharacterCreator.tsx`, `model.ts` pure reducer)
+- Floating "Make your character" card for every visitor; 6 starter looks (today's presets as AvatarSpecs).
+- Tabs: Body (2 builds x 3 heights), Colours (curated palette contract, no free hex), Outfit (K1 part toggles, accessories).
+- Guest draft in memory plus `localStorage` (try/catch); saved with `PUT /me/avatar {spec}` on sign-in. The server validates the spec; the client draft is never trusted.
+- `world3d/k1Dress.ts` gains `dressFromSpec`; `world/remoteCrowd.ts` carries `specHash`. Replaces `ui/AvatarPicker.tsx` through the registry.
+
+**House editor: Deed wizard, Passport and Build Mode**
+- `features/membershipPanel.tsx`, `net/api/membership.ts`: plans, state, opens the server checkout URL; never reuses `payDemo`.
+- `features/deedWizard/`: plan, plot picker, five setup steps writing to the draft design, then the Business Passport checklist (NervixPay account, website proof instructions with the token, first offer).
+- `features/buildMode/`: `buildModel.ts` (pure reducer with immutable undo/redo), `snapPoints.ts`, `BuildOverlay.tsx`, `budget.ts`, preview-as-visitor, publish, restore. Licensed market assets appear in the palette drawer.
+- `world/houseDesign.ts`: strict parser mirroring `shared/contracts/house-design.schema.json`.
+- `scene/InteriorRoom.tsx` and `world3d/MerchantHouse.tsx` read the stored design; construction scaffold for `stage:'construction'`.
+
+**Product displays** (`world3d/ProductDisplays.tsx`): per-listing GLB from the current release, lazy load with an LRU cache (at most 8 unique product GLBs per room), instanced category mesh as fallback; approved photos as card textures before M8.
+
+**Release loader** (`world/release.ts`): fetches `/world/release`, verifies sha256 with SubtleCrypto, refuses mismatches, falls back to bundled kits.
+
+**Counter App host** (`features/appHost/CounterApp.tsx`): renders declared widgets (`menu`, `booking`, `loyalty`, `quiz`, `poll`, `faq`, `gallery`) natively from the manifest. It displays server state and sends visitor actions; it never computes a counter or a reward. `cart.propose` opens the host `ui/CheckoutPanel.tsx` with the server price.
+
+**Discovery and social** (`features/discovery/`): `DirectoryBoard.tsx`, `Wayfinder.tsx`, `deepLink.ts` (`/h/:slug`), `features/gazette.tsx`, `features/buildReport.tsx`.
+
+## 7. Creator apps: what the server decides
+
+Counter Apps (M9) are the only app tier in scope. Booth Apps (sandboxed creator code, SDK, CLI) are Later (Appendix A); the rules below bind them too when they land.
+
+### 7.1 Authority rules
+
+1. **Visitor tokens read `storage.shop`; they never write it.** `storage.shop` holds the owner's content (menu text, opening hours, FAQ). It is written only by the house owner through `PUT /houses/:id/apps/:anchorId` (cookie session, `authorizePublish`).
+2. **Anything redeemable is a server-enforced Counter App rule.** Stamps, bookings, rewards, quiz prizes and coupons live in `app_counters`, changed only by `app_counter_events` with a server-side cause: `order_paid` (from the webhook dispatcher), `owner_confirm` (the house owner, in person or in the panel) or `reward_redeemed`. Each cause is unique per counter, so a replay changes nothing. The manifest declares the rule; the server runs it.
+3. **`storage.visitor` and agent-tool output are untrusted data.** They may hold display state (a draft quiz answer, a theme choice). They can never redeem anything, change a counter, mint a discount, create an order or trigger checkout. The shopkeeper assistant treats tool output as quoted text, and any purchase still goes through `cart.propose`, which opens the host confirm panel with server prices.
+4. **Apps propose, the host disposes.** An app gets only `{status:'confirmed'|'cancelled'}` back from `cart.propose`.
+
+### 7.2 Capabilities (scopes v1)
+
+| Scope | Grants | Writes? |
+|---|---|---|
+| `house.read` | Public profile, theme, accent of this house | no |
+| `catalog.read` | This merchant's active published listings | no |
+| `cart.propose` | Host confirm UI, server pricing; returns status only | no |
+| `storage.shop` | Per-install owner content, 256 KB | **owner only**; visitors read |
+| `storage.visitor` | Per-pseudonym display state, 16 KB; untrusted | yes, but never redeemable |
+| `counter.read` | The visitor's own counters for this install (e.g. stamps 5/8) | no; changes only via server causes |
+| `visitor.pseudonym` | `HMAC(APP_PSEUDONYM_SECRET, appId|userId)`; display name only if `/me/privacy` allows | no |
+| `presence.count` | Aggregate room count | no |
+| `scene.intent` | Highlight slot, open product card, NPC emote, toast | no |
+
+Permanently out of scope: arbitrary fetch, raw user ids, emails, sessions, payment URLs, other merchants' data, DEV hooks. A new scope needs a security review, a schema bump and a new hostile-app test.
+
+### 7.3 Manifest format (`nervix-app.json`)
+
+The loyalty example is a Counter App with a declared, server-run rule. Stamps are earned per paid order or confirmed by the owner, never set by the client.
+
+```json
+{
+  "schema": 1,
+  "id": "loyalty-stamps",
+  "name": "Loyalty Stamps",
+  "semver": "1.2.0",
+  "tier": "counter",
+  "anchors": ["counter_screen", "panel"],
+  "scopes": ["house.read", "counter.read", "visitor.pseudonym", "scene.intent"],
+  "widgets": [
+    {
+      "kind": "loyalty",
+      "counter": "stamps",
+      "earn": [
+        { "cause": "order_paid", "per": "order", "minOrderMinor": 500 },
+        { "cause": "owner_confirm", "max_per_day": 1 }
+      ],
+      "reward": { "after": { "config": "stampsForReward" }, "text": { "config": "rewardText" }, "redeem": "owner_confirm", "resets": true }
+    }
+  ],
+  "configSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "stampsForReward": { "type": "integer", "minimum": 3, "maximum": 20 },
+      "rewardText": { "type": "string", "maxLength": 80 }
+    },
+    "required": ["stampsForReward", "rewardText"]
+  },
+  "license": "nervix-standard"
+}
+```
+
+The server validates `widgets[].earn` and `reward` against a closed list of causes and limits in `app-manifest.schema.json`; an unknown cause or a client-side cause is rejected at submit.
+
+### 7.4 Review, publishing and quotas
+- Server checks: manifest schema, widget kinds, rule causes, scopes and anchors valid. `new` creators get manual review.
+- Approved versions are installed and pinned per anchor; rollback re-pins the previous version; `revoke` or `suspend` unmounts everywhere within one request.
+- Quotas: 5 apps per merchant, 20 versions per app per day; 256 KB shop KV per install; 16 KB per visitor; visitor actions 5/s per visitor per install (in-memory limiter); `cart.propose` 10 per visitor per hour per install.
+
+## 7A. Business Passport (M14-lite)
+
+A house opens (publish) only with an `approved` passport. Three parts, each checked by the server; the merchant can assert none of them.
+
+1. **NervixPay account.** The merchant links a NervixPay merchant id; the server confirms it through the NervixPay API with the server token (merchant lookup, as the `nervixpay_get_merchant` tool does; the HTTP endpoint is confirmed in M3 test mode). One NervixPay account per merchant.
+2. **Website proof.** The server issues a random token. The merchant proves control of `https://<their-domain>` by either a DNS TXT record `nervix-verify=<token>` at `_nervix.<their-domain>`, or `<meta name="nervix-verify" content="<token>">` on the homepage. The homepage fetch is SSRF-guarded: https only, resolved address must be public (no loopback, private, link-local or metadata ranges, checked after DNS resolution and again on connect), no cross-origin redirects, 5 s timeout, 256 KB cap, no cookies.
+3. **One real offer.** At least one active listing with a server price above zero and an approved photo (M7) or description.
+
+**Who decides:** the server computes `ready` when all three checks pass; an admin approves or rejects (with a reason) from the queue, and approval also sets `merchants.status='verified'`. Suspension or a failed re-check (nightly, website and NervixPay link) moves it to `revoked` and closes the house on the next job run.
+
+**Schema (`026_business_passport.sql`)**: `business_passports(merchant_id text pk, owner_id text not null, nervixpay_merchant_id text unique, nervixpay_checked_at timestamptz, website_origin text, website_token text not null, website_method text check in ('dns_txt','meta_tag'), website_verified_at timestamptz, offer_listing_id text, status text not null default 'incomplete' check in ('incomplete','ready','approved','rejected','revoked'), decided_by text, decided_at timestamptz, reject_reason text, foreign key (merchant_id, owner_id) references merchants (id, owner_id))`; `passport_checks(id pk, merchant_id, kind check in ('nervixpay','website','offer'), result, detail jsonb, at)`.
+
+**Routes** (all demo-disabled): `GET /merchants/:id/passport` (owner); `POST /merchants/:id/passport/nervixpay {nervixpayMerchantId}` (owner, `build`); `POST /merchants/:id/passport/website {origin}` returns the token and instructions; `POST /merchants/:id/passport/check` reruns all checks (rate-limited); `GET /admin/passports?status=ready`; `POST /admin/passports/:merchantId/{approve,reject}` (admin).
+
+**Acceptance**: unit: publish 403 without an approved passport; a forged `status` in any body is ignored; DNS TXT and meta tag each verify, a wrong token fails; the fetch refuses `127.0.0.1`, `10.0.0.0/8`, `169.254.169.254`, a DNS name resolving to a private address, and a redirect to another origin; a zero-price listing does not count as an offer; a second merchant cannot reuse a NervixPay id; only an admin moves `ready → approved`. E2E: merchant completes the checklist against a local fixture site, admin approves, the house publishes, a second context enters it.
+
+**Milestone**: M14-lite ships with M4 (it is part of opening a house). Full M14 (NervixPay KYC as the default verifier, multiple websites, periodic re-proof policy) is Later.
+
+## 7B. Creator Asset Market (M12)
+
+Creators (active `creator_membership`) list **recipe** assets; merchants buy them and place them inside their houses. No uploaded geometry: an asset is a schema-validated recipe over K4 catalogue parts, curated palettes and procedural texture parameters, and the Night Shift bakes it like any house.
+
+- **Kinds**: furniture set, decor bundle, facade skin, interior preset.
+- **Listing**: creator creates an asset and versions (`recipe` validated by `asset-recipe.mjs`: known part ids, palette slots, budgets, no URLs or free text beyond a capped title/description), sets a price within server bounds (configurable, e.g. $0.99-$49.99), submits.
+- **Review**: automatic checks (schema, triangle and texture budgets after a trial bake, provenance) then manual admin review for every creator at first.
+- **Buying**: `POST /market/assets/:id/purchase` by a verified merchant with an active merchant membership; server price from the listing; NervixPay link registered in `world_payment_links` (`subject_kind='asset_purchase'`, added by this migration); a license is granted only by the signed webhook, same contract as 4.1.
+- **Placing**: Build Mode shows licensed assets; `PUT /houses/:id/design/draft` and publish reject any placement without an unrevoked license for that merchant.
+- **Payouts via NervixPay**: each paid purchase writes a creator earnings row (price minus a configurable platform fee). Earnings become payable after the refund window (default 14 days) and are paid by NervixPay payout in a batch; a refund before payout reverses the row and revokes the license. Payout mechanics depend on NervixPay payout support (open decision 7).
+- **Takedown**: admin takedown hides the listing and makes the Night Shift fall back (`kept_previous` or a neutral part) for houses using it; existing licenses are kept for restore unless the takedown is for infringement.
+
+**Schema (`033_creator_assets.sql`)**: `market_assets(id pk, creator_id text references users, slug unique, kind check in ('furniture_set','decor_bundle','facade_skin','interior_preset'), status check in ('draft','listed','taken_down'), created_at)`; `market_asset_versions(id pk, asset_id, semver, recipe jsonb, recipe_hash, review_status check in ('draft','submitted','checks_passed','approved','rejected','revoked'), checks jsonb, reviewer_id, unique(asset_id, semver))`; `market_listings(asset_id pk, price_minor int check (price_minor > 0), currency, active)`; `asset_purchases(id pk, buyer_id, merchant_id, owner_id, asset_version_id, price_minor, fee_minor, state check in ('pending','paid','refunded','expired'), created_at, foreign key (merchant_id, owner_id) references merchants (id, owner_id))`; `asset_licenses(id pk, asset_id, merchant_id, purchase_id unique, granted_at, revoked_at, unique(asset_id, merchant_id))`; `creator_earnings(purchase_id pk, creator_id, amount_minor, payable_at, payout_id)`; `creator_payouts(id pk, creator_id, amount_minor, state check in ('pending','sent','failed'), nervixpay_ref, created_at)`; `world_payment_links.subject_kind` CHECK extended with `'asset_purchase'`.
+
+**Routes** (all demo-disabled except reads): `GET /market/assets`, `GET /market/assets/:id` (public, approved only); `POST /market/assets`, `/market/assets/:id/versions`, `/market/assets/:id/versions/:v/submit`, `PUT /market/assets/:id/listing` (creator owns the asset, active creator membership); `POST /market/assets/:id/purchase` (verified merchant + merchant membership); `GET /me/licenses` (merchant owner); `GET /me/earnings` (creator); `POST /admin/market/assets/:id/versions/:v/{approve,reject}`, `/admin/market/assets/:id/takedown`, `POST /admin/payouts/run` (admin).
+
+**Authority**: the server sets every price, grants licenses only from the webhook, checks licenses on every design save and publish, and computes earnings; a creator cannot approve their own version, and a client cannot name a price, fee, license or payout.
+
+**Acceptance**: unit: recipe with an unknown part, URL or over-budget triangle count rejected; purchase price ignores the client; license only after the signed paid event, none on mismatch or duplicate; placement without a license 403 on draft save and publish; refund before payout revokes the license and the earnings row; payout batch includes only rows past `payable_at`; creator without membership cannot list. E2E (demo adapter): creator lists an asset, admin approves, merchant buys, places and publishes, a visitor sees the baked asset after the Night Shift run.
+
+**Milestone**: M12, after M6 (catalogue parts, Build Mode), M8 (Night Shift) and M3 (payments).
+
+## 8. Asset pipeline and the nightly self-improving world job
+
+### 8.1 Inputs
+- **Product template kit**: K3 category meshes plus card templates, ≤ 3k triangles and one 512² texture per card, ≤ 12k triangles and ≤ 2 materials per model.
+- **Merchant photos**: quarantine, isolated worker (magic bytes for JPEG/PNG/WebP only, pixel-count cap, re-encode with sharp, EXIF/GPS stripped, longest side ≤ 2048), then `pending_review` and admin approval. Merchant GLB upload is not planned; creators contribute recipes (7B).
+- **Building textures**: procedural numpy textures seeded from `property_id`, and Poly Haven CC0 textures from a pinned, hash-verified local mirror (`pipeline/nightshift/cc0-lock.json`).
+- **Parts**: K4 catalogue (`blender/scripts/k4_*.py`) and approved creator recipes.
+
+### 8.2 Night Shift stages (`pipeline/nightshift/run.mjs`, launchd 03:30)
+1. **Preflight**: local disk guard (offload to the second machine if it holds), single-run lock, timeout, sha256 of `blender/scenes/nervix_city_district_01.blend` recorded (the same before/after guard as `main` in `arrival_bake.py`), script allowlist (`ns_*.py`, `k2_*`, `k3_*`, `k4_*`, validators; refuses `edit_building.py`, `build_district.py` and any script calling `save_as_mainfile` on the district path).
+2. **Snapshot**: `nervix_pipeline` role reads `v_ns_*` views only (published or construction-stage houses, approved assets and recipes; no emails, users or payments). Unchanged properties reuse yesterday's outputs.
+3. **Sanitize**: approved photos re-decoded by Pillow (`python3 -I`, temp dir, no network) to 1024 px sRGB PNG.
+4. **Generate** (`blender -b --factory-startup` per job, JSON job spec, ids validated `^[a-z0-9_-]{1,64}$`, merchant strings never become Python identifiers): product cards, facade skins, house bakes from the design recipe, creator asset bakes.
+5. **Checks**: glTF-Validator zero errors; budgets from `shared/contracts/asset-budgets.json`; slot fit; bounding box within plot; size caps; SSIM against the template; provenance; district `.blend` sha unchanged; Playwright GPU smoke.
+6. **Publish or keep yesterday's**: per-item `kept_previous`; any global failure leaves `world_release` unchanged; otherwise one transaction swaps the pointer. Last 7 builds kept.
+7. **Report**: `var/nightshift/<date>/report.html`, an `audit_events` row, per-merchant build reports, the Gazette, and an alert after 2 consecutive failed nights.
+
+### 8.3 Paid generation
+Absent from the nightly code path. `pipeline/manual/` only, run from an interactive TTY with `--initiated-by=<operator> --budget=<n>`; such builds set `paid_generation=true, approved_by`.
+
+## 9. Security and trust
+
+| # | Threat | Asset at risk | Mitigation | Test that proves it |
+|---|---|---|---|---|
+| T1 | Unauthenticated campaign writes, self-asserted `verified:true` | Ads, money | M1: create needs `requireMerchantOwner`; pause/cancel need ownership only; server price; pay only via webhook | Unit: non-owner 403, `{verified:true}` 403 |
+| T1b | Buyer marks their own order paid through the demo payment route (C1) | Orders, money | Demo order events, fulfil and refund run only in a test run or a loopback devCode run (the public demo disables them); `startupRefusal` refuses a non-loopback `HOST` without live payments; memberships live in `membership_orders`, unreachable from goods routes | Unit: startup refuses; demo event route refused on a non-loopback config |
+| T2 | Merchant A's agent config leaks to all houses | Agent behaviour | M1: per-merchant `agent_config`, frozen default | Unit: A's PATCH leaves B on default |
+| T3 | User-row spoofing via `POST /session body.userId` | Identity | M1: refused outside test | Unit: no row created |
+| T4 | Account takeover via devCode on an internet-facing host | Accounts | M1: `startupRefusal` refuses a non-demo, non-loopback `HOST` without an email provider (test runs included) | Unit: startup throws |
+| T4a | Sign-in code guessing (H1) | Accounts, including admins | Auth limiters in every mode (not only the public demo); a code is burned after 5 wrong tries | Unit: 6th wrong try fails even with the right code; limits apply outside demo |
+| T4b | DNS rebinding: a hostile page whose name resolves to `127.0.0.1` reaches a devCode API as same-origin | Accounts on a dev machine | When the server hands out devCode, `trustedHosts` limits the served Host names and `hostRefusal` answers `421 untrusted_host` for any other, on HTTP requests and on presence WebSocket upgrades (`verifyClient` in `presence.mjs`) | Unit: foreign Host 421; loopback Host served |
+| T5 | CSRF through form or GET writes | Session actions | M1: JSON-only writes (415), same-origin check for cookie writes; SameSite=Lax kept | Unit: form-encoded POST 415, foreign Origin 403 |
+| T6 | Forged or replayed webhook, underpayment, wrong subject, out-of-order delivery | Membership, orders, licenses | HMAC + 300 s window, `payment_events` dedupe, resolve only via `world_payment_links`, amount/currency/network/is_test check, CAS, per-buyer lock, non-2xx on every rejection (fixed in M3) | Unit: one test per row of the 4.1 table |
+| T7 | Payment treated as edit authority | Other merchants' houses | `authorizePublish` needs verified merchant + owner match + approved passport | Unit: payment without verification or passport cannot publish; route-to-authorizer map test |
+| T8 | Demo entitlements honoured in live mode | Revenue | `source='demo'` ignored when `NERVIXPAY_MODE=live` | Unit |
+| T9 | Public demo exposes money, creator or admin routes | Demo integrity | `PUBLIC_DEMO_DISABLED` by default for those; test that every write route is classified | Unit: unclassified route fails test |
+| T10 | Client-decided value: visitor sets stamps, rewards or bookings | Merchant money, trust | Counters change only through server causes; `storage.shop` read-only to visitors; `storage.visitor` and agent output never redeem | Unit: visitor write to `storage.shop` 403; counter unchanged by any client call; replayed cause changes nothing |
+| T11 | App or agent fakes a checkout or auto-confirms | Buyer money | Purchase UI drawn by host only; server prices; app gets status only; agent tools cannot start checkout | E2E: `cart.propose` + auto-confirm attempt fails |
+| T12 | Cross-app tracking of players | Privacy | Per-app HMAC pseudonym | Unit: pseudonyms differ per app |
+| T13 | Malicious image exploits decoders | Server, Blender host | Quarantine, isolated worker, re-encode, Pillow re-encode before Blender | Unit: polyglot, bomb, mismatched magic rejected |
+| T14 | Offensive or infringing photos or creator assets | Brand, legal | Manual approval queue, takedown with immediate rebuild | E2E: rejected asset never served |
+| T15 | Wrong merchant's photo on a house | Trust | Snapshot keyed by `property_id`; provenance check | Unit: cross-merchant texture fails provenance |
+| T16 | Night Shift saves the district `.blend` | Source scene | Allowlist + sha before/after | Unit: allowlist refuses `edit_building.py`, sha unchanged |
+| T17 | Bad nightly build breaks the city | Availability | Per-item `kept_previous`, global gate, atomic pointer, client hash check | E2E: injected failure keeps yesterday's |
+| T18 | Paid generation runs unattended | Money | Not in nightly path; TTY + `--initiated-by` + budget | Unit: rejected without TTY |
+| T19 | Secrets leak | Everything | Server/launchd env only; `FORBIDDEN_ENV` in `public-demo.mjs` (incl. `NERVIXPAY_BASE_URL`); logs carry event id and code only | Unit: public demo refuses with forbidden env set |
+| T20 | Performance DoS from user content | Frame rate | Server budgets per design, lazy load, frame-time E2E gates | E2E perf probe with N houses |
+| T21 | SSRF through passport website checks | Internal network | https only, public addresses only (checked after resolution and on connect), no cross-origin redirects, size and time caps | Unit: private, loopback, metadata and rebinding targets refused |
+| T22 | Fake business opens a shop with a trial | Visitors | Passport: NervixPay account, website proof, real offer, admin decision | Unit: publish 403 without approved passport |
+| T23 | Unlicensed or refunded creator asset placed | Creator revenue | License checked on draft save and publish; refund revokes | Unit: placement without license 403 |
+
+## 10. Milestone plan
+
+Sizes: S ≤ 1 session, M 2-3 sessions, L 4-6 sessions. Every milestone keeps the existing Playwright suite green and adds its own tests.
+
+### M1 - Platform safety baseline (S, shippable)
+**Scope** (no new features):
+1. `routes/campaigns.mjs`: create requires the verified owner (`requireMerchantOwner`); pause and cancel require ownership only (`requireOwnershipOnly`), since stopping an ad must work for a suspended or lapsed owner; price from `ad_placements`; `POST /campaigns/:id/pay` ignores `verified:true` and returns 403 until M3. Migration `021_trust_fixes.sql`.
+2. `PATCH /merchants/:id/agent` writes `merchants.agent_config` for that merchant only; `agentConfig` in `routes/agent.mjs` falls back to the frozen `DEFAULT_AGENT_CONFIG`.
+3. `GET /merchants/:merchantId/products` hides suspended, unverified and unpublished merchants from strangers (`publiclyListed`). `/businesses/:id/catalog` (`catalogVisible`) uses the same shared `publiclyListed` rule (house published, merchant verified and not suspended); anyone else sees it only if they may edit that house (EGM M3).
+4. `POST /session` outside public demo refuses `body.userId` unless `NODE_ENV=test`.
+5. `startup-guard.mjs` (`startupRefusal`): outside the public demo, a non-loopback `HOST` (default `127.0.0.1`) needs both an email provider and live NervixPay, and `NODE_ENV=test` is not exempt off loopback (T4, C1); `trustedHosts` + `hostRefusal` answer 421 for foreign Host names in devCode runs (T4b). `routes/orders.mjs`: the demo settle routes (`/orders/:id/events`, `/fulfil`, `/refund`) run only in a test run or a loopback devCode run, and there only for this machine's own clients (`local-only.mjs`, see item 9).
+6. `routes/dispatch.mjs`: JSON-only writes (415), same-origin check for cookie writes (403) that compares the full origin (scheme, host and port), not the host alone (EGM M4); raw-body routes are marked per route (`rawBodyRoute` in `routes/write-guard.mjs`), keep the Origin check unless HMAC-verified, and keep the marker through the public demo wrappers (EGM M5); API responses carry `nosniff` and `Referrer-Policy: strict-origin` (`SECURITY_HEADERS` in `routes/http.mjs`); pages from `serve.mjs` carry `no-referrer`.
+7. Sign-in limits in every mode, codes burned after 5 misses (H1, migration `022_code_attempts.sql`).
+8. Route classification test; `NERVIXPAY_BASE_URL` in `FORBIDDEN_ENV`.
+9. devCode runs answer only this machine (EGM H2): `POST /auth/signup`, `/auth/login` and `/auth/verify` return `403 devcode_local_only` when `notFromThisMachine` (`local-only.mjs`) holds: a non-loopback trusted client address (right-most `X-Forwarded-For` hop from a loopback socket), any non-loopback forwarded hop or `X-Forwarded-Host`, an RFC 7239 `Forwarded` header, or a non-loopback (or `null`) `Origin`. The Vite `/api` and `/presence` proxies set `xfwd`, so a Vite server reached from another machine forwards that client's address and is refused; the demo settle routes apply the same check (`demo_only`). Codes are consumed atomically against their attempt budget, so parallel guesses cannot outrun the burn (EGM R2).
+10. Owner-only and anonymous reads (EGM L1, L2): a merchant's app connection `config` is returned only to that merchant's owner; anonymous `POST /session` writes no `users` row.
+11. Presence WebSocket upgrades get the same Host guard as HTTP (EGM L3): `verifyClient` in `presence.mjs` calls `hostRefusal` with the trusted-host list.
+
+**Acceptance**: unit tests for each item above and threat rows T1-T5; E2E suite green; `e2e/campaign-auth.spec.ts` for non-owner AdsPanel actions.
+
+### M2 - Character in under 60 seconds (M)
+Scope: migration 023; avatar-spec schema and palette contract; `avatar-spec.mjs` with `presetToSpec`; `GET /avatars/:hash`; presence carries `specHash`; `dressFromSpec`; `features/characterCreator/`. No membership.
+Acceptance: unit rejects unknown parts, off-palette colours, oversized arrays; stable hash; reducer immutable. E2E: guest finishes a character within 60 s; look persists after sign-in; a second context sees it; malformed PUT 400.
+
+### M3 - Memberships (M)
+**Gate**: production email provider configured. Scope: migration 024 and the merchant status part of 025; `membership.mjs`, `payments-webhook.mjs` with status codes passed through `createRequestHandler`; plans (Free, Creator, Merchant, Both), trial, checkout, `/me/membership`; webhook creates a pending merchant; grace/lapse job; campaign pay wired to the dispatcher; demo adapter; public-demo entries; `membershipPanel.tsx`.
+Acceptance: unit one test per row of the 4.1 table; one trial per kind; Both grants two entitlements; concurrent renewals chain; demo rows ignored in live mode; public demo checkout 403. E2E (demo adapter): buy, panel shows Active only after the signed webhook. Live mode stays off until a NervixPay test-mode round trip confirms `payment_link_id` and refund event semantics.
+
+### M4 - Deed flow and Business Passport (M, includes M14-lite)
+Scope: rest of 025 and 026; `routes/plots.mjs`; `authorizeDraftEdit` / `authorizePublish`; publish/unpublish; scaffold and "Coming soon" sign; `features/deedWizard`; passport checks and admin queue (7A); `/world/houses` adds slug and stage; `/h/:slug`.
+Acceptance: unit concurrent holds yield one winner; expired hold frees plot; pending merchant can draft but not publish; no passport, no publish; route-to-authorizer map test; 7A tests. E2E: member holds a plot, completes the passport, admin approves, owner publishes, second context enters the open shop.
+
+### M5 - HouseDesign v1 and honest houses (M)
+Scope: migration 027 and backfill; `house-design.schema.json` v1; draft/publish/restore with `baseVersion`; `interiorThemes.ts`; houses rendered from the stored design.
+Acceptance: validator rejects unknown ids, URLs, extra keys; stale baseVersion 409; backfill idempotent. E2E: owner switches cafe to gallery and publishes; a visitor sees the change.
+
+### M6 - Build Mode with catalogue parts (L)
+Scope: K4 parts kit and validator; migration 028; `interior.placements`; server budgets; `features/buildMode`.
+Acceptance: off-grid, unknown part, over-budget rejected; client and server validators agree on a shared corpus. E2E: owner places 5 parts and publishes, visitor sees them; non-owner 403.
+
+### M7 - Product photos and asset quarantine (M)
+Scope: migration 029; quarantine upload; isolated worker; quotas; admin moderation; approved photos as shelf cards.
+Acceptance: polyglot, bomb, mismatched magic, oversize rejected; GPS EXIF absent; pending/rejected never served; merchant A cannot attach to B's listing. E2E: upload, approve, visitor sees the card.
+
+### M8 - Night Shift v1 with keep-yesterday (L)
+Scope: migration 030; `pipeline/nightshift/`; `GET /world/release`, admin rollback; `world/release.ts`.
+Acceptance: allowlist refuses district-saving scripts; district sha unchanged; injected house failure gets `kept_previous`; global failure leaves `world_release` unchanged; paid flag rejected without TTY. E2E: client loads the new build; rollback restores previous; hash mismatch falls back.
+
+### M9 - Counter Apps with server rules (M)
+Scope: migration 031; `app-manifest.schema.json` with declared rules; registry routes, install/pin/rollback per anchor; the 3 hardcoded `apps.mjs` apps become seeded first-party counter apps; `CounterApp.tsx`; owner confirm panel; loyalty, booking and menu widgets.
+Acceptance: unknown widget, scope, anchor or cause rejected; visitor write to `storage.shop` 403; counters move only from `order_paid`/`owner_confirm` causes and a replayed cause changes nothing; revoked version unmounts. E2E: owner installs loyalty; a paid demo order adds a stamp; owner redeems the reward; public demo shows only seeded apps.
+
+### M11 - Social presence and discovery (L)
+Scope: migration 032; follows, guestbook, shop events, emotes; server-side `house_visit_daily` and `verified_visits`; ratings after a verified visit; `/world/discover`, Directory Board tabs, search, Wayfinder; Gazette "new this week".
+Acceptance: guestbook moderated and 1/day; aggregates contain no user ids; rating without verified visit 403; ranking ignores client input. E2E: follower sees "Open now"; visitor rates and the house rises in discovery.
+
+### M12 - Creator Asset Market (L)
+Section 7B.
+
+### Quality track
+Goal: 95-99% on the judged A01 rubric from the matching camera, at least 60 fps on the reference desktop and 30 fps on phones. three.js stays the engine and the world stays web-first.
+
+- **Q1 - WebGPU renderer (M), behind a flag.** Runs between milestones, never inside one. `WebGPURenderer` through R3F 9 is opt-in (`?renderer=webgpu` / `VITE_RENDERER=webgpu`); WebGL2 stays the default until the flag passes every gate. The GLSL code that must be ported to TSL first (from `app/src/scene/`):
+
+  | File | What | Port |
+  |---|---|---|
+  | `skyShader.ts` (`skyMaterial`) | `ShaderMaterial`, time uniform | TSL node material |
+  | `waterMaterials.ts` (`waterMaterial`, `withClock`) | `ShaderMaterial` per water kind | TSL node material |
+  | `agxToneMapping.ts` | `ShaderMaterial` AgX pass | built-in AgX tone mapping or TSL pass |
+  | `bakedDetailShader.ts` | `onBeforeCompile` on `MeshBasicMaterial` | TSL node material (no `onBeforeCompile` in WebGPU) |
+  | `ArrivalAmbientOcclusion.tsx` | WebGL `EffectComposer` chain; `gl.getContext()` tier probe | TSL post-processing (`PostProcessing`, GTAO node); probe via renderer backend |
+  | `Pedestrians.tsx`, `ArrivalSquare.tsx` | `renderTier(rendererName(gl.getContext()))` probes | backend-neutral tier detection |
+
+  2D `canvas.getContext("2d")` uses (`ContactShadow.tsx`, `PlazaDressing.tsx`, `SetDressing.tsx`, `world/signboard.ts`, label textures in `world3d/`) feed `CanvasTexture` and work on both backends. Acceptance: the A01 camera renders on both backends; existing E2E green with the flag on and off; an fps gate per tier; before/after frames from the same camera.
+- **Q3 - Asset quality and delivery (M).** KTX2/Basis textures, meshopt geometry and LOD chains via gltf-transform; HDR environment lighting; higher-detail landmark meshes. Acceptance: budgets in `asset-budgets.json` hold; load time and fps gates pass.
+
+## 11. Risks and open decisions
+
+Only business decisions are listed.
+
+1. **Membership prices** are set (2.1) and configurable; confirm the USDC network and whether a yearly plan is wanted.
+2. **Grace and retention lengths.** Proposed: 14-day read-only grace, then "closed for renovation"; how long a lapsed merchant keeps their plot.
+3. **Merchant verification staffing.** Admin passport decisions first; NervixPay KYC as default verifier is full M14 (Later). Who staffs the queue, with what turnaround.
+4. **Moderation staffing and SLA** for photos, apps and creator assets.
+5. **Second domain.** The assets origin (and Booth Apps later) needs a separate registrable domain and TLS; a Funnel hostname cannot provide one.
+6. **Email provider for production sign-in.** Required before M3 (hard gate) and before any non-demo internet-facing deployment.
+7. **Creator economics.** Platform fee, payout schedule, refund window and whether NervixPay supports payouts to creators.
+8. **Refund policy for memberships**, including whether a refunded member's house closes immediately (proposed) or at period end.
+9. **Paid generation budget.** Default none.
+
+## Appendix A. Later (not scheduled)
+
+These stay out of the plan until one merchant pays and M1-M9 are done. Each needs its own migration number from the README when it is scheduled.
+
+- **M10 - Booth Apps, SDK, CLI and dev host.** Sandboxed iframe on a separate registrable domain (`a-<hash>.apps.<domainB>`, `sandbox="allow-scripts"` only, `connect-src 'none'`, no cookies), MessageChannel bridge with source and nonce checks, host-held capability tokens via `POST /app-sessions` and `POST /app-runtime/call`, `packages/app-sdk`, `app-cli`, `app-dev-host`, hostile-app E2E suite, trust tiers. Booth Apps get exactly the scopes in 7.2; anything redeemable still goes through Counter App rules, and agent tools registered by a Booth App return untrusted text only.
+- **M11 marketplace: house and app templates with forks and license lineage** (`templates`, `template_forks`, `/market/templates`).
+- **Q2 - Blender-baked lighting** (Cycles lightmaps per variant, Night Shift re-bake).
+- **Q4 - Desktop shell** (Tauri 2), shipped only if it measurably beats the browser build; needs signing certificates.
+- **Full M14** - NervixPay KYC as the default verifier, periodic re-proof.
+- **Multi-instance infrastructure** - Postgres-backed rate counters and token revocation lists, only when a second API instance exists.
+
+### Host page CSP (target, starting from `scripts/deploy/serve.mjs`)
+
+Today's deployed policy (`contentSecurityPolicy` in `serve.mjs`) is the baseline; each later origin is added only when that milestone lands:
+
+```
+default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline';
+img-src 'self' data: blob: [https://assets.<domainB>]; font-src 'self' data:; media-src 'self' data: blob:;
+connect-src 'self' blob: data: wss://<public-host> [https://assets.<domainB>]; worker-src 'self' blob:;
+[frame-src https://*.apps.<domainB>;] object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
+```
+
+`'wasm-unsafe-eval'` (meshopt decoder) and `blob:` (GLB textures, workers) are required by the current client. Other headers from `securityHeaders`: `nosniff`, `Referrer-Policy: no-referrer`, `X-Frame-Options: DENY`, `COOP: same-origin`, `Permissions-Policy` denying camera, microphone, geolocation and payment. Bracketed parts are added with M7 (assets origin) and M10 (apps origin).

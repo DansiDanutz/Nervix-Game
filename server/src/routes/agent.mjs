@@ -5,8 +5,10 @@
  * - Conversations are private per (property, session user); the user id and
  *   the merchant never come from the request body.
  * - The merchant is the property's own; /message and /confirm both run under
- *   that merchant's agent config, knowledge and catalogue. Without an agent
- *   config the demo default applies, minus checkout.
+ *   that merchant's agent config, knowledge and catalogue: the property's
+ *   agent_configs row, else the merchant's own merchants.agent_config, else
+ *   the frozen DEFAULT_AGENT_CONFIG minus checkout. No request changes another
+ *   merchant's assistant (M1, T2).
  * - /confirm runs only a proposal the server built and stored in the caller's
  *   own conversation, by its id. Both routes check the monthly cap and record usage.
  * - The catalogue is the house's visible builder_offerings (P5, D12), never the
@@ -18,7 +20,7 @@
  */
 
 import { LEVELS, AccessError, requireLevel } from "../entitlement.mjs";
-import { TOOLS, buildContext } from "../agent.mjs";
+import { TOOLS, DEFAULT_AGENT_CONFIG, buildContext } from "../agent.mjs";
 import { checkCap, monthKey } from "../usage.mjs";
 import { normalizeState, say, confirmProposal, ToolError } from "../conversation.mjs";
 import { caller } from "./guards.mjs";
@@ -117,14 +119,16 @@ export function agentConfig(defaults, agent) {
 async function merchantTurn(ctx, { user, property }) {
   const { db } = ctx;
   const merchantId = property.merchantId ?? null;
-  const [knowledge, agent, house, merchant, state] = await Promise.all([
+  const [knowledge, propertyAgent, merchantAgent, house, merchant, state] = await Promise.all([
     merchantId ? db.store.listKnowledge(merchantId, true) : [],
     db.store.getAgent(property.id),
+    merchantId ? db.store.getMerchantAgentConfig(merchantId) : null,
     db.store.getHouse(property.id),
     merchantId ? db.store.getMerchant(merchantId) : null,
     conversationFor(db.conversations, conversationKey(property.id, user.id), () => db.store.getConversation(property.id, user.id)),
   ]);
-  const config = agentConfig(db.agent.config, agent);
+  const agent = propertyAgent ?? merchantAgent;
+  const config = agentConfig(DEFAULT_AGENT_CONFIG, agent);
   const catalog = agentCatalogue(house, user.id);
   const turn = {
     config,

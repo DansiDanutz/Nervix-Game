@@ -5,9 +5,24 @@ apply once on top of the previous ones; tests apply all of them to a throwaway
 database (`server/test/helpers/db.mjs`). Never edit an applied migration: add a
 new one.
 
-Numbers are reserved up front so two milestones never both write the same
-number (see `docs/BUILD_PLAN.md`, conventions). Take the next free number only
-after checking this table, and add your row in the same change.
+**Out-of-order exception: 020.** File-name order is the real order only on a
+fresh database. 020 is reserved for B5 but not written yet, while 021 and 022
+(M1) already exist, so every database built today applies 021 and 022 first.
+`scripts/deploy/install.sh` records applied migrations by file name, so on an
+existing database it will apply 020 *after* 022 once B5 adds it; a fresh
+database applies 020 before 021. B5's `020_district_plots.sql` must therefore
+give the same result in both orders: it must not depend on, alter or conflict
+with anything 021 or 022 create or change (`campaigns.owner_id` and its FK,
+`merchants.agent_config`, `verification_codes.failed_attempts`), and 021/022
+must not be edited to fit it. If B5 needs any of that, it takes the next free
+number instead of 020.
+
+**This table is the single source of migration numbers.** Plans and other
+docs (`docs/BUILD_PLAN.md`, `docs/architecture/world-platform.md`) mirror it;
+when they disagree, this table wins and the doc is corrected. Numbers are
+reserved up front so two milestones never both write the same number. Take the
+next free number only after checking this table, and add your row in the same
+change.
 
 | # | File | Status | Owner / purpose |
 |---|---|---|---|
@@ -26,11 +41,25 @@ after checking this table, and add your row in the same change.
 | 013 | `013_sessions.sql` | applied | Sessions |
 | 014 | `014_builders.sql` | applied | Builders and offerings |
 | 015 | `015_house_authority.sql` | applied | House authority and profiles |
-| 016 | `016_conversations_per_user.sql` | **reserved: S3** | Conversations keyed by (property_id, user_id); old table kept |
+| 016 | `016_conversations_per_user.sql` | applied (reserved: S3) | Conversations keyed by (property_id, user_id); old table kept |
 | 017 | `017_plots.sql` | applied (reserved: B1) | Plot registry tied to Blender doors: `plots`, `properties.plot_id` UNIQUE FK, one house per merchant, owner checks on house and catalogue bindings, `builders.merchant_id` |
 | 018 | `018_listing_display.sql` | applied (reserved: P1) | Listing display on `builder_offerings`: `category` (CHECK against `shared/contracts/product-categories.json` ids, NULL = generic), `display_slot` 0-31, `sort_order` ±10000, `active` (false hides from visitors) |
 | 019 | `019_presence_settings.sql` | applied (reserved: C9) | Presence privacy: `presence_settings` (user_id PK FK users ON DELETE CASCADE, `hide_name`, `anonymous`, both default false = names visible, `updated_at`) |
-| 020 | `020_district_plots.sql` | **reserved: B5** | District plots |
+| 020 | `020_district_plots.sql` | **reserved: B5** | District plots. Applied after 021/022 on existing databases: see the out-of-order note above |
+| 021 | `021_trust_fixes.sql` | applied by M1 (branch `feat/m1-safety-baseline`; reserved until merged) | Platform safety baseline: `campaigns.owner_id` with a composite FK `(merchant_id, owner_id)` to `merchants (id, owner_id)` (backfilled), and `merchants.agent_config jsonb` (per-merchant assistant config; NULL = frozen default) |
+| 022 | `022_code_attempts.sql` | applied by M1 (same branch; reserved until merged) | Sign-in code brute force (H1): `verification_codes.failed_attempts` (default 0); the try that reaches the limit burns the code |
+| 023 | `023_avatar_specs.sql` | **reserved: M2** | Avatar specs (`world-platform.md` §4) |
+| 024 | `024_memberships.sql` | **reserved: M3** | Membership plans, `membership_orders`, `world_payment_links`, entitlement windows (`world-platform.md` §4.1) |
+| 025 | `025_merchant_onboarding.sql` | **reserved: M3/M4** | Merchant status, verifications, plot holds, house slug and stage |
+| 026 | `026_business_passport.sql` | **reserved: M14-lite (with M4)** | Business Passport (`world-platform.md` §7A) |
+| 027 | `027_house_designs.sql` | **reserved: M5** | House designs |
+| 028 | `028_catalog_parts.sql` | **reserved: M6** | Catalogue parts |
+| 029 | `029_product_media.sql` | **reserved: M7** | Product media and quarantine |
+| 030 | `030_world_builds.sql` | **reserved: M8** | Night Shift builds and release pointer |
+| 031 | `031_counter_apps.sql` | **reserved: M9** | Counter Apps, server-side counters |
+| 032 | `032_social_discovery.sql` | **reserved: M11** | Follows, guestbook, visits, ratings |
+| 033 | `033_creator_assets.sql` | **reserved: M12** | Creator Asset Market (`world-platform.md` §7B) |
 
-The file names for 016–020 are the planned names; the owner may refine the
-suffix but must keep the number.
+The file names for 016–020 and 023 onward are the planned names; the owner may
+refine the suffix but must keep the number. Items in the plan's "Later"
+appendix get a number here only when they are scheduled.

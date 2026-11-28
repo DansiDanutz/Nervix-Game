@@ -56,3 +56,9 @@ export function validateAppearance(input) {
   if (!/^#[0-9a-fA-F]{6}$/.test(palette)) throw new MerchantError("palette must be a hex colour");
   return { template, palette };
 }
+/**
+ * The public catalogue rule, shared by GET /merchants/:id/products and
+ * GET /businesses/:id/catalog (M3): a published house of a verified,
+ * unsuspended merchant. `visibility` is { published, verified, suspended }.
+ */
+export const publiclyListed = (visibility) => Boolean(visibility?.published && visibility.verified && !visibility.suspended);

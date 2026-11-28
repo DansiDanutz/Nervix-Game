@@ -1407,28 +1407,29 @@
   },
   {
     "label": "campaign invalid",
-    "status": 400,
+    "status": 401,
     "setCookie": null,
     "body": {
-      "error": "CampaignError",
-      "message": "id, merchantId and placementId are required"
+      "error": "unauthorized",
+      "message": "sign in to manage campaigns"
     }
   },
   {
     "label": "campaign create",
-    "status": 400,
+    "status": 401,
     "setCookie": null,
     "body": {
-      "error": "error",
-      "message": "insert or update on table \"campaigns\" violates foreign key constraint \"campaigns_placement_id_fkey\""
+      "error": "unauthorized",
+      "message": "sign in to manage campaigns"
     }
   },
   {
     "label": "campaign missing",
-    "status": 200,
+    "status": 401,
     "setCookie": null,
     "body": {
-      "error": "not_found"
+      "error": "unauthorized",
+      "message": "sign in to manage campaigns"
     }
   },
   {

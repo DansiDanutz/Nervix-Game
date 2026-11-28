@@ -1,8 +1,9 @@
 import { defineConfig } from "@playwright/test";
+import { e2ePorts } from "./e2e/ports";
 
-const API_PORT = 28797;
-const WEB_PORT = 25183;
-const DB = "nervix_world_slice_e2e";
+// E2E_API_PORT, E2E_WEB_PORT and E2E_DB give a run its own ports and database (e2e/ports.ts);
+// prepare-db.mjs reads the same variables, so the server always uses the database it prepared.
+const { apiPort: API_PORT, webPort: WEB_PORT, db: DB } = e2ePorts(process.env);
 
 /**
  * Slice E2E: real server (NODE_ENV=test, fixture subscribers) against a fresh
