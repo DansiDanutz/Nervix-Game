@@ -43,8 +43,6 @@ export async function dragLook(page: Page, dx: number, dy = 0) {
   const steps = 8;
   for (let i = 1; i <= steps; i++) await page.mouse.move(cx + (dx * i) / steps, cy + (dy * i) / steps, { steps: 2 });
   await page.mouse.up();
-  // Back to the centre (the mouse-steer dead zone), so a following held W walks straight.
-  await page.mouse.move(cx, cy);
 }
 
 export async function walkTo(page: Page, tx: number, tz: number, reach = 1.6) {

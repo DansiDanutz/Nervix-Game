@@ -38,8 +38,6 @@ async function walkTo(page: Page, tx: number, tz: number, reach = 1.6) {
       const steps = 8;
       for (let i = 1; i <= steps; i++) await page.mouse.move(cx + (dx * i) / steps, cy, { steps: 2 });
       await page.mouse.up();
-      // Back to the centre (the mouse-steer dead zone), so the held W below walks straight.
-      await page.mouse.move(cx, cy);
     }
     // Hold W and watch the position; release on arrival or when progress stops (blocked).
     await page.keyboard.down("w");

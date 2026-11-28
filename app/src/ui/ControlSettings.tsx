@@ -91,7 +91,7 @@ export function ControlSettings({ onClose, returnFocus }: { onClose: () => void;
         />
         <Toggle
           label="Steer with the mouse while walking"
-          hint="Point left or right of the centre to turn; centre to go straight. Hold a button to look around."
+          hint="While walking, move the mouse left or right to turn toward where it points. Hold a button to look around."
           checked={settings.mouseSteer} onChange={(v) => update("mouseSteer", v)} testId="control-mouse-steer"
         />
       </fieldset>

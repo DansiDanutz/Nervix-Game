@@ -59,30 +59,37 @@ typing filter and the no-stuck-keys rules for movement are already live.
 
 ### Mouse steering
 
-With W or Shift+W held and the cursor over the world, the horizontal offset of
-the cursor from the centre of the view (`x`, from −1 at the left edge to +1 at
-the right) turns the player: right of centre turns right, left turns left, and
-a centred cursor walks straight. Holding the cursor a little to the right gives
-a steady, gentle right curve. Pure maths and tuning live in
-`app/src/input/mouseSteer.ts` (unit tests `mouseSteer.test.ts`, E2E
-`app/e2e/mouse-steer.spec.ts`).
+With W or Shift+W held and the cursor over the world, moving the cursor turns
+the player toward the spot it points at: move it a little right and the player
+turns a little right, then settles facing that spot as the view catches up
+(no circling, no constant turn rate). Only real cursor movement while walking
+steers. A cursor resting off centre (after a door, the HUD or a drag-look) and
+the point where a drag-look is released are neutral, so holding W keeps the
+heading the player chose. Cursor offsets `x` run from −1 at the left edge of
+the view to +1 at the right; a move from `x₀` to `x₁` banks a turn of
+`(h(x₁) − h(x₀))` × half the horizontal field of view, where `h` removes the
+dead zone. Pure maths and tuning live in `app/src/input/mouseSteer.ts` (unit
+tests `mouseSteer.test.ts`, E2E `app/e2e/mouse-steer.spec.ts`).
 
 | Constant | Value | Meaning |
 |---|---|---|
-| `DEAD_ZONE` | 0.12 | \|x\| up to 12% of the half-width never steers |
-| `MAX_STEER_RATE` | 1.6 rad/s | Turn rate at the edge of the view (under the Q/R 1.8 rad/s), × look sensitivity |
-| `STEER_CURVE` | 1.3 | rate = 1.6 × ((\|x\| − 0.12) / 0.88)^1.3: 20% right ≈ 0.07 rad/s, 50% ≈ 0.53 rad/s |
-| `STEER_TAU` | 0.12 s | The turn rate eases in and out, so starting, stopping and re-aiming never jerk |
+| `DEAD_ZONE` | 0.05 | \|x\| up to 5% of the half-width maps to no heading, so small moves near the centre never steer |
+| `MAX_GAP` | 1 half-width | The most turn cursor moves can bank: never past the edge of the view |
+| `STEER_TAU` | 0.18 s | The banked turn closes exponentially, so the turn eases out as the view reaches the cursor |
+| `MAX_STEER_RATE` | 1.6 rad/s | Fastest steering turn (under the Q/R 1.8 rad/s), × look sensitivity |
 
 Steering adds to Q/R turning and applies only while walking forward: never when
-standing, walking back or only strafing. It never applies while the cursor is
-over the HUD, the side menu, chat or a panel, while any panel or the menu is
-open, while a mouse button is held (drag-look owns the mouse), under pointer
-lock (which already looks), after the cursor leaves the world, the window loses
-focus or the tab is hidden, and not before the first real mouse move after
-loading. Touch and pen are ignored, so the touch pad and pinch are unchanged.
-Keyboard-only play is unchanged. Turn it off in Controls; the choice is stored
-with the other control settings (`nervix.controls.v1`, guarded storage).
+standing, walking back or only strafing, and cursor moves made then are not
+saved for later. Letting go of W stops the turn at once. It never applies while
+the cursor is over the HUD, the side menu, chat or a panel, while any panel or
+the menu is open, while a mouse button is held (drag-look owns the mouse),
+under pointer lock (which already looks), after the cursor leaves the world,
+the window loses focus or the tab is hidden. In-world labels over the canvas,
+such as merchant door labels, count as the world. Touch and pen are ignored, so
+the touch pad and pinch are unchanged. Keyboard-only play is unchanged: the
+E2E walking helpers hold W with the cursor wherever the last drag left it.
+Turn it off in Controls; the choice is stored with the other control settings
+(`nervix.controls.v1`, guarded storage).
 
 ### Camera zoom (CT6)
 

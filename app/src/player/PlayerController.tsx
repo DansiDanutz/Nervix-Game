@@ -9,7 +9,7 @@ import { bindPinchZoom } from "../input/pinchZoom";
 import { bindPointerLockLook } from "../input/pointerLockLook";
 import { clipVelocity, driveClock, driveFrom, frameDelta, frameTime, STILL, targetSpeed, travelStep, turnYaw, type Velocity } from "../input/movement";
 import { bindZoom, DEFAULT_ZOOM, lerpZoom } from "../input/zoom";
-import { bindMouseSteer, smoothTurn, steerAllowed, steerRate } from "../input/mouseSteer";
+import { aimSteer, bindMouseSteer, halfHorizontalFov, NO_STEER, steerAllowed, steerStep, type SteerState } from "../input/mouseSteer";
 import { escapeLayers } from "../input/escapeLayers";
 import { scaleLook } from "../ui/controlSettingsModel";
 import { controlSettingsStore, useControlSettings, useReducedMotion } from "../ui/useControlSettings";
@@ -101,10 +101,12 @@ export function PlayerController({
     const unsubscribe = touchPad.subscribe(changed);
     return () => { unbind(); unsubscribe(); clock.current = null; };
   }, []);
-  // Mouse steering while walking (mouseSteer.ts): the cursor's offset from the view centre, or null.
-  const aim = useRef<number | null>(null);
-  const steer = useRef(0);
-  useEffect(() => bindMouseSteer(gl.domElement, window, document, (a) => { aim.current = a; }), [gl]);
+  // Mouse steering while walking (mouseSteer.ts): the pending turn from real cursor movement.
+  const steer = useRef<SteerState>(NO_STEER);
+  const steerRate = useRef(0);
+  useEffect(() => bindMouseSteer(gl.domElement, window, document, (a, rebase) => {
+    steer.current = aimSteer(steer.current, a, rebase);
+  }), [gl]);
   useDragLook(gl.domElement, (dx, dy) => {
     look.current = settledLook(look.current, dx, dy);
   });
@@ -151,18 +153,22 @@ export function PlayerController({
     clock.current?.advance(now, (drive, dt) => {
       if (held) {
         velocity.current = STILL;
-        steer.current = 0;
+        steer.current = steerStep(steer.current, { allowed: false, halfFov: 0, sensitivity: 0, dt }).state;
+        steerRate.current = 0;
         return;
       }
       if (drive.turn !== 0) look.current = { ...look.current, yaw: turnYaw(look.current.yaw, drive.turn, dt) };
-      // The cursor steers while walking forward; the eased rate adds to Q/R and decays when not allowed.
+      // Cursor movement steers while walking forward, adding to Q/R; it stops at once when not allowed.
       const prefs = controlSettingsStore.get();
-      const steering = steerAllowed({
-        enabled: prefs.mouseSteer, forward: drive.forward, aim: aim.current,
+      const allowed = steerAllowed({
+        enabled: prefs.mouseSteer, forward: drive.forward, aim: steer.current.prev,
         pointerLocked: !!document.pointerLockElement, panelsOpen: escapeLayers.hasOpen(),
       });
-      steer.current = smoothTurn(steer.current, steering && aim.current !== null ? steerRate(aim.current, prefs.lookSensitivity) : 0, dt);
-      if (steer.current !== 0) look.current = { ...look.current, yaw: look.current.yaw + steer.current * dt };
+      const halfFov = camera instanceof THREE.PerspectiveCamera ? halfHorizontalFov(camera.fov, camera.aspect) : 0;
+      const stepped = steerStep(steer.current, { allowed, halfFov, sensitivity: prefs.lookSensitivity, dt });
+      steer.current = stepped.state;
+      steerRate.current = dt > 0 ? stepped.turn / dt : 0;
+      if (stepped.turn !== 0) look.current = { ...look.current, yaw: look.current.yaw + stepped.turn };
       const dir = moveVector(drive.forward, drive.strafe, look.current.yaw);
       const speed = targetSpeed(drive);
       const step = travelStep(velocity.current, { x: dir.x * speed, z: dir.z * speed }, dt);
@@ -210,7 +216,7 @@ export function PlayerController({
         x: +g.position.x.toFixed(2), z: +g.position.z.toFixed(2), yaw: +look.current.yaw.toFixed(3),
         cx: +camera.position.x.toFixed(2), cy: +camera.position.y.toFixed(2), cz: +camera.position.z.toFixed(2),
         lookY: +camera.getWorldDirection(new THREE.Vector3()).y.toFixed(3),
-        zoom: zoomTarget, shownZoom: +shownZoom.current.toFixed(3), steer: +steer.current.toFixed(3),
+        zoom: zoomTarget, shownZoom: +shownZoom.current.toFixed(3), steer: +steerRate.current.toFixed(3),
       };
     }
 

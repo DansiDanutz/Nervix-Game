@@ -2,7 +2,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  bindMouseSteer, DEAD_ZONE, MAX_STEER_RATE, STEER_TAU, smoothTurn, steerAllowed, steerOffset, steerRate,
+  aimSteer, bindMouseSteer, DEAD_ZONE, halfHorizontalFov, MAX_GAP, MAX_STEER_RATE, NO_STEER, STEER_TAU, steerAllowed,
+  steerHeading, steerOffset, steerStep, type SteerState,
 } from "./mouseSteer.ts";
 import { KEY_TURN_RATE } from "./movement.ts";
 
@@ -19,36 +20,87 @@ test("the offset is the cursor's distance from the canvas centre in half-widths,
   assert.equal(steerOffset(500, { left: 0, width: 0 }), 0, "a collapsed canvas never steers");
 });
 
-test("inside the dead zone the rate is zero: a centred cursor walks straight", () => {
-  for (const x of [0, 0.05, -0.05, DEAD_ZONE, -DEAD_ZONE]) assert.equal(steerRate(x, 1), 0, `x ${x}`);
+const HALF_FOV = 0.75;
+const step = (s: SteerState, dt = 1 / 60, allowed = true, sensitivity = 1) => steerStep(s, { allowed, halfFov: HALF_FOV, sensitivity, dt });
+
+/** Hold the gate open for `seconds` at 60 fps; returns the total turn (rad, + = left) and the state. */
+function walk(s: SteerState, seconds: number, sensitivity = 1) {
+  let total = 0;
+  for (let i = 0; i < Math.round(seconds * 60); i++) {
+    const r = step(s, 1 / 60, true, sensitivity);
+    total += r.turn;
+    s = r.state;
+  }
+  return { total, state: s };
+}
+
+test("the horizontal half field of view follows the vertical fov and the aspect", () => {
+  close(halfHorizontalFov(90, 1), Math.PI / 4);
+  close(halfHorizontalFov(55, 16 / 9), Math.atan(Math.tan((27.5 * Math.PI) / 180) * (16 / 9)));
+  assert.equal(halfHorizontalFov(55, 0), 0, "a collapsed view never steers");
 });
 
-test("right of centre turns right (yaw decreases), left turns left, like a rightward drag", () => {
-  assert.ok(steerRate(0.3, 1) < 0);
-  assert.ok(steerRate(-0.3, 1) > 0);
-  close(steerRate(0.3, 1), -steerRate(-0.3, 1));
+test("inside the dead zone the heading is zero; outside it grows continuously to one at the edge", () => {
+  for (const x of [0, 0.02, -0.02, DEAD_ZONE, -DEAD_ZONE]) assert.equal(steerHeading(x), 0, `x ${x}`);
+  close(steerHeading(1), 1);
+  close(steerHeading(-1), -1);
+  assert.ok(steerHeading(DEAD_ZONE + 1e-6) < 1e-5, "no jump at the edge of the dead zone");
+  assert.ok(steerHeading(0.3) > steerHeading(0.2) && steerHeading(0.2) > 0);
 });
 
-test("further from centre turns faster, gently near the dead zone, up to the max at the edge", () => {
-  const rates = [0.15, 0.2, 0.4, 0.7, 1].map((x) => -steerRate(x, 1));
-  for (let i = 1; i < rates.length; i++) assert.ok(rates[i] > rates[i - 1], `${rates}`);
-  close(-steerRate(1, 1), MAX_STEER_RATE);
-  assert.ok(-steerRate(0.2, 1) < 0.15, `a little right is a gentle turn: ${-steerRate(0.2, 1)} rad/s`);
+test("only real cursor movement steers: the first aim, a rebase (drag release) and a resting cursor add no turn", () => {
+  const first = aimSteer(NO_STEER, 0.6, false);
+  assert.equal(first.gap, 0, "the cursor resting off centre when it first reports never turns");
+  assert.equal(walk(first, 2).total, 0, "walking with a still, off-centre cursor goes straight");
+  const released = aimSteer(aimSteer(first, null, false), 0.31, true);
+  assert.deepEqual(released, { prev: 0.31, gap: 0 }, "a drag release is the new neutral");
+  close(aimSteer(released, 0.31, false).gap, 0);
+});
+
+test("moving the cursor right while walking turns right toward the spot it points at, then settles", () => {
+  const s = aimSteer(aimSteer(NO_STEER, 0, false), 0.3, false);
+  close(s.gap, steerHeading(0.3));
+  const { total, state } = walk(s, 4);
+  close(total, -steerHeading(0.3) * HALF_FOV, 1e-3);
+  assert.equal(state.gap, 0, "converged: the cursor now points straight ahead");
+  assert.equal(step(state).turn, 0, "and held still, it never turns further");
+  const left = walk(aimSteer(aimSteer(NO_STEER, 0, false), -0.4, false), 4).total;
+  close(left, steerHeading(0.4) * HALF_FOV, 1e-3);
+});
+
+test("the turn is bounded by the cursor movement: further right turns further, never past half the view", () => {
+  const turn = (x: number) => -walk(aimSteer(aimSteer(NO_STEER, 0, false), x, false), 4).total;
+  assert.ok(turn(0.6) > 2 * turn(0.2), `${turn(0.6)} vs ${turn(0.2)}`);
+  let s = aimSteer(NO_STEER, -1, false);
+  for (let i = 0; i < 5; i++) s = aimSteer(aimSteer(s, 1, false), -1, true);
+  assert.ok(Math.abs(s.gap) <= MAX_GAP, "repeated swipes never bank more than half the view");
+  const back = aimSteer(aimSteer(aimSteer(NO_STEER, 0, false), 0.5, false), 0.3, false);
+  close(back.gap, steerHeading(0.3), 1e-9);
+});
+
+test("the turn eases out exponentially and never exceeds the max rate, scaled by look sensitivity", () => {
+  const s = aimSteer(aimSteer(NO_STEER, 0, false), 1, false);
+  const first = step(s, 1 / 60);
+  assert.ok(Math.abs(first.turn) <= MAX_STEER_RATE / 60 + 1e-12, `${first.turn}`);
   assert.ok(MAX_STEER_RATE < KEY_TURN_RATE, "never faster than the Q/R keys at sensitivity 1");
+  const fast = step(s, 1 / 60, true, 2);
+  assert.ok(Math.abs(fast.turn) > Math.abs(first.turn));
+  assert.equal(step(s, 1 / 60, true, 0).turn, 0, "sensitivity 0 never steers");
+  const small = aimSteer(aimSteer(NO_STEER, 0, false), 0.1, false);
+  close(step(small, 0.01).turn, -small.gap * HALF_FOV * (1 - Math.exp(-0.01 / STEER_TAU)));
+  assert.equal(step(s, 0).turn, 0, "no time, no turn");
 });
 
-test("the look sensitivity setting scales the turn rate", () => {
-  close(steerRate(0.5, 2), 2 * steerRate(0.5, 1));
-  assert.equal(steerRate(0.5, 0), 0);
+test("when steering is not allowed (W up, setting off, panel open) the turn stops at once and the gap is dropped", () => {
+  const s = aimSteer(aimSteer(NO_STEER, 0, false), 0.8, false);
+  const stopped = step(s, 1 / 60, false);
+  assert.equal(stopped.turn, 0);
+  assert.deepEqual(stopped.state, { prev: 0.8, gap: 0 }, "no banked turn when walking resumes");
+  assert.equal(walk(stopped.state, 1).total, 0);
 });
 
-test("the turn rate eases toward its target with time constant STEER_TAU, frame-rate independently", () => {
-  close(smoothTurn(0, 1, STEER_TAU), 1 - Math.exp(-1));
-  let a = 0;
-  for (let i = 0; i < 6; i++) a = smoothTurn(a, 1, 1 / 60);
-  close(a, smoothTurn(0, 1, 0.1), 1e-9);
-  assert.equal(smoothTurn(0.5, 0, 0), 0.5, "no time, no change");
-  assert.equal(smoothTurn(1e-6, 0, 1 / 60), 0, "a vanishing tail snaps to zero");
+test("the cursor leaving the world clears the aim and the gap", () => {
+  assert.deepEqual(aimSteer(aimSteer(aimSteer(NO_STEER, 0, false), 0.5, false), null, false), NO_STEER);
 });
 
 test("steering applies only when walking forward, enabled, with an aim and nothing else owning the mouse", () => {
@@ -81,15 +133,21 @@ class Target {
   }
 }
 
+/** R3F's outer canvas wrapper: drei <Html> labels (door labels, chat bubbles) are portalled into it. */
+const label = { kind: "door label" };
+const layer = { contains: (t: unknown) => t === label };
+const inner = { parentElement: layer };
+
 function rig() {
-  const canvas = Object.assign(new Target(), { getBoundingClientRect: () => ({ left: 0, width: 1000 }) });
+  const canvas = Object.assign(new Target(), { parentElement: inner, getBoundingClientRect: () => ({ left: 0, width: 1000 }) });
   const win = new Target();
   const doc = Object.assign(new Target(), { visibilityState: "visible" });
   const aims: (number | null)[] = [];
-  const unbind = bindMouseSteer(canvas as never, win as never, doc as never, (a) => aims.push(a));
+  const rebases: boolean[] = [];
+  const unbind = bindMouseSteer(canvas as never, win as never, doc as never, (a, rebase) => { aims.push(a); rebases.push(rebase); });
   const move = (clientX: number, extra: Record<string, unknown> = {}) =>
     win.emit("pointermove", { target: canvas, pointerType: "mouse", clientX, buttons: 0, movementX: 1, movementY: 0, ...extra });
-  return { canvas, win, doc, aims, unbind, move };
+  return { canvas, win, doc, aims, rebases, unbind, move };
 }
 
 test("a mouse move over the canvas reports the offset; no aim before the first move", () => {
@@ -97,6 +155,19 @@ test("a mouse move over the canvas reports the offset; no aim before the first m
   assert.deepEqual(r.aims, []);
   r.move(600);
   close(r.aims.at(-1)!, 0.2);
+  assert.equal(r.rebases.at(-1), false, "a move is real cursor movement");
+});
+
+test("an in-world label over the canvas (a merchant door label) is still the world, also when the cursor slides onto it", () => {
+  const r = rig();
+  r.move(600);
+  r.canvas.emit("pointerleave", { pointerType: "mouse", relatedTarget: label });
+  close(r.aims.at(-1)!, 0.2, 1e-9);
+  r.move(945, { target: label });
+  close(r.aims.at(-1)!, 0.89, 1e-9);
+  assert.equal(r.rebases.at(-1), false, "the move onto the label keeps steering");
+  r.canvas.emit("pointerleave", { pointerType: "mouse", relatedTarget: {} });
+  assert.equal(r.aims.at(-1), null, "leaving for the HUD clears it");
 });
 
 test("hovering the HUD, a touch or pen, a held button and a zero-movement layout move give no aim", () => {
@@ -113,6 +184,7 @@ test("hovering the HUD, a touch or pen, a held button and a zero-movement layout
   assert.equal(r.aims.at(-1), null, "a held button is a drag-look");
   r.win.emit("pointerup", { target: r.canvas, pointerType: "mouse", clientX: 800, buttons: 0 });
   close(r.aims.at(-1)!, 0.6, 1e-9);
+  assert.equal(r.rebases.at(-1), true, "the drag release point is the new neutral, not a steer");
   const before = r.aims.length;
   r.move(900, { movementX: 0, movementY: 0 });
   assert.equal(r.aims.length, before, "a synthetic move after a layout change (no movement) is ignored");
