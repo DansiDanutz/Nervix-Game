@@ -64,8 +64,14 @@ const SPAWN_LOOK = { yaw: Math.PI / 2, pitch: VIEW.exterior.pitch };
 const FOV_Y = (55 * Math.PI) / 180;
 const ASPECT = 16 / 9;
 const AVATAR = { radius: AVATAR_RADIUS, height: AVATAR_HEIGHT };
-/** The avatar fills at most this share of the frame height (A01 review: compass star and cafe stay clear). */
-const AVATAR_MAX_FRAME_HEIGHT = 0.31;
+/**
+ * The avatar fills at most this share of the frame height. It was 0.31 for the 1.17 m pawn; the
+ * player is the 1.8 m skinned K1 figure (what production builds always drew; dev fell back to the
+ * pawn through the StrictMode mixer crash), about 0.5 of the frame. The A01 constraints that
+ * matter are asserted below and on the GPU: left third, below the horizon, clear of the fountain
+ * (and in e2e/arrival.spec.ts of the cafe awning), with the first-frame A01 score at its floor.
+ */
+const AVATAR_MAX_FRAME_HEIGHT = 0.5;
 
 const sub = (a: Vec3, b: Vec3): Vec3 => ({ x: a.x - b.x, y: a.y - b.y, z: a.z - b.z });
 const dot = (a: Vec3, b: Vec3) => a.x * b.x + a.y * b.y + a.z * b.z;
