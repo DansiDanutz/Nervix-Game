@@ -78,7 +78,7 @@ process environment: node loads OpenSSL before it reads `--env-file`.
   env/                               root:_nervixdemo 750: api.env, web.env (640)
   backup/                            root 700: launchagents/ (what rollback restores), launchagents-<stamp>/,
                                      daemons-<stamp>/, upgrade-<stamp>/ (daemon plists and env files before an upgrade),
-                                     env-<stamp>/ (the env files a failed first install wrote)
+                                     env-<stamp>/ (the env files a failed first install left in env/)
 /Library/LaunchDaemons/com.nervix.world.demo-{pg,api,web,pf}.plist
 ```
 
@@ -135,7 +135,7 @@ and remove everything afterwards. They never connect to the shared cluster or th
 | `sandbox.test.mjs` | (a) no read of `~/.zshrc`, `/Users`, `/Users/Shared`, the checkout, outside files, `/opt/homebrew/var`, and no `stat`/`existsSync` there; (b) no connect to `/tmp/.s.PGSQL.5432`, `127.0.0.1:5432`, `::1:5432`, 8787, 18787, nor to port 443 on any of this host's own addresses or 1.1.1.1, nor DNS (TCP and UDP 53); (c) no `/bin/sh`, no shell, no child node; (d) reads the release (also via `current`) and `env/`, writes `state/`, binds the two ports, web reaches API, connects to its own socket; the sandboxed Postgres has no TCP, peer-only hba, and cannot `COPY TO PROGRAM` or read `/Users` |
 | `e2e.test.mjs` | `GET /`, `/health`, `/api/health`, signup through the proxy, and the installers' full health check |
 | `db.test.mjs` | pg-init idempotence and settings; pg-init as the installer runs it (sandboxed): a working cluster, and a module the demo injects into `postgresql.conf` during `initdb` (a racer appends `shared_preload_libraries`). A control shows that unsandboxed it lists `/Users` and connects to a unix socket and a TCP port outside `state/`; sandboxed it still loads but gets none of them. `--no-initdb` refuses a missing cluster; migrate-db copy, locale, row-count check, read-only source, refusal, forward only |
-| `recovery.test.mjs` (`harness.mjs`) | The real `install-isolated.sh` and `rollback-isolated.sh` on a temp prefix, with shims for `launchctl`, `sudo`, `id -u`, `dscl`, `lsof`, `chown`, `install`, `pfctl` and `psql` (only paths, ports, user and retries in a copy of `config.sh` are rewritten). Upgrade failing at `wait_pg` or at the pf check: env files, demo-pg and demo-pf plists come back, demo-pg restarts on its old plist, api/web are never stopped. Upgrade without `PG_VERSION`: stops, no initdb, nothing stopped. First install failing at the pf check: demo-pg and demo-pf removed, anchor flushed, `current` removed, the env files moved to `backup/env-<stamp>/`, the agents untouched. First install failing at step 6 with the demo ports taken (`lsof` shim reports a pid): the agents' plists are back in `~/Library/LaunchAgents` and bootstrapped, the env files are in `backup/env-<stamp>/`, and the exit is non-zero with the "LaunchAgents restored" message. Leftover daemons booted out before initdb. Rollback: a failing shared migration still brings the agents back (warning); `--no-migrate` runs no `psql` |
+| `recovery.test.mjs` (`harness.mjs`) | The real `install-isolated.sh` and `rollback-isolated.sh` on a temp prefix, with shims for `launchctl`, `sudo`, `id -u`, `dscl`, `lsof`, `chown`, `install`, `pfctl` and `psql` (only paths, ports, user and retries in a copy of `config.sh` are rewritten). Upgrade failing at `wait_pg` or at the pf check: env files, demo-pg and demo-pf plists come back, demo-pg restarts on its old plist, api/web are never stopped. Upgrade without `PG_VERSION`: stops, no initdb, nothing stopped. First install failing at the pf check: demo-pg and demo-pf removed, anchor flushed, `current` removed, the env files moved to `backup/env-<stamp>/`, the agents untouched. First install failing inside the first `write_env` (`chown` shim fails): env files left by an earlier failed install go to `backup/env-<stamp>/`, the temp file is removed, `env/` is empty. First install failing at step 6 with the demo ports taken (`lsof` shim reports a pid): the agents' plists are back in `~/Library/LaunchAgents` and bootstrapped, the env files are in `backup/env-<stamp>/`, and the exit is non-zero with the "LaunchAgents restored" message. Leftover daemons booted out before initdb. Rollback: a failing shared migration still brings the agents back (warning); `--no-migrate` runs no `psql`; a re-run while the agents hold the ports (`lsof` reports a pid only while an agent is loaded) boots them out first, migrates, health-checks and completes; busy ports with a failed bootstrap say so in the error |
 | `restore-data.test.mjs` | The reverse copy against an unsandboxed trust-auth stand-in for the shared cluster. A control shows that a plain `pg_dump \| pg_restore` runs the demo's `CHECK (f())` program as superuser. restore-data runs nothing, brings back only data into the trusted schema (sequences included), keeps the old copy, and leaves the restore role owning nothing. It rejects a full dump (FUNCTION/CONSTRAINT entries), a superuser restore role and a ledger mismatch |
 | `pf.test.mjs` | The rules parse with the real `pfctl -n` and match the config ports; load/check/unload against a fake pfctl |
 | `plists.test.mjs` | `plutil -lint`, UserName/GroupName, KeepAlive, sandbox-exec wrapper and its parameters, ports, env file, launcher waits, logs in `state/logs`, no `/Users` or 5432 |
@@ -195,14 +195,16 @@ not with the exit status. Any failure or signal before that recovers:
   back; a daemon whose plist this run replaced is booted out and started again on the saved one, and the
   installer waits for demo-pg. The API and web daemons were never stopped. First install: the demo-pg and
   demo-pf daemons are booted out and their plists removed, the pf anchor is flushed, `current` is
-  removed and the env files this run wrote move to `backup/env-<stamp>/`, so no root job and no
+  removed, `api.env` and `web.env` (this run's, or an earlier failed install's) move to
+  `backup/env-<stamp>/` and a half-written `.<name>.env.<pid>` is removed, so no root job and no
   `env/` file is left behind; the LaunchAgents kept serving. pf itself stays enabled if
   `pf-anchor.sh load` turned it on (`pfctl -E`), which with the stock `/etc/pf.conf` blocks nothing else;
-- first install, from step 6: the env files this run wrote move to `backup/env-<stamp>/`, then
+- first install, from step 6: the env files move to `backup/env-<stamp>/` the same way, then
   `rollback-isolated.sh --no-migrate` (the LaunchAgents come back; nothing is written to the shared
   cluster, since the checkout's migrations may be what failed). The agents come back even when the
   demo ports are still taken (the usual step 6 failure): the rollback restores and bootstraps them
-  first, then fails naming the pid that holds the port; stop it and re-run the rollback;
+  first, then fails naming the pid that holds the port; stop it and re-run the rollback (it boots
+  the owner's own agents out before its port check, so their KeepAlive restart does not block it);
 - upgrade, from step 6: the previous ISOLATED release comes back. Its daemon plists and env files
   (saved to `backup/upgrade-<stamp>/`) are restored, `current` points at it again, and the daemons
   are restarted and health-checked. It never falls back to the unsandboxed LaunchAgents. Migrations
@@ -225,8 +227,11 @@ run that checkout's code, as `install.sh` would): unlike the install, a plain ro
 cluster. A failing migration is a warning and never keeps the agents down; fix it and re-run the rollback.
 A port still taken by another process once the daemons are out does not keep them down either: the
 agents are restored and bootstrapped, then the rollback exits non-zero ("LaunchAgents restored and
-bootstrapped, but the demo ports were still taken", the pid on the line before), with no migration
-and no health check; stop that process and re-run it.
+bootstrapped, but the demo ports were still taken", the pid on the line before; "restored (bootstrap
+failed; they start at the next login)" when `launchctl bootstrap` failed), with no migration and no
+health check; stop that process and re-run it. A re-run boots the owner's agents out before it checks
+the ports (they are KeepAlive and hold the ports by then), so only another process counts as busy and
+a re-run, also after a successful rollback, completes.
 `--no-migrate` skips that (the installer's own recovery passes it).
 
 Data written after the migration (signups, sessions, chat) lives only in the demo cluster. A plain
