@@ -1,0 +1,72 @@
+{
+  "generated": "2026-11-28",
+  "question": "Does SSR, GTAO or bloom strength/radius make the WebGPU Ultra first frame (floor 0.2338) score below WebGL High (0.2371)?",
+  "gl": "metal",
+  "backend": "webgpu",
+  "tier": "ultra",
+  "size": [
+    1672,
+    941
+  ],
+  "defaults": {
+    "bloom": {
+      "strength": 1,
+      "radius": 0.7,
+      "threshold": 1.919
+    },
+    "ssrIntensity": 0.85,
+    "aoBlend": 0.439
+  },
+  "method": "First settled frame of a fresh player (as first-frame-quality.spec.ts), then the DEV __nervixPost uniforms changed in place. Paired design: base and variant screenshots alternate 300 ms apart, 5 pairs per variant, because walkers moving through the square shift the score by about +-0.002 between captures (base ranged 0.2316-0.2358 in one run).",
+  "pairedScoreDelta": {
+    "ssr0": {
+      "mean": 0.0005,
+      "pairs": [
+        0.0002,
+        -0.0003,
+        0.0012,
+        -0.0002,
+        0.0015
+      ]
+    },
+    "ao0": {
+      "mean": 0.0018,
+      "pairs": [
+        0.0022,
+        0.002,
+        0.0015,
+        0.0023,
+        0.0011
+      ]
+    },
+    "ssr0_ao0": {
+      "mean": 0.0017,
+      "pairs": [
+        0.0005,
+        0.0028,
+        0.0004,
+        0.0027,
+        0.0023
+      ]
+    },
+    "bs1.25": {
+      "mean": 0.0016,
+      "pairs": [
+        0.0014,
+        0.0021,
+        0.001,
+        0.0014,
+        0.0021
+      ]
+    }
+  },
+  "unpairedBloomSweep": {
+    "bloomGL": 0.2254,
+    "bloom075": 0.2302,
+    "bloom1r045": 0.2319,
+    "bloom125": 0.2375,
+    "bloom0": 0.2177
+  },
+  "verdict": "No change. SSR off: +0.0005 (noise; it only touches the pool). GTAO off: +0.0018 but it only lightens the arcade and drops contact shading, not better by eye. Stronger bloom (1.25): +0.0016, the haze direction the baseline notes forbid. WebGL-like bloom (0.55/0.45) or none scores lower (0.2254, 0.2177). The 0.0033 gap to WebGL is the size of the walker-timing noise; the webgpu floor is unchanged.",
+  "crops": "docs/evidence/fx/webgpu-post-variants-crops.png"
+}
