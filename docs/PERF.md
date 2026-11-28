@@ -60,8 +60,62 @@ are ignored):
 
 ## Crowd rendering (C6) — budget, 2026-11-28
 
-Status: logic and components written and unit-tested; **not yet mounted and not yet measured**. The
-GPU numbers below are the budget the C6 E2E (`app/e2e/crowd.spec.ts`, unrun) must confirm and record.
+Status: **mounted and measured.** `RemoteCrowd` is mounted in `scene/SceneView.tsx`. The C6 E2E
+(`app/e2e/crowd.spec.ts`) passed in every recorded run, with 100 bots in the plaza room:
+
+| Run (log in `docs/evidence/slice/`) | View | FPS | Total | Full | Impostor | Labels | Shadow casters |
+|---|---|---|---|---|---|---|---|
+| `e2e-w5-green.log` | desktop 1280×800 | 60.4 | 100 | 30 | 70 | 12 | 8 |
+| `e2e-w5-green.log` | mobile emulation 390×844 @2x | 60.2 | 100 | 30 | 70 | 12 | 8 |
+| `e2e-merge-main-green.log` | desktop | 60.3 | 100 | 30 | 70 | 12 | 8 |
+| `e2e-merge-main-green.log` | mobile emulation | 60.3 | 100 | 30 | 70 | 12 | 8 |
+| `e2e-zoom-green.log` | desktop | 60.3 | 100 | 30 | 70 | 12 | 8 |
+| `e2e-zoom-green.log` | mobile emulation | 60.3 | 100 | 30 | 70 | 12 | 8 |
+
+Screenshots: `crowd-labelled-desktop.png`, `crowd-labelled-mobile.png`.
+
+How to read it:
+- Every tier sits exactly on its cap (30 full, 12 labels, 8 shadow casters), and full + impostor = total.
+- FPS is the vsync cap. These runs used the GPU (Metal) path: the post chain only mounts on a hardware
+  GPU, and its output pass is what produced the `calls: 1` readings below. SwiftShader runs the
+  district at 22–27 FPS.
+- "Mobile emulation" is a phone-sized viewport with touch on the Mac Studio's GPU. It is **not** a phone
+  measurement, so it does not settle the mobile frame-rate floor (decision D14).
+
+### Crowd draw calls, measured 2026-11-28
+
+The runs above report `calls: 1, triangles: 1`, which is not a measurement. The hook read
+`renderer.info` after the frame's last render pass: the EffectComposer output pass in
+`scene/ArrivalAmbientOcclusion.tsx`, which draws one full-screen triangle. The hook now counts real
+draws. `world/drawCounter.ts` wraps each crowd object's `onAfterRender`/`onAfterShadow`, and
+`renderer.info` accumulates over the whole frame in DEV (`autoReset` off, reset once per frame).
+
+Run `e2e-crowd-calls-green.log` (GPU, 100 bots, the full suite 67 passed / 3 skipped):
+
+| View | FPS | Crowd main-pass calls | Crowd shadow calls | Whole-frame calls | Whole-frame triangles |
+|---|---|---|---|---|---|
+| desktop 1280×800 | 60.3 | 96 | 12 | 2,920 | 717,440 |
+| mobile emulation 390×844 @2x | 60.3 | 90 | 12 | 2,524 | 666,188 |
+
+Where the 96 desktop crowd calls come from (one-off per-object breakdown over two frames):
+
+| Objects | Count | Passes | Calls per frame |
+|---|---|---|---|
+| Instanced parts (near 6, mid 6) and the impostor | 13 meshes | 2 (scene pass + GTAO normal pass) | 26 |
+| Contact-shadow decals (`RemoteCrowdShadows.tsx`) | 30 meshes, one per full-detail figure | 2 | 60 |
+| Name labels (sprites) | 10 of 12 drawn (frustum-culled) | 1 | 10 |
+| Shadow maps: near parts | 6 meshes | 2 shadow maps | 12 (shadow) |
+
+How it compares with the design budget below:
+- **The crowd is bounded**, since none of these numbers grows with the room. `crowd.spec.ts` now asserts
+  `crowdCalls ≤ 2 × (13 + 30) + 12 = 98` and `crowdShadowCalls ≤ 2 × 6 = 12` with 100 bots.
+- **The original "at most 25" budget left out two costs.** Every mesh is drawn twice under the post
+  chain, and the contact-shadow decals are one mesh each. The decals are 60 of the 96 calls. Instancing
+  them (one mesh, 30 instances) would bring the crowd to about 2 × 14 + 12 = 40.
+- **The crowd is 3% of the frame.** The frame itself is about 2,900 calls, roughly 1,460 per main pass.
+  The scene, not the crowd, is the draw-call cost to address in V4 (draw-call budget, instancing).
+
+The budget below is what the code was designed to hold. The measured numbers above take precedence.
 
 Code: `app/src/world/remoteCrowd.ts` (pure: interpolation and LOD plan, 21 unit tests) and
 `app/src/world3d/RemoteCrowd.tsx` with `RemoteCrowdParts.tsx` and `RemoteCrowdLabels.tsx` (three.js).
@@ -87,7 +141,9 @@ Level of detail, decided every frame from the camera position, nearest first:
 | Labels | full-detail players within 15 m, at most 12 | 1 sprite each (canvas text, one texture per name) | — |
 
 - Thresholds hold a 1 m hysteresis, so a player standing on a boundary does not flicker between tiers.
-- **Crowd draw calls are bounded: at most 13 meshes + 12 labels = 25**, whatever the room size (cap 200),
+- **Crowd draw calls are bounded: at most 13 meshes + 12 labels = 25** per pass in the original design,
+  whatever the room size (cap 200). Measured, it is 96 per frame, from two passes plus the
+  contact-shadow decals (see "Crowd draw calls, measured" above),
   plus 6 shadow-pass calls for the near set. The old `RemotePlayers.tsx` drew 8 meshes per player with
   their own geometry and materials, all casting shadows: 800 calls (and 600 shadow calls) at 100 players.
 - Geometry and materials are shared: 7 geometries and 7 materials for the whole crowd, plus one label
@@ -99,15 +155,15 @@ Level of detail, decided every frame from the camera position, nearest first:
 Not covered here: skinned animation for the nearest players is C7 (it replaces the near tier); bandwidth
 headroom (interest management, quantised positions) is still the open C4 note above.
 
-To measure (after the lead mounts it): `PW_GL=metal ... pnpm exec playwright test e2e/crowd.spec.ts`.
+To re-measure: `PW_GL=metal ... pnpm exec playwright test e2e/crowd.spec.ts`.
 It prints `[crowd] {...}` lines (fps, calls, triangles and tier counts) for desktop and mobile emulation
 and writes `docs/evidence/slice/crowd-labelled-{desktop,mobile}.png`. `calls` is read from
 `renderer.info` in the frame loop, so it is the previous frame's last render pass; if post-processing
 renders several passes, read it as a lower bound.
 
-### Skinned avatar (C7) — budget, not measured, 2026-11-28
+### Skinned avatar (C7) — budget, mounted, not measured separately, 2026-11-28
 
-- `world3d/SkinnedAvatar.tsx` (unmounted) draws the K1 pedestrian (`kits/k1/k1_pedestrian.glb`, about 2.5–3.4k
+- `world3d/SkinnedAvatar.tsx` (mounted for the local player through `player/LocalAvatar.tsx`) draws the K1 pedestrian (`kits/k1/k1_pedestrian.glb`, about 2.5–3.4k
   triangles per preset, 18 joints) with one `AnimationMixer` per avatar and three always-playing actions
   (idle, walk, run) whose weights come from `world/locomotion.ts`. CPU cost is one mixer update per avatar
   per frame; the GLB is loaded once (`useGLTF` cache) and cloned per avatar with `SkeletonUtils.clone`. The
@@ -125,7 +181,7 @@ renders several passes, read it as a lower bound.
   8 m), the rest stay on the C6 instanced parts and impostors. That is at most 45 extra calls.
 - To measure after mounting: read `__nervixCrowd.calls` with and without the skinned near tier.
 
-### Fixture walkers and merchant NPCs (C8) — budget, not measured, 2026-11-28
+### Fixture walkers and merchant NPCs (C8) — budget, mounted, not measured separately, 2026-11-28
 
 - `server/scripts/fixture-walkers.mjs` (DEMO only) adds at most 8 presence sockets (default 6) moving at 5 Hz
   at 1.4 m/s: about 30 moves per second into the plaza room, well inside the C4 load runs above (100 bots at
@@ -135,7 +191,7 @@ renders several passes, read it as a lower bound.
 - Guard limitation: the slice / live-payments / production checks read the walker's own environment; the
   server's `/health` only reports the hard-coded `DEMO_MODE`. Run the walkers from the server's shell
   environment until `/health` reports the server's real payment mode and NODE_ENV.
-- `world3d/MerchantNpcs.tsx` (unmounted) draws one idle K1 skinned NPC per street house with a manifest plot
+- `world3d/MerchantNpcs.tsx` (mounted in `scene/SceneView.tsx`) draws one idle K1 skinned NPC per street house with a manifest plot
   (7 directory houses today, 6 on the street) plus one two-line label sprite each: 3–5 calls per NPC, so
   about 36 calls with 6 street NPCs. NPCs stand inside their houses, so most are occluded from the plaza;
   if the budget is tight the scene wave can mount them only near the player or only inside the house room

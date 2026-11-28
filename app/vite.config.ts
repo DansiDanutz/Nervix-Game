@@ -17,10 +17,33 @@ export function apiTarget(env: Record<string, string | undefined>, command: Comm
   return "";
 }
 
+const THREE_ENTRIES = [
+  "three",
+  "three/webgpu",
+  "three/tsl",
+  "three/examples/jsm/tsl/display/GTAONode.js",
+  "three/examples/jsm/tsl/display/SSRNode.js",
+  "three/examples/jsm/tsl/display/BloomNode.js",
+  "three/examples/jsm/tsl/display/TRAANode.js",
+  "three/examples/jsm/tsl/display/FXAANode.js",
+  "three/examples/jsm/postprocessing/EffectComposer.js",
+  "three/examples/jsm/postprocessing/RenderPass.js",
+  "three/examples/jsm/postprocessing/GTAOPass.js",
+  "three/examples/jsm/postprocessing/UnrealBloomPass.js",
+  "three/examples/jsm/postprocessing/OutputPass.js",
+  "three/examples/jsm/postprocessing/ShaderPass.js",
+  "three/examples/jsm/utils/SkeletonUtils.js",
+  "@react-three/fiber",
+  "@react-three/drei",
+];
+
 export default defineConfig(({ command }) => {
   const target = apiTarget(process.env, command);
   return {
     plugins: [react()],
+    // Pre-bundle every three entry the app imports in one pass, so the lazily loaded WebGPU kit
+    // (src/render/webgpu) shares three's core with the WebGL path instead of a second copy.
+    optimizeDeps: { include: THREE_ENTRIES },
     server: {
       port: 5173,
       // xfwd: changeOrigin rewrites Host to the API's own, so the API can tell

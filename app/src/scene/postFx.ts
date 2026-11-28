@@ -59,6 +59,12 @@ export function fxPlan(tier: RenderTier, level: number): FxPlan {
   return FX_LEVELS[Math.min(Math.max(0, Math.floor(level)), FX_LEVELS.length - 1)];
 }
 
+/** The guard's plan limited by the quality tier's post settings (qualityTier.ts). */
+export function capPlan(plan: FxPlan, tier: Pick<FxPlan, "ao" | "aoSamples" | "bloom">): FxPlan {
+  const ao = plan.ao && tier.ao;
+  return { ao, aoSamples: ao ? Math.min(plan.aoSamples, tier.aoSamples) : 0, bloom: plan.bloom && tier.bloom };
+}
+
 /** Frame-rate floor for the arrival at 1280x720 (V2 budget). */
 export const MIN_FPS = 50;
 /** Ignore the first seconds: shader compilation and GLB upload hitch. */
@@ -104,3 +110,18 @@ export function bloomThreshold(sunIntensity: number, hemisphereIntensity: number
 }
 /** UnrealBloomPass strength and radius (it downsamples internally from half resolution). */
 export const BLOOM = Object.freeze({ strength: 0.55, radius: 0.45 });
+/**
+ * WebGPU bloom (TSL BloomNode): its mip chain weights the wide levels less than UnrealBloomPass, so
+ * the same strength and radius gave lamps no halo; it runs stronger and wider. The threshold is the
+ * WebGL one (bloomThreshold, above the sunlit-diffuse peak): a cap at 1 bloomed the lit paving into
+ * a haze that lowered contrast while it raised the A01 histogram score.
+ */
+const WEBGPU_BLOOM_SHAPE = Object.freeze({ strength: 1, radius: 0.7 });
+export interface BloomSettings {
+  strength: number;
+  radius: number;
+  threshold: number;
+}
+export function webgpuBloom(threshold: number): Readonly<BloomSettings> {
+  return Object.freeze({ ...WEBGPU_BLOOM_SHAPE, threshold });
+}

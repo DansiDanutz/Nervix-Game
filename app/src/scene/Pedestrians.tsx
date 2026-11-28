@@ -3,7 +3,7 @@ import { useFrame, useThree } from "@react-three/fiber";
 import { useGLTF } from "@react-three/drei";
 import * as THREE from "three";
 import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
-import { renderTier, rendererName } from "./renderTier";
+import { gpuTierOf } from "../render/gpuTier";
 import { PLAZA_WALKERS, clearWalkers, parseK1, samplePath, visibleNodes, type K1Kit, type WalkerPlan } from "./plazaWalkers";
 import type { PlazaLayout } from "./slice";
 import { ContactShadow } from "./ContactShadow";
@@ -123,7 +123,7 @@ class PedestrianBoundary extends Component<{ children: ReactNode }, { failed: bo
 /** Mounts the cast on GPU renderers once the kit manifest has loaded. */
 export function Pedestrians({ plaza }: { plaza: PlazaLayout }) {
   const gl = useThree((s) => s.gl);
-  const tier = useMemo(() => renderTier(rendererName(gl.getContext())), [gl]);
+  const tier = useMemo(() => gpuTierOf(gl), [gl]);
   const kit = useKit();
   const cast = useMemo(() => clearWalkers(PLAZA_WALKERS, plaza.obstacles, plaza.bounds), [plaza.obstacles, plaza.bounds]);
   if (tier !== "gpu" || !kit) return null;

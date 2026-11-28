@@ -7,7 +7,7 @@
  * the baked arrival square one contact-shadow decal per full-detail figure (RemoteCrowdShadows.tsx).
  * Positions update in the render loop; React re-renders only when the presence list changes.
  */
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, type RefObject } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import type { RemotePlayer } from "../net/presenceCore";
@@ -18,15 +18,58 @@ import {
 } from "./RemoteCrowdParts";
 import { CrowdLabels } from "./RemoteCrowdLabels";
 import { CrowdContactShadows, placeContactShadows, type ShadowSlots } from "./RemoteCrowdShadows";
+import { createDrawCounter, type DrawCounts } from "../world/drawCounter";
 
 /** DEV hook refresh interval for E2E (ms). */
 const DEBUG_EVERY_MS = 500;
 
-/** DEV-only test hook (E2E crowd.spec.ts): tier counts and the renderer's draw calls. */
-function publishDebug(plan: CrowdPlan, gl: THREE.WebGLRenderer): void {
-  if (!import.meta.env?.DEV) return;
+type FrameDraws = Readonly<{ crowd: DrawCounts; calls: number; triangles: number }>;
+
+/**
+ * DEV-only test hook (E2E crowd.spec.ts): tier counts and the last whole frame's draws.
+ * `crowdCalls`/`crowdShadowCalls` are the crowd's own draws over every pass of the frame;
+ * `frameCalls`/`frameTriangles` are the whole frame (all passes, the shadow maps included).
+ */
+function publishDebug(plan: CrowdPlan, draws: FrameDraws): void {
   const stats = crowdStats(plan);
-  (window as unknown as Record<string, unknown>).__nervixCrowd = Object.freeze({ ...stats, calls: gl.info.render.calls, triangles: gl.info.render.triangles });
+  (window as unknown as Record<string, unknown>).__nervixCrowd = Object.freeze({
+    ...stats,
+    crowdCalls: draws.crowd.main,
+    crowdShadowCalls: draws.crowd.shadow,
+    frameCalls: draws.calls,
+    frameTriangles: draws.triangles,
+  });
+}
+
+const isDrawable = (o: THREE.Object3D): boolean =>
+  (o as THREE.Mesh).isMesh === true || (o as THREE.Sprite).isSprite === true;
+
+/**
+ * DEV only: counts the frame that has just been drawn. Runs in useFrame, before this frame renders,
+ * so it reads the previous frame. renderer.info is accumulated over the whole frame (autoReset off)
+ * instead of being cleared by every pass of the post chain.
+ */
+function useFrameDraws(root: RefObject<THREE.Group | null>): () => FrameDraws | null {
+  const gl = useThree((s) => s.gl);
+  const counter = useMemo(createDrawCounter, []);
+  useEffect(() => {
+    if (!import.meta.env?.DEV) return undefined;
+    const previous = gl.info.autoReset;
+    gl.info.autoReset = false;
+    gl.info.reset();
+    return () => {
+      gl.info.autoReset = previous;
+    };
+  }, [gl]);
+  return () => {
+    if (!import.meta.env?.DEV) return null;
+    root.current?.traverse((o) => {
+      if (isDrawable(o)) counter.attach(o);
+    });
+    const draws = Object.freeze({ crowd: counter.take(), calls: gl.info.render.calls, triangles: gl.info.render.triangles });
+    gl.info.reset();
+    return draws;
+  };
 }
 
 function PartSet({ parts, shadow, meshes }: { parts: readonly CrowdPart[]; shadow: boolean; meshes: (THREE.InstancedMesh | null)[] }) {
@@ -55,7 +98,8 @@ function PartSet({ parts, shadow, meshes }: { parts: readonly CrowdPart[]; shado
 
 /** Other players. Presence already excludes this player and anyone outside the current place. */
 export function RemoteCrowd({ players }: { players: readonly RemotePlayer[] }) {
-  const gl = useThree((s) => s.gl);
+  const root = useRef<THREE.Group | null>(null);
+  const frameDraws = useFrameDraws(root);
   const parts = useMemo(createCrowdParts, []);
   const impostor = useMemo(createImpostor, []);
   const colours = useMemo(createPresetColours, []);
@@ -97,20 +141,21 @@ export function RemoteCrowd({ players }: { players: readonly RemotePlayer[] }) {
   );
 
   useFrame(({ camera }) => {
+    const draws = frameDraws();
     const now = performance.now();
     const next = planCrowd(crowd.current, now, { x: camera.position.x, z: camera.position.z }, plan.current);
     plan.current = next;
     writeCrowd(next, parts, { near: near.current, mid: mid.current, impostor: far.current }, colours);
     placeContactShadows(shadowSlots.current, next);
     labels.current?.update(next);
-    if (now - lastDebug.current >= DEBUG_EVERY_MS) {
+    if (draws && now - lastDebug.current >= DEBUG_EVERY_MS) {
       lastDebug.current = now;
-      publishDebug(next, gl);
+      publishDebug(next, draws);
     }
   });
 
   return (
-    <group name="remote_crowd">
+    <group ref={root} name="remote_crowd">
       <PartSet parts={parts} shadow meshes={near.current} />
       <PartSet parts={parts} shadow={false} meshes={mid.current} />
       <instancedMesh

@@ -7,12 +7,14 @@ import { GTAOPass } from "three/examples/jsm/postprocessing/GTAOPass.js";
 import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
 import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
 import { agxOutputPass } from "./agxToneMapping";
-import { renderTier, rendererName, type RenderTier } from "./renderTier";
-import { BLOOM, FPS_GUARD_START, bloomThreshold, fxPlan, stepFpsGuard, type FpsGuard } from "./postFx";
-import { aoBlendFor } from "./bakedLighting";
+import { BLOOM, FPS_GUARD_START, bloomThreshold, capPlan, fxPlan, stepFpsGuard, type FpsGuard } from "./postFx";
+import { gpuTierOf } from "../render/gpuTier";
+import { isNodeRenderer } from "../render/nodeKit";
+import { useQuality } from "../render/qualityStore";
+import type { PostSettings } from "../render/qualityTier";
+import { WebGpuPost } from "../render/WebGpuPost";
 import { arrivalRig } from "./arrivalLighting";
-import { ARRIVAL_ROOT } from "./ArrivalSquare";
-import type { ArrivalMaterialStats } from "./arrivalMaterials";
+import { AO_BLEND, BAKE_POLL_S, arrivalBake, publishFx } from "./arrivalFx";
 import type { PlazaLighting } from "./slice";
 
 /**
@@ -22,17 +24,14 @@ import type { PlazaLighting } from "./slice";
  * frame matches the non-composited path apart from the effects.
  *
  * A frame-rate guard (postFx.ts) sheds AO samples, then AO, then bloom when the smoothed rate stays
- * under 50 fps; screen-space AO fades as more of the export carries Cycles-baked AO.
+ * under 50 fps, within what the quality tier allows (capPlan); screen-space AO fades as more of the
+ * export carries Cycles-baked AO. On WebGPU the TSL pipeline (render/WebGpuPost.tsx) replaces it.
  */
 const AO = Object.freeze({ radius: 0.6, distanceExponent: 1.5, thickness: 1, scale: 1, distanceFallOff: 1, screenSpaceRadius: false });
 const DENOISE = Object.freeze({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, rings: 2, samples: 16 });
-/** Blend strength with no baked AO in the export: soft, not a dark outline. */
-const AO_BLEND = 0.8;
 const MSAA_SAMPLES = 4;
 /** Priority > 0 takes over rendering from R3F for this canvas. */
 const RENDER_PRIORITY = 1;
-/** How often the AO blend re-reads the export's baked share (s). */
-const BAKE_POLL_S = 1;
 
 interface Chain {
   composer: EffectComposer;
@@ -64,23 +63,7 @@ function buildChain(gl: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.C
   return { composer, ao, bloom, sync: () => undefined };
 }
 
-interface FxState {
-  tier: RenderTier;
-  level: number;
-  fps: number;
-  ao: boolean;
-  bloom: boolean;
-  aoBlend: number;
-  /** Share of arrival meshes drawn from the Cycles bake, and materials carrying surface detail. */
-  bakedFraction?: number;
-  detailed?: number;
-}
-
-function publishFx(state: FxState) {
-  if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).__nervixFx = state;
-}
-
-function PostChain({ threshold }: { threshold: number }) {
+function PostChain({ threshold, cap }: { threshold: number; cap: PostSettings }) {
   const gl = useThree((s) => s.gl);
   const scene = useThree((s) => s.scene);
   const camera = useThree((s) => s.camera);
@@ -88,13 +71,13 @@ function PostChain({ threshold }: { threshold: number }) {
   // Built in an effect (not a memo) so StrictMode's mount/unmount/mount never renders a disposed composer.
   const [chain, setChain] = useState<Chain | null>(null);
   const guard = useRef<FpsGuard>(FPS_GUARD_START);
-  const applied = useRef(-1);
+  const applied = useRef("");
   const bake = useRef({ since: BAKE_POLL_S, blend: AO_BLEND });
 
   useEffect(() => {
     const built = buildChain(gl, scene, camera, threshold);
     setChain(built);
-    applied.current = -1;
+    applied.current = "";
     return () => {
       for (const pass of built.composer.passes) pass.dispose();
       built.composer.dispose();
@@ -112,9 +95,10 @@ function PostChain({ threshold }: { threshold: number }) {
       return;
     }
     const g = (guard.current = stepFpsGuard(guard.current, delta));
-    const plan = fxPlan("gpu", g.level);
-    if (applied.current !== g.level) {
-      applied.current = g.level;
+    const plan = capPlan(fxPlan("gpu", g.level), cap);
+    const key = `${plan.ao}:${plan.aoSamples}:${plan.bloom}`;
+    if (applied.current !== key) {
+      applied.current = key;
       chain.ao.enabled = plan.ao;
       if (plan.ao) chain.ao.updateGtaoMaterial({ samples: plan.aoSamples });
       chain.bloom.enabled = plan.bloom;
@@ -122,8 +106,8 @@ function PostChain({ threshold }: { threshold: number }) {
     bake.current.since += delta;
     if (bake.current.since >= BAKE_POLL_S) {
       bake.current.since = 0;
-      const stats = scene.getObjectByName(ARRIVAL_ROOT)?.children[0]?.userData.arrivalMaterials as ArrivalMaterialStats | undefined;
-      bake.current.blend = aoBlendFor(AO_BLEND, stats?.bakedFraction ?? 0);
+      const stats = arrivalBake(scene);
+      bake.current.blend = stats.blend;
       chain.ao.blendIntensity = bake.current.blend;
       publishFx({
         tier: "gpu",
@@ -132,8 +116,8 @@ function PostChain({ threshold }: { threshold: number }) {
         ao: plan.ao,
         bloom: plan.bloom,
         aoBlend: bake.current.blend,
-        bakedFraction: stats?.bakedFraction ?? 0,
-        detailed: stats?.detailed ?? 0,
+        bakedFraction: stats.bakedFraction,
+        detailed: stats.detailed,
       });
     }
     chain.sync(gl);
@@ -146,11 +130,13 @@ function PostChain({ threshold }: { threshold: number }) {
 /** Mounts the post chain only on hardware GPUs; software rasterisers keep plain rendering. */
 export function ArrivalAmbientOcclusion({ lighting }: { lighting: PlazaLighting }) {
   const gl = useThree((s) => s.gl);
-  const tier = useMemo(() => renderTier(rendererName(gl.getContext())), [gl]);
+  const tier = useMemo(() => gpuTierOf(gl), [gl]);
+  const post = useQuality().settings.post;
   const rig = arrivalRig(lighting);
   const threshold = bloomThreshold(rig.sun.intensity, rig.hemisphere.intensity);
   useEffect(() => {
     if (tier !== "gpu") publishFx({ tier, level: 0, fps: 0, ao: false, bloom: false, aoBlend: 0 });
   }, [tier]);
-  return tier === "gpu" ? <PostChain threshold={threshold} /> : null;
+  if (isNodeRenderer(gl)) return <WebGpuPost lighting={lighting} threshold={threshold} post={post} />;
+  return tier === "gpu" ? <PostChain threshold={threshold} cap={post} /> : null;
 }
