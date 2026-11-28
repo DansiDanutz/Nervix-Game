@@ -41,6 +41,8 @@ export default defineConfig({
         RESEND_API_KEY: "",
         // Business Passport website checks read this test-only zone file and never reach the network.
         NERVIX_PASSPORT_TEST_ZONE: passportZonePath(API_PORT),
+        // The shortest owner-check interval the config allows, so a later check in one test can refill its budget.
+        NERVIX_PASSPORT_CHECK_INTERVAL_SECONDS: "10",
       },
     },
     {
