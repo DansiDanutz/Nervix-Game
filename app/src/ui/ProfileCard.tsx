@@ -76,7 +76,13 @@ export function ProfileCard({ reason, initialName, onDone, onDismiss }: {
 
   const problem = refusal ? nameMessage(refusal) : error;
   return (
-    <section className="profile-card" role="dialog" aria-labelledby={titleId} data-testid="profile-card" data-reason={reason}>
+    <section className="profile-card" role="dialog" aria-labelledby={titleId} data-testid="profile-card" data-reason={reason}
+      onKeyDown={(e) => {
+        // The shell ignores keys typed into fields, so Esc in the name field is handled here.
+        if (e.key !== "Escape") return;
+        e.stopPropagation();
+        onDismiss();
+      }}>
       <form className="profile-card__form" onSubmit={submit} noValidate>
         <h2 id={titleId} className="profile-card__title">Finish your profile</h2>
         <p className="profile-card__lead">{LEAD[reason]}</p>
