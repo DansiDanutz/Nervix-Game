@@ -17,6 +17,12 @@ Omit secrets. Record evidence, not intentions.
 | Postgres | **16.15 at /tmp:5432** | `nervix_world` created; migrations 001–004 applied; seed 3/3/3/3 |
 | NervixPay | demo only | no documented endpoints or credentials |
 
+## Issue 4 — camera recovery
+
+Recovered eased movement and collision-aware zoom. Input listeners and zoom state belong to the keyed place canvas, not the document. The offline [walkthrough](docs/prototypes/Nervix-Walkthrough.html) and archived visual notes are prototypes, not game assets.
+
+Verified in the recovery worktree with frozen app dependencies via `xs1000 run`: `pnpm test` passed 597/597; `pnpm build` typechecked and bundled 776 modules. Headless Chrome walked to the market in the offline prototype, entered, toggled overview and exited. The database-backed Playwright suite was not run: its setup recreates a PostgreSQL database outside the worktree.
+
 ## Current milestone
 
 **Milestone 1 — COMPLETE** (district built and validated). **Milestone 0 — COMPLETE.** `nervix_city_district_01.blend` built, validated 7/7, exported to GLB and loaded by the runtime (blockout retired).

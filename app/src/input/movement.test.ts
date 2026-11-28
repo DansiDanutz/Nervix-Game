@@ -1,9 +1,19 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { driveFrom, frameDelta, groundSpeed, KEY_TURN_RATE, RUN_MULTIPLIER, turnYaw, WALK_SPEED } from "./movement.ts";
+import { ACCELERATION, blendVelocity, driveFrom, frameDelta, groundSpeed, KEY_TURN_RATE, RUN_MULTIPLIER, turnYaw, WALK_SPEED } from "./movement.ts";
 
 const NO_TOUCH = Object.freeze({ forward: false, back: false, left: false, right: false });
 const FPS = 60;
+
+test("velocity ramps up and coasts to rest without changing direction or overshooting", () => {
+  const rest = { x: 0, z: 0 }, target = { x: 3, z: -3 };
+  const v = blendVelocity(rest, target, ACCELERATION, 0.05);
+  assert.ok(v.x > 0 && v.x < target.x);
+  assert.equal(v.x, -v.z);
+  const coast = blendVelocity(v, rest, ACCELERATION, 0.05);
+  assert.ok(coast.x > 0 && coast.x < v.x);
+  assert.deepEqual(blendVelocity(v, target, ACCELERATION, 0), v);
+});
 
 /** Distance covered holding the keys for `seconds`, frame by frame as the controller does. */
 function distanceHeld(keys: string[], seconds: number) {

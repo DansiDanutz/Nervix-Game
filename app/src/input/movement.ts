@@ -12,6 +12,23 @@ export const RUN_MULTIPLIER = 1.7;
 export const KEY_TURN_RATE = 1.8;
 /** Longest frame step simulated, seconds: a stall never teleports the player. */
 export const MAX_FRAME_DELTA = 0.05;
+/**
+ * Acceleration/deceleration blend for a smooth walk (CT6): the player's
+ * velocity lerps toward the input target at this rate (1/s). Real-life walking
+ * starts slow, never teleports, and settles naturally; held keys keep it running.
+ */
+export const ACCELERATION = 9;
+
+export interface Vec2 {
+  readonly x: number;
+  readonly z: number;
+}
+
+/** Velocity lerp share this frame (1 - exp(-a * dt)) — kept pure for tests. */
+export function velocityBlend(accel: number, delta: number): number {
+  if (!Number.isFinite(accel) || accel <= 0) return 1;
+  return 1 - Math.exp(-accel * Math.max(0, delta));
+}
 
 export interface TouchState {
   readonly forward: boolean;
@@ -52,4 +69,12 @@ export function turnYaw(yaw: number, turn: number, delta: number): number {
 export function frameDelta(raw: number): number {
   if (!Number.isFinite(raw) || raw <= 0) return 0;
   return Math.min(raw, MAX_FRAME_DELTA);
+}
+
+/** Smooth velocity blend toward the target. Pure for tests. */
+export function blendVelocity(current: Vec2, target: Vec2, accel: number, delta: number): Vec2 {
+  const k = velocityBlend(accel, delta);
+  const nx = current.x + (target.x - current.x) * k;
+  const nz = current.z + (target.z - current.z) * k;
+  return { x: nx, z: nz };
 }
