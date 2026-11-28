@@ -1,6 +1,7 @@
 /** Admin routes. Admin identity comes from the session, never from a body or query userId. */
 
 import { requireAdmin } from "./guards.mjs";
+import { revokeForSuspension } from "../passport-checks.mjs";
 
 export function createAdminRoutes(ctx) {
   const { db } = ctx;
@@ -14,7 +15,9 @@ export function createAdminRoutes(ctx) {
       const admin = await requireAdmin(ctx, params);
       await db.store.setSuspended(params.merchantId, true);
       await db.store.addAudit({ actorId: admin.id, action: "merchant.suspend", subject: params.merchantId });
-      return { merchant: params.merchantId, suspended: true };
+      // Plan 7A: suspension revokes an approved or queued Business Passport; reinstating does not restore it.
+      const passport = await revokeForSuspension(params.merchantId, { store: db.store }, admin.id);
+      return { merchant: params.merchantId, suspended: true, passportStatus: passport?.status ?? null };
     },
 
     "POST /admin/merchants/:merchantId/reinstate": async (_b, params) => {

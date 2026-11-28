@@ -5,6 +5,9 @@
  * - every route that creates, pays, fulfils or refunds an order, campaign or
  *   membership (even the simulated demo adapter) answers 403 demo_disabled, so
  *   no payment can be started or marked paid from the internet;
+ * - every Business Passport route (M14-lite), reads included, answers 403
+ *   demo_disabled: no merchant can be verified and no outbound website check
+ *   can be triggered from the internet;
  * - merchant-assistant messages are budgeted per client, since each one writes
  *   a conversation row;
  * - the public demo membership (POST /memberships/demo) is budgeted per client.
@@ -38,6 +41,24 @@ export const PUBLIC_DEMO_DISABLED = Object.freeze([
   "POST /memberships/trial",
   "POST /memberships/cancel",
   "POST /memberships/demo/pay",
+  // M14-lite Business Passport: merchant verification, admin decisions and
+  // outbound website checks (SSRF surface). Its reads are in PUBLIC_DEMO_DISABLED_READS.
+  "POST /merchants/:merchantId/passport/nervixpay",
+  "POST /merchants/:merchantId/passport/website",
+  "POST /merchants/:merchantId/passport/offer",
+  "POST /merchants/:merchantId/passport/check",
+  "POST /admin/passports/:merchantId/approve",
+  "POST /admin/passports/:merchantId/reject",
+]);
+
+/**
+ * Read routes the public demo also refuses. Reads are not classified by
+ * default; these are listed because the whole Business Passport is off there
+ * (a passport carries the merchant's website token; the admin queue is admin).
+ */
+export const PUBLIC_DEMO_DISABLED_READS = Object.freeze([
+  "GET /merchants/:merchantId/passport",
+  "GET /admin/passports",
 ]);
 
 export const PUBLIC_DEMO_LIMITED = Object.freeze({
@@ -118,7 +139,7 @@ export function applyPublicDemoPolicy(routes, now = Date.now) {
     if (!Object.hasOwn(routes, key)) throw new Error(`public demo policy names unknown route ${key}`);
   }
   const out = { ...routes };
-  for (const key of PUBLIC_DEMO_DISABLED) {
+  for (const key of [...PUBLIC_DEMO_DISABLED, ...PUBLIC_DEMO_DISABLED_READS]) {
     if (!Object.hasOwn(out, key)) throw new Error(`public demo policy names unknown route ${key}`);
     out[key] = disabled(key, out[key]);
   }

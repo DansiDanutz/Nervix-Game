@@ -1,0 +1,154 @@
+/**
+ * Business Passports (migration 026). Methods run with `this` bound to a PostgresStore.
+ *
+ * Every write goes through savePassport: one transaction that locks the
+ * passport row, hands the current passport to a pure `decide` function
+ * (passport.mjs builds the patch; network checks run before, never inside the
+ * lock), writes only whitelisted columns, records the check rows and the
+ * audit event, and verifies the merchant on approval.
+ */
+
+import { PassportError } from "../passport.mjs";
+
+const COLUMNS = Object.freeze({
+  nervixpayMerchantId: "nervixpay_merchant_id", nervixpayCheckedAt: "nervixpay_checked_at",
+  websiteOrigin: "website_origin", websiteToken: "website_token", websiteMethod: "website_method",
+  websiteVerifiedAt: "website_verified_at", offerListingId: "offer_listing_id", offerCheckedAt: "offer_checked_at",
+  status: "status", decidedBy: "decided_by", decidedAt: "decided_at", rejectReason: "reject_reason", lastCheckedAt: "last_checked_at",
+});
+const SELECT = `SELECT merchant_id, owner_id, ${Object.values(COLUMNS).join(", ")} FROM business_passports`;
+const UNIQUE_VIOLATION = "23505";
+const NERVIXPAY_UNIQUE = "business_passports_nervixpay_merchant_id_key";
+const LIST_MAX = 200;
+const CHECKS_MAX = 30;
+
+const iso = (v) => (v instanceof Date ? v.toISOString() : v ?? null);
+
+function passportOf(r) {
+  if (!r) return null;
+  return Object.freeze({
+    merchantId: r.merchant_id, ownerId: r.owner_id,
+    ...Object.fromEntries(Object.entries(COLUMNS).map(([key, col]) => [key, iso(r[col])])),
+  });
+}
+
+async function inTransaction(pool, fn) {
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const result = await fn(client);
+    await client.query("COMMIT");
+    return result;
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+async function writePatch(client, merchantId, patch) {
+  const fields = Object.keys(COLUMNS).filter((k) => patch[k] !== undefined);
+  if (fields.length === 0) return;
+  const sets = fields.map((k, i) => `${COLUMNS[k]} = $${i + 2}`);
+  await client.query(`UPDATE business_passports SET ${sets.join(", ")}, updated_at = now() WHERE merchant_id = $1`,
+    [merchantId, ...fields.map((k) => patch[k])]);
+}
+
+async function writeChecks(client, merchantId, checks) {
+  for (const c of checks) {
+    await client.query("INSERT INTO passport_checks (merchant_id, kind, result, detail) VALUES ($1, $2, $3, $4)",
+      [merchantId, c.kind, c.result, c.detail === null || c.detail === undefined ? null : JSON.stringify(c.detail)]);
+  }
+}
+
+async function lockedPassport(client, merchantId) {
+  const { rows } = await client.query(`${SELECT} WHERE merchant_id = $1 FOR UPDATE`, [merchantId]);
+  return passportOf(rows[0]);
+}
+
+export const passportMethods = Object.freeze({
+  async getPassport(merchantId) {
+    if (!merchantId) return null;
+    const { rows } = await this.pool.query(`${SELECT} WHERE merchant_id = $1`, [merchantId]);
+    return passportOf(rows[0]);
+  },
+
+  /**
+   * Locks and updates one passport. `create` ({ ownerId, websiteToken }) makes
+   * the row first if it is missing; without it a missing row is 404.
+   * `decide(current)` returns null (no change) or { patch, checks, audit,
+   * verifyMerchant }. Returns the stored passport after the change.
+   */
+  async savePassport(merchantId, decide, { create = null } = {}) {
+    try {
+      return await inTransaction(this.pool, async (client) => {
+        if (create) {
+          await client.query(
+            "INSERT INTO business_passports (merchant_id, owner_id, website_token) VALUES ($1, $2, $3) ON CONFLICT (merchant_id) DO NOTHING",
+            [merchantId, create.ownerId, create.websiteToken]);
+        }
+        const current = await lockedPassport(client, merchantId);
+        if (!current) throw new PassportError("not_found", 404, "this merchant has no passport yet");
+        const decision = decide(current);
+        if (!decision) return current;
+        await writePatch(client, merchantId, decision.patch ?? {});
+        await writeChecks(client, merchantId, decision.checks ?? []);
+        if (decision.verifyMerchant) {
+          await client.query("UPDATE merchants SET verified_at = COALESCE(verified_at, now()) WHERE id = $1", [merchantId]);
+        }
+        if (decision.audit) {
+          await client.query("INSERT INTO audit_events (actor_id, action, subject, detail) VALUES ($1, $2, $3, $4)",
+            [decision.audit.actorId ?? null, decision.audit.action, merchantId, JSON.stringify(decision.audit.detail ?? {})]);
+        }
+        return lockedPassport(client, merchantId);
+      });
+    } catch (error) {
+      if (error?.code === UNIQUE_VIOLATION && error.constraint === NERVIXPAY_UNIQUE) {
+        throw new PassportError("nervixpay_in_use", 409, "this NervixPay account is linked to another merchant");
+      }
+      throw error;
+    }
+  },
+
+  /** Passports in one status, oldest change first (the admin queue). */
+  async listPassports(status, limit = LIST_MAX) {
+    const { rows } = await this.pool.query(`${SELECT} WHERE status = $1 ORDER BY updated_at, merchant_id LIMIT $2`,
+      [status, Math.min(limit, LIST_MAX)]);
+    return rows.map(passportOf);
+  },
+
+  /** The latest check rows for one passport, newest first. */
+  async listPassportChecks(merchantId, limit = CHECKS_MAX) {
+    const { rows } = await this.pool.query(
+      "SELECT kind, result, detail, at FROM passport_checks WHERE merchant_id = $1 ORDER BY at DESC, id DESC LIMIT $2",
+      [merchantId, Math.min(limit, CHECKS_MAX)]);
+    return rows.map((r) => Object.freeze({ kind: r.kind, result: r.result, detail: r.detail, at: iso(r.at) }));
+  },
+
+  /** Approved passports not checked since `before` (the re-check job). */
+  async listPassportsDue(before, limit = LIST_MAX) {
+    const { rows } = await this.pool.query(
+      `SELECT merchant_id FROM business_passports
+        WHERE status = 'approved' AND (last_checked_at IS NULL OR last_checked_at < $1)
+        ORDER BY last_checked_at NULLS FIRST, merchant_id LIMIT $2`,
+      [before, Math.min(limit, LIST_MAX)]);
+    return rows.map((r) => r.merchant_id);
+  },
+
+  /**
+   * A listing owned by this merchant: its catalogue (builders) is bound to the
+   * merchant and owned by the merchant's owner. Null for anyone else's listing.
+   */
+  async getMerchantOffer(merchantId, listingId) {
+    const { rows } = await this.pool.query(
+      `SELECT o.id, o.price_minor, o.currency, o.active, o.description
+         FROM builder_offerings o
+         JOIN builders b ON b.id = o.builder_id
+         JOIN merchants m ON m.id = b.merchant_id AND m.owner_id = b.owner_id
+        WHERE o.id = $1 AND b.merchant_id = $2`,
+      [listingId, merchantId]);
+    const r = rows[0];
+    return r ? Object.freeze({ id: r.id, priceMinor: r.price_minor, currency: r.currency, active: r.active, description: r.description }) : null;
+  },
+});
