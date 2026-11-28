@@ -1,5 +1,5 @@
 {
-  "generated": "2026-11-28T18:59:55.190Z",
+  "generated": "2026-11-28T19:16:20.883Z",
   "gl": "metal",
   "backend": "webgl",
   "tier": "high",
@@ -11,8 +11,8 @@
     836,
     470
   ],
-  "score": 0.2371,
-  "ssim": 0.0626,
+  "score": 0.237,
+  "ssim": 0.0624,
   "histDistance": 0.5883,
   "medianFps": 59.9,
   "fpsWindowMs": 3000,

@@ -12,10 +12,14 @@ import { a01Score, downsample2x, medianFps, type Rgba } from "../src/quality/a01
  * Record a new baseline only on purpose: NERVIX_RECORD_FIRST_FRAME=1 skips the gate and the
  * run's score is written to the evidence JSON for the baseline file.
  *
- * The renderer backend is the page's own choice (WebGPU on a hardware adapter, else WebGL).
- * NERVIX_FIRST_FRAME_RENDERER=webgl|webgpu forces one through `?renderer=` (a backend choice, not a
- * camera or scene override) and the spec checks the canvas reports it (`data-backend`). Evidence is
- * written per backend: first-frame-<backend>.png and first-frame-score-<backend>.json.
+ * The gate runs once per renderer backend, each forced through `?renderer=` (a backend choice, not
+ * a camera or scene override) and checked against the canvas `data-backend`, and each against its
+ * own baseline (baselines/first-frame.json `backends.<backend>`): WebGPU is the default path, WebGL
+ * the fallback for browsers without WebGPU and for a failed WebGPU init, so neither may regress.
+ * NERVIX_FIRST_FRAME_RENDERER=webgl|webgpu runs one only. The baselines were recorded on the GPU
+ * (`gl`, PW_GL=metal): another GL mode (the default SwiftShader run draws the software "low" tier)
+ * still records its evidence but skips the gate, and WebGPU skips when the browser has no adapter.
+ * Evidence is written per backend: first-frame-<backend>.png and first-frame-score-<backend>.json.
  */
 const WIDTH = 1672;
 const HEIGHT = 941;
@@ -28,9 +32,13 @@ const REFERENCE = new URL("../../assets/references/A01-plaza.png", import.meta.u
 const BASELINE = new URL("./baselines/first-frame.json", import.meta.url);
 const EVIDENCE = new URL("../../docs/evidence/q1/", import.meta.url);
 const RECORDING = process.env.NERVIX_RECORD_FIRST_FRAME === "1";
-const FORCED = ["webgl", "webgpu"].find((b) => b === process.env.NERVIX_FIRST_FRAME_RENDERER) ?? null;
+const BACKENDS = ["webgpu", "webgl"] as const;
+type BackendName = (typeof BACKENDS)[number];
+const FORCED = BACKENDS.find((b) => b === process.env.NERVIX_FIRST_FRAME_RENDERER) ?? null;
+const GL_MODE = process.env.PW_GL ?? "swiftshader";
 
-type Baseline = { score: number; tolerance: number };
+type BackendBaseline = { score: number; tier: string };
+type Baselines = { gl: string; tolerance: number; backends: Partial<Record<BackendName, BackendBaseline>> };
 type Player = { cx: number; cy: number; cz: number };
 
 // Read-only observers; neither changes the scene, camera or avatar.
@@ -44,8 +52,8 @@ const decode = (buf: Buffer): Rgba => {
 };
 
 /** Fresh player through the normal gate: sign up, verify the demo code, enter. */
-async function enterAsFreshPlayer(page: Page) {
-  await page.goto(FORCED ? `/?renderer=${FORCED}` : "/");
+async function enterAsFreshPlayer(page: Page, backend: BackendName) {
+  await page.goto(`/?renderer=${backend}`);
   await page.getByRole("button", { name: /create an account|sign up|new here/i }).first().click().catch(() => {});
   await page.getByLabel("Email").fill(`firstframe_${Date.now()}@fixture.nervix.invalid`);
   await page.getByRole("button", { name: "Create account", exact: true }).click();
@@ -91,44 +99,52 @@ const frameTimestamps = (page: Page, windowMs: number) =>
 
 test.use({ viewport: { width: WIDTH, height: HEIGHT }, deviceScaleFactor: 1 });
 
-test("first untouched frame scores at least the A01 baseline", async ({ page }) => {
-  await enterAsFreshPlayer(page);
-  await waitFirstSettledFrame(page);
+for (const wanted of FORCED ? [FORCED] : BACKENDS) {
+  test(`first untouched frame on ${wanted} scores at least its A01 baseline`, async ({ page }) => {
+    await enterAsFreshPlayer(page, wanted);
+    await waitFirstSettledFrame(page);
 
-  const canvas = page.locator("canvas");
-  const backend = await canvas.getAttribute("data-backend");
-  const tier = await canvas.getAttribute("data-quality");
-  if (FORCED) expect(backend, "the forced renderer backend is the one drawing").toBe(FORCED);
-  const shot = await canvas.screenshot();
-  const frame = decode(shot);
-  expect([frame.width, frame.height], "canvas must fill the fixed viewport").toEqual([WIDTH, HEIGHT]);
-  const reference = decode(readFileSync(REFERENCE));
-  expect([reference.width, reference.height]).toEqual([WIDTH, HEIGHT]);
-  const result = a01Score(downsample2x(reference), downsample2x(frame));
-  const fps = medianFps(await frameTimestamps(page, FPS_WINDOW_MS));
+    const canvas = page.locator("canvas");
+    const backend = await canvas.getAttribute("data-backend");
+    const tier = await canvas.getAttribute("data-quality");
+    test.skip(wanted === "webgpu" && backend !== "webgpu", `no hardware WebGPU adapter in this browser (drew ${backend})`);
+    expect(backend, "the forced renderer backend is the one drawing").toBe(wanted);
+    const shot = await canvas.screenshot();
+    const frame = decode(shot);
+    expect([frame.width, frame.height], "canvas must fill the fixed viewport").toEqual([WIDTH, HEIGHT]);
+    const reference = decode(readFileSync(REFERENCE));
+    expect([reference.width, reference.height]).toEqual([WIDTH, HEIGHT]);
+    const result = a01Score(downsample2x(reference), downsample2x(frame));
+    const fps = medianFps(await frameTimestamps(page, FPS_WINDOW_MS));
 
-  mkdirSync(EVIDENCE, { recursive: true });
-  writeFileSync(new URL(`first-frame-${backend}.png`, EVIDENCE), shot);
-  const report = {
-    generated: new Date().toISOString(),
-    gl: process.env.PW_GL ?? "swiftshader",
-    backend,
-    tier,
-    size: [WIDTH, HEIGHT],
-    metricSize: [WIDTH >> 1, HEIGHT >> 1],
-    score: Number(result.score.toFixed(4)),
-    ssim: Number(result.ssim.toFixed(4)),
-    histDistance: Number(result.histDistance.toFixed(4)),
-    medianFps: Number(fps.toFixed(1)),
-    fpsWindowMs: FPS_WINDOW_MS,
-    method: "0.5 * SSIM(luma, 8x8 windows) + 0.5 * (1 - RGB histogram TV distance, 8 bins/channel)",
-  };
-  writeFileSync(new URL(`first-frame-score-${backend}.json`, EVIDENCE), `${JSON.stringify(report, null, 2)}\n`);
+    mkdirSync(EVIDENCE, { recursive: true });
+    writeFileSync(new URL(`first-frame-${backend}.png`, EVIDENCE), shot);
+    const report = {
+      generated: new Date().toISOString(),
+      gl: GL_MODE,
+      backend,
+      tier,
+      size: [WIDTH, HEIGHT],
+      metricSize: [WIDTH >> 1, HEIGHT >> 1],
+      score: Number(result.score.toFixed(4)),
+      ssim: Number(result.ssim.toFixed(4)),
+      histDistance: Number(result.histDistance.toFixed(4)),
+      medianFps: Number(fps.toFixed(1)),
+      fpsWindowMs: FPS_WINDOW_MS,
+      method: "0.5 * SSIM(luma, 8x8 windows) + 0.5 * (1 - RGB histogram TV distance, 8 bins/channel)",
+    };
+    writeFileSync(new URL(`first-frame-score-${backend}.json`, EVIDENCE), `${JSON.stringify(report, null, 2)}\n`);
 
-  if (RECORDING) return;
-  expect(existsSync(BASELINE), "no app/e2e/baselines/first-frame.json; record one with NERVIX_RECORD_FIRST_FRAME=1").toBe(true);
-  const baseline: Baseline = JSON.parse(readFileSync(BASELINE, "utf8"));
-  expect(result.score, `A01 score ${report.score} vs baseline ${baseline.score} - ${baseline.tolerance}`).toBeGreaterThanOrEqual(
-    baseline.score - baseline.tolerance,
-  );
-});
+    if (RECORDING) return;
+    expect(existsSync(BASELINE), "no app/e2e/baselines/first-frame.json; record one with NERVIX_RECORD_FIRST_FRAME=1").toBe(true);
+    const baselines: Baselines = JSON.parse(readFileSync(BASELINE, "utf8"));
+    test.skip(GL_MODE !== baselines.gl, `baselines were recorded with PW_GL=${baselines.gl}; this run uses ${GL_MODE} (score ${report.score} recorded, not gated)`);
+    const baseline = baselines.backends[wanted];
+    expect(baseline, `no ${wanted} baseline in app/e2e/baselines/first-frame.json`).toBeDefined();
+    if (!baseline) return;
+    expect(tier, `${wanted} must draw the tier its baseline was recorded on`).toBe(baseline.tier);
+    expect(result.score, `${wanted} A01 score ${report.score} vs baseline ${baseline.score} - ${baselines.tolerance}`).toBeGreaterThanOrEqual(
+      baseline.score - baselines.tolerance,
+    );
+  });
+}
