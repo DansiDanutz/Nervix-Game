@@ -388,6 +388,23 @@ it("the free first month: once per user per kind, then 409", async () => {
   assert.equal((await call("POST", "/memberships/trial", "noprofile", { plan: "creator" })).status, 403);
 });
 
+it("a test-mode trial never uses up the live trial for the kind (T8), and each is once per kind", async () => {
+  const { PostgresStore } = await import("../src/store.mjs");
+  const { loadMembershipConfig, planById } = await import("../src/membership-config.mjs");
+  const plan = planById(loadMembershipConfig({}), "merchant");
+  const userId = await newUser("trial_modes");
+  assert.equal((await call("POST", "/memberships/trial", "trial_modes", { plan: "merchant" })).status, 200, "test-mode trial");
+  const store = new PostgresStore(db.url);
+  try {
+    const live = await store.grantTrial({ userId, plan, now: Date.now(), isTest: false });
+    assert.ok(Array.isArray(live.windows), JSON.stringify(live));
+    assert.deepEqual(await store.grantTrial({ userId, plan, now: Date.now(), isTest: false }), { error: "trial_used" });
+    assert.deepEqual(await store.grantTrial({ userId, plan, now: Date.now(), isTest: true }), { error: "trial_used" });
+  } finally {
+    await store.close();
+  }
+});
+
 it("cancel ends at the period end: still active, marked, and a pending order is closed", async () => {
   await newUser("cancel");
   const paid = await checkout("cancel", "merchant");

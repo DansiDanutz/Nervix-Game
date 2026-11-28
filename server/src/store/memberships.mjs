@@ -201,15 +201,20 @@ export const membershipMethods = Object.freeze({
     return { status: outcome.status, body: outcome.body };
   },
 
-  /** The free first month for each kind of `plan`, once per user per kind. Returns { windows } or { error }. */
+  /**
+   * The free first month for each kind of `plan`, once per user per kind and
+   * test flag: a test trial is never honoured in live mode (T8), so it must not
+   * use up the real one. Returns { windows } or { error }.
+   */
   async grantTrial({ userId, plan, now, isTest }) {
     try {
       return await inTransaction(this.pool, async (client) => {
         await lockUser(client, userId);
         const rows = await membershipRows(client, userId);
-        if (rows.some((r) => r.source === "trial" && plan.grants.includes(r.kind))) return { error: "trial_used" };
+        const used = rows.some((r) => r.source === "trial" && r.isTest === Boolean(isTest) && plan.grants.includes(r.kind));
+        if (used) return { error: "trial_used" };
         const windows = await insertWindows(client, {
-          userId, planId: plan.id, grants: plan.grants, rows, now, days: plan.trialDays, source: "trial", isTest, eventKey: `trial:${userId}`,
+          userId, planId: plan.id, grants: plan.grants, rows, now, days: plan.trialDays, source: "trial", isTest, eventKey: `trial${isTest ? ":test" : ""}:${userId}`,
         });
         await audit(client, "membership.trial", userId, { plan: plan.id });
         return { windows };

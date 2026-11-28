@@ -86,7 +86,7 @@ Rules:
 
 | State | Condition | Effect |
 |---|---|---|
-| **trial** | `source='trial'` row active | Same as active. One trial per user per kind (unique index). Opening a house still needs a passport, which bounds trial abuse |
+| **trial** | `source='trial'` row active | Same as active. One trial per user per kind and test flag (unique index on `(user_id, kind, is_test)`): a demo or test trial is never honoured in live mode (T8), so it never uses up the real one. Opening a house still needs a passport, which bounds trial abuse |
 | **active** | `revoked_at IS NULL AND now() BETWEEN starts_at AND ends_at` | Level `build` (merchant) / `isCreator` (creator) |
 | **renewal** | A new paid membership order while active or in grace | New entitlement row with `starts_at = max(now, latest ends_at)`, serialized per user (section 4.1). NervixPay has no subscription primitive, so renewal is a re-purchase with reminders at T-7 and T-1 days. Chaining only looks at rows with the same `is_test` flag, so a demo window never delays or extends a paid one |
 | **cancelled** | `POST /memberships/cancel` sets `entitlements.cancelled_at` on live and future windows and expires a pending order | Still active until `ends_at` (`cancelAtPeriodEnd: true`), then grace as usual. Nothing auto-renews anyway; the mark stops renewal prompts |
@@ -249,7 +249,7 @@ ALTER TABLE entitlements
   ADD CONSTRAINT entitlements_membership_window CHECK (
     kind NOT IN ('creator_membership','merchant_membership')
     OR (starts_at IS NOT NULL AND ends_at > starts_at AND source IS NOT NULL));
-CREATE UNIQUE INDEX entitlements_one_trial ON entitlements (user_id, kind) WHERE source = 'trial';
+CREATE UNIQUE INDEX entitlements_one_trial ON entitlements (user_id, kind, is_test) WHERE source = 'trial';
 CREATE INDEX entitlements_active ON entitlements (user_id, kind, ends_at) WHERE revoked_at IS NULL;
 
 COMMIT;
