@@ -107,19 +107,23 @@ Level of detail, decided every frame from the camera position, nearest first:
 
 | Tier | Who | Draw calls | Shadows |
 |---|---|---|---|
-| Full detail, near | the full-detail players within 8 m, at most 8 | 6 instanced part meshes (legs, tunic, belt, head, hair, eyes) | yes (the only crowd shadow casters) |
-| Full detail, mid | the rest of the 30 nearest within 25 m | 6 instanced part meshes | no |
-| Impostor | everyone else (beyond 25 m, or past the 30 cap) | 1 instanced capsule tinted with the tunic colour | no |
+| Full detail, near | the full-detail players within 8 m, at most 8 | one instanced mesh per K1 material slot the baked figure uses (7; the 6-part pawn until the kit loads) | yes (the only crowd shadow casters) |
+| Full detail, mid | the rest of the 30 nearest within 25 m | the same 7 part meshes | no |
+| Impostor | everyone else (beyond 25 m, or past the 30 cap) | 1 instanced 1.8 m capsule tinted with the tunic colour | no |
 | Labels | full-detail players within 15 m, at most 12 | 1 sprite each (canvas text, one texture per name) | — |
 
 - Thresholds hold a 1 m hysteresis, so a player standing on a boundary does not flicker between tiers.
-- **Crowd draw calls are bounded: at most 13 meshes + 12 labels = 25**, whatever the room size (cap 200),
-  plus 6 shadow-pass calls for the near set. The old `RemotePlayers.tsx` drew 8 meshes per player with
+- **Crowd draw calls are bounded: at most 15 meshes + 12 labels = 27**, whatever the room size (cap 200),
+  plus 7 shadow-pass calls for the near set (13 + 12 and 6 with the pawn stand-in). The old `RemotePlayers.tsx` drew 8 meshes per player with
   their own geometry and materials, all casting shadows: 800 calls (and 600 shadow calls) at 100 players.
 - Geometry and materials are shared: 7 geometries and 7 materials for the whole crowd, plus one label
   texture per distinct name (unused textures are freed past 64). Per-instance colour comes from the preset.
-- Triangles: a full-detail figure is about 1.1k triangles, an impostor about 100. 30 full + 170 impostors
-  ≈ 50k triangles.
+- Triangles: a full-detail K1 figure is about 3.15k triangles (the pawn about 1.1k), an impostor about 100.
+  30 full + 170 impostors ≈ 112k triangles.
+- AV1 (2026-11-29): the full-detail figure is the K1 kit dressed in the teal preset, posed at idle t=0 and
+  baked once into one static geometry per material slot (`world3d/crowdFigure.ts`, `RemoteCrowdK1.tsx`),
+  at the one 1.8 m figure height. crowd.spec with 100 bots: 60.2 fps desktop, 60.3 fps mobile
+  (30 full / 70 impostor / 12 labels / 8 shadows).
 - Crowd meshes ignore raycasts, so doors and props behind players stay clickable.
 
 Not covered here: skinned animation for the nearest players is C7 (it replaces the near tier); bandwidth
