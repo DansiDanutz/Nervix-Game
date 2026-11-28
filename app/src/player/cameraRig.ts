@@ -109,16 +109,33 @@ function clampTo(p: Vec2, bounds: number | Box, radius: number): Vec2 {
   };
 }
 
-/** Axis-separated collision: keeps the free axis so the player slides along walls. */
+/** How far along x a move from `p` to `toX` gets before touching a box (expanded by radius). */
+function sweepX(p: Vec2, toX: number, obstacles: readonly Box[], radius: number): number {
+  let x = toX;
+  for (const b of obstacles) {
+    if (hits(p, b, radius) || p.z <= b.minZ - radius || p.z >= b.maxZ + radius) continue;
+    if (toX > p.x && b.minX - radius >= p.x) x = Math.min(x, b.minX - radius);
+    if (toX < p.x && b.maxX + radius <= p.x) x = Math.max(x, b.maxX + radius);
+  }
+  return x;
+}
+
+const swapped = (p: Vec2): Vec2 => ({ x: p.z, z: p.x });
+const swappedBox = (b: Box): Box => ({ minX: b.minZ, maxX: b.maxZ, minZ: b.minX, maxZ: b.maxX });
+
+/**
+ * Axis-separated collision that moves each axis up to the contact (the larger component first),
+ * so the player slides along walls and stops flush against them instead of short of them: an
+ * axis move that would end inside a box used to be dropped whole, which made the player creep
+ * against a face (0 / 0.3 / 0 m/s frames). A box the player already overlaps is ignored.
+ */
 export function resolveMove(from: Vec2, to: Vec2, obstacles: Box[], radius: number, bounds: number | Box): Vec2 {
   const target = clampTo(to, bounds, typeof bounds === "number" ? 0 : radius);
-  const blocked = (p: Vec2) => obstacles.some((b) => hits(p, b, radius));
-  if (!blocked(target)) return target;
-  const xOnly = { x: target.x, z: from.z };
-  if (!blocked(xOnly)) return xOnly;
-  const zOnly = { x: from.x, z: target.z };
-  if (!blocked(zOnly)) return zOnly;
-  return { ...from };
+  const flipped = obstacles.map(swappedBox);
+  const moveX = (p: Vec2): Vec2 => ({ x: sweepX(p, target.x, obstacles, radius), z: p.z });
+  const moveZ = (p: Vec2): Vec2 => swapped({ x: sweepX(swapped(p), target.z, flipped, radius), z: p.x });
+  const xFirst = Math.abs(target.x - from.x) >= Math.abs(target.z - from.z);
+  return xFirst ? moveZ(moveX(from)) : moveX(moveZ(from));
 }
 
 /* ---- CT5: camera pull-in against walls ------------------------------------

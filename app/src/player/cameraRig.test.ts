@@ -46,9 +46,9 @@ test("mouse look turns yaw and clamps pitch", () => {
 test("moves are blocked by obstacles but slide along them", () => {
   const box = { minX: -1, maxX: 1, minZ: -1, maxZ: 1 };
   const blocked = resolveMove({ x: 0, z: 2 }, { x: 0, z: 0.5 }, [box], 0.3, 50);
-  assert.deepEqual(blocked, { x: 0, z: 2 });
+  assert.deepEqual(blocked, { x: 0, z: 1.3 }, "stops flush at the contact");
   const slide = resolveMove({ x: 2, z: 2 }, { x: 1.2, z: 1.2 }, [box], 0.3, 50);
-  assert.deepEqual(slide, { x: 1.2, z: 2 });
+  assert.deepEqual(slide, { x: 1.2, z: 1.3 }, "slides along the face and stops at it");
   const free = resolveMove({ x: 3, z: 3 }, { x: 3.2, z: 3.1 }, [box], 0.3, 50);
   assert.deepEqual(free, { x: 3.2, z: 3.1 });
 });
