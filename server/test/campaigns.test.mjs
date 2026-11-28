@@ -54,6 +54,9 @@ test("a paused campaign stops serving but can resume", () => {
   const active = activate(paid(), "2026-12-02T00:00:00.000Z");
   const paused = pause(active);
   assert.equal(paused.state, S.PAUSED);
+  const during = "2026-12-03T00:00:00.000Z";
+  assert.ok(servableCampaign([active], base.placementId, during), "the active ad serves");
+  assert.equal(servableCampaign([paused], base.placementId, during), null, "M1: a paused ad is taken down");
   assert.equal(resume(paused).state, S.ACTIVE);
 });
 

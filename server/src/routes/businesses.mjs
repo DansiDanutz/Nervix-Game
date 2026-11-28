@@ -2,7 +2,7 @@
 
 import { LEVELS, requireLevel, safeAppUrl, AccessError } from "../entitlement.mjs";
 import { authorizeMerchantEdit, authorizeHouseEdit, canEditHouse } from "../house-authority.mjs";
-import { validateProduct } from "../merchants.mjs";
+import { validateProduct, publiclyListed } from "../merchants.mjs";
 import { allocateHouse } from "../store/plots.mjs";
 import { houseOfOwner } from "../store/houses.mjs";
 import { caller, requireStore, houseEditContext } from "./guards.mjs";
@@ -37,9 +37,14 @@ export async function provisionForCaller(ctx, params, body) {
   return result;
 }
 
-/** A catalogue is visible when its house is published, or to whoever may edit that house. */
+/**
+ * A catalogue is public under the shared rule (this house published, its
+ * merchant verified and not suspended), else visible only to whoever may
+ * edit that house (M3).
+ */
 async function catalogVisible(ctx, params, property) {
-  if (property.published) return true;
+  const merchant = property.merchantId ? await ctx.db.store.getMerchantVisibility(property.merchantId) : null;
+  if (merchant && publiclyListed({ ...merchant, published: property.published })) return true;
   return canEditHouse(await houseEditContext(ctx, params, property.id));
 }
 

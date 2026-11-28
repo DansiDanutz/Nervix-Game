@@ -42,7 +42,18 @@ function fakeStore(rows = []) {
     async ensureUser(id) { users.set(id, { id, email: `${id}@demo.nervix.invalid`, role: "player" }); },
     async createCode(record) { codes.push({ id: codes.length + 1, ...record, consumedAt: null }); },
     async latestCode(email) { return [...codes].reverse().find((c) => c.email === email) ?? null; },
-    async consumeCode(id) { codes[id - 1].consumedAt = new Date().toISOString(); },
+    async consumeCode(id, { codeHash, maxAttempts }) {
+      const code = codes[id - 1];
+      if (code.consumedAt || (code.failedAttempts ?? 0) >= maxAttempts || code.codeHash !== codeHash) return false;
+      code.consumedAt = new Date().toISOString();
+      return true;
+    },
+    async recordFailedCode(id, maxAttempts) {
+      const code = codes[id - 1];
+      code.failedAttempts = (code.failedAttempts ?? 0) + 1;
+      if (code.failedAttempts >= maxAttempts) code.consumedAt ??= new Date().toISOString();
+      return code.failedAttempts;
+    },
     async markVerified(id) { users.get(id).verified = true; },
     async createSession(userId) { const sid = `sess_${sessions.size + 1}`; sessions.set(sid, userId); return sid; },
     async getSession(id) { const userId = sessions.get(id); return userId ? { id: userId, displayName: users.get(userId)?.displayName } : null; },
@@ -51,8 +62,8 @@ function fakeStore(rows = []) {
 
 const NO_EMAIL = Object.freeze({ available: false, send: async () => false });
 
-function demoRoutes(store, { publicDemo = true, now = () => 0 } = {}) {
-  return createSessionRoutes({ db: { store, email: NO_EMAIL }, publicDemo, clock: { now } });
+function demoRoutes(store, { publicDemo = true, now = () => 0, testMode = false } = {}) {
+  return createSessionRoutes({ db: { store, email: NO_EMAIL }, publicDemo, testMode, clock: { now } });
 }
 
 function params(ip = "203.0.113.1") {
@@ -93,7 +104,7 @@ test("the guard refuses NODE_ENV=test, live payments, every paid key and the tes
     assert.ok(reasons.some((r) => r.startsWith(name)), name);
     assert.ok(!reasons.join().includes("x-secret-value"), "values are never echoed");
   }
-  assert.deepEqual([...FORBIDDEN_ENV].sort(), ["AGENT_MODEL_KEY", "NERVIXPAY_AGENT_TOKEN", "NERVIXPAY_WEBHOOK_SECRET", "NERVIX_WORLD_TEST_SUBSCRIBER", "RESEND_API_KEY", "SPEECH_KEY"]);
+  assert.deepEqual([...FORBIDDEN_ENV].sort(), ["AGENT_MODEL_KEY", "NERVIXPAY_AGENT_TOKEN", "NERVIXPAY_BASE_URL", "NERVIXPAY_WEBHOOK_SECRET", "NERVIX_WORLD_TEST_SUBSCRIBER", "RESEND_API_KEY", "SPEECH_KEY"]);
 });
 
 test("the guard requires DATABASE_URL naming a database that contains 'demo'", () => {
@@ -241,8 +252,8 @@ test("POST /session in public demo mode ignores the body's userId and writes not
   store.users.set("usr_pub_aaaa", { id: "usr_pub_aaaa", displayName: "Me" });
   store.sessions.set("sess_9", "usr_pub_aaaa");
   assert.equal((await routes["POST /session"]({ userId: "usr_dangg" }, signedIn)).userId, "usr_pub_aaaa", "a signed-in caller gets their own id, from the cookie");
-  const legacy = await demoRoutes(store, { publicDemo: false })["POST /session"]({ userId: "demo_x" }, params());
-  assert.equal(legacy.userId, "demo_x", "unchanged outside the demo");
+  const legacy = await demoRoutes(store, { publicDemo: false, testMode: true })["POST /session"]({ userId: "demo_x" }, params());
+  assert.equal(legacy.userId, "demo_x", "a test run outside the demo may still name its user");
 });
 
 // ---------- rate limits (1e) ----------

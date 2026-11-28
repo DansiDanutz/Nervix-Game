@@ -54,6 +54,7 @@ import {
 import { GUEST_NAME, connectionIdentity, publicIdentity, sessionName } from "./presence-identity.mjs";
 import { publicView } from "./presence-privacy.mjs";
 import { originAllowed } from "./presence-origin.mjs";
+import { hostRefusal } from "./routes/write-guard.mjs";
 import { DEFAULT_MAX_QUEUE, DEFAULT_PLACE_LIMIT, createWorkQueue } from "./presence-queue.mjs";
 import { createLiveness, createRoomBatcher, createTokenBucket, deliver } from "./presence-transport.mjs";
 import { moderateSay, sayFrame } from "./presence-chat.mjs";
@@ -94,10 +95,15 @@ export function attachPresence(server, options = {}) {
   const {
     path, resolveSession, resolvePreset, resolvePrivacy, isKnownProperty, onError, maxPayload, maxConnections, roomCapacity,
     tickMs, heartbeatMs, maxBufferedBytes, clock, placeBounds, moveLimit, emoteLimit, placeLimit, maxQueue,
-    sayLimit, sayUserLimit, sayAddressLimit, sessionRecheckMs, allowedOrigins, maxPerAddress, joinDeadlineMs,
+    sayLimit, sayUserLimit, sayAddressLimit, sessionRecheckMs, allowedOrigins, maxPerAddress, joinDeadlineMs, trustedHosts,
   } = presenceOptions(options);
 
-  const verifyClient = ({ req }, done) => (originAllowed(req, allowedOrigins) ? done(true) : done(false, HTTP_FORBIDDEN));
+  // The same Host guard as the HTTP API (L3): a DNS-rebinding page is same-origin with itself.
+  const verifyClient = ({ req }, done) => {
+    const misdirected = hostRefusal(req, trustedHosts);
+    if (misdirected) return done(false, misdirected.status);
+    return originAllowed(req, allowedOrigins) ? done(true) : done(false, HTTP_FORBIDDEN);
+  };
   const wss = new WebSocketServer({ server, path, maxPayload, verifyClient });
   const players = new Map(); // ws -> record (userId stays server-side)
   const refreshers = new Map(); // ws -> () => Promise, re-reads that socket's session and privacy
@@ -331,14 +337,17 @@ export function attachPresence(server, options = {}) {
       enqueue(() => changePlace(message));
     };
 
+    /** Frame errors queue behind earlier joins and place changes, so replies keep arrival order. */
+    const reject = (reason) => enqueue(() => send(ws, "error", { message: reason }));
+
     const handle = (raw) => {
       let message;
       try {
         message = JSON.parse(raw.toString());
       } catch {
-        return send(ws, "error", { message: "invalid json" });
+        return reject("invalid json");
       }
-      if (!isPlainObject(message)) return send(ws, "error", { message: "invalid message" });
+      if (!isPlainObject(message)) return reject("invalid message");
       if (message.type === "join") return joinArrived(message);
       if (message.type === "place") return placeArrived(message);
       if (message.type === "say") return sayArrived(message);

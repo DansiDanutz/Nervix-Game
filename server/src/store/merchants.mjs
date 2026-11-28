@@ -23,6 +23,32 @@ export const merchantMethods = Object.freeze({
     return rows[0] ? mapMerchant(rows[0]) : null;
   },
 
+  /**
+   * What the public product list needs about a merchant: owner, verification,
+   * suspension and whether any of its houses is published. Null when unknown.
+   */
+  async getMerchantVisibility(id) {
+    if (!id) return null;
+    const { rows } = await this.pool.query(
+      `SELECT m.owner_id, m.verified_at IS NOT NULL AS verified, m.suspended,
+              EXISTS (SELECT 1 FROM properties p WHERE p.merchant_id = m.id AND p.published) AS published
+         FROM merchants m WHERE m.id = $1`, [id]);
+    const r = rows[0];
+    return r ? Object.freeze({ ownerId: r.owner_id, verified: r.verified, suspended: r.suspended, published: r.published }) : null;
+  },
+
+  /** The merchant's own assistant config (merchants.agent_config), or null for the default. */
+  async getMerchantAgentConfig(id) {
+    if (!id) return null;
+    const { rows } = await this.pool.query("SELECT agent_config FROM merchants WHERE id = $1", [id]);
+    return rows[0]?.agent_config ?? null;
+  },
+
+  /** Stores one merchant's assistant config; no other merchant is touched. */
+  async setMerchantAgentConfig(id, config) {
+    await this.pool.query("UPDATE merchants SET agent_config = $2 WHERE id = $1", [id, JSON.stringify(config)]);
+  },
+
   async listMerchantsByOwner(ownerId) {
     if (!ownerId) return [];
     const { rows } = await this.pool.query(

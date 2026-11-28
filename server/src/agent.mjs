@@ -27,6 +27,18 @@ export class AgentError extends Error {
   }
 }
 
+/**
+ * The assistant every house without its own config runs (M1, T2). Frozen and
+ * never written by a request: merchant configs live in merchants.agent_config
+ * and agent_configs, one merchant at a time.
+ */
+export const DEFAULT_AGENT_CONFIG = Object.freeze({
+  name: "Mira",
+  tone: "warm",
+  languages: Object.freeze(["en", "ro"]),
+  allowed_actions: Object.freeze([TOOLS.SEARCH_CATALOG, TOOLS.READ_PRODUCT, TOOLS.CREATE_CHECKOUT, TOOLS.REQUEST_SUPPORT]),
+});
+
 export function allowedActions(config) {
   return Array.isArray(config?.allowed_actions) ? config.allowed_actions : [];
 }
