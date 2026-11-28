@@ -28,7 +28,8 @@ const publishTxt = (name: string, value: string) => {
   writePassportZone(apiPort, zone);
 };
 
-const shot = (page: Page, name: string) => page.screenshot({ path: join(EVIDENCE, name) });
+/** The dialog itself (it scrolls inside the side column, so a page shot would cut it off). */
+const shot = (dialog: Locator, name: string) => dialog.screenshot({ path: join(EVIDENCE, name) });
 
 /** A same-origin request from the page, the way the client itself talks to the API. */
 const api = (page: Page, path: string, body?: unknown) =>
@@ -61,6 +62,25 @@ async function signedIn(browser: Browser, session: string): Promise<Page> {
   return page;
 }
 
+/**
+ * The fixture admin, signed in through the menu's email sign-in (devCode in test runs): the client learns the
+ * admin role only from that verified sign-in, as for the existing admin panel. The server checks it on every call.
+ */
+async function signedInAdmin(browser: Browser): Promise<Page> {
+  const page = await signedIn(browser, "sess_fixture_admin");
+  await page.getByTestId("side-menu").click();
+  await page.getByRole("button", { name: "Sign in with email" }).click();
+  const account = page.getByRole("region", { name: "Account" });
+  await account.getByLabel("Email").fill("usr_admin_fixture@fixture.nervix.invalid");
+  await account.getByRole("button", { name: "Send code" }).click();
+  const code = (await account.locator(".panel__hint strong").textContent())?.trim() ?? "";
+  expect(code).toMatch(/^\d{6}$/);
+  await account.getByLabel("6-digit code").fill(code);
+  await account.getByRole("button", { name: "Verify" }).click();
+  await expect(account).toHaveCount(0);
+  return page;
+}
+
 const step = (panel: Locator, kind: string) => panel.getByTestId(`passport-step-${kind}`);
 
 /** Steps 1 and 2 through the panel: the account, then the site and its token (published to the test zone). */
@@ -88,11 +108,18 @@ async function chooseOffer(panel: Locator, label: string) {
 }
 
 async function openQueueRow(admin: Page, merchantId: string): Promise<{ queue: Locator; row: Locator }> {
-  const queue = await openFromMenu(admin, "Passport queue", "Passport queue");
+  const open = admin.getByRole("button", { name: "Passport queue" });
+  if (!(await open.isVisible())) await admin.getByTestId("side-menu").click();
+  await open.click();
+  const queue = admin.getByRole("dialog", { name: "Passport queue" });
+  await expect(queue).toHaveAttribute("data-state", "ready");
   const row = queue.getByTestId(`passport-queue-${merchantId}`);
   await expect(row).toBeVisible();
   return { queue, row };
 }
+
+// Two signed-in world pages render at once (the owner and the admin): allow more than the default 90 s.
+test.describe.configure({ timeout: 240_000 });
 
 test.beforeAll(() => {
   mkdirSync(EVIDENCE, { recursive: true });
@@ -101,7 +128,7 @@ test.beforeAll(() => {
 
 test("a merchant member completes the three steps, reaches ready, and the admin's approval shows in the panel", async ({ browser }) => {
   const owner = await signedIn(browser, "sess_fixture_test");
-  const admin = await signedIn(browser, "sess_fixture_admin");
+  const admin = await signedInAdmin(browser);
   try {
     // Nothing opens by itself on arrival; the menu opens a labelled dialog with focus on its title.
     await expect(owner.getByTestId("passport-panel")).toHaveCount(0);
@@ -109,17 +136,17 @@ test("a merchant member completes the three steps, reaches ready, and the admin'
     await expect(panel.locator(":focus")).toHaveText("Business passport");
     await expect(panel.getByTestId("passport-status")).toHaveAttribute("data-status", "incomplete");
     for (const kind of ["nervixpay", "website", "offer"]) await expect(step(panel, kind)).toHaveAttribute("data-state", "todo");
-    await shot(owner, "01-passport-incomplete.png");
+    await shot(panel, "01-passport-incomplete.png");
 
     // Steps 1 and 2: the account, then the site and its random token.
     const { token, host } = await connectAndProve(panel, { account: "demo_test_builder", origin: "https://test-builder.example.com" });
-    await shot(owner, "02-website-token.png");
+    await shot(step(panel, "website"), "02-website-token.png");
 
     // A check before the record exists fails the website step, with the reason.
     await panel.getByRole("button", { name: "Check" }).click();
     await expect(step(panel, "website")).toHaveAttribute("data-state", "failed");
     await expect(panel.getByTestId("passport-detail-website")).toContainText("No DNS TXT record was found.");
-    await shot(owner, "03-website-check-failed.png");
+    await shot(step(panel, "website"), "03-website-check-failed.png");
 
     // Publish the TXT record (in the test zone) and check again: verified by DNS TXT.
     publishTxt(`_nervix.${host}`, `nervix-verify=${token}`);
@@ -134,7 +161,7 @@ test("a merchant member completes the three steps, reaches ready, and the admin'
     const status = panel.getByTestId("passport-status");
     await expect(status).toHaveAttribute("data-status", "ready");
     await expect(status).toContainText("Ready · waiting for approval");
-    await shot(owner, "04-ready-waiting-for-approval.png");
+    await shot(panel, "04-ready-waiting-for-approval.png");
 
     // The owner cannot approve itself, and a forged status in a body is ignored.
     expect((await api(owner, "/admin/passports/mer_test/approve", {})).status).toBe(403);
@@ -147,7 +174,7 @@ test("a merchant member completes the three steps, reaches ready, and the admin'
     await expect(row).toContainText("demo_test_builder");
     await expect(row).toContainText("https://test-builder.example.com (DNS TXT)");
     await expect(row).not.toContainText(token);
-    await shot(admin, "05-admin-queue.png");
+    await shot(queue, "05-admin-queue.png");
     await row.getByRole("button", { name: "Approve mer_test" }).click();
     await expect(queue.getByTestId("passport-queue-notice")).toHaveText("mer_test: approved.");
     await expect(queue.getByTestId("passport-queue-mer_test")).toHaveCount(0);
@@ -157,7 +184,7 @@ test("a merchant member completes the three steps, reaches ready, and the admin'
     await expect(after.getByTestId("passport-status")).toHaveAttribute("data-status", "approved");
     await expect(after.getByTestId("passport-status")).toContainText("Approved");
     await expect(after.getByRole("button", { name: "Check" })).toBeDisabled();
-    await shot(owner, "06-approved.png");
+    await shot(after, "06-approved.png");
   } finally {
     await owner.context().close();
     await admin.context().close();
@@ -166,7 +193,7 @@ test("a merchant member completes the three steps, reaches ready, and the admin'
 
 test("the admin rejects a ready passport with a reason, and the owner sees the reason", async ({ browser }) => {
   const owner = await signedIn(browser, "sess_fixture_dangg");
-  const admin = await signedIn(browser, "sess_fixture_admin");
+  const admin = await signedInAdmin(browser);
   try {
     const panel = await openPassport(owner);
     // The offer first this time: the order of the steps is the merchant's choice.
@@ -193,7 +220,7 @@ test("the admin rejects a ready passport with a reason, and the owner sees the r
     const status = after.getByTestId("passport-status");
     await expect(status).toHaveAttribute("data-status", "rejected");
     await expect(after.getByTestId("passport-status-detail")).toContainText("Reason: The website is a parked domain.");
-    await shot(owner, "07-rejected-with-reason.png");
+    await shot(after, "07-rejected-with-reason.png");
   } finally {
     await owner.context().close();
     await admin.context().close();
