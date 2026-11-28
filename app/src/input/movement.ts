@@ -13,21 +13,26 @@ export const KEY_TURN_RATE = 1.8;
 /** Longest frame step simulated, seconds: a stall never teleports the player. */
 export const MAX_FRAME_DELTA = 0.05;
 /**
- * Acceleration/deceleration blend for a smooth walk (CT6): the player's
- * velocity lerps toward the input target at this rate (1/s). Real-life walking
- * starts slow, never teleports, and settles naturally; held keys keep it running.
+ * Smooth walking (CT6): the velocity eases toward the input target at this
+ * rate (1/s) while speeding up or turning, so a step starts soft and never jumps.
  */
 export const ACCELERATION = 9;
+/** Faster rate (1/s) once input is released: the player stops within ~0.25 m and can reverse precisely. */
+export const DECELERATION = 2 * ACCELERATION;
+/** Below this speed (m/s) with no input the player is stopped, so the ease never trails on. */
+export const STOP_SPEED = 0.05;
 
-export interface Vec2 {
+export interface Velocity {
   readonly x: number;
   readonly z: number;
 }
 
-/** Velocity lerp share this frame (1 - exp(-a * dt)) — kept pure for tests. */
-export function velocityBlend(accel: number, delta: number): number {
-  if (!Number.isFinite(accel) || accel <= 0) return 1;
-  return 1 - Math.exp(-accel * Math.max(0, delta));
+export const STILL: Velocity = Object.freeze({ x: 0, z: 0 });
+
+/** Share of the velocity gap closed this frame (1 - exp(-rate * dt)); a bad rate snaps. */
+export function velocityBlend(rate: number, delta: number): number {
+  if (!Number.isFinite(rate) || rate <= 0) return 1;
+  return 1 - Math.exp(-rate * Math.max(0, delta));
 }
 
 export interface TouchState {
@@ -71,22 +76,53 @@ export function frameDelta(raw: number): number {
   return Math.min(raw, MAX_FRAME_DELTA);
 }
 
-/** Smooth velocity blend toward the target. Pure for tests. */
-export function blendVelocity(current: Vec2, target: Vec2, accel: number, delta: number): Vec2 {
-  const k = velocityBlend(accel, delta);
-  const nx = current.x + (target.x - current.x) * k;
-  const nz = current.z + (target.z - current.z) * k;
-  return { x: nx, z: nz };
+/** Target ground speed (m/s): the walk or run speed whenever any direction is held (diagonals never faster). */
+export function targetSpeed(drive: Drive): number {
+  return drive.forward === 0 && drive.strafe === 0 ? 0 : groundSpeed(drive.run);
 }
 
-/** Integral of the exponential velocity blend: travel is independent of step partitioning.
- * Brake faster on release so the player can stop and reverse precisely. */
-export function travelStep(current: Vec2, target: Vec2, dt: number) {
-  const rate = target.x === 0 && target.z === 0 ? 2 * ACCELERATION : ACCELERATION;
-  const velocity = blendVelocity(current, target, rate, dt);
-  return { velocity, dx: target.x * dt + (current.x - velocity.x) / rate,
-    dz: target.z * dt + (current.z - velocity.z) / rate };
+/** Velocity eased toward the target at `rate` over `delta` seconds. Pure. */
+export function blendVelocity(current: Velocity, target: Velocity, rate: number, delta: number): Velocity {
+  const k = velocityBlend(rate, delta);
+  return Object.freeze({ x: current.x + (target.x - current.x) * k, z: current.z + (target.z - current.z) * k });
 }
+
+export interface TravelStep {
+  readonly velocity: Velocity;
+  readonly dx: number;
+  readonly dz: number;
+}
+
+/**
+ * One step of smooth walking: the exact integral of the exponential velocity
+ * ease, so the distance travelled is independent of how the time is split
+ * (render frames, input edges, collision steps). Accelerates at ACCELERATION,
+ * brakes at DECELERATION when input is released, then stops below STOP_SPEED.
+ */
+export function travelStep(current: Velocity, target: Velocity, dt: number): TravelStep {
+  const idle = target.x === 0 && target.z === 0;
+  const rate = idle ? DECELERATION : ACCELERATION;
+  const eased = blendVelocity(current, target, rate, dt);
+  const dx = target.x * dt + (current.x - eased.x) / rate;
+  const dz = target.z * dt + (current.z - eased.z) / rate;
+  const velocity = idle && Math.hypot(eased.x, eased.z) < STOP_SPEED ? STILL : eased;
+  return Object.freeze({ velocity, dx, dz });
+}
+
+/**
+ * Velocity after collision: an axis the wall blocked (moved less than asked)
+ * loses its speed, so pushing into a wall never banks speed that lurches the
+ * player on once the wall ends. Pure.
+ */
+export function clipVelocity(velocity: Velocity, intended: { dx: number; dz: number }, moved: { dx: number; dz: number }): Velocity {
+  const blocked = (want: number, got: number) => Math.abs(want - got) > 1e-9;
+  const x = blocked(intended.dx, moved.dx) ? 0 : velocity.x;
+  const z = blocked(intended.dz, moved.dz) ? 0 : velocity.z;
+  return x === velocity.x && z === velocity.z ? velocity : Object.freeze({ x, z });
+}
+
+/** Longest catch-up simulated after a stalled or suspended tab, milliseconds. */
+export const MAX_CATCH_UP_MS = 250;
 
 /** Split at input edges, not just render boundaries. Limit catch-up after a suspended tab. */
 export function driveClock(initial: Drive, now: number) {
@@ -100,7 +136,7 @@ export function driveClock(initial: Drive, now: number) {
         changes.push({ at, drive: next, cancel });
     },
     advance(end: number, step: (drive: Drive, dt: number) => void, stop: () => void) {
-      cursor = Math.max(cursor, end - 250);
+      cursor = Math.max(cursor, end - MAX_CATCH_UP_MS);
       const until = (at: number) => {
         while (cursor < at) {
           const ms = Math.min(at - cursor, MAX_FRAME_DELTA * 1000);

@@ -74,6 +74,15 @@ export function releaseKey(held: HeldKeys, e: KeyEventLike): HeldKeys {
   return new Set([...held].filter((k) => k !== key));
 }
 
+/**
+ * Z resets the camera zoom (CT6): never typed into a field, with a modifier, or
+ * on auto-repeat. Not R: R is the held turn-right key and turning keeps the zoom.
+ */
+export function isZoomResetKey(e: KeyEventLike): boolean {
+  if (isTypingTarget(e.target) || e.metaKey || e.ctrlKey || e.altKey || e.repeat) return false;
+  return keyName(e) === "z";
+}
+
 export type ShellAction = "toggle-guide" | "close-panels" | "close-guide" | "leave-place" | "activate-target" | "collect-seal";
 
 export interface ShellKeyInput extends KeyEventLike {
