@@ -151,4 +151,19 @@ export const passportMethods = Object.freeze({
     const r = rows[0];
     return r ? Object.freeze({ id: r.id, priceMinor: r.price_minor, currency: r.currency, active: r.active, description: r.description }) : null;
   },
+
+  /** The merchant's own active listings (the same ownership join as getMerchantOffer), for the offer step. */
+  async listMerchantOffers(merchantId, limit = LIST_MAX) {
+    const { rows } = await this.pool.query(
+      `SELECT o.id, o.name, o.price_minor, o.currency, o.active, o.description
+         FROM builder_offerings o
+         JOIN builders b ON b.id = o.builder_id
+         JOIN merchants m ON m.id = b.merchant_id AND m.owner_id = b.owner_id
+        WHERE b.merchant_id = $1 AND o.active
+        ORDER BY o.name, o.id LIMIT $2`,
+      [merchantId, Math.min(limit, LIST_MAX)]);
+    return rows.map((r) => Object.freeze({
+      id: r.id, name: r.name, priceMinor: r.price_minor, currency: r.currency, active: r.active, description: r.description,
+    }));
+  },
 });

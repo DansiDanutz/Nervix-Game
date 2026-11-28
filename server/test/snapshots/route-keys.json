@@ -14,6 +14,7 @@
   "GET /me",
   "GET /me/avatar",
   "GET /me/membership",
+  "GET /me/passport",
   "GET /me/privacy",
   "GET /memberships/plans",
   "GET /merchants/:merchantId/apps",

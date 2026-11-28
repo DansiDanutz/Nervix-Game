@@ -21,10 +21,13 @@ import {
 import { normalizeOrigin } from "../passport-address.mjs";
 import { checkPassport, offerQualifies } from "../passport-checks.mjs";
 import { caller, requireAdmin, requireStore } from "./guards.mjs";
+import { chooseMerchant } from "./businesses.mjs";
+import { houseOfOwner } from "../store/houses.mjs";
 import { httpResponse } from "./http.mjs";
 import { passportDepsOf } from "./passport-context.mjs";
 
 const UNPROCESSABLE = 422;
+const NOT_FOUND = 404;
 const iso = (ms) => new Date(ms).toISOString();
 
 /** A PassportError becomes its own status; anything else goes to the dispatcher's mapping. */
@@ -51,18 +54,45 @@ function saveEdit({ merchant, deps }, decide) {
   return deps.store.savePassport(merchant.id, decide, { create: { ownerId: merchant.ownerId, websiteToken: newWebsiteToken() } });
 }
 
+/** The merchant's own active listings, each with the server's offer verdict (the POST re-checks it). */
+async function offersOf(deps, merchantId) {
+  const listings = await deps.store.listMerchantOffers(merchantId);
+  return listings.map((l) => {
+    const verdict = offerQualifies(l, deps.config);
+    return { id: l.id, name: l.name, priceMinor: l.priceMinor, currency: l.currency, eligible: verdict.ok, reason: verdict.ok ? null : verdict.detail.reason };
+  });
+}
+
 const ownerView = async (deps, passport) => ({
+  merchantId: passport.merchantId,
   passport: passportView(passport, { forOwner: true }),
   checks: await deps.store.listPassportChecks(passport.merchantId),
+  offers: await offersOf(deps, passport.merchantId),
 });
+
+/** GET .../passport: the stored passport, or the empty one before any part is set. */
+async function readOwnerPassport(deps, merchant) {
+  const stored = await deps.store.getPassport(merchant.id);
+  return ownerView(deps, stored ?? emptyPassport({ merchantId: merchant.id, ownerId: merchant.ownerId, websiteToken: null }));
+}
 
 function ownerRoutes(ctx) {
   return {
     "GET /merchants/:merchantId/passport": guarded(async (_b, params) => {
       const { merchant, deps } = await ownerContext(ctx, params, { edit: false });
-      const stored = await deps.store.getPassport(merchant.id);
-      if (stored) return ownerView(deps, stored);
-      return { passport: passportView(emptyPassport({ merchantId: merchant.id, ownerId: merchant.ownerId, websiteToken: null }), { forOwner: true }), checks: [] };
+      return readOwnerPassport(deps, merchant);
+    }),
+
+    // The caller's own merchant (the one its house is bound to, as provisioning picks it), so the panel needs no id.
+    "GET /me/passport": guarded(async (_b, params) => {
+      requireStore(ctx);
+      const { user } = await caller(ctx, params);
+      if (!user?.id) throw new AccessError("sign in first", "unauthorized");
+      const bound = await houseOfOwner(ctx.db.store, user.id);
+      const merchant = chooseMerchant(await ctx.db.store.listMerchantsByOwner(user.id), bound?.merchantId);
+      if (!merchant) return httpResponse(NOT_FOUND, { error: "not_merchant", message: "you have no merchant record" });
+      authorizePassportRead({ user, merchant });
+      return readOwnerPassport(passportDepsOf(ctx), merchant);
     }),
 
     "POST /merchants/:merchantId/passport/nervixpay": guarded(async (body, params) => {

@@ -354,3 +354,30 @@ it("owner checks that reach the network are rate limited per merchant", async ()
   for (let i = 0; i < 5; i += 1) statuses.push((await call("POST", passportPath(m, "check"), m.key)).status);
   assert.deepEqual(statuses, [200, 200, 200, 429, 429]);
 });
+
+it("GET /me/passport finds the caller's own merchant and lists its listings with the server's offer verdict", async () => {
+  const m = await newMerchant("mine", [
+    { id: "off_mine_1", price: 900, description: "Good" },
+    { id: "off_mine_free", price: 0, description: "Free" },
+    { id: "off_mine_off", price: 900, description: "Hidden", active: false },
+  ]);
+  const other = await newMerchant("notmine");
+  const mine = await call("GET", "/me/passport", m.key);
+  assert.equal(mine.status, 200);
+  assert.equal(mine.body.merchantId, m.merchantId);
+  assert.equal(mine.body.passport.status, "incomplete");
+  assert.deepEqual(mine.body.offers.map((o) => [o.id, o.eligible, o.reason]), [["off_mine_1", true, null], ["off_mine_free", false, "no_price"]],
+    "only this merchant's active listings, never another merchant's");
+  assert.deepEqual(Object.keys(mine.body.offers[0]).sort(), ["currency", "eligible", "id", "name", "priceMinor", "reason"]);
+  assert.ok(!mine.body.offers.some((o) => o.id.startsWith(`off_${other.key}`)));
+  // Write routes carry the same listings, so the panel never reads another route for them.
+  const saved = await call("POST", passportPath(m, "nervixpay"), m.key, { nervixpayMerchantId: "demo_mine" });
+  assert.deepEqual(saved.body.offers.map((o) => o.id), ["off_mine_1", "off_mine_free"]);
+  assert.equal(saved.body.merchantId, m.merchantId);
+});
+
+it("GET /me/passport: 404 not_merchant without a merchant record, 401 signed out", async () => {
+  const none = await call("GET", "/me/passport", "stranger");
+  assert.deepEqual([none.status, none.body.error], [404, "not_merchant"]);
+  assert.equal((await call("GET", "/me/passport", null)).status, 401);
+});

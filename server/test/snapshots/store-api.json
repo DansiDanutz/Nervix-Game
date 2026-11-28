@@ -54,6 +54,7 @@
   "listKnowledge",
   "listMembershipRows",
   "listMerchantApps",
+  "listMerchantOffers",
   "listMerchants",
   "listMerchantsByOwner",
   "listOfferings",

@@ -57,6 +57,7 @@ export const PUBLIC_DEMO_DISABLED = Object.freeze([
  * (a passport carries the merchant's website token; the admin queue is admin).
  */
 export const PUBLIC_DEMO_DISABLED_READS = Object.freeze([
+  "GET /me/passport",
   "GET /merchants/:merchantId/passport",
   "GET /admin/passports",
 ]);
