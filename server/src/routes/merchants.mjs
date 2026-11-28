@@ -2,7 +2,7 @@
 
 import { AccessError } from "../entitlement.mjs";
 import { authorizeMerchantEdit } from "../house-authority.mjs";
-import { validateProduct, validateAgentConfig, validateAppearance } from "../merchants.mjs";
+import { validateProduct, validateAgentConfig, validateAppearance, publiclyListed } from "../merchants.mjs";
 import { APPS, findApp, validateConfig, healthFor, publicApp } from "../apps.mjs";
 import { caller, requireMerchantOwner } from "./guards.mjs";
 import { provisionForCaller } from "./businesses.mjs";
@@ -23,6 +23,28 @@ async function isVerifiedOwner(ctx, params) {
   }
 }
 
+/** True only for the signed-in owner of :merchantId, whatever the merchant's standing. */
+async function isOwner(ctx, params) {
+  const { user } = await caller(ctx, params);
+  if (!user) return false;
+  const merchant = await ctx.db.store.getMerchant(params.merchantId);
+  return Boolean(merchant) && merchant.ownerId === user.id;
+}
+
+/**
+ * GET /merchants/:merchantId/products: the list is public only under the
+ * catalogue rule; otherwise only the merchant's owner sees it, and everyone
+ * else gets 404 (the same answer as an unknown merchant).
+ */
+async function requireVisibleProducts(ctx, params) {
+  const hidden = () => new AccessError("no such merchant catalogue", "unknown_merchant");
+  const visibility = await ctx.db.store.getMerchantVisibility(params.merchantId);
+  if (!visibility) throw hidden();
+  if (publiclyListed(visibility)) return;
+  const { user } = await caller(ctx, params);
+  if (user?.id !== visibility.ownerId) throw hidden();
+}
+
 /** The body's propertyId must be a property of :merchantId. */
 async function ownProperty(db, body, params) {
   const property = await db.store.getProperty(body.propertyId);
@@ -38,10 +60,9 @@ export function createMerchantRoutes(ctx) {
     "POST /merchants/provision": async (body, params) => provisionForCaller(ctx, params, body),
 
     "GET /merchants/:merchantId/products": async (_b, params) => {
-      const items = db.store
-        ? await db.store.listProducts(params.merchantId)
-        : db.catalog.filter((p) => p.merchantId === params.merchantId);
-      return { items };
+      if (!db.store) return { items: db.catalog.filter((p) => p.merchantId === params.merchantId) };
+      await requireVisibleProducts(ctx, params);
+      return { items: await db.store.listProducts(params.merchantId) };
     },
 
     "POST /merchants/:merchantId/products": async (body, params) => {
@@ -56,8 +77,9 @@ export function createMerchantRoutes(ctx) {
       const config = validateAgentConfig(body);
       const owned = await ownProperty(db, body, params);
       if (owned.error) return owned;
+      // This merchant only: its house's row and merchants.agent_config, never the shared default.
       await db.store.updateAgent(body.propertyId, config);
-      db.agent.config = { ...db.agent.config, ...config };
+      await db.store.setMerchantAgentConfig(params.merchantId, config);
       return { config };
     },
 
@@ -99,7 +121,10 @@ export function createMerchantRoutes(ctx) {
 
     "GET /merchants/:merchantId/apps": async (_b, params) => {
       if (!db.store) return { apps: APPS.map((a) => ({ ...publicApp(a), connected: false, health: "not_connected" })) };
-      return { apps: await db.store.listMerchantApps(params.merchantId) };
+      const apps = await db.store.listMerchantApps(params.merchantId);
+      // L1: connection config is the owner's; everyone else sees only which apps are connected.
+      if (await isOwner(ctx, params)) return { apps };
+      return { apps: apps.map(({ config: _config, ...app }) => app) };
     },
 
     "POST /merchants/:merchantId/apps/:appId/connect": async (body, params) => {

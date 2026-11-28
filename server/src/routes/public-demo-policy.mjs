@@ -6,7 +6,10 @@
  *   (even the simulated demo adapter) answers 403 demo_disabled, so no payment
  *   can be started or marked paid from the internet;
  * - merchant-assistant messages are budgeted per client, since each one writes
- *   a conversation row.
+ *   a conversation row;
+ * - every other write route is listed in PUBLIC_DEMO_ALLOWED. A write route in
+ *   none of the three lists makes applyPublicDemoPolicy throw, so a new route
+ *   is never exposed to the internet by default (T9).
  */
 
 import { AccessError } from "../entitlement.mjs";
@@ -33,24 +36,80 @@ export const PUBLIC_DEMO_LIMITED = Object.freeze({
   "POST /agent/:propertyId/speak": Object.freeze({ burst: 20, perSecond: 0.5 }),
 });
 
-const disabled = (key) => async () => {
+/** Write routes the public demo serves unchanged; each enforces its own session authority. */
+export const PUBLIC_DEMO_ALLOWED = Object.freeze([
+  "POST /session",
+  "POST /auth/signup",
+  "POST /auth/login",
+  "POST /auth/verify",
+  "POST /auth/logout",
+  "POST /me/profile",
+  "PUT /me/avatar",
+  "PUT /me/privacy",
+  "POST /progress",
+  "POST /merchants/provision",
+  "POST /merchants/:merchantId/products",
+  "PATCH /merchants/:merchantId/agent",
+  "PATCH /merchants/:merchantId/appearance",
+  "POST /merchants/:merchantId/knowledge",
+  "POST /merchants/:merchantId/knowledge/:id/approve",
+  "POST /merchants/:merchantId/apps/:appId/connect",
+  "DELETE /merchants/:merchantId/apps/:appId/connect",
+  "POST /admin/merchants/:merchantId/verify",
+  "POST /admin/merchants/:merchantId/suspend",
+  "POST /admin/merchants/:merchantId/reinstate",
+  "POST /businesses",
+  "POST /businesses/:id/products",
+  "POST /builders",
+  "POST /builders/:id/offerings",
+  "PATCH /builders/:id/offerings/:offeringId",
+  "PATCH /houses/:propertyId/profile",
+  "POST /houses/:propertyId/listings",
+  "PATCH /houses/:propertyId/listings/:listingId",
+]);
+
+const WRITE_METHODS = Object.freeze(["POST", "PATCH", "PUT", "DELETE"]);
+
+/** True for a "METHOD /path" key whose method writes. */
+export const isWriteRoute = (key) => WRITE_METHODS.includes(key.split(" ")[0]);
+
+const CLASSIFIED = new Set([...PUBLIC_DEMO_DISABLED, ...Object.keys(PUBLIC_DEMO_LIMITED), ...PUBLIC_DEMO_ALLOWED]);
+
+/** Write routes in `routes` that the policy does not classify (empty when every write is classified). */
+export function unclassifiedWriteRoutes(routes) {
+  return Object.keys(routes).filter((key) => isWriteRoute(key) && !CLASSIFIED.has(key));
+}
+
+/**
+ * A wrapper keeps the wrapped handler's raw-body marker (M5, R5): dispatch reads
+ * it off the handler, so a dropped marker would send a raw-body route through
+ * the JSON rule (415) instead of its own response.
+ */
+const keepRawBody = (handler, wrapped) => (handler?.rawBody ? Object.freeze(Object.assign(wrapped, { rawBody: handler.rawBody })) : wrapped);
+
+const disabled = (key, handler) => keepRawBody(handler, async () => {
   throw new AccessError(`${key} is disabled in the public demo`, "demo_disabled");
-};
+});
 
 function limited(handler, rate, now) {
   const limit = createClientLimiter(rate, now, "too many assistant requests, retry shortly");
-  return async (body, params) => {
+  return keepRawBody(handler, async (body, params) => {
     limit(clientKey(params));
     return handler(body, params);
-  };
+  });
 }
 
-/** A new frozen route table with the public demo policy applied. Every listed key must exist. */
+/** A new frozen route table with the public demo policy applied. Every listed key must exist and every write route be classified. */
 export function applyPublicDemoPolicy(routes, now = Date.now) {
+  const unclassified = unclassifiedWriteRoutes(routes);
+  if (unclassified.length > 0) throw new Error(`public demo policy has no rule for unclassified write route ${unclassified.join(", ")}`);
+  for (const key of PUBLIC_DEMO_ALLOWED) {
+    if (!Object.hasOwn(routes, key)) throw new Error(`public demo policy names unknown route ${key}`);
+  }
   const out = { ...routes };
   for (const key of PUBLIC_DEMO_DISABLED) {
     if (!Object.hasOwn(out, key)) throw new Error(`public demo policy names unknown route ${key}`);
-    out[key] = disabled(key);
+    out[key] = disabled(key, out[key]);
   }
   for (const [key, rate] of Object.entries(PUBLIC_DEMO_LIMITED)) {
     if (!Object.hasOwn(out, key)) throw new Error(`public demo policy names unknown route ${key}`);

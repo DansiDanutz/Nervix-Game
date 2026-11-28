@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { generateCode, hashCode, newCodeRecord, verifyCode, isValidEmail, normalizeEmail, CODE_TTL_MS } from "../src/auth.mjs";
+import { generateCode, hashCode, newCodeRecord, verifyCode, isValidEmail, normalizeEmail, CODE_TTL_MS, MAX_CODE_ATTEMPTS } from "../src/auth.mjs";
 
 test("codes are six digits and hashed at rest", () => {
   const code = generateCode();
@@ -43,4 +43,10 @@ test("emails are normalized and validated", () => {
   assert.equal(normalizeEmail("  A@Example.TEST "), "a@example.test");
   assert.equal(isValidEmail("a@example.test"), true);
   assert.equal(isValidEmail("nope"), false);
+});
+test("H1: a code with MAX_CODE_ATTEMPTS wrong tries is burnt, even for the right code", () => {
+  const record = newCodeRecord("a@b.co");
+  assert.equal(MAX_CODE_ATTEMPTS, 5);
+  assert.equal(verifyCode({ record: { ...record, failedAttempts: MAX_CODE_ATTEMPTS - 1 }, code: record.code }).ok, true);
+  assert.deepEqual(verifyCode({ record: { ...record, failedAttempts: MAX_CODE_ATTEMPTS }, code: record.code }), { ok: false, reason: "too_many_attempts" });
 });
