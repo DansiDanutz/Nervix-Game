@@ -9,6 +9,9 @@
  *   the socket is loopback (tailscaled's Funnel proxy), the right-most entry
  *   that hop wrote. Client-written entries are never forwarded.
  * - Adds security headers (CSP, nosniff, Referrer-Policy, frame-ancestors none).
+ * - Sends <file>.br / <file>.gz (written by precompress.mjs) to clients that
+ *   accept them, with Content-Encoding, Vary: Accept-Encoding, a per-encoding
+ *   ETag and X-Decoded-Content-Length (the client's loading bar total).
  * - Binds 127.0.0.1 only. Tailscale Funnel is the only public entry.
  *
  *   SERVE_PORT=28811 API_URL=http://127.0.0.1:28810 DIST_DIR=/abs/app/dist node scripts/deploy/serve.mjs
@@ -20,6 +23,7 @@ import { createReadStream } from "node:fs";
 import { realpath, stat } from "node:fs/promises";
 import { extname, join, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { COMPRESSIBLE } from "./precompress.mjs";
 
 export const BIND_HOST = "127.0.0.1";
 export const DEFAULT_SERVE_PORT = 28811;
@@ -91,6 +95,23 @@ export function contentSecurityPolicy(publicOrigin = "") {
   ].join("; ");
 }
 
+/** Precompressed variants, in server preference order. */
+const ENCODINGS = Object.freeze([Object.freeze({ name: "br", suffix: ".br" }), Object.freeze({ name: "gzip", suffix: ".gz" })]);
+
+/** The encodings (br, gzip) the Accept-Encoding header allows, best first; q=0 refuses one, "*" allows the rest. */
+export function preferredEncodings(header) {
+  const offered = new Map();
+  for (const part of String(header ?? "").split(",")) {
+    const [token, ...params] = part.trim().toLowerCase().split(";").map((p) => p.trim());
+    if (!token) continue;
+    const q = params.find((p) => p.startsWith("q="));
+    const quality = q === undefined ? 1 : Number(q.slice(2));
+    offered.set(token, Number.isFinite(quality) ? quality : 0);
+  }
+  const wildcard = offered.get("*");
+  return ENCODINGS.map((e) => e.name).filter((name) => (offered.get(name) ?? wildcard ?? 0) > 0);
+}
+
 export function securityHeaders(publicOrigin = "") {
   return Object.freeze({
     "content-security-policy": contentSecurityPolicy(publicOrigin),
@@ -159,8 +180,21 @@ function sendText(res, status, text, headers) {
   res.end(text);
 }
 
-/** A weak validator from size and mtime: cheap, and it changes whenever a rebuild rewrites the file. */
-const etagFor = (file) => `W/"${file.size.toString(16)}-${Math.floor(file.mtimeMs).toString(16)}"`;
+/** A weak validator from size and mtime (plus the encoding): cheap, and it changes whenever a rebuild rewrites the file. */
+const etagFor = (file, encoding = "") => `W/"${file.size.toString(16)}-${Math.floor(file.mtimeMs).toString(16)}${encoding ? `-${encoding}` : ""}"`;
+
+const isCompressible = (path) => COMPRESSIBLE.has(extname(path).toLowerCase());
+
+/** The best precompressed copy the client accepts, ignoring copies older than their source. */
+async function encodedVariant(root, file, acceptEncoding) {
+  if (!isCompressible(file.path)) return null;
+  for (const name of preferredEncodings(acceptEncoding)) {
+    const suffix = ENCODINGS.find((e) => e.name === name).suffix;
+    const variant = await regularFile(root, file.path + suffix);
+    if (variant && variant.mtimeMs >= file.mtimeMs) return Object.freeze({ name, file: variant });
+  }
+  return null;
+}
 
 /** Does the request's If-None-Match / If-Modified-Since still match this file? */
 function notModified(req, etag, mtimeMs) {
@@ -170,17 +204,22 @@ function notModified(req, etag, mtimeMs) {
   return Number.isFinite(since) && Math.floor(mtimeMs / 1000) * 1000 <= since;
 }
 
-function sendFile(req, res, file, headers, cacheControl) {
+function sendFile(req, res, file, headers, cacheControl, variant = null) {
   const type = CONTENT_TYPES[extname(file.path).toLowerCase()] ?? "application/octet-stream";
-  const etag = etagFor(file);
+  const body = variant?.file ?? file;
+  const etag = etagFor(body, variant?.name);
   const validators = { etag, "last-modified": new Date(file.mtimeMs).toUTCString(), "cache-control": cacheControl };
+  const negotiated = {
+    ...(isCompressible(file.path) ? { vary: "Accept-Encoding" } : {}),
+    ...(variant ? { "content-encoding": variant.name, "x-decoded-content-length": String(file.size) } : {}),
+  };
   if (notModified(req, etag, file.mtimeMs)) {
-    res.writeHead(304, { ...headers, ...validators });
+    res.writeHead(304, { ...headers, ...validators, ...negotiated });
     return res.end();
   }
-  res.writeHead(200, { ...headers, ...validators, "content-type": type, "content-length": file.size });
+  res.writeHead(200, { ...headers, ...validators, ...negotiated, "content-type": type, "content-length": body.size });
   if (req.method === "HEAD") return res.end();
-  const stream = createReadStream(file.path);
+  const stream = createReadStream(body.path);
   stream.on("error", () => res.destroy());
   stream.pipe(res);
 }
@@ -194,7 +233,7 @@ async function serveStatic(req, res, { root, headers }) {
   const full = resolveStaticPath(root, urlPath);
   if (!full) return sendText(res, 400, "bad path", headers);
   const file = await regularFile(root, full);
-  if (file) return sendFile(req, res, file, headers, cacheControlFor(urlPath));
+  if (file) return sendFile(req, res, file, headers, cacheControlFor(urlPath), await encodedVariant(root, file, req.headers["accept-encoding"]));
   // SPA fallback for routes; a missing asset (with an extension) stays a 404.
   if (extname(urlPath)) return sendText(res, 404, "not found", headers);
   const index = await regularFile(root, join(root, "index.html"));

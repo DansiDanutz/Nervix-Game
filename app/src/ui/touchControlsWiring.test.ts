@@ -33,5 +33,5 @@ test("touch styles live in their own file with touch-action none and a safe-area
   const css = read("TouchControls.css");
   assert.match(css, /touch-action:\s*none/);
   assert.match(css, /safe-area-inset-bottom/);
-  assert.match(css, /pointer:\s*fine/);
+  assert.match(css, /\.touchpad--fine:not\(\.touchpad--door\)/, "desktop hides the pad by the pointer in use");
 });

@@ -29,6 +29,10 @@ deploy_build() {
     env -u VITE_WS_URL -u VITE_API_TARGET pnpm exec vite build --logLevel warn
   ) || deploy_fail "client build failed"
   [[ -f "$checkout/app/dist/index.html" ]] || deploy_fail "client build produced no app/dist/index.html"
+  # Brotli and gzip copies of the GLBs, scripts and styles; serve.mjs sends them to clients that accept them.
+  deploy_log "precompressing the client (brotli, gzip)"
+  "${NODE_BIN:-node}" "$checkout/scripts/deploy/precompress.mjs" "$checkout/app/dist" | tail -n 1 \
+    || deploy_fail "precompress failed"
 }
 
 # deploy_apply_migrations <checkout> <psql...>: the psql command (with its

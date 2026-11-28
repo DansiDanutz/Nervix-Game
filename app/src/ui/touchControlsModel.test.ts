@@ -28,3 +28,9 @@ test("the pad is marked when a door is in reach (desktop shows it only then)", (
   assert.equal(padClassName("enter"), "touchpad touchpad--door");
   assert.equal(padClassName("exit"), "touchpad touchpad--door");
 });
+
+test("a mouse or trackpad in use marks the pad fine, so CSS hides it away from doors", () => {
+  assert.equal(padClassName(null, true), "touchpad touchpad--fine");
+  assert.equal(padClassName("enter", true), "touchpad touchpad--door touchpad--fine");
+  assert.equal(padClassName("exit", false), "touchpad touchpad--door");
+});

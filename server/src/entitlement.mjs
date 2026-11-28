@@ -3,9 +3,14 @@
  *
  * Levels are derived only from trusted server state: a verified user row and a
  * subscription source. There is no client flag, no dev query parameter and no
- * payment-link creation here. The real subscription source is not wired, so the
- * default is fail-closed: nobody is a subscriber.
+ * payment-link creation here. The subscription source is the user's membership
+ * rows (M3), preloaded by resolveUser onto `user.memberships`: an active or
+ * trial merchant membership grants BUILD (Merchant or Both). A creator
+ * membership grants creator capability flags only (membership.mjs), not a
+ * level. Without rows the default is fail-closed: nobody is a subscriber.
  */
+
+import { resolveMembership, ignoresTestRows } from "./membership.mjs";
 
 export const LEVELS = Object.freeze({
   SIGNED_OUT: "signed_out",
@@ -30,15 +35,17 @@ export class AccessError extends Error {
 }
 
 /**
- * The real subscription source. Not available in this environment, so it fails
- * closed. Tests inject fixtures directly into resolveLevel instead.
+ * The subscription source: the preloaded membership rows. Demo and test rows
+ * are ignored whenever NERVIXPAY_MODE=live (T8). Grace never grants BUILD.
  */
-export function subscriptionState(user) {
+export function subscriptionState(user, { env = process.env, now = Date.now() } = {}) {
   // Test-only fixture, never active outside NODE_ENV=test.
-  if (process.env.NODE_ENV === "test" && user && (process.env.NERVIX_WORLD_TEST_SUBSCRIBER ?? "").split(",").includes(user.id)) {
+  if (env.NODE_ENV === "test" && user && (env.NERVIX_WORLD_TEST_SUBSCRIBER ?? "").split(",").includes(user.id)) {
     return { active: true, source: "fixture" };
   }
-  return { active: false, source: "unavailable", reason: "no_subscription_provider_configured" };
+  const membership = resolveMembership(user?.memberships ?? [], { now, ignoreTest: ignoresTestRows(env) });
+  if (membership.build) return { active: true, source: "membership", membership };
+  return { active: false, source: "unavailable", reason: "no_active_membership", membership };
 }
 
 export function resolveLevel({ user, subscription = subscriptionState(user) }) {

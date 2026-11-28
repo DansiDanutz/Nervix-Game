@@ -10,10 +10,15 @@
  * Webhook: X-NervixPay-Signature: t=<unix seconds>,v1=<hex HMAC-SHA256(secret, "<t>.<raw body>")>
  */
 
-import { createHmac, timingSafeEqual } from "node:crypto";
+import { verifySignature, SIGNATURE_HEADER } from "./nervixpay-signature.mjs";
 
 export const LIVE_MODE = true;
-const TOLERANCE_SECONDS = 300;
+const SIGNATURE_MESSAGES = Object.freeze({
+  missing_signature: "missing signature",
+  malformed_signature: "malformed signature",
+  stale_signature: "stale signature",
+  invalid_signature: "signature mismatch",
+});
 
 export class NervixPayError extends Error {
   constructor(message, code = "nervixpay_error") {
@@ -80,21 +85,8 @@ export function createLiveAdapter({ baseUrl, agentToken, webhookSecret }) {
     verifyWebhook(rawBody, headers = {}) {
       const secret = webhookSecret;
       if (!secret) throw new NervixPayError("webhook secret is not configured", "not_configured");
-      const header = headers["x-nervixpay-signature"];
-      if (!header) throw new NervixPayError("missing signature", "missing_signature");
-
-      const parts = Object.fromEntries(
-        String(header).split(",").map((kv) => kv.split("=").map((s) => s.trim())),
-      );
-      const t = Number(parts.t);
-      const v1 = parts.v1;
-      if (!Number.isFinite(t) || !v1) throw new NervixPayError("malformed signature", "malformed_signature");
-      if (Math.abs(Date.now() / 1000 - t) > TOLERANCE_SECONDS) throw new NervixPayError("stale signature", "stale_signature");
-
-      const expected = createHmac("sha256", secret).update(`${t}.${rawBody}`).digest("hex");
-      const a = Buffer.from(expected, "hex");
-      const b = Buffer.from(v1, "hex");
-      if (a.length !== b.length || !timingSafeEqual(a, b)) throw new NervixPayError("signature mismatch", "invalid_signature");
+      const verdict = verifySignature(rawBody, headers[SIGNATURE_HEADER], secret);
+      if (!verdict.ok) throw new NervixPayError(SIGNATURE_MESSAGES[verdict.code], verdict.code);
 
       const event = JSON.parse(rawBody.toString("utf8"));
       if (event.event !== "payment.paid") throw new NervixPayError("unsupported event", "unsupported_event");

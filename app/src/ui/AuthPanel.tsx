@@ -16,7 +16,7 @@ export function AuthPanel({ onSignedIn }: { onSignedIn: (session: Session & { ve
     setBusy(true);
     setError(null);
     try {
-      const res = mode === "signup" ? await api.authSignup(email, name || email.split("@")[0]) : await api.authLogin(email);
+      const res = mode === "signup" ? await api.authSignup(email, name.trim() || undefined) : await api.authLogin(email);
       setDevCode(res.devCode);
     } catch (e) {
       setError(e instanceof Error ? e.message : "request failed");
