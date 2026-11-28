@@ -35,8 +35,8 @@ log() { printf 'create-user: %s\n' "$*"; }
 [[ "${NERVIX_ISO_FAKE_ROOT:-0}" == "1" || "$(id -u)" -eq 0 ]] || die "run as root (sudo)"
 [[ "$ACCOUNT" =~ ^_[a-z][a-z0-9]*$ ]] || die "role account names start with _: $ACCOUNT"
 
-# The value of one attribute of a dscl record, or nothing.
-attr() { "$DSCL" . -read "$1" "$2" 2>/dev/null | awk -v k="$2:" '$1 == k { $1 = ""; sub(/^ /, ""); print; exit }'; }
+# The value of one attribute of a dscl record, or nothing (also when the attribute is absent).
+attr() { { "$DSCL" . -read "$1" "$2" 2>/dev/null || true; } | awk -v k="$2:" '$1 == k { $1 = ""; sub(/^ /, ""); print; exit }'; }
 exists() { "$DSCL" . -read "$1" RecordName >/dev/null 2>&1; }
 
 # Smallest id in [ID_MIN, ID_MAX] used by no user (UniqueID) and no group (PrimaryGroupID).
