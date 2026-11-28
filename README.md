@@ -15,7 +15,13 @@ Nervix World is a Blender-first 3D adventure game and merchant platform. The cit
 
 ## Status
 
-Scaffold only. No Blender scene, no runtime export, and no game build has been produced or validated yet. [PROGRESS.md](PROGRESS.md) carries the live status and next step.
+Playable merchant city slice. You arrive on Fountain Square, walk the district, enter the OpenPoker salon and two owner-bound merchant houses (DanGG Studio, Test Builder), talk to each house's AI employee, browse its products and chat with other players. Payments run through NervixPay: a demo adapter by default, and the live adapter when credentials are set.
+
+- **Public demo:** https://dans-mac-studio.tailc56ca0.ts.net:10000 has payments and paid providers switched off. See [DEPLOY.md](DEPLOY.md).
+- **Checks on `main` (2026-11-28):** server 627 tests with 0 failures, app 638/638, `tsc --noEmit` clean. The last browser E2E run had 66 passed and 3 skipped.
+- **Still open:** visual fidelity V2–V5 (the A01 arrival is judged 49.0% against its reference) and B5, a second district.
+
+[STATUS.md](STATUS.md) lists each capability with its evidence. [PROGRESS.md](PROGRESS.md) carries the working log and next steps.
 
 ## Layout
 
@@ -27,26 +33,39 @@ Scaffold only. No Blender scene, no runtime export, and no game build has been p
 | `blender/assets/props/` | Fountain, trees, signs, banners, interaction objects |
 | `blender/materials/` | Shared editable materials |
 | `blender/textures/` | Editable texture sources and export textures |
-| `blender/scripts/` | `bpy` tooling: validate, export, manifest |
+| `blender/scripts/` | `bpy` tooling: build, validate, export, manifest |
 | `exports/` | Generated runtime assets and the versioned scene manifest |
-| `docs/` | Master prompt, asset policy, environment record |
-| `tools/` | Repo-level helper scripts |
+| `app/` | Browser client: React 19, TypeScript, Three.js and React Three Fiber, with Playwright E2E in `app/e2e/` |
+| `server/` | API, presence WebSocket, Postgres migrations (`server/db/migrations/`) and seeds |
+| `shared/` | Versioned contracts shared by client and server in `shared/contracts/` (place ids, house plots, avatar presets, product categories) |
+| `scripts/deploy/` | Public demo install, launchd services and rollback |
+| `docs/` | Master prompt, build plan, controls, performance, art direction and evidence |
 
 ## Requirements
 
-- Blender 4.x (not installed on this machine yet — see [docs/ENVIRONMENT.md](docs/ENVIRONMENT.md))
-- Node.js 20+ and pnpm for the runtime
-- A relational database (Postgres) and a realtime transport for presence
+- Blender 5.x (5.3.0 verified) for the `.blend` sources and exports
+- Node.js 20+ and pnpm
+- Postgres 16 (presence uses the server's own WebSocket)
 
 ## Getting started
 
 ```sh
-git clone <this repo> && cd nervix-world
-# Blender: install 4.x, then run the Milestone 0 validation
-blender --background --python blender/scripts/validate_scene.py
+# backend: create and migrate the database, seed it, start the API
+createdb -h /tmp nervix_world
+for f in server/db/migrations/*.sql; do psql -h /tmp -d nervix_world -v ON_ERROR_STOP=1 -f "$f"; done
+node server/seed/demo-merchants.mjs | psql -h /tmp -d nervix_world -v ON_ERROR_STOP=1
+DATABASE_URL="postgresql:///nervix_world?host=/tmp" PORT=8787 node server/src/index.mjs
+
+# client
+cd app && pnpm install && pnpm dev
+
+# checks
+(cd server && pnpm test) && (cd app && pnpm test && pnpm build)
 ```
 
-The full specification is in [docs/MASTER_PROMPT.md](docs/MASTER_PROMPT.md).
+[SETUP.md](SETUP.md) covers environment variables and live NervixPay. [BLENDER_GUIDE.md](BLENDER_GUIDE.md) covers the Blender workflow, [docs/CONTROLS.md](docs/CONTROLS.md) the controls and [docs/PERF.md](docs/PERF.md) performance. The full specification is in [docs/MASTER_PROMPT.md](docs/MASTER_PROMPT.md).
+
+
 ## Build the merchant city
 
 [Game brief](game.md) · [Roadmap](Roadmap.md) · [Architecture](ARCHITECTURE.md) · [Original image gallery](assets/references/README.md) · [Contributing from any harness](CONTRIBUTING.md)
