@@ -36,6 +36,9 @@ const OK = 200;
 const REDIRECTS = Object.freeze([301, 302, 303, 307, 308]);
 const TXT_PREFIX = "nervix-verify=";
 const META_TAG = /<meta\b[^>]*>/gi;
+// Comments and raw-text elements, in document order (an unclosed one runs to the end): text inside is never a tag.
+const NOT_MARKUP = /<!--[\s\S]*?(?:-->|$)|<(script|style|textarea|title|template|noscript|xmp|iframe|noembed|noframes|plaintext)\b[^>]*>[\s\S]*?(?:<\/\1\s*>|$)/gi;
+const HEAD_END = /<\/head\b|<body\b/i;
 const ATTRIBUTE = /([^\s=/>"']+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/g;
 const DNS_MISSING = Object.freeze(["ENODATA", "ENOTFOUND", "ESERVFAIL", "EREFUSED", "ENONAME", "NXDOMAIN"]);
 
@@ -156,10 +159,21 @@ async function fetchHomepage(origin, deps, limits, signal) {
   throw new ProbeError("too_many_redirects");
 }
 
-/** True when an HTML document carries <meta name="nervix-verify" content="<token>">. */
+/** The document's head as real markup: comments and raw-text content removed, cut at </head> or <body>. */
+function headMarkup(html) {
+  const markup = html.replace(NOT_MARKUP, "");
+  const end = markup.search(HEAD_END);
+  return end === -1 ? markup : markup.slice(0, end);
+}
+
+/**
+ * True when the document's head carries <meta name="nervix-verify"
+ * content="<token>"> as a real element: text in a comment, a script or style,
+ * a title, a textarea or the body (where a site may echo visitors' input) never counts.
+ */
 export function hasMetaToken(html, token) {
   if (!token || typeof html !== "string") return false;
-  for (const [tag] of html.matchAll(META_TAG)) {
+  for (const [tag] of headMarkup(html).matchAll(META_TAG)) {
     const attrs = {};
     for (const m of tag.matchAll(ATTRIBUTE)) attrs[m[1].toLowerCase()] = m[2] ?? m[3] ?? m[4] ?? "";
     if (attrs.name?.trim().toLowerCase() === "nervix-verify" && attrs.content?.trim() === token) return true;

@@ -188,6 +188,25 @@ test("meta tag parsing: attribute order, quotes and case vary; the exact token i
   assert.ok(!hasMetaToken(META, ""));
 });
 
+test("meta tag: only a real element in the head counts, never text a third party could plant", () => {
+  const tag = `<meta name="nervix-verify" content="${TOKEN}">`;
+  assert.ok(hasMetaToken(`<html><head><title>Shop</title>${tag}</head><body></body></html>`, TOKEN));
+  const planted = [
+    `<html><head><!-- ${tag} --></head></html>`,
+    `<html><head><script>var s = '${tag}';</script></head></html>`,
+    `<html><head><style>/* ${tag} */</style></head></html>`,
+    `<html><head><title>${tag}</title></head></html>`,
+    `<html><head><noscript>${tag}</noscript></head></html>`,
+    `<html><head><template>${tag}</template></head></html>`,
+    `<html><head></head><body><textarea>${tag}</textarea></body></html>`,
+    `<html><head></head><body><p>${tag}</p></body></html>`,
+    `<html><head><script>unclosed ${tag}`,
+    `<html><head><!-- unclosed ${tag}`,
+  ];
+  for (const html of planted) assert.ok(!hasMetaToken(html, TOKEN), html);
+  assert.ok(hasMetaToken(`<head><script>x()</script><!-- c -->${tag}</head>`, TOKEN), "after a closed script and comment");
+});
+
 test("DNS TXT at _nervix.<host> with nervix-verify=<token> verifies; chunked records are joined", async () => {
   const names = [];
   const resolveTxt = async (name) => {
