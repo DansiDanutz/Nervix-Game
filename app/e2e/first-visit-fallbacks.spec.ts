@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { layout, placeOf, walkToTestBuilderDoor } from "./helpers/walk";
+import { layout, placeOf, player, walkToTestBuilderDoor } from "./helpers/walk";
 import { holdRequests, level, openCardFromChip, signUpThroughGate } from "./helpers/newVisitor";
 
 /**
@@ -41,6 +41,7 @@ test("dismissing the card while its save is in flight keeps the explorer outside
   const card = page.getByRole("dialog", { name: "Finish your profile" });
   await expect(page.getByTestId("arrival-loading")).toHaveCount(0, { timeout: 60_000 });
   await expect(card).toHaveCount(0);
+  await expect.poll(() => player(page), { timeout: 30_000 }).not.toBeNull();
 
   const L = await layout(page);
   await walkToTestBuilderDoor(page, L);
