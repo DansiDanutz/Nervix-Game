@@ -14,11 +14,14 @@
 #    pointing at the running release until step 8 has succeeded.
 # 4. Writes env/api.env and env/web.env from the old LaunchAgents' environment
 #    (values are copied, never printed), pointing the API at the demo cluster.
-# 5. Initialises the demo cluster (pg-init.sh as _nervixdemo) and starts
-#    com.nervix.world.demo-pg. Loads the pf anchor (pf-anchor.sh: the demo
-#    ports only on lo0, since the sandbox cannot stop a 0.0.0.0 bind) and
-#    installs com.nervix.world.demo-pf, which re-asserts it at boot and every
-#    5 minutes. Without that anchor the isolation goal is not met, so the
+# 5. Initialises the demo cluster (pg-init.sh as _nervixdemo, under
+#    nervix-demo-pginit.sb: initdb starts postgres on a postgresql.conf the
+#    demo can write) and starts com.nervix.world.demo-pg. First install: any
+#    leftover demo daemons are booted out before that. Upgrade: a missing
+#    cluster is an error (never a new initdb). Loads the pf anchor
+#    (pf-anchor.sh: the demo ports only on lo0, since the sandbox cannot stop
+#    a 0.0.0.0 bind) and installs com.nervix.world.demo-pf, which re-asserts
+#    it at boot and every 5 minutes. Without that anchor the isolation goal is not met, so the
 #    install stops here, before anything is stopped, if it is not in place.
 # 6. Backs up the old LaunchAgent plists to backup/launchagents/, boots them out
 #    of gui/<uid> and removes them from ~/Library/LaunchAgents (so a login
@@ -216,7 +219,18 @@ write_env web "$ISO_WEB_LABEL" --set "SERVE_PORT=$ISO_WEB_PORT" --set "API_URL=h
   --set "DIST_DIR=$ISO_CURRENT/app/dist" --set "PUBLIC_ORIGIN=$ISO_PUBLIC_ORIGIN"
 
 # ---------- 5. demo cluster ----------
-as_demo bash "$RELEASE/pg-init.sh" "$ISO_STATE" "$ISO_PG_BINDIR"
+PG_INIT_FLAGS=()
+if (( IS_UPGRADE == 1 )); then
+  # The cluster must already exist: a missing PG_VERSION (the demo owns state/) is never a reason to initdb.
+  PG_INIT_FLAGS=(--no-initdb)
+else
+  # No demo process may run while initdb works in state/ (leftovers of an earlier, failed attempt).
+  for label in "$ISO_API_LABEL" "$ISO_WEB_LABEL" "$ISO_PG_LABEL"; do iso_bootout "system/$label"; done
+fi
+# initdb starts postgres on a postgresql.conf the demo can write: always sandboxed (nervix-demo-pginit.sb).
+PG_INIT_BINDIR="$(dirname "$PG_BIN")"
+iso_set_pg_init_sandbox "$RELEASE" "$ISO_STATE" "$PG_INIT_BINDIR"
+as_demo /usr/bin/sandbox-exec "${ISO_PG_INIT_SANDBOX[@]}" /bin/bash "$RELEASE/pg-init.sh" ${PG_INIT_FLAGS[@]+"${PG_INIT_FLAGS[@]}"} "$ISO_STATE" "$PG_INIT_BINDIR"
 "$NODE_BIN" "$SCRIPT_DIR/render-plists.mjs" "$SCRIPT_DIR/launchd" "$RENDERED" \
   "CURRENT=$ISO_CURRENT" "RELEASES=$ISO_RELEASES" "STATE=$ISO_STATE" "ENV_DIR=$ISO_ENV_DIR" \
   "NODE_BIN=$NODE_BIN" "PG_BIN=$PG_BIN" "BREW=$ISO_BREW" "API_PORT=$ISO_API_PORT" "WEB_PORT=$ISO_WEB_PORT" \

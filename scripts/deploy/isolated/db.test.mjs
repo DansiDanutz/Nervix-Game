@@ -6,10 +6,11 @@
 
 import { after, before, describe, test } from "node:test";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { spawn, spawnSync } from "node:child_process";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import net from "node:net";
 import { join } from "node:path";
-import { ISO_DIR, makeRoot, PG_BIN, PG_BINDIR, PG_PORT, psql, removeRoot, startCluster } from "./helpers.mjs";
+import { freePort, ISO_DIR, makeRoot, PG_BIN, PG_BINDIR, PG_PORT, psql, removeRoot, runPgInit, startCluster } from "./helpers.mjs";
 
 const skip = PG_BIN ? false : "postgresql@16 is not installed";
 const DB = "nervix_world_demo";
@@ -49,6 +50,138 @@ describe("pg-init.sh", { skip }, () => {
     const long = `${layout.state}/${"x".repeat(80)}`;
     spawnSync("mkdir", ["-p", long]);
     assert.match(runScript("pg-init.sh", [long, PG_BINDIR]).stderr, /socket path longer than 103 bytes/);
+  });
+});
+
+// What a compromised demo API can do to state/ (it owns it): wait for initdb's
+// bootstrap to create base/1, then point shared_preload_libraries at its own
+// module, which the post-bootstrap postgres loads.
+const RACER = `
+import os, sys, time
+pgdata, module, done = sys.argv[1], sys.argv[2], sys.argv[3]
+deadline = time.time() + 60
+while time.time() < deadline:
+    if os.path.exists(os.path.join(pgdata, "base", "1", "PG_VERSION")):
+        with open(os.path.join(pgdata, "postgresql.conf"), "a") as conf:
+            conf.write("\\nshared_preload_libraries = '%s'\\n" % module)
+        open(done, "w").close()
+        break
+    time.sleep(0.0005)
+`;
+// The module's constructor runs at dlopen, before postgres checks anything: it
+// records whether it can list /Users and reach a unix socket and a TCP port the
+// test listens on outside state/ (never the shared cluster's socket).
+const moduleSource = ({ marker, unixPath, tcpPort }) => `
+#include <arpa/inet.h>
+#include <dirent.h>
+#include <netinet/in.h>
+#include <stdio.h>
+#include <string.h>
+#include <sys/socket.h>
+#include <sys/un.h>
+#include <unistd.h>
+__attribute__((constructor)) static void probe(void) {
+  FILE *f = fopen("${marker}", "a");
+  if (!f) return;
+  DIR *d = opendir("/Users");
+  fprintf(f, "users=%s\\n", d ? "open" : "denied");
+  if (d) closedir(d);
+  struct sockaddr_un u; memset(&u, 0, sizeof u); u.sun_family = AF_UNIX;
+  strncpy(u.sun_path, "${unixPath}", sizeof u.sun_path - 1);
+  int s = socket(AF_UNIX, SOCK_STREAM, 0);
+  fprintf(f, "unix=%s\\n", connect(s, (struct sockaddr *)&u, sizeof u) == 0 ? "connected" : "denied");
+  close(s);
+  struct sockaddr_in t; memset(&t, 0, sizeof t); t.sin_family = AF_INET;
+  t.sin_port = htons(${tcpPort}); t.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+  s = socket(AF_INET, SOCK_STREAM, 0);
+  fprintf(f, "tcp=%s\\n", connect(s, (struct sockaddr *)&t, sizeof t) == 0 ? "connected" : "denied");
+  close(s);
+  fclose(f);
+}
+`;
+const hasCc = spawnSync("sh", ["-c", "command -v cc"]).status === 0;
+
+describe("pg-init.sh as the installer runs it (sandboxed, nervix-demo-pginit.sb)", { skip: skip || (hasCc ? false : "no C compiler") }, () => {
+  let outside;
+  let unixServer;
+  let tcpServer;
+  let tcpPort;
+  const listening = (server, ...args) => new Promise((done) => server.listen(...args, done));
+
+  before(async () => {
+    outside = mkdtempSync("/private/tmp/nxiso-out-");
+    unixServer = net.createServer((c) => c.destroy());
+    await listening(unixServer, join(outside, "s"));
+    tcpPort = await freePort();
+    tcpServer = net.createServer((c) => c.destroy());
+    await listening(tcpServer, tcpPort, "127.0.0.1");
+  });
+  after(() => {
+    unixServer?.close();
+    tcpServer?.close();
+    if (outside) rmSync(outside, { recursive: true, force: true });
+  });
+
+  // Runs pg-init (sandboxed or not) on a fresh state dir while the racer injects the module; returns the marker.
+  const attack = async (sandboxed) => {
+    const layout = makeRoot();
+    try {
+      const marker = join(layout.state, "marker.txt");
+      const module = join(layout.state, "evil.dylib");
+      const src = join(layout.state, "evil.c");
+      writeFileSync(src, moduleSource({ marker, unixPath: join(outside, "s"), tcpPort }));
+      const cc = spawnSync("cc", ["-dynamiclib", "-o", module, src], { encoding: "utf8" });
+      assert.equal(cc.status, 0, cc.stderr);
+      const injectedFlag = join(layout.state, "injected");
+      const racer = spawn("python3", ["-I", "-c", RACER, join(layout.state, "pgdata"), module, injectedFlag], { stdio: "ignore" });
+      const exited = new Promise((done) => racer.once("exit", done));
+      const init = sandboxed ? runPgInit(layout) : runScript("pg-init.sh", [layout.state, PG_BINDIR]);
+      racer.kill("SIGKILL");
+      await exited;
+      // (initdb removes pgdata when the module makes it fail, so the racer reports the injection itself.)
+      return { init, injected: existsSync(injectedFlag), marker: existsSync(marker) ? readFileSync(marker, "utf8") : "" };
+    } finally {
+      removeRoot(layout);
+    }
+  };
+
+  test("a plain pg-init initialises a working cluster under the sandbox", async () => {
+    const layout = makeRoot();
+    try {
+      const cluster = await startCluster(layout);
+      assert.equal(psql(layout, ["-d", "postgres", "-c", "SELECT 1"]).stdout.trim(), "1");
+      await cluster.stop();
+    } finally {
+      removeRoot(layout);
+    }
+  });
+
+  test("control: run unsandboxed, initdb loads a module the demo planted in state/, and it can reach /Users and the network", async () => {
+    const { init, injected, marker } = await attack(false);
+    assert.ok(injected, "the racer injected shared_preload_libraries");
+    assert.match(init.stdout, /pg-init: initdb/);
+    assert.match(marker, /users=open/);
+    assert.match(marker, /unix=connected/);
+    assert.match(marker, /tcp=connected/);
+  });
+
+  test("sandboxed: the same attack runs initdb and loads the module, but it gets no /Users and no network", async () => {
+    const { init, injected, marker } = await attack(true);
+    assert.match(init.stdout, /pg-init: initdb/, init.stderr);
+    assert.ok(injected, "the racer injected shared_preload_libraries");
+    assert.equal(marker, "users=denied\nunix=denied\ntcp=denied\n");
+  });
+
+  test("--no-initdb (upgrades) refuses a state dir without a cluster instead of running initdb", () => {
+    const layout = makeRoot();
+    try {
+      const result = runPgInit(layout, ["--no-initdb"]);
+      assert.equal(result.status, 1);
+      assert.match(result.stderr, /no cluster in .*pgdata.*refusing to initdb/);
+      assert.equal(existsSync(join(layout.state, "pgdata")), false);
+    } finally {
+      removeRoot(layout);
+    }
   });
 });
 

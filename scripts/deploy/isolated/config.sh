@@ -61,6 +61,16 @@ iso_set_node_sandbox() {
   ISO_NODE_PROCESS_ENV=("OPENSSL_CONF=$from/openssl.cnf" "SSL_CERT_FILE=$ISO_BREW/etc/ca-certificates/cert.pem")
 }
 
+# iso_set_pg_init_sandbox <release-dir> <state-dir> <pg-bindir>: sets
+# ISO_PG_INIT_SANDBOX to the sandbox-exec arguments that run
+# <release-dir>/pg-init.sh under <release-dir>/nervix-demo-pginit.sb. initdb
+# starts postgres on a postgresql.conf the demo can write, so it never runs
+# outside a sandbox. <pg-bindir> must be the real (Cellar) bin directory.
+iso_set_pg_init_sandbox() {
+  ISO_PG_INIT_SANDBOX=(-f "$1/nervix-demo-pginit.sb"
+    -D "STATE=$2" -D "PG_BINDIR=$3" -D "BREW=$ISO_BREW" -D "PG_INIT=$1/pg-init.sh")
+}
+
 # ---------- exit handling ----------
 # Recovery is decided by a completion flag, never by $?: an EXIT trap after
 # SIGINT/SIGHUP/SIGTERM can see $? = 0. ISO_ON_FAILURE (a function name) runs on

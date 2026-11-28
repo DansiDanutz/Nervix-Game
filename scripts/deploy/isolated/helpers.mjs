@@ -22,7 +22,7 @@ export const NODE_BIN = realpathSync(process.execPath);
 export const PG_BINDIR = `${BREW}/opt/postgresql@16/bin`;
 export const PG_BIN = existsSync(`${PG_BINDIR}/postgres`) ? realpathSync(`${PG_BINDIR}/postgres`) : null;
 export const PG_PORT = 5433;
-export const RUNTIME_FILES = Object.freeze(["nervix-demo.sb", "nervix-demo-pg.sb", "openssl.cnf", "launcher.mjs", "pg-init.sh", "nervix-demo.pf.conf", "pf-anchor.sh"]);
+export const RUNTIME_FILES = Object.freeze(["nervix-demo.sb", "nervix-demo-pg.sb", "nervix-demo-pginit.sb", "openssl.cnf", "launcher.mjs", "pg-init.sh", "nervix-demo.pf.conf", "pf-anchor.sh"]);
 export const SHARED_PG_SOCKET = "/tmp/.s.PGSQL.5432";
 const SOCKET_WAIT_MS = 20_000;
 const POLL_MS = 200;
@@ -137,14 +137,32 @@ async function waitFor(predicate, what, timeoutMs = SOCKET_WAIT_MS) {
 }
 
 /**
- * pg-init.sh on the layout's state dir, then the cluster's postgres under
+ * The sandbox-exec arguments install-isolated.sh runs pg-init.sh with
+ * (config.sh iso_set_pg_init_sandbox, profile nervix-demo-pginit.sb from the release).
+ */
+export function pgInitSandboxArgs(layout) {
+  const result = spawnSync("bash", ["-c", 'source "$1"; shift; iso_set_pg_init_sandbox "$@"; printf "%s\\0" "${ISO_PG_INIT_SANDBOX[@]}"',
+    "_", join(ISO_DIR, "config.sh"), layout.release, layout.state, dirname(PG_BIN)], { encoding: "utf8" });
+  if (result.status !== 0) throw new Error(`iso_set_pg_init_sandbox failed: ${result.stderr}`);
+  return result.stdout.split("\0").slice(0, -1);
+}
+
+/** pg-init.sh from the layout's release, sandboxed as install-isolated.sh runs it. Returns spawnSync's result. */
+export function runPgInit(layout, args = []) {
+  return spawnSync("/usr/bin/sandbox-exec", [...pgInitSandboxArgs(layout), "/bin/bash", join(layout.release, "pg-init.sh"), ...args, layout.state, dirname(PG_BIN)], {
+    cwd: "/", env: { PATH: "/usr/bin:/bin", HOME: join(layout.state, "runtime"), LC_ALL: "en_US.UTF-8" }, encoding: "utf8",
+  });
+}
+
+/**
+ * pg-init.sh (sandboxed, as the installer runs it) on the layout's state dir, then the cluster's postgres under
  * nervix-demo-pg.sb (as the plist runs it). Returns { stop() }.
  * `sandboxed: false` runs postgres unsandboxed and `trust: true` swaps the
  * peer-only pg_hba for "local all all trust": together they stand in for the
  * SHARED cluster (trust auth, COPY ... TO PROGRAM works), for the restore tests.
  */
 export async function startCluster(layout, { sandboxed = true, trust = false } = {}) {
-  const init = spawnSync("bash", [join(ISO_DIR, "pg-init.sh"), layout.state, PG_BINDIR], { encoding: "utf8" });
+  const init = runPgInit(layout);
   if (init.status !== 0) throw new Error(`pg-init failed: ${init.stderr}`);
   if (trust) writeFileSync(join(layout.state, "pgdata", "pg_hba.conf"), "local all all trust\n", { mode: 0o600 });
   const pgArgs = [PG_BIN, "-D", join(layout.state, "pgdata")];
