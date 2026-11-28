@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Nervix World public demo API. Rendered by scripts/deploy/install.sh; no secrets belong here. -->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.nervix.world.demo-api</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>@NODE@</string>
+    <string>@CHECKOUT@/server/src/index.mjs</string>
+  </array>
+  <key>WorkingDirectory</key>
+  <string>@CHECKOUT@/server</string>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>NODE_ENV</key>
+    <string>production</string>
+    <key>NERVIX_WORLD_PUBLIC_DEMO</key>
+    <string>1</string>
+    <key>PORT</key>
+    <string>@API_PORT@</string>
+    <key>DATABASE_URL</key>
+    <string>@DATABASE_URL@</string>
+    <key>PRESENCE_ALLOWED_ORIGINS</key>
+    <string>@PUBLIC_ORIGIN@</string>
+    <key>USER</key>
+    <string>@USER@</string>
+    <key>HOME</key>
+    <string>@HOME@</string>
+  </dict>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>KeepAlive</key>
+  <true/>
+  <key>ThrottleInterval</key>
+  <integer>10</integer>
+  <key>StandardOutPath</key>
+  <string>@LOG_DIR@/api.log</string>
+  <key>StandardErrorPath</key>
+  <string>@LOG_DIR@/api.err.log</string>
+</dict>
+</plist>
