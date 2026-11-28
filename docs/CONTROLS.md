@@ -6,6 +6,8 @@ plus the touch pad). Tuning values are named constants in
 pure functions in `app/src/input/keys.ts`. Unit tests: `app/src/input/*.test.ts`.
 E2E: `app/e2e/controls.spec.ts`.
 
+Scroll down over the world to pull the camera back; scroll up or spread two fingers to move closer. Double-click to reset. Each new place starts at normal zoom. R still turns right.
+
 ## Keyboard
 
 | Key | Action | Notes |
