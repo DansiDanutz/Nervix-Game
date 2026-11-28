@@ -189,6 +189,25 @@ it("sign-in through a DNS-rebound Host is refused before any code is issued", as
   assert.equal((await sql("SELECT count(*)::int AS n FROM verification_codes WHERE email = 'usr_m1_susp@fixture.nervix.invalid'"))[0]?.n ?? 0, 0);
 });
 
+// ---------- H1: a sign-in code is burnt after five wrong tries ----------
+
+it("five wrong codes burn the stored code; the right one then signs nobody in", async () => {
+  const email = "usr_m1_unpub@fixture.nervix.invalid";
+  const login = await call("POST", "/auth/login", null, { email });
+  assert.equal(login.status, 200, JSON.stringify(login.body));
+  const wrong = login.body.devCode === "000000" ? "111111" : "000000";
+  for (let i = 0; i < 5; i += 1) {
+    const res = await call("POST", "/auth/verify", null, { email, code: wrong });
+    assert.equal(res.body.error, "mismatch", `try ${i + 1}`);
+  }
+  const [row] = await sql("SELECT failed_attempts, consumed_at FROM verification_codes WHERE email = $1 ORDER BY id DESC LIMIT 1", [email]);
+  assert.equal(row.failed_attempts, 5);
+  assert.notEqual(row.consumed_at, null, "the code row is burnt");
+  const late = await call("POST", "/auth/verify", null, { email, code: login.body.devCode });
+  assert.notEqual(late.body.verified, true);
+  assert.equal((await sql("SELECT count(*)::int AS n FROM sessions WHERE user_id = 'usr_m1_unpub'"))[0].n, 1, "only the seeded session exists");
+});
+
 // ---------- T2: per-merchant agent config ----------
 
 it("merchant A's agent PATCH leaves merchant B's house on the default assistant", async () => {

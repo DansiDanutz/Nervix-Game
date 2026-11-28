@@ -51,6 +51,7 @@
   "listProperties",
   "listPublishedProperties",
   "markVerified",
+  "recordFailedCode",
   "saveCampaign",
   "saveConversation",
   "saveHouseProfile",

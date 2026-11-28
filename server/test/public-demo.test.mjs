@@ -43,6 +43,12 @@ function fakeStore(rows = []) {
     async createCode(record) { codes.push({ id: codes.length + 1, ...record, consumedAt: null }); },
     async latestCode(email) { return [...codes].reverse().find((c) => c.email === email) ?? null; },
     async consumeCode(id) { codes[id - 1].consumedAt = new Date().toISOString(); },
+    async recordFailedCode(id, maxAttempts) {
+      const code = codes[id - 1];
+      code.failedAttempts = (code.failedAttempts ?? 0) + 1;
+      if (code.failedAttempts >= maxAttempts) code.consumedAt ??= new Date().toISOString();
+      return code.failedAttempts;
+    },
     async markVerified(id) { users.get(id).verified = true; },
     async createSession(userId) { const sid = `sess_${sessions.size + 1}`; sessions.set(sid, userId); return sid; },
     async getSession(id) { const userId = sessions.get(id); return userId ? { id: userId, displayName: users.get(userId)?.displayName } : null; },

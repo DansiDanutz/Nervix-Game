@@ -1,13 +1,16 @@
 /**
  * Demo sessions and email-code sign-in.
  *
+ * In every mode the three auth routes are rate limited per client and, for
+ * verify, per email (valid emails only), and a code is burnt after
+ * MAX_CODE_ATTEMPTS wrong tries (H1).
+ *
  * Public demo mode (ctx.publicDemo, see ../public-demo.mjs) tightens every
  * route here: POST /session never writes and ignores the body's userId; signup
  * creates only fresh `usr_pub_` explorer accounts and never claims an existing
- * or reserved (.invalid) email; login and verify serve only those accounts; and
- * all three auth routes are rate limited per client and, for verify, per email
- * (valid emails only). A request the proxy did not attribute to a client fails
- * closed (503 client_unattributed).
+ * or reserved (.invalid) email; and login and verify serve only those
+ * accounts. A request the proxy did not attribute to a client fails closed
+ * (503 client_unattributed).
  *
  * Outside the public demo, POST /session takes a body userId only in a test
  * run (ctx.testMode, NODE_ENV=test); otherwise it is refused (400
@@ -16,7 +19,7 @@
 
 import { createHash, randomBytes } from "node:crypto";
 import { verificationEmail } from "../email.mjs";
-import { newCodeRecord, verifyCode, normalizeEmail, isValidEmail } from "../auth.mjs";
+import { newCodeRecord, verifyCode, normalizeEmail, isValidEmail, MAX_CODE_ATTEMPTS } from "../auth.mjs";
 import { cookie } from "./http.mjs";
 import { resolveUser } from "./guards.mjs";
 import { validateDisplayName } from "../display-name.mjs";
@@ -33,7 +36,7 @@ const GUEST_ID_BYTES = 6;
 const UNIQUE_VIOLATION = "23505";
 const PER_MINUTE = 1 / 60;
 
-/** Public demo budgets. Verify is also bounded per email, so a code cannot be brute-forced from many clients. */
+/** Sign-in budgets (every mode). Verify is also bounded per email, so a code cannot be brute-forced from many clients. */
 export const AUTH_RATES = Object.freeze({
   signup: Object.freeze({ burst: 5, perSecond: PER_MINUTE }),
   login: Object.freeze({ burst: 5, perSecond: PER_MINUTE }),
@@ -89,7 +92,7 @@ async function createPublicAccount(store, email, displayName) {
 
 export function createSessionRoutes(ctx) {
   const { db, publicDemo = false, testMode = false } = ctx;
-  const limits = publicDemo ? createAuthLimits(ctx.clock?.now ?? Date.now) : null;
+  const limits = createAuthLimits(ctx.clock?.now ?? Date.now);
 
   /**
    * The client key for an auth limit. In the public demo a loopback key means
@@ -131,7 +134,7 @@ export function createSessionRoutes(ctx) {
     },
 
     "POST /auth/signup": async (body, params) => {
-      limits?.signup(authKey(params));
+      limits.signup(authKey(params));
       if (!db.store) return { error: "identity_requires_database" };
       const email = normalizeEmail(body.email);
       if (!isValidEmail(email)) return { error: "invalid_email" };
@@ -149,7 +152,7 @@ export function createSessionRoutes(ctx) {
     },
 
     "POST /auth/login": async (body, params) => {
-      limits?.login(authKey(params));
+      limits.login(authKey(params));
       if (!db.store) return { error: "identity_requires_database" };
       const email = normalizeEmail(body.email);
       const user = await db.store.findUserByEmail(email);
@@ -160,14 +163,16 @@ export function createSessionRoutes(ctx) {
 
     "POST /auth/verify": async (body, params) => {
       const email = normalizeEmail(body.email);
-      limits?.verify(authKey(params));
+      limits.verify(authKey(params));
       // Only a valid, length-capped email becomes a per-email limiter key.
       if (!isValidEmail(email)) return { error: "invalid_email" };
-      limits?.verifyEmail(email);
+      limits.verifyEmail(email);
       if (!db.store) return { error: "identity_requires_database" };
       if (publicDemo && !isPublicAccount(await db.store.findUserByEmail(email))) return { error: "no_such_user" };
       const record = await db.store.latestCode(email);
       const check = verifyCode({ record, code: String(body.code ?? "") });
+      // Counted in the code's row, so restarts and parallel guesses share one budget.
+      if (check.reason === "mismatch") await db.store.recordFailedCode(record.id, MAX_CODE_ATTEMPTS);
       if (!check.ok) return { error: check.reason };
       await db.store.consumeCode(record.id);
       const user = await db.store.findUserByEmail(email);

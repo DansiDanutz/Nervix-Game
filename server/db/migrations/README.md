@@ -32,6 +32,7 @@ after checking this table, and add your row in the same change.
 | 019 | `019_presence_settings.sql` | applied (reserved: C9) | Presence privacy: `presence_settings` (user_id PK FK users ON DELETE CASCADE, `hide_name`, `anonymous`, both default false = names visible, `updated_at`) |
 | 020 | `020_district_plots.sql` | **reserved: B5** | District plots |
 | 021 | `021_trust_fixes.sql` | applied (M1) | Platform safety baseline: `campaigns.owner_id` with a composite FK `(merchant_id, owner_id)` to `merchants (id, owner_id)` (backfilled), and `merchants.agent_config jsonb` (per-merchant assistant config; NULL = frozen default) |
+| 022 | `022_code_attempts.sql` | applied (M1) | Sign-in code brute force (H1): `verification_codes.failed_attempts` (default 0); the try that reaches the limit burns the code |
 
 The file names for 016–020 are the planned names; the owner may refine the
 suffix but must keep the number.
