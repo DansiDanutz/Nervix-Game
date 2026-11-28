@@ -20,6 +20,8 @@ interface PointerLike {
   readonly buttons: number;
   /** Absent on synthetic events; then every event counts as the same pointer. */
   readonly pointerId?: number;
+  /** True for a mouse and for the first finger of a touch: no other pointer of its kind is down. */
+  readonly isPrimary?: boolean;
 }
 
 /**
@@ -27,23 +29,31 @@ interface PointerLike {
  * (reports dx, dy); a shorter press is left alone so doors keep their click.
  * pointerup and pointercancel end the drag. Only the pointer that pressed `el`
  * drives or ends it, so a thumb held on the touch pad (another pointer id)
- * neither moves the camera nor ends a canvas drag. Returns the unbind.
+ * neither moves the camera nor ends a canvas drag. A second finger on `el`
+ * makes it a pinch (CT6, pinchZoom.ts): the look is suspended until every
+ * finger that pressed `el` has lifted, so a pinch only zooms. Returns the unbind.
  */
 export function bindDragLook(el: EventTarget, win: EventTarget, onDrag: (dx: number, dy: number) => void): () => void {
   let start: ScreenPoint | null = null;
   let last: ScreenPoint | null = null;
   let dragging = false;
   let owner: number | undefined;
+  // Pointers that pressed `el` and are still down; two or more is a pinch.
+  let pressed: ReadonlySet<number | undefined> = new Set();
+  let pinching = false;
   const isOwner = (e: Event) => (e as unknown as PointerLike).pointerId === owner;
   const onDown = (e: Event) => {
     const p = e as unknown as PointerLike;
-    start = last = { x: p.clientX, y: p.clientY };
+    // A primary pointer means no other is down: forget any lost pointerup.
+    pressed = new Set([...(p.isPrimary === true ? [] : pressed), p.pointerId]);
+    pinching = pressed.size > 1;
+    start = last = pinching ? null : { x: p.clientX, y: p.clientY };
     owner = p.pointerId;
     dragging = false;
   };
   const onMove = (e: Event) => {
     const p = e as unknown as PointerLike;
-    if (!start || !last || p.buttons === 0 || !isOwner(e)) return;
+    if (pinching || !start || !last || p.buttons === 0 || !isOwner(e)) return;
     const now = { x: p.clientX, y: p.clientY };
     if (!dragging && !isLookDrag(start, now)) return;
     dragging = true;
@@ -51,6 +61,11 @@ export function bindDragLook(el: EventTarget, win: EventTarget, onDrag: (dx: num
     last = now;
   };
   const onEnd = (e: Event) => {
+    const id = (e as unknown as PointerLike).pointerId;
+    if (pressed.has(id)) {
+      pressed = new Set([...pressed].filter((k) => k !== id));
+      if (pressed.size === 0) pinching = false;
+    }
     if (!isOwner(e)) return;
     start = last = null;
   };

@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  EMPTY_KEYS, isActivatableTarget, isTypingTarget, keyName, pressKey, releaseKey, shellKeyActions, type ShellKeyInput,
+  EMPTY_KEYS, isActivatableTarget, isTypingTarget, isZoomResetKey, keyName, pressKey, releaseKey, shellKeyActions, type ShellKeyInput,
 } from "./keys.ts";
 
 const el = (tagName: string, isContentEditable = false) => ({ tagName, isContentEditable });
@@ -116,4 +116,20 @@ test("a repeated Esc only ever closes panels: holding Esc never also leaves the 
   assert.deepEqual(shellKeyActions(shell({ key: "Escape", repeat: true, atPlaza: false })), []);
   assert.deepEqual(shellKeyActions(shell({ key: "Escape", repeat: true, atPlaza: true })), []);
   assert.deepEqual(shellKeyActions(shell({ key: "Escape", repeat: true, panelsOpen: true, atPlaza: false })), ["close-panels"]);
+});
+
+test("Z resets the zoom, but never typed into a field, with a modifier or on auto-repeat", () => {
+  const canvas = { tagName: "CANVAS" };
+  assert.equal(isZoomResetKey({ key: "z", target: canvas }), true);
+  assert.equal(isZoomResetKey({ key: "Z", target: canvas }), true);
+  assert.equal(isZoomResetKey({ key: "z", target: { tagName: "INPUT" } }), false);
+  assert.equal(isZoomResetKey({ key: "z", target: { tagName: "TEXTAREA" } }), false);
+  assert.equal(isZoomResetKey({ key: "z", target: { isContentEditable: true } }), false);
+  assert.equal(isZoomResetKey({ key: "z", target: canvas, metaKey: true }), false);
+  assert.equal(isZoomResetKey({ key: "z", target: canvas, ctrlKey: true }), false);
+  assert.equal(isZoomResetKey({ key: "z", target: canvas, altKey: true }), false);
+  assert.equal(isZoomResetKey({ key: "z", target: canvas, repeat: true }), false);
+  assert.equal(isZoomResetKey({ key: "e", target: canvas }), false);
+  // R is the held turn-right key: turning never throws away the chosen zoom.
+  assert.equal(isZoomResetKey({ key: "r", target: canvas }), false);
 });
