@@ -98,6 +98,9 @@ function ownerRoutes(ctx) {
     "POST /merchants/:merchantId/passport/nervixpay": guarded(async (body, params) => {
       const owner = await ownerContext(ctx, params, { edit: true });
       const id = cleanNervixpayId(body.nervixpayMerchantId);
+      if (await owner.deps.store.nervixpayHeldElsewhere(id, owner.merchant.id)) {
+        throw new PassportError("nervixpay_in_use", 409, "this NervixPay account is linked to another merchant");
+      }
       owner.deps.limitNetwork(`passport:${owner.merchant.id}`);
       const found = await owner.deps.accounts.lookup(id);
       if (!found.ok) return httpResponse(UNPROCESSABLE, { error: "nervixpay_not_found", detail: found.detail });
@@ -170,7 +173,8 @@ function adminRoutes(ctx) {
       const status = params.status ?? "ready";
       if (!PASSPORT_STATUSES.includes(status)) throw new PassportError("invalid_status", 400, `status must be one of ${PASSPORT_STATUSES.join(", ")}`);
       const passports = await passportDepsOf(ctx).store.listPassports(status);
-      return { status, passports: passports.map((p) => passportView(p, { forOwner: false })) };
+      // nervixpayClaims: other passports naming the same account (existence is proven, control is not: T27).
+      return { status, passports: passports.map((p) => ({ ...passportView(p, { forOwner: false }), nervixpayClaims: p.nervixpayClaims })) };
     }),
     "POST /admin/passports/:merchantId/approve": decide((current, args) => approvePatch(current, args), "passport.approve"),
     "POST /admin/passports/:merchantId/reject": decide((current, args) => rejectPatch(current, args), "passport.reject"),

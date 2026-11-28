@@ -16,9 +16,9 @@ const COLUMNS = Object.freeze({
   websiteVerifiedAt: "website_verified_at", offerListingId: "offer_listing_id", offerCheckedAt: "offer_checked_at",
   status: "status", decidedBy: "decided_by", decidedAt: "decided_at", rejectReason: "reject_reason", lastCheckedAt: "last_checked_at",
 });
-const SELECT = `SELECT merchant_id, owner_id, verified_by_passport, ${Object.values(COLUMNS).join(", ")} FROM business_passports`;
+const SELECT = `SELECT merchant_id, owner_id, verified_by_passport, updated_at, ${Object.values(COLUMNS).join(", ")} FROM business_passports`;
 const UNIQUE_VIOLATION = "23505";
-const NERVIXPAY_UNIQUE = "business_passports_nervixpay_merchant_id_key";
+const NERVIXPAY_UNIQUE = "business_passports_nervixpay_approved_key";
 const LIST_MAX = 200;
 const CHECKS_MAX = 30;
 
@@ -128,11 +128,26 @@ export const passportMethods = Object.freeze({
     }
   },
 
-  /** Passports in one status, oldest change first (the admin queue). */
+  /**
+   * Passports in one status, oldest change first (the admin queue). Each
+   * carries `nervixpayClaims`: how many other passports name the same account.
+   */
   async listPassports(status, limit = LIST_MAX) {
-    const { rows } = await this.pool.query(`${SELECT} WHERE status = $1 ORDER BY updated_at, merchant_id LIMIT $2`,
+    const { rows } = await this.pool.query(
+      `SELECT p.*, (SELECT count(*)::int FROM business_passports o
+                     WHERE o.nervixpay_merchant_id = p.nervixpay_merchant_id AND o.merchant_id <> p.merchant_id) AS nervixpay_claims
+         FROM (${SELECT} WHERE status = $1 ORDER BY updated_at, merchant_id LIMIT $2) p
+        ORDER BY p.updated_at, p.merchant_id`,
       [status, Math.min(limit, LIST_MAX)]);
-    return rows.map(passportOf);
+    return rows.map((r) => Object.freeze({ ...passportOf(r), nervixpayClaims: r.nervixpay_claims }));
+  },
+
+  /** True when another merchant's approved passport holds this NervixPay account. */
+  async nervixpayHeldElsewhere(nervixpayMerchantId, merchantId) {
+    const { rows } = await this.pool.query(
+      "SELECT 1 FROM business_passports WHERE nervixpay_merchant_id = $1 AND status = 'approved' AND merchant_id <> $2 LIMIT 1",
+      [nervixpayMerchantId, merchantId]);
+    return rows.length > 0;
   },
 
   /** The latest check rows for one passport, newest first. */

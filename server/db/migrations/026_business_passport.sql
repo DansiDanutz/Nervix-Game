@@ -20,7 +20,7 @@ BEGIN;
 CREATE TABLE business_passports (
   merchant_id           text PRIMARY KEY,
   owner_id              text NOT NULL,
-  nervixpay_merchant_id text UNIQUE,                 -- one NervixPay account per merchant (and per passport)
+  nervixpay_merchant_id text,                        -- unique among approved passports (index below)
   nervixpay_checked_at  timestamptz,                 -- set only when the server's lookup confirmed the account
   website_origin        text,                        -- normalised https://<host>, no path, default port only
   website_token         text NOT NULL CHECK (website_token ~ '^[0-9a-f]{32,64}$'),
@@ -46,6 +46,12 @@ CREATE TABLE business_passports (
     status <> 'rejected' OR (decided_by IS NOT NULL AND reject_reason IS NOT NULL))
 );
 CREATE INDEX business_passports_status_idx ON business_passports (status, updated_at);
+-- One NervixPay account per approved passport. Only an approved passport holds
+-- the account: the lookup proves existence, not control (T27), so an unproven
+-- claim must never lock the real owner out. Revoking releases it.
+CREATE UNIQUE INDEX business_passports_nervixpay_approved_key
+  ON business_passports (nervixpay_merchant_id) WHERE status = 'approved';
+CREATE INDEX business_passports_nervixpay_idx ON business_passports (nervixpay_merchant_id);
 
 CREATE TABLE passport_checks (
   id           bigserial PRIMARY KEY,

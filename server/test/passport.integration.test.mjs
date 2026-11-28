@@ -143,16 +143,30 @@ it("the offer must be this merchant's own active, priced, described listing", as
   assert.deepEqual(r.body.checks.find((c) => c.kind === "offer").detail, { reason: "no_price" });
 });
 
-it("NervixPay: an unknown account is refused and a second merchant cannot reuse an account", async () => {
+it("NervixPay: an unknown account is refused; a malformed id is 400", async () => {
   const a = await newMerchant("npa");
-  const b = await newMerchant("npb");
   const unknown = await call("POST", passportPath(a, "nervixpay"), a.key, { nervixpayMerchantId: "npm_real_unknown" });
   assert.deepEqual([unknown.status, unknown.body.error], [422, "nervixpay_not_found"]);
-  assert.equal((await call("POST", passportPath(a, "nervixpay"), a.key, { nervixpayMerchantId: "demo_shared" })).status, 200);
-  const reuse = await call("POST", passportPath(b, "nervixpay"), b.key, { nervixpayMerchantId: "demo_shared" });
-  assert.deepEqual([reuse.status, reuse.body.error], [409, "nervixpay_in_use"]);
-  const bad = await call("POST", passportPath(b, "nervixpay"), b.key, { nervixpayMerchantId: "../../admin" });
+  const bad = await call("POST", passportPath(a, "nervixpay"), a.key, { nervixpayMerchantId: "../../admin" });
   assert.deepEqual([bad.status, bad.body.error], [400, "invalid_nervixpay_id"]);
+});
+
+it("NervixPay: an unapproved claim never locks the real owner out; only one approved passport holds an account", async () => {
+  const squatter = await newMerchant("npsquat");
+  const victim = await newMerchant("npvictim");
+  const late = await newMerchant("nplate");
+  await completePassport(squatter, { nervixpay: "demo_victimco" });
+  await completePassport(victim, { nervixpay: "demo_victimco" });
+  assert.equal((await h.queued(victim)).nervixpayClaims, 1, "the admin sees that another passport names the same account");
+  assert.equal((await h.approve(victim)).status, 200);
+  const second = await h.approve(squatter);
+  assert.deepEqual([second.status, second.body.error], [409, "nervixpay_in_use"]);
+  assert.equal((await h.passportRow(squatter)).status, "ready");
+  const linked = await call("POST", passportPath(late, "nervixpay"), late.key, { nervixpayMerchantId: "demo_victimco" });
+  assert.deepEqual([linked.status, linked.body.error], [409, "nervixpay_in_use"], "an account held by an approved passport cannot be linked");
+  // A revoked passport releases the account.
+  await call("POST", `/admin/merchants/${victim.merchantId}/suspend`, "admin");
+  assert.equal((await h.approve(squatter)).status, 200);
 });
 
 it("a non-owner gets 403 on every owner route; signed out gets 401; an unknown merchant 404", async () => {
