@@ -132,7 +132,7 @@ None external. The 2026-11-27 blockers are resolved: Blender 5.3.0 is installed,
 4. **V4 density:** stalls, awnings, bunting and a draw-call budget, plus an E2E frame-time check (no hitch over 100 ms).
 5. **B5:** a second street or district (migration 020, chunk load/unload per district, an E2E walk to a new door and back).
 6. **V5:** final judged A01 sign-off with the city populated.
-7. **Measure crowd draw calls.** The crowd E2E results (100 bots at about 60 FPS, every LOD tier at its cap) are in `docs/PERF.md`. Its `calls`/`triangles` read the post-processing output pass (always 1), so read `renderer.info` before post-processing to confirm the 25-call budget.
+7. **Instance the crowd contact-shadow decals.** Crowd draw calls are now measured (`docs/PERF.md`): with 100 bots, 54 per frame on WebGPU (the default) and 96 on WebGL, of which the 30 one-mesh decals are 30 and 60. Instancing them brings the crowd to about 26 (WebGPU) or 40 (WebGL). The whole frame is about 1,480 calls on WebGPU (2,920 on WebGL), which is the larger V4 target.
 
 ## Two walk-in houses (done)
 

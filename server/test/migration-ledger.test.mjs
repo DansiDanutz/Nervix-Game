@@ -21,3 +21,10 @@ test("migration numbers are unique", () => {
   const nums = migrationFiles().map((f) => f.slice(0, 3));
   assert.equal(new Set(nums).size, nums.length);
 });
+
+test("a migration file that exists is marked applied in the ledger, never still only reserved", () => {
+  for (const file of migrationFiles()) {
+    const row = ledger.split("\n").find((line) => line.includes(`\`${file}\``));
+    assert.match(row, /\| applied/, `${file} is in the tree but its ledger row is not applied`);
+  }
+});

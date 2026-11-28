@@ -1,7 +1,10 @@
 /** Low-level HTTP helpers shared by the dispatcher and route modules. */
 
+/** Sent on every API response: no MIME sniffing, and no full URLs leaked in Referer. */
+export const SECURITY_HEADERS = Object.freeze({ "x-content-type-options": "nosniff", "referrer-policy": "strict-origin" });
+
 export const send = (res, code, body) => {
-  res.writeHead(code, { "content-type": "application/json; charset=utf-8" });
+  res.writeHead(code, { "content-type": "application/json; charset=utf-8", ...SECURITY_HEADERS });
   res.end(JSON.stringify(body));
 };
 

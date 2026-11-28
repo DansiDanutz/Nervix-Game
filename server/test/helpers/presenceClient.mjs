@@ -96,11 +96,14 @@ export async function sync(ws) {
 export function withPresence(attachPresence, options, fn) {
   return async () => {
     const server = http.createServer();
-    attachPresence(server, { onError: () => {}, tickMs: 20, ...options });
+    const wss = attachPresence(server, { onError: () => {}, tickMs: 20, ...options });
     await new Promise((r) => server.listen(0, "127.0.0.1", r));
     try {
       await fn(`ws://127.0.0.1:${server.address().port}/presence`);
     } finally {
+      // Upgraded sockets are not HTTP connections: a test that fails before closing
+      // its sockets would otherwise keep server.close() waiting forever.
+      for (const client of wss.clients) client.terminate();
       server.closeAllConnections?.();
       await new Promise((r) => server.close(r));
     }

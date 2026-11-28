@@ -4,10 +4,11 @@ import { AccessError } from "../entitlement.mjs";
 import { HouseProfileError } from "../house-authority.mjs";
 import { send, readJson, readRaw } from "./http.mjs";
 import { matchRoute } from "./index.mjs";
+import { hostRefusal, rawBodyRefusal, writeRefusal } from "./write-guard.mjs";
 
 const BODY_METHODS = ["POST", "PATCH", "PUT"];
 
-const ACCESS_STATUS = Object.freeze({ unauthorized: 401, unknown_property: 404, cap_reached: 429, client_unattributed: 503 });
+const ACCESS_STATUS = Object.freeze({ unauthorized: 401, unknown_property: 404, unknown_merchant: 404, cap_reached: 429, client_unattributed: 503 });
 const FORBIDDEN = 403;
 const BAD_REQUEST = 400;
 const SERVER_ERROR = 500;
@@ -35,26 +36,34 @@ function requestUrl(rawUrl) {
   }
 }
 
-export function createRequestHandler(routes) {
+/**
+ * `allowedOrigins`: extra page origins whose cookie-authenticated writes are
+ * accepted (the presence allow-list, PRESENCE_ALLOWED_ORIGINS).
+ * `trustedHosts`: when set, the only Host names served (DNS-rebinding guard
+ * for runs that hand out devCode; see startup-guard.mjs). Null serves any Host.
+ */
+export function createRequestHandler(routes, { allowedOrigins = [], trustedHosts = null } = {}) {
   return async (req, res) => {
+    const misdirected = hostRefusal(req, trustedHosts);
+    if (misdirected) return send(res, misdirected.status, { error: misdirected.error, message: misdirected.message });
     const url = requestUrl(req.url);
     if (!url) return send(res, BAD_REQUEST, { error: "bad_request", message: "malformed request URL" });
     const path = url.pathname.replace(/\/$/, "") || "/";
     const { handler, params: pathParams } = matchRoute(routes, req.method, path);
 
-    const rawBodyRoute = req.method === "POST" && path === "/webhooks/nervixpay";
     const params = { ...Object.fromEntries(url.searchParams.entries()), ...pathParams, req, res };
-    if (rawBodyRoute) {
-      // The webhook route verifies the raw bytes, so its stream must stay unread.
-      try {
-        const raw = await readRaw(req);
-        return send(res, 200, await handler({ raw, headers: req.headers }, params));
-      } catch (error) {
-        return errorResponse(res, error);
-      }
-    }
     if (!handler) return send(res, 404, { error: "not_found", path });
     try {
+      // Inside the try: the guards decode the session cookie, and a malformed one must still get a response.
+      if (handler.rawBody) {
+        // Raw-body routes (write-guard.mjs rawBodyRoute) read the bytes themselves; the stream stays unread until here.
+        const refusal = rawBodyRefusal(req, allowedOrigins, handler.rawBody);
+        if (refusal) return send(res, refusal.status, { error: refusal.error, message: refusal.message });
+        const raw = await readRaw(req);
+        return send(res, 200, await handler({ raw, headers: req.headers }, params));
+      }
+      const refusal = writeRefusal(req, allowedOrigins);
+      if (refusal) return send(res, refusal.status, { error: refusal.error, message: refusal.message });
       const body = BODY_METHODS.includes(req.method) ? await readJson(req) : {};
       return send(res, 200, await handler(body, params));
     } catch (error) {

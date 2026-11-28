@@ -66,3 +66,30 @@ test("a socket whose queue backs up behind a slow store is closed", withClock({
   assert.equal(await code, CLOSE_POLICY_VIOLATION);
 }));
 
+
+/**
+ * The sync() barrier relies on this: frames are answered in arrival order, so
+ * an invalid frame's error never overtakes place work queued before it, even
+ * when the store answers slowly (the full-suite race behind a hung run).
+ */
+test("an invalid frame is answered only after the place work queued before it", withClock({
+  isKnownProperty: (id) => new Promise((resolve) => setTimeout(() => resolve(id === "prop_extra"), 30)),
+}, async (url) => {
+  const ws = await open(url);
+  await join(ws);
+  send(ws, { type: "place", place: "prop_extra" });
+  await sync(ws);
+  const types = ws.frames.map((f) => JSON.parse(f).type);
+  assert.deepEqual(types.slice(1), ["players", "error"], "the room snapshot arrives before the barrier reply");
+  ws.close();
+}));
+
+test("a presence test that fails with its socket still open tears down instead of hanging", async () => {
+  const started = Date.now();
+  const failing = withPresence(attachPresence, {}, async (url) => {
+    await open(url); // never closed: the assertion below fails first
+    assert.fail("expected failure");
+  });
+  await assert.rejects(failing, /expected failure/);
+  assert.ok(Date.now() - started < 5000, "teardown did not wait for the open socket");
+});
