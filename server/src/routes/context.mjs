@@ -10,17 +10,22 @@ import { createEmailer } from "../email.mjs";
 import { TOOLS } from "../agent.mjs";
 import { createProvider, createSpeechProvider } from "../provider.mjs";
 import { PostgresStore } from "../store.mjs";
+import { publicDemoEnabled } from "../public-demo.mjs";
 
-function createDb(env) {
+/** Public demo: paid providers, email and payments are built from an empty env, so they always fall back. */
+const NO_PROVIDERS = Object.freeze({});
+
+function createDb(env, publicDemo) {
+  const providerEnv = publicDemo ? NO_PROVIDERS : env;
   return {
     orders: new Map(),
     campaigns: [],
     conversations: new Map(),
-    provider: createProvider(env),
-    speech: createSpeechProvider(env),
-    email: createEmailer(env),
+    provider: createProvider(providerEnv),
+    speech: createSpeechProvider(providerEnv),
+    email: createEmailer(providerEnv),
     store: env.DATABASE_URL ? new PostgresStore(env.DATABASE_URL) : null,
-    payments: createPayments(env),
+    payments: createPayments(providerEnv),
     catalog: [
       { sku: "coffee", name: "Coffee", unitAmountMinor: 450, currency: "EUR", fulfillment: "pickup", active: true, merchantId: "mer_1" },
       { sku: "pastry", name: "Pastry", unitAmountMinor: 300, currency: "EUR", fulfillment: "pickup", active: true, merchantId: "mer_1" },
@@ -37,8 +42,10 @@ function createDb(env) {
 
 /** The route context. `db` is mutable server state by design (demo, in-memory). */
 export function createContext({ env = process.env } = {}) {
+  const publicDemo = publicDemoEnabled(env);
   return Object.freeze({
-    db: createDb(env),
+    publicDemo,
+    db: createDb(env, publicDemo),
     registry: linkRegistry(env.WORLD_REGISTRY_URL),
   });
 }

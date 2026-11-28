@@ -44,6 +44,7 @@
  * session lookup before a join. One bad frame can never take the process down.
  */
 
+import { clientAddress } from "./client-limiter.mjs";
 import { randomBytes } from "node:crypto";
 import { WebSocketServer } from "ws";
 import {
@@ -186,7 +187,7 @@ export function attachPresence(server, options = {}) {
     const says = createTokenBucket(sayLimit, clock.now);
     const placeChanges = createTokenBucket(placeLimit, clock.now);
     const joins = createTokenBucket(placeLimit, clock.now);
-    const address = req.socket?.remoteAddress ?? "unknown";
+    const address = clientAddress(req); // socket address; the proxy-set hop only from loopback
     let identity = null; // resolved once, on the first join
     let stopWatch = () => {};
 

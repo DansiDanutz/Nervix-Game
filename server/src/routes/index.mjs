@@ -17,6 +17,7 @@ import { createAdminRoutes } from "./admin.mjs";
 import { createPresenceRoutes } from "./presence.mjs";
 import { createWorldRoutes } from "./world.mjs";
 import { createCampaignRoutes } from "./campaigns.mjs";
+import { applyPublicDemoPolicy } from "./public-demo-policy.mjs";
 
 export const ROUTE_MODULES = Object.freeze({
   world: createWorldRoutes,
@@ -42,6 +43,7 @@ export function createRoutes(ctx) {
       routes[key] = handler;
     }
   }
+  if (ctx?.publicDemo) return applyPublicDemoPolicy(routes, ctx.clock?.now ?? Date.now);
   return Object.freeze(routes);
 }
 

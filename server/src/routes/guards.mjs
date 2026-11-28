@@ -2,12 +2,19 @@
 
 import { resolveLevel, AccessError } from "../entitlement.mjs";
 import { authorizeMerchantEdit } from "../house-authority.mjs";
+import { isFixtureSessionId } from "../public-demo.mjs";
 import { cookie } from "./http.mjs";
 
-export async function resolveUser({ db }, params) {
+/**
+ * The session user (HTTP and presence upgrades both come through here). In
+ * public demo mode a fixture session id (sess_fixture*) is never looked up,
+ * even if such a row exists: those ids are published in the repository.
+ */
+export async function resolveUser({ db, publicDemo = false }, params) {
   const token = (params.req.headers.authorization ?? "").replace(/^Bearer /i, "").trim()
     || cookie(params.req, "nervix_session");
   if (!token || !db.store) return null;
+  if (publicDemo && isFixtureSessionId(token)) return null;
   return db.store.getSession(token);
 }
 
