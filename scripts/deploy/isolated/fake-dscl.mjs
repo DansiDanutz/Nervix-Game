@@ -3,7 +3,7 @@
  * Test double for dscl / sysadminctl / dseditgroup (create-user.test.mjs only).
  * State lives in the JSON file named by FAKE_DS: { users: {name: attrs}, groups: {...}, members: {group: [user]} }.
  * Every mutating call is appended to FAKE_DS + ".log". Invoked as:
- *   fake-dscl.mjs dscl . -read|-list|-create|-search ...
+ *   fake-dscl.mjs dscl . -read|-list|-create|-delete|-search ...
  *   fake-dscl.mjs sysadminctl -addUser NAME ... (FAKE_SYSADMINCTL=refuse|create)
  *   fake-dscl.mjs dseditgroup -o checkmember|edit ...
  */
@@ -40,6 +40,15 @@ function dscl([, op, path, ...rest]) {
     for (const [n, rec] of Object.entries(records)) if (String(rec[rest[0]]) === rest[1]) console.log(`${n}\t\t${rest[0]} = (${rest[1]})`);
     return 0;
   }
+  if (op === "-delete") {
+    const rec = records[name];
+    if (!rec || (rest.length && !(rest[0] in rec))) return 181;
+    if (rest.length) delete rec[rest[0]];
+    else delete records[name];
+    save();
+    record(`dscl -delete ${path} ${rest.join(" ")}`.trim());
+    return 0;
+  }
   if (op === "-create") {
     records[name] = { ...(records[name] ?? {}), ...(rest.length ? { [rest[0]]: rest[1] } : {}) };
     save();
@@ -53,7 +62,8 @@ function sysadminctl(argv) {
   record(`sysadminctl ${argv.join(" ")}`);
   if (process.env.FAKE_SYSADMINCTL !== "create") return 1;
   const opt = (flag) => argv[argv.indexOf(flag) + 1];
-  state.users[opt("-addUser")] = { UniqueID: opt("-UID"), PrimaryGroupID: "20", UserShell: "/bin/zsh", NFSHomeDirectory: "/Users/x" };
+  // Like the real one without -password: a ShadowHash authority on the record.
+  state.users[opt("-addUser")] = { UniqueID: opt("-UID"), PrimaryGroupID: "20", UserShell: "/bin/zsh", NFSHomeDirectory: "/Users/x", AuthenticationAuthority: ";ShadowHash;HASHLIST:<SALTED-SHA512-PBKDF2>" };
   state.members.staff = [...(state.members.staff ?? []), opt("-addUser")];
   save();
   return 0;

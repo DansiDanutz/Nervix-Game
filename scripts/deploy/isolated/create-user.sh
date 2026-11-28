@@ -6,6 +6,10 @@
 # Creates group and user _nervixdemo with one free id in 200-400 (the same
 # number for both, checked against every user and group id in dscl first),
 # no login shell (/usr/bin/false), home /var/empty, no password, hidden.
+# It deletes the record's AuthenticationAuthority (sysadminctl -addUser
+# without -password can leave a ShadowHash one, which Password '*' does not
+# remove), and checks: no AuthenticationAuthority, Password '*', IsHidden 1,
+# not in admin/staff/wheel nor in com.apple.access_ssh/_screensharing.
 # It tries "sysadminctl -addUser ... -roleAccount" and falls back to dscl
 # when sysadminctl refuses. When the account already exists, it only checks
 # it: a re-run changes nothing. It never adds the account to any group.
@@ -20,6 +24,7 @@ readonly SHELL_PATH=/usr/bin/false
 readonly HOME_PATH=/var/empty
 readonly ID_MIN=200
 readonly ID_MAX=400
+readonly FORBIDDEN_GROUPS=(admin staff wheel com.apple.access_ssh com.apple.access_screensharing)
 DSCL="${DSCL:-/usr/bin/dscl}"
 SYSADMINCTL="${SYSADMINCTL:-/usr/sbin/sysadminctl}"
 DSEDITGROUP="${DSEDITGROUP:-/usr/sbin/dseditgroup}"
@@ -45,21 +50,27 @@ pick_free_id() {
 }
 
 verify_account() {
-  local uid gid shell home group_gid problems=()
+  local uid gid shell home group_gid password hidden problems=()
   uid="$(attr "/Users/$ACCOUNT" UniqueID)"
   gid="$(attr "/Users/$ACCOUNT" PrimaryGroupID)"
   shell="$(attr "/Users/$ACCOUNT" UserShell)"
   home="$(attr "/Users/$ACCOUNT" NFSHomeDirectory)"
   group_gid="$(attr "/Groups/$ACCOUNT" PrimaryGroupID)"
+  password="$(attr "/Users/$ACCOUNT" Password)"
+  hidden="$(attr "/Users/$ACCOUNT" IsHidden)"
   if ! [[ "$uid" =~ ^[0-9]+$ ]] || (( uid < ID_MIN || uid > ID_MAX )); then problems+=("UniqueID $uid is not in $ID_MIN-$ID_MAX"); fi
   [[ -n "$group_gid" && "$gid" == "$group_gid" ]] || problems+=("PrimaryGroupID $gid is not group $ACCOUNT ($group_gid)")
   [[ "$shell" == "$SHELL_PATH" ]] || problems+=("UserShell is $shell, not $SHELL_PATH")
   [[ "$home" == "$HOME_PATH" ]] || problems+=("NFSHomeDirectory is $home, not $HOME_PATH")
-  for g in admin staff wheel; do
+  [[ -z "$(attr "/Users/$ACCOUNT" AuthenticationAuthority)" ]] || problems+=("has an AuthenticationAuthority (a password hash may be usable)")
+  [[ "$password" == "*" ]] || problems+=("Password is not *")
+  [[ "$hidden" == "1" ]] || problems+=("IsHidden is not 1")
+  for g in "${FORBIDDEN_GROUPS[@]}"; do
     if "$DSEDITGROUP" -o checkmember -m "$ACCOUNT" "$g" >/dev/null 2>&1; then problems+=("member of $g"); fi
   done
   if (( ${#problems[@]} > 0 )); then
-    printf 'create-user: %s exists but: %s\n' "$ACCOUNT" "${problems[@]}" >&2
+    printf 'create-user: %s exists but:\n' "$ACCOUNT" >&2
+    printf '  - %s\n' "${problems[@]}" >&2
     die "fix or remove $ACCOUNT by hand; not changing an existing account"
   fi
   log "$ACCOUNT ok (uid $uid, gid $gid, shell $shell, home $home)"
@@ -99,7 +110,9 @@ fi
 "$DSCL" . -create "/Users/$ACCOUNT" RealName "$FULL_NAME"
 "$DSCL" . -create "/Users/$ACCOUNT" Password '*'
 "$DSCL" . -create "/Users/$ACCOUNT" IsHidden 1
-for g in admin staff; do
+# No authentication authority at all (absent already after the dscl fallback).
+"$DSCL" . -delete "/Users/$ACCOUNT" AuthenticationAuthority >/dev/null 2>&1 || true
+for g in admin staff com.apple.access_ssh com.apple.access_screensharing; do
   if "$DSEDITGROUP" -o checkmember -m "$ACCOUNT" "$g" >/dev/null 2>&1; then
     "$DSEDITGROUP" -o edit -d "$ACCOUNT" -t user "$g"
     log "removed $ACCOUNT from $g"

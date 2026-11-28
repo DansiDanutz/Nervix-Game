@@ -90,7 +90,31 @@ describe("create-user.sh (fake directory service)", () => {
     assert.equal(state.users._nervixdemo.PrimaryGroupID, "202");
     assert.deepEqual(state.members.staff, ["davidai"]);
     assert.match(result.stdout, /created with sysadminctl -roleAccount/);
+    // sysadminctl leaves a ShadowHash authority; Password '*' alone does not remove it.
+    assert.equal(state.users._nervixdemo.AuthenticationAuthority, undefined);
+    assert.ok(log().includes("dscl -delete /Users/_nervixdemo AuthenticationAuthority"));
   });
+
+  for (const [what, change, message] of [
+    ["an authentication authority (ShadowHash)", (u) => { u.AuthenticationAuthority = ";ShadowHash;"; }, /has an AuthenticationAuthority/],
+    ["a password", (u) => { u.Password = "********"; }, /Password is not \*/],
+    ["not hidden", (u) => { u.IsHidden = "0"; }, /IsHidden is not 1/],
+    ["in com.apple.access_ssh", null, /member of com\.apple\.access_ssh/],
+    ["in com.apple.access_screensharing", null, /member of com\.apple\.access_screensharing/],
+  ]) {
+    test(`an existing account with ${what} is refused, never modified`, () => {
+      const state = baseState();
+      state.groups._nervixdemo = { PrimaryGroupID: "300" };
+      state.users._nervixdemo = { UniqueID: "300", PrimaryGroupID: "300", UserShell: "/usr/bin/false", NFSHomeDirectory: "/var/empty", Password: "*", IsHidden: "1" };
+      if (change) change(state.users._nervixdemo);
+      else state.members[what.slice(3)] = ["_nervixdemo"];
+      writeState(state);
+      const result = run();
+      assert.equal(result.status, 1, result.stdout);
+      assert.match(result.stderr, message);
+      assert.deepEqual(log(), []);
+    });
+  }
 
   test("an existing but different account is reported, never modified", () => {
     const state = baseState();
