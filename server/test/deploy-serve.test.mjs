@@ -157,7 +157,7 @@ test("security headers are on static and proxied responses; CSP allows same-orig
       const csp = res.headers.get("content-security-policy");
       assert.match(csp, /frame-ancestors 'none'/, path);
       assert.match(csp, /script-src 'self' 'wasm-unsafe-eval'/, path);
-      assert.match(csp, /connect-src 'self' wss:\/\/demo\.example:10000/, path);
+      assert.match(csp, /connect-src 'self' blob: data: wss:\/\/demo\.example:10000/, path, "GLTFLoader fetches GLB textures from blob: URLs");
       assert.equal(res.headers.get("strict-transport-security"), null, "no HSTS: it would cover every port of the tailnet host");
     }
     assert.doesNotMatch(contentSecurityPolicy(), /(^|\s)'unsafe-eval'/, "only wasm compilation is allowed, never eval");

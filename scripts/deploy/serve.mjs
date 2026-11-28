@@ -65,11 +65,12 @@ export const CONTENT_TYPES = Object.freeze({
 
 /**
  * The CSP the client needs: same-origin scripts, plus 'wasm-unsafe-eval' for
- * the meshopt decoder drei's useGLTF instantiates; blob:/data: images and
- * workers for GLTFLoader textures; same-origin wss for presence.
+ * the meshopt decoder drei's useGLTF instantiates; blob:/data: images,
+ * fetches and workers, because GLTFLoader fetches embedded GLB textures from
+ * blob: URLs (found by a headless browser run); same-origin wss for presence.
  */
 export function contentSecurityPolicy(publicOrigin = "") {
-  const connect = ["'self'"];
+  const connect = ["'self'", "blob:", "data:"];
   if (publicOrigin) connect.push(publicOrigin.replace(/^http/, "ws"));
   return [
     "default-src 'self'",
