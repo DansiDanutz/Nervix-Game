@@ -61,13 +61,14 @@ function kindState(rows, kind, now, graceMs) {
     const current = windows.filter((w) => w.start <= now && now < w.end);
     const trial = current.every((w) => w.row.source === "trial");
     const last = windows.filter((w) => w.end === end).map((w) => w.row)[0];
-    return { state: trial ? "trial" : "active", endsAt: end, source: current[0].row.source, cancelled: Boolean(last?.cancelledAt) };
+    return { state: trial ? "trial" : "active", endsAt: end, source: current[0].row.source, cancelled: Boolean(last?.cancelledAt), test: current.some((w) => isTestRow(w.row)) };
   }
   const ended = windows.filter((w) => w.end <= now).map((w) => w.end);
   if (ended.length === 0) return { state: valid.length === 0 ? "revoked" : "none" };
   const lastEnd = Math.max(...ended);
-  if (now < lastEnd + graceMs) return { state: "grace", endsAt: lastEnd, graceEndsAt: lastEnd + graceMs };
-  return { state: "lapsed", endsAt: lastEnd };
+  const test = windows.some((w) => w.end === lastEnd && isTestRow(w.row));
+  if (now < lastEnd + graceMs) return { state: "grace", endsAt: lastEnd, graceEndsAt: lastEnd + graceMs, test };
+  return { state: "lapsed", endsAt: lastEnd, test };
 }
 
 const STATUS_ORDER = Object.freeze(["active", "trial", "grace", "lapsed", "revoked", "none"]);
@@ -106,6 +107,8 @@ export function resolveMembership(rows, { now = Date.now(), graceDays = 14, igno
     graceEndsAt: iso(graceEndsAt),
     source: primary.find((k) => k.source)?.source ?? null,
     cancelAtPeriodEnd: LIVE.includes(status) && primary.every((k) => k.cancelled),
+    // Display only: the shown membership comes from demo or test rows (never honoured in live mode).
+    test: primary.some((k) => k.test === true),
     kinds: Object.freeze({ creator: creator.state, merchant: merchant.state }),
     creator: Object.freeze({ member: creatorLive, capabilities: creatorLive ? CREATOR_CAPABILITIES : Object.freeze([]) }),
   });

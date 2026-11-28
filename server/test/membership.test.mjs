@@ -159,3 +159,12 @@ test("expired and failed close a pending order only", () => {
     assert.deepEqual(decideMembershipEvent({ order: order("paid"), link: LINK, event: { type } }), { action: "record", status: 200, ignored: true });
   }
 });
+
+test("test: true when the shown membership comes from demo or test rows, false for a real payment", () => {
+  assert.equal(resolve([]).test, false);
+  assert.equal(resolve([row("merchant", -1, 29)]).test, false);
+  assert.equal(resolve([row("merchant", -1, 29, { source: "trial", isTest: true })]).test, true);
+  assert.equal(resolve([row("merchant", -1, 29, { source: "demo", isTest: true })]).test, true);
+  assert.equal(resolve([row("merchant", -10, -1, { source: "demo", isTest: true })]).status, "grace");
+  assert.equal(resolve([row("merchant", -10, -1, { source: "demo", isTest: true })]).test, true);
+});
