@@ -21,7 +21,8 @@ import {
 import { K1_KIT_DIR, dressK1, useK1Kit } from "./k1Dress";
 import { bindClipActions, type BoundActions } from "./avatarMixer";
 import { avatarDebugView, avatarLook, dominantClip, type AvatarDebugView } from "../world/avatarLook";
-const CLIPS = ["idle", "walk", "run"] as const;
+import { easeTalk, nextTalking, withTalk } from "../world/npcTalk";
+const CLIPS = ["idle", "walk", "run", "talk"] as const;
 type ClipName = (typeof CLIPS)[number];
 /** Longest mixer step (s): a stalled tab resumes mid-stride instead of skipping cycles. */
 const MAX_MIXER_STEP_S = 0.1;
@@ -41,14 +42,20 @@ interface BoundRef {
   current: BoundActions<ClipName> | null;
 }
 
+interface NumberRef {
+  current: number;
+}
+
 interface DressedProps {
   kit: K1Kit;
   preset: string;
   loco: LocoRef;
   bound: BoundRef;
+  /** 0..1 share of idle handed to the talk clip (world/npcTalk.ts). */
+  talk: NumberRef;
 }
 
-function Dressed({ kit, preset, loco, bound }: DressedProps) {
+function Dressed({ kit, preset, loco, bound, talk }: DressedProps) {
   const { scene, animations } = useGLTF(`${K1_KIT_DIR}/${kit.glb}`);
   const presetId = resolvePreset(kit, preset);
   const dressed = useMemo(() => dressK1(scene, kit, presetId), [scene, kit, presetId]);
@@ -74,11 +81,13 @@ function Dressed({ kit, preset, loco, bound }: DressedProps) {
 
   useFrame((_, delta) => {
     const dt = Math.min(delta, MAX_MIXER_STEP_S);
-    const { weights, rates } = loco.current;
+    const { rates } = loco.current;
+    const weights = withTalk(loco.current.weights, talk.current);
     phase.current = advanceGaitPhase(phase.current, dt, gaitCycleRate(weights, rates, durations));
     for (const { name, action } of bound.current?.actions ?? []) {
       action.setEffectiveWeight(weights[name]);
-      if (name === "idle") {
+      if (name === "idle" || name === "talk") {
+        // Idle and talk play on their own clocks.
         action.setEffectiveTimeScale(rates.idle);
         continue;
       }
@@ -140,22 +149,33 @@ export interface SkinnedAvatarProps {
   readonly initialHeading?: number;
   /** Publish window.__nervixLocomotion and window.__nervixAvatar (local player only, DEV). */
   readonly debug?: boolean;
+  /** Someone to talk to (merchant NPCs: the local player): the talk clip plays while they are near. */
+  readonly listener?: LocomotionSource;
   readonly fallback?: ReactNode;
 }
 
-export function SkinnedAvatar({ preset, source, initialHeading = 0, debug = false, fallback = null }: SkinnedAvatarProps) {
+export function SkinnedAvatar({ preset, source, initialHeading = 0, debug = false, listener, fallback = null }: SkinnedAvatarProps) {
   const { kit, status } = useK1Kit();
   const loco = useRef<Locomotion>(createLocomotion(initialHeading));
   const facing = useRef<THREE.Group | null>(null);
   const lastDebug = useRef(0);
   const bound = useRef<BoundActions<ClipName> | null>(null);
   const failed = useRef(false);
+  const talking = useRef(false);
+  const talk = useRef(0);
+  const here = useMemo(() => new THREE.Vector3(), []);
   const presetId = kit ? resolvePreset(kit, preset) : preset;
 
-  useFrame(() => {
+  useFrame((_, delta) => {
     loco.current = stepLocomotion(loco.current, source.current);
     const group = facing.current;
     if (group) group.rotation.y = loco.current.heading;
+    if (listener && group) {
+      group.getWorldPosition(here);
+      const { x, z } = listener.current;
+      talking.current = nextTalking(talking.current, Math.hypot(x - here.x, z - here.z));
+      talk.current = easeTalk(talk.current, talking.current, Math.min(delta, MAX_MIXER_STEP_S));
+    }
     const now = performance.now();
     if (now - lastDebug.current <= DEBUG_EVERY_MS) return;
     lastDebug.current = now;
@@ -171,7 +191,7 @@ export function SkinnedAvatar({ preset, source, initialHeading = 0, debug = fals
       {kit ? (
         <KitBoundary fallback={fallback} onFail={() => (failed.current = true)}>
           <Suspense fallback={fallback}>
-            <Dressed kit={kit} preset={preset} loco={loco} bound={bound} />
+            <Dressed kit={kit} preset={preset} loco={loco} bound={bound} talk={talk} />
           </Suspense>
         </KitBoundary>
       ) : (
