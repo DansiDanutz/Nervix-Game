@@ -5,11 +5,14 @@
  * config.sh (every rewrite must match, so a renamed setting fails loudly).
  * The root-only tools are shims on PATH that record their calls:
  *   launchctl  print/bootout/bootstrap against a state dir (never the real launchd)
+ *              (bootstrap fails while ctl/bootstrap_fail exists, as when the owner is not logged in)
  *   sudo       drops "-u <user> -H --" and runs the command as the test user
  *   id -u      prints 0 (the scripts' root check); everything else is the real id
  *   dscl, chown, install   a fixed home, no-op, plain copy
  *   lsof       no listeners, unless ctl/lsof_listener exists: then it prints that
- *              file (a pid) for every query, as if another process held the port
+ *              file (a pid) for every query, as if another process held the port;
+ *              ctl/lsof_agent_pid is printed only while a demo LaunchAgent is
+ *              loaded (KeepAlive agents holding the ports themselves)
  *   pfctl      (via PFCTL) the anchor in the state dir; "-s info" reports Enabled
  *              for the first <ctl/pf_info_limit> calls only
  *   pgbin/     the real initdb and postgres; pg_isready answers ctl/pg_ready;
@@ -50,7 +53,7 @@ key() { printf '%s' "\${1//\\//_}"; }
 case "$1" in
   print) [[ -e "${h}/launchd/$(key "$2")" ]] ;;
   bootout) [[ -e "${h}/launchd/$(key "$2")" ]] || exit 3; rm -f "${h}/launchd/$(key "$2")" ;;
-  bootstrap) name="$(key "$2")_$(basename "$3" .plist)"; cp "$3" "${h}/launchd/$name"; cat "$3" >> "${h}/bootstrapped.log" ;;
+  bootstrap) [[ ! -e "${h}/ctl/bootstrap_fail" ]] || exit 5; name="$(key "$2")_$(basename "$3" .plist)"; cp "$3" "${h}/launchd/$name"; cat "$3" >> "${h}/bootstrapped.log" ;;
   *) echo "fake launchctl: unexpected $*" >&2; exit 2 ;;
 esac
 `);
@@ -66,6 +69,7 @@ echo "NFSHomeDirectory: ${h}/home"
 `);
   exe(join(bin, "lsof"), `#!/bin/bash
 if [[ -e "${h}/ctl/lsof_listener" ]]; then cat "${h}/ctl/lsof_listener"; fi
+if [[ -e "${h}/ctl/lsof_agent_pid" ]] && compgen -G "${h}/launchd/gui_*_com.nervix.world.demo-*" >/dev/null; then cat "${h}/ctl/lsof_agent_pid"; fi
 exit 0
 `);
   exe(join(bin, "chown"), "#!/bin/bash\nexit 0\n");

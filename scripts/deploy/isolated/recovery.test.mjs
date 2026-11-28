@@ -215,4 +215,42 @@ describe("rollback-isolated.sh", { skip }, () => {
     const code = readFileSync(join(import.meta.dirname, INSTALL), "utf8");
     assert.match(code, /"\$SCRIPT_DIR\/rollback-isolated\.sh" --no-migrate/, "the first-install recovery passes --no-migrate");
   });
+
+  test("re-run while the bootstrapped KeepAlive agents hold the ports themselves: they are stopped before the port check, and the rollback completes", async () => {
+    reset();
+    for (const label of [LABELS.api, LABELS.web]) hx.set(`../launchd/gui_${hx.uid}_${label}`);
+    hx.set("lsof_agent_pid", "777\n");
+    try {
+      const result = await hx.run("rollback-isolated.sh");
+      assert.equal(result.status, 0, result.stdout + result.stderr);
+      assert.doesNotMatch(result.stdout, /port \d+ is still in use/);
+      const calls = hx.lines("launchctl.log");
+      for (const label of [LABELS.api, LABELS.web]) {
+        const stoppedAt = calls.indexOf(`bootout gui/${hx.uid}/${label}`);
+        assert.ok(stoppedAt >= 0, `${label} booted out`);
+        assert.ok(calls.lastIndexOf(`bootstrap gui/${hx.uid} ${hx.file(`home/Library/LaunchAgents/${label}.plist`)}`) > stoppedAt, `${label} bootstrapped again`);
+        assert.ok(hx.loaded(`gui/${hx.uid}/${label}`));
+      }
+      assert.notEqual(hx.read("psql.log"), null, "the migrations ran");
+      assert.match(result.stdout, /healthy: API/);
+      assert.match(result.stdout, /rollback-isolated: done/);
+    } finally {
+      rmSync(hx.file("ctl/lsof_agent_pid"), { force: true });
+    }
+  });
+
+  test("busy ports and a failed bootstrap: the error says the agents were not started", async () => {
+    reset();
+    hx.set("lsof_listener", "4242\n");
+    hx.set("bootstrap_fail");
+    try {
+      const result = await hx.run("rollback-isolated.sh", ["--no-migrate"]);
+      assert.equal(result.status, 1, result.stdout + result.stderr);
+      assert.match(result.stderr, /rollback-isolated: error: LaunchAgents restored \(bootstrap failed; they start at the next login\), but the demo ports were still taken/);
+      assert.doesNotMatch(result.stderr, /restored and bootstrapped/);
+      for (const label of [LABELS.api, LABELS.web]) assert.ok(hx.exists(`home/Library/LaunchAgents/${label}.plist`));
+    } finally {
+      for (const f of ["lsof_listener", "bootstrap_fail"]) rmSync(hx.file(`ctl/${f}`), { force: true });
+    }
+  });
 });

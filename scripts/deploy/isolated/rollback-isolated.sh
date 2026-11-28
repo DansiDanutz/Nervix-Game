@@ -20,7 +20,9 @@
 # 4. Puts the LaunchAgent plists from backup/launchagents/ back into the
 #    owner's ~/Library/LaunchAgents and bootstraps them into gui/<uid>, even
 #    when another process still holds port 28810 or 28811 (checked at the end
-#    of step 3): the script then fails right after the bootstrap, naming the
+#    of step 3, after the owner's own agents are booted out, so a re-run is not
+#    blocked by the agents' own listeners): the script then fails right after
+#    the bootstrap, naming the
 #    pid, without migrations or a health check. Otherwise, unless
 #    --no-migrate, it applies any pending migrations of the deploy
 #    checkout (the agents run its current code, as install.sh would) to the
@@ -97,8 +99,10 @@ for label in "$ISO_WEB_LABEL" "$ISO_API_LABEL" "$ISO_PG_LABEL" "$ISO_PF_LABEL"; 
     iso_log "moved $label.plist to $DAEMON_BACKUP"
   fi
 done
-# Checked before the agents start (afterwards they hold the ports themselves). A
-# busy port is reported only after step 4: the agents always come back first.
+# The owner's agents (KeepAlive) are stopped first: on a re-run they hold the
+# ports themselves, and only another process may count as busy. A busy port is
+# reported only after step 4: the agents always come back first.
+for label in "${ISO_AGENT_LABELS[@]}"; do iso_bootout "$OWNER_DOMAIN/$label"; done
 PORTS_FREE=1
 iso_wait_ports_free "$ISO_API_PORT" "$ISO_WEB_PORT" || PORTS_FREE=0
 
@@ -119,7 +123,9 @@ for label in "${ISO_AGENT_LABELS[@]}"; do
   fi
 done
 if (( PORTS_FREE == 0 )); then
-  iso_die "LaunchAgents restored and bootstrapped, but the demo ports were still taken by another process before they started (pid above); no migrations, no health check; stop that process, then re-run this script"
+  STARTED="and bootstrapped"
+  (( BOOTED == 1 )) || STARTED="(bootstrap failed; they start at the next login)"
+  iso_die "LaunchAgents restored $STARTED, but the demo ports were still taken by another process before they started (pid above); no migrations, no health check; stop that process, then re-run this script"
 fi
 # The agents run the deploy checkout (the api agent's WorkingDirectory is <checkout>/server).
 migrate_shared() {
