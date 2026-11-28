@@ -39,3 +39,28 @@ test("a network failure rejects", async () => {
   }) as unknown as typeof fetch;
   await assert.rejects(prefetchWithProgress("/slice/a.glb", () => {}, broken), /offline/);
 });
+
+test("a download that stops sending bytes is abandoned after the stall deadline", async () => {
+  let cancelled = false;
+  const stalled = new ReadableStream<Uint8Array>({
+    start(controller) {
+      controller.enqueue(new Uint8Array(4));
+    },
+    cancel() {
+      cancelled = true;
+    },
+  });
+  const seen: number[] = [];
+  const res = new Response(stalled, { headers: { "content-length": "100" } });
+  await assert.rejects(prefetchWithProgress("/slice/a.glb", (loaded) => seen.push(loaded), fakeFetch(res), 30), /stalled/);
+  assert.deepEqual(seen, [4]);
+  assert.ok(cancelled);
+});
+
+test("a server that never answers is abandoned after the stall deadline", async () => {
+  const silent = ((_url: string, init?: RequestInit) =>
+    new Promise<Response>((_resolve, reject) => {
+      init?.signal?.addEventListener("abort", () => reject(new Error("aborted")));
+    })) as unknown as typeof fetch;
+  await assert.rejects(prefetchWithProgress("/slice/a.glb", () => {}, silent, 30), /stalled/);
+});

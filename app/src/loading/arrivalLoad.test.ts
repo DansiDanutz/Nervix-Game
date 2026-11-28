@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  INITIAL_ARRIVAL, createArrivalStore, downloaded, failed, prepared, progressFraction, progressLabel, received, started,
+  INITIAL_ARRIVAL, createArrivalStore, downloaded, failed, prepared, progressFraction, progressLabel, received, skipWait, started,
 } from "./arrivalLoad.ts";
 
 const MB = 1024 * 1024;
@@ -58,4 +58,15 @@ test("the store hands out the latest state and notifies subscribers until they l
   store.update(downloaded);
   assert.deepEqual(seen, ["downloading", "downloading"]);
   assert.equal(store.get().phase, "preparing");
+});
+
+test("entering early ends the wait without ending the download", () => {
+  const s = received(started(INITIAL_ARRIVAL), 1 * MB, 10 * MB);
+  const early = skipWait(s);
+  assert.ok(Object.isFrozen(early));
+  assert.equal(early.phase, "downloading");
+  assert.equal(early.skipped, true);
+  assert.equal(s.skipped, false);
+  assert.equal(skipWait(early), early);
+  assert.equal(received(early, 2 * MB, 10 * MB).skipped, true);
 });

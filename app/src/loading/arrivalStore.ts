@@ -5,7 +5,7 @@
  */
 import { useSyncExternalStore } from "react";
 import type { PlazaLayout } from "../scene/slice";
-import { createArrivalStore, downloaded, failed, prepared, received, started, type ArrivalLoad } from "./arrivalLoad";
+import { createArrivalStore, downloaded, failed, prepared, received, skipWait, started, type ArrivalLoad } from "./arrivalLoad";
 import { prefetchWithProgress } from "./prefetch";
 
 export const arrivalStore = createArrivalStore();
@@ -30,5 +30,11 @@ export const markArrivalFailed = () => arrivalStore.update(failed);
 
 export const useArrivalLoad = (): ArrivalLoad => useSyncExternalStore(arrivalStore.subscribe, arrivalStore.get);
 
-/** The scene may mount once the download is over: mounting earlier would start a second download. */
-export const downloadSettled = (load: ArrivalLoad) => load.phase !== "idle" && load.phase !== "downloading";
+/** "Enter now": the scene mounts at once and the overlay shrinks to a status line while the download goes on. */
+export const skipArrivalWait = () => arrivalStore.update(skipWait);
+
+/**
+ * The scene may mount once the download is over (mounting earlier would start a
+ * second download), or at once when the player chose to enter early.
+ */
+export const downloadSettled = (load: ArrivalLoad) => load.skipped || (load.phase !== "idle" && load.phase !== "downloading");

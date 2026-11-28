@@ -6,11 +6,12 @@
 
 export type ArrivalPhase = "idle" | "downloading" | "preparing" | "ready" | "failed";
 
-export type ArrivalLoad = Readonly<{ phase: ArrivalPhase; loaded: number; total: number | null }>;
+/** `skipped`: the player chose "Enter now", so the scene mounts while the download goes on. */
+export type ArrivalLoad = Readonly<{ phase: ArrivalPhase; loaded: number; total: number | null; skipped: boolean }>;
 
 const freeze = (s: ArrivalLoad): ArrivalLoad => Object.freeze({ ...s });
 
-export const INITIAL_ARRIVAL: ArrivalLoad = freeze({ phase: "idle", loaded: 0, total: null });
+export const INITIAL_ARRIVAL: ArrivalLoad = freeze({ phase: "idle", loaded: 0, total: null, skipped: false });
 
 /** Share of the bar the download fills; the parse and first frame take the rest. */
 const DOWNLOAD_SHARE = 0.9;
@@ -29,6 +30,8 @@ export const downloaded = (s: ArrivalLoad): ArrivalLoad => (isDone(s) ? s : free
 export const prepared = (s: ArrivalLoad): ArrivalLoad => (s.phase === "preparing" ? freeze({ ...s, phase: "ready" }) : s);
 
 export const failed = (s: ArrivalLoad): ArrivalLoad => (isDone(s) ? s : freeze({ ...s, phase: "failed" }));
+
+export const skipWait = (s: ArrivalLoad): ArrivalLoad => (s.skipped ? s : freeze({ ...s, skipped: true }));
 
 /** 0..1 for the progress bar, or null while the total size is unknown (indeterminate). */
 export function progressFraction(s: ArrivalLoad): number | null {

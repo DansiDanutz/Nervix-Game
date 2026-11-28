@@ -112,3 +112,20 @@
     animation: none;
   }
 }
+
+/* After "Enter now": a small status line while the square finishes downloading. */
+.arrival-loader__pill {
+  position: absolute;
+  top: max(16px, env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 45;
+  max-width: calc(100vw - 32px);
+  margin: 0;
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: rgba(43, 33, 24, 0.86);
+  color: #f7efe2;
+  font-size: 13px;
+  pointer-events: none;
+}
