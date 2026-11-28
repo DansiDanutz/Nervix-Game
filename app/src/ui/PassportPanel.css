@@ -1,0 +1,191 @@
+/* Business Passport panel and admin queue (M14-lite). Uses the shared panel tokens from styles.css with local fallbacks. */
+.passport {
+  max-height: 70vh;
+  overflow-y: auto;
+}
+
+.passport__title {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.passport__title:focus-visible {
+  outline: 2px solid var(--plum, #5b3a5e);
+  outline-offset: 2px;
+}
+
+.passport__status {
+  display: grid;
+  gap: 2px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: #f3ede2;
+  font-size: 0.8rem;
+}
+
+.passport__status--waiting {
+  background: #fbefd9;
+}
+
+.passport__status--done {
+  background: #e3f0ee;
+}
+
+.passport__status--ended {
+  background: #f6e3e3;
+}
+
+.passport__status-label {
+  font-weight: 600;
+}
+
+.passport__status-detail,
+.passport__step-detail {
+  color: var(--ink-soft, #5a4a3a);
+}
+
+.passport__steps,
+.passport__queue {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.passport__step,
+.passport__queue-row {
+  display: grid;
+  gap: 6px;
+  padding: 8px 10px;
+  border: 1px solid #e4d9c4;
+  border-radius: 10px;
+  font-size: 0.8rem;
+}
+
+.passport__step[data-state="done"] {
+  border-color: var(--teal, #2f6f6a);
+}
+
+.passport__step[data-state="failed"] {
+  border-color: #b5533c;
+}
+
+.passport__step-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.passport__step-title {
+  margin: 0;
+  font-size: 0.85rem;
+}
+
+.passport__step-detail {
+  margin: 0;
+}
+
+.passport__badge {
+  flex-shrink: 0;
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 600;
+  background: #efe6d6;
+  color: var(--ink, #2b2118);
+}
+
+.passport__badge--done {
+  background: var(--teal, #2f6f6a);
+  color: #fff;
+}
+
+.passport__badge--failed {
+  background: #b5533c;
+  color: #fff;
+}
+
+.passport__form {
+  display: grid;
+  gap: 4px;
+}
+
+.passport__form input[type="url"],
+.passport__form input:not([type]),
+.passport__queue-row input {
+  flex: 1;
+  min-width: 0;
+}
+
+.panel .passport__form button,
+.panel .passport__step button,
+.panel .passport__queue-row button {
+  padding: 6px 10px;
+  font-size: 0.8rem;
+}
+
+.passport__proof {
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: #f7f2e8;
+  overflow-wrap: anywhere;
+}
+
+.passport__proof p,
+.passport__proof ul {
+  margin: 0 0 4px;
+}
+
+.passport__proof ul {
+  padding-left: 16px;
+}
+
+.passport__proof code {
+  font-size: 0.72rem;
+}
+
+.passport__offers {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 4px 8px;
+  border: 1px solid #e4d9c4;
+  border-radius: 8px;
+}
+
+.passport__offer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.passport__offer[data-eligible="false"] {
+  opacity: 0.7;
+}
+
+.passport__offer-reason {
+  font-size: 0.72rem;
+}
+
+.passport__facts {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 2px 8px;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.passport__facts dt {
+  font-weight: 600;
+}
+
+.passport__facts dd {
+  margin: 0;
+}
+
+.panel .passport__reject {
+  background: var(--plum, #5b3a5e);
+}
