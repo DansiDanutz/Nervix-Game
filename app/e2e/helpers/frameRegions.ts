@@ -30,9 +30,12 @@ const DARK_LUMA = 25;
 
 /**
  * Limits, from the 2026-11 diagnosis (pool crop, WebGPU Ultra on main: 56% dark; fixed 12%; WebGL
- * 14.5%) with headroom for honest content such as shadowed doorways.
+ * 14.5%) with headroom for honest content such as shadowed doorways. The broken pool's red was an
+ * orange glow on few pixels (3.7% by this measure), so `red` is a coarse guard against a red clear
+ * colour or a red-washed frame, set above the plaza's crimson banners and pillars (up to ~24% of the
+ * middle of the view while walking past them).
  */
-export const COLOUR_LIMITS = Object.freeze({ dark: 0.35, red: 0.2, flickerLuma: 12 });
+export const COLOUR_LIMITS = Object.freeze({ dark: 0.35, red: 0.4, flickerLuma: 12 });
 
 export function regionStats(img: Rgba, r: Region): RegionStats {
   const x0 = Math.floor(r.x0 * img.width), x1 = Math.ceil(r.x1 * img.width);

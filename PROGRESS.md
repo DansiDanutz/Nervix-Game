@@ -19,6 +19,28 @@ Omit secrets. Record evidence, not intentions.
 | Email | Resend, from nervix.space | sends when `RESEND_API_KEY` is set, otherwise a labelled `devCode` |
 | Public demo | live | https://dans-mac-studio.tailc56ca0.ts.net:10000, launchd + Tailscale Funnel, deployed from `12aaa77`; see `DEPLOY.md` |
 
+## Walk, pool and mouse steering (branch `fix/walk-sky-mouse-steer`, 2026-11-29)
+
+This branch answers Dan's demo report.
+
+- **Uneven walking.** Walking now advances on the presented frame time. The camera follows a lag-free pivot, and the boom eases in ahead of walls instead of snapping. Collision moves the player to the contact. On first visit the arrival GLB is preloaded at the gate, and walking is held until it has drawn.
+- **Red, dark and flickering "middle weather".** This was the fountain pool on WebGPU Ultra: SSR was alpha-blended using its hit distance. It is now additive, and the pool writes depth.
+- **Mouse steering.** New, on by default; see `docs/CONTROLS.md`.
+
+Evidence, with before and after strips and walk numbers, is in [docs/evidence/ws/](docs/evidence/ws/README.md).
+
+Verification:
+
+- `pnpm test`: all tests pass.
+- Full E2E with `PW_GL=metal`: 80 passed and 3 skipped. One street-walk red threshold was then corrected, and street-walk, mouse-steer, controls and route were re-run: 18 passed, 1 skipped.
+- The first-frame A01 gates pass: WebGPU 0.2336 and WebGL 0.2365, both within tolerance. The baselines are unchanged.
+- The crowd ran at 60.3 fps with 100 bots.
+
+Open items:
+
+- The WebGPU first-draw compile stall (5 s on the live demo) is now hidden behind the walking hold but not removed. No `compileAsync` precompile was added.
+- The live demo still runs main and needs a redeploy.
+
 ## Issue 4 — camera recovery
 
 Recovered eased movement and collision-aware zoom. Input listeners and zoom state belong to the keyed place canvas, not the document. The offline [walkthrough](docs/prototypes/Nervix-Walkthrough.html) and archived visual notes are prototypes, not game assets.
