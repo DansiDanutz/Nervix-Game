@@ -23,6 +23,23 @@ async function isVerifiedOwner(ctx, params) {
   }
 }
 
+/** Public catalogue rule (as /businesses/:id/catalog): a published house of a verified, unsuspended merchant. */
+const publiclyListed = (visibility) => visibility.published && visibility.verified && !visibility.suspended;
+
+/**
+ * GET /merchants/:merchantId/products: the list is public only under the
+ * catalogue rule; otherwise only the merchant's owner sees it, and everyone
+ * else gets 404 (the same answer as an unknown merchant).
+ */
+async function requireVisibleProducts(ctx, params) {
+  const hidden = () => new AccessError("no such merchant catalogue", "unknown_merchant");
+  const visibility = await ctx.db.store.getMerchantVisibility(params.merchantId);
+  if (!visibility) throw hidden();
+  if (publiclyListed(visibility)) return;
+  const { user } = await caller(ctx, params);
+  if (user?.id !== visibility.ownerId) throw hidden();
+}
+
 /** The body's propertyId must be a property of :merchantId. */
 async function ownProperty(db, body, params) {
   const property = await db.store.getProperty(body.propertyId);
@@ -38,10 +55,9 @@ export function createMerchantRoutes(ctx) {
     "POST /merchants/provision": async (body, params) => provisionForCaller(ctx, params, body),
 
     "GET /merchants/:merchantId/products": async (_b, params) => {
-      const items = db.store
-        ? await db.store.listProducts(params.merchantId)
-        : db.catalog.filter((p) => p.merchantId === params.merchantId);
-      return { items };
+      if (!db.store) return { items: db.catalog.filter((p) => p.merchantId === params.merchantId) };
+      await requireVisibleProducts(ctx, params);
+      return { items: await db.store.listProducts(params.merchantId) };
     },
 
     "POST /merchants/:merchantId/products": async (body, params) => {
@@ -56,8 +72,9 @@ export function createMerchantRoutes(ctx) {
       const config = validateAgentConfig(body);
       const owned = await ownProperty(db, body, params);
       if (owned.error) return owned;
+      // This merchant only: its house's row and merchants.agent_config, never the shared default.
       await db.store.updateAgent(body.propertyId, config);
-      db.agent.config = { ...db.agent.config, ...config };
+      await db.store.setMerchantAgentConfig(params.merchantId, config);
       return { config };
     },
 

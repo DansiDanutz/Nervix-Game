@@ -7,7 +7,7 @@
 import { linkRegistry } from "../link-registry.mjs";
 import { createPayments } from "../payments-config.mjs";
 import { createEmailer } from "../email.mjs";
-import { TOOLS } from "../agent.mjs";
+import { DEFAULT_AGENT_CONFIG } from "../agent.mjs";
 import { createProvider, createSpeechProvider } from "../provider.mjs";
 import { PostgresStore } from "../store.mjs";
 import { publicDemoEnabled } from "../public-demo.mjs";
@@ -31,7 +31,8 @@ function createDb(env, publicDemo) {
       { sku: "pastry", name: "Pastry", unitAmountMinor: 300, currency: "EUR", fulfillment: "pickup", active: true, merchantId: "mer_1" },
     ],
     agent: {
-      config: { name: "Mira", tone: "warm", languages: ["en", "ro"], allowed_actions: [TOOLS.SEARCH_CATALOG, TOOLS.READ_PRODUCT, TOOLS.CREATE_CHECKOUT, TOOLS.REQUEST_SUPPORT] },
+      // Frozen: per-merchant configs never change what other houses run (M1, T2).
+      config: DEFAULT_AGENT_CONFIG,
       knowledge: [
         { id: "k1", kind: "faq", content: "We open at 08:00 and close at 20:00.", approved: true },
         { id: "k2", kind: "doc", content: "Internal cost data.", approved: false },
@@ -45,6 +46,8 @@ export function createContext({ env = process.env } = {}) {
   const publicDemo = publicDemoEnabled(env);
   return Object.freeze({
     publicDemo,
+    // Test runs may name their demo session user (POST /session); nothing else may.
+    testMode: env.NODE_ENV === "test",
     db: createDb(env, publicDemo),
     registry: linkRegistry(env.WORLD_REGISTRY_URL),
   });
