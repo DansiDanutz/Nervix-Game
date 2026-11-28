@@ -31,7 +31,7 @@ export function AccessGate({ onEnter }: { onEnter: () => void }) {
     setBusy(true);
     setError(null);
     try {
-      const res = mode === "signup" ? await api.authSignup(email, email.split("@")[0]) : await api.authLogin(email);
+      const res = mode === "signup" ? await api.authSignup(email) : await api.authLogin(email);
       if (!res.devCode) {
         onEnter();
         return;

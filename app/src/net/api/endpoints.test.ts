@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import type { Call } from "./http.ts";
@@ -47,6 +48,18 @@ test("auth endpoints keep their paths and bodies", async () => {
     ["/auth/verify", { email: "e@x", code: "123" }, undefined],
     ["/session", { userId: "usr_1" }, undefined], ["/session", { userId: undefined }, undefined],
   ]);
+});
+
+test("sign-up without a chosen name sends no display name (never the email handle, C9)", async () => {
+  const { calls, call } = recorder();
+  await authEndpoints(call).authSignup("jane.doe@x");
+  assert.deepEqual(calls, [["/auth/signup", { email: "jane.doe@x" }, undefined]]);
+});
+
+test("sign-in forms never derive a name from the email address", () => {
+  for (const file of ["src/ui/AccessGate.tsx", "src/ui/AuthPanel.tsx"]) {
+    assert.doesNotMatch(readFileSync(file, "utf8"), /split\(["']@["']\)/, file);
+  }
 });
 
 test("provision no longer sends a userId: the server uses the session", async () => {

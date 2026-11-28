@@ -13,8 +13,9 @@ export interface Me {
 export const authEndpoints = (call: Call) => ({
   me: () => call<Me>("/me"),
   health: () => call<{ ok: boolean; demo: boolean }>("/health"),
-  authSignup: (email: string, displayName: string) =>
-    call<{ userId: string; devCode: string; verified: boolean }>("/auth/signup", { email, displayName }),
+  /** No name means the server stores its neutral name; a name is never derived from the email (C9). */
+  authSignup: (email: string, displayName?: string) =>
+    call<{ userId: string; devCode: string; verified: boolean }>("/auth/signup", displayName ? { email, displayName } : { email }),
   authLogin: (email: string) => call<{ userId: string; devCode: string }>("/auth/login", { email }),
   authVerify: (email: string, code: string) => call<Session & { verified: boolean }>("/auth/verify", { email, code }),
   session: (userId?: string) => call<Session>("/session", { userId }),
