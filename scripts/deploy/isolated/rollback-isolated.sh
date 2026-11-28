@@ -4,12 +4,16 @@
 #   sudo scripts/deploy/isolated/rollback-isolated.sh [--restore-data]
 #
 # 1. Boots out com.nervix.world.demo-web and demo-api (system domain).
-# 2. --restore-data only: copies nervix_world_demo from the demo cluster back
-#    into the shared cluster (migrate-db.sh --replace: the shared copy from
-#    before is KEPT, renamed nervix_world_demo_before_<stamp>), with the same
-#    row-count check. Without it, everything written since the migration stays
-#    in /usr/local/nervix-demo/state/pgdata, and the LaunchAgents see the
-#    shared database as it was at migration time.
+# 2. --restore-data only: brings the demo's DATA back into the shared cluster
+#    with restore-data.sh. The demo database is untrusted (its API is
+#    superuser of its own cluster), so the schema is rebuilt from the current
+#    release's migrations (root-owned), only table and sequence data come
+#    from the demo, and they are loaded as the NOSUPERUSER role
+#    nervix_demo_restore, never as davidai. The shared copy from before is
+#    KEPT, renamed nervix_world_demo_before_<stamp>. Without --restore-data,
+#    everything written since the migration stays in
+#    /usr/local/nervix-demo/state/pgdata, and the LaunchAgents see the shared
+#    database as it was at migration time.
 # 3. Boots out com.nervix.world.demo-pg and moves the three daemon plists out
 #    of /Library/LaunchDaemons into backup/daemons-<stamp>/ (nothing starts at boot).
 # 4. Puts the LaunchAgent plists from backup/launchagents/ back into the
@@ -61,10 +65,14 @@ iso_bootout "system/$ISO_API_LABEL"
 # ---------- 2. optional reverse copy ----------
 if (( RESTORE_DATA == 1 )); then
   iso_loaded "system/$ISO_PG_LABEL" || iso_die "--restore-data needs $ISO_PG_LABEL running (it is not); start it with: launchctl bootstrap system $ISO_DAEMON_DIR/$ISO_PG_LABEL.plist"
-  iso_log "copying $ISO_DB_NAME from the demo cluster back to the shared cluster"
-  "$SCRIPT_DIR/migrate-db.sh" --pg-bindir "$ISO_PG_BINDIR" --replace \
+  # The schema comes from the release the demo runs (root-owned, so the demo cannot have changed it).
+  RESTORE_RELEASE="$(cd "$ISO_CURRENT" && pwd -P)"
+  [[ "$(stat -f %u "$RESTORE_RELEASE/server/db/migrations")" == "0" ]] || iso_die "$RESTORE_RELEASE/server/db/migrations is not root-owned; refusing to trust it"
+  iso_log "restoring the demo's data (not its schema) into the shared $ISO_DB_NAME as $ISO_RESTORE_ROLE"
+  "$SCRIPT_DIR/restore-data.sh" --pg-bindir "$ISO_PG_BINDIR" --migrations-from "$RESTORE_RELEASE" \
     --src-host "$ISO_PG_SOCKET_DIR" --src-port "$ISO_PG_PORT" --src-db "$ISO_DB_NAME" --src-user "$ISO_DEMO_USER" \
-    --dst-host "$ISO_SHARED_PG_HOST" --dst-port "$ISO_SHARED_PG_PORT" --dst-db "$ISO_DB_NAME" --dst-user "$OWNER"
+    --dst-host "$ISO_SHARED_PG_HOST" --dst-port "$ISO_SHARED_PG_PORT" --dst-db "$ISO_DB_NAME" --dst-user "$OWNER" \
+    --dst-admin-role "$OWNER" --restore-role "$ISO_RESTORE_ROLE"
 fi
 
 # ---------- 3. demo cluster off, daemons removed ----------

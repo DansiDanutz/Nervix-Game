@@ -116,21 +116,17 @@ describe("migrate-db.sh", { skip }, () => {
     assert.match(readFileSync(join(ISO_DIR, "migrate-db.sh"), "utf8"), /src_psql\(\) \{ run_as "\$SRC_USER" env PGOPTIONS="\$READ_ONLY_OPTIONS"/);
   });
 
-  test("refuses to overwrite a populated destination without --replace", () => {
+  test("refuses to overwrite a populated destination", () => {
     const result = migrate();
     assert.equal(result.status, 1);
-    assert.match(result.stderr, /already has tables; use --replace/);
+    assert.match(result.stderr, /already has tables; refusing to overwrite it/);
   });
 
-  test("--replace keeps the previous destination under another name (reverse direction)", () => {
-    psql(dst, ["-d", DB, "-c", "INSERT INTO users VALUES ('usr_new', 'new@example.com')"]);
-    const result = migrate(["--replace"]);
-    assert.equal(result.status, 0, result.stderr);
-    assert.match(result.stdout, new RegExp(`kept the previous destination database as ${DB}_before_\\d{14}`));
-    const kept = psql(dst, ["-d", "postgres", "-c", `SELECT datname FROM pg_database WHERE datname LIKE '${DB}_before_%'`]).stdout.trim();
-    assert.ok(kept, "the replaced database still exists");
-    assert.equal(psql(dst, ["-d", kept, "-c", "SELECT count(*) FROM users"]).stdout.trim(), "251");
-    assert.equal(count(dst, "users"), "250");
+  test("forward only: no --replace, and never the shared cluster (port 5432) as destination", () => {
+    assert.match(migrate(["--replace"]).stderr, /unknown argument --replace/);
+    const toShared = runScript("migrate-db.sh", ["--src-host", src.pgsock, "--src-port", String(PG_PORT), "--src-db", DB, "--dst-host", "/tmp", "--dst-port", "5432", "--dst-db", DB]);
+    assert.equal(toShared.status, 1);
+    assert.match(toShared.stderr, /never restores into the shared cluster.*restore-data\.sh/);
   });
 
   test("rejects bad names, same-cluster copies and missing arguments", () => {

@@ -224,8 +224,17 @@ describe("install-isolated.sh / rollback-isolated.sh guards", () => {
     assert.equal(lib.stdout.trim().split("\n").length, 3, lib.stderr);
   });
 
+  test("rollback --restore-data never pg_restores the demo dump as a superuser (restore-data.sh, not migrate-db.sh)", () => {
+    const code = readFileSync(join(ISO_DIR, "rollback-isolated.sh"), "utf8").split("\n").filter((l) => !l.trim().startsWith("#")).join("\n");
+    assert.doesNotMatch(code, /migrate-db\.sh/);
+    assert.match(code, /"\$SCRIPT_DIR\/restore-data\.sh"/);
+    assert.match(code, /--restore-role "\$ISO_RESTORE_ROLE"/);
+    assert.match(code, /--migrations-from "\$RESTORE_RELEASE"/);
+    assert.match(readFileSync(join(ISO_DIR, "config.sh"), "utf8"), /^readonly ISO_RESTORE_ROLE=nervix_demo_restore$/m);
+  });
+
   test("install-isolated.sh keeps the Funnel and the shared cluster's config out of its commands", () => {
-    for (const script of ["install-isolated.sh", "rollback-isolated.sh", "migrate-db.sh"]) {
+    for (const script of ["install-isolated.sh", "rollback-isolated.sh", "migrate-db.sh", "restore-data.sh"]) {
       const code = readFileSync(join(ISO_DIR, script), "utf8").split("\n").filter((l) => !l.trim().startsWith("#")).join("\n");
       assert.doesNotMatch(code, /tailscale|\bfunnel\s+(--|on|off|reset)/i, `${script} must not touch the Funnel`);
       assert.doesNotMatch(code, /pg_ctl|postgresql\.conf|pg_hba|brew services|ALTER SYSTEM/i, `${script} must not touch the shared cluster's config`);

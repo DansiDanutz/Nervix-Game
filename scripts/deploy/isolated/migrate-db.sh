@@ -1,16 +1,16 @@
 #!/usr/bin/env bash
-# Nervix World isolated demo: copy one database between two Postgres clusters
-# and verify it.
+# Nervix World isolated demo: copy one database INTO the demo cluster and verify it.
 #
 #   migrate-db.sh --src-host H --src-port P --src-db D [--src-user U]
 #                 --dst-host H --dst-port P --dst-db D [--dst-user U]
-#                 [--replace] [--pg-bindir DIR]
+#                 [--pg-bindir DIR]
 #
-# Forward (install-isolated.sh): src = the shared cluster (/tmp, 5432, as
-# davidai), dst = the demo cluster (state/pgsock, 5433, as _nervixdemo).
-# Reverse (rollback-isolated.sh --restore-data): the other way round, with
-# --replace, which renames the existing dst database to <db>_before_<stamp>
-# instead of refusing (it never drops one).
+# Forward only (install-isolated.sh): src = the shared cluster (/tmp, 5432, as
+# davidai), dst = the demo cluster (state/pgsock, 5433, as _nervixdemo). The
+# full dump (schema and data) is restored into the sandboxed demo cluster,
+# where nothing in it can reach beyond the sandbox. It refuses port 5432 as
+# the destination: the reverse direction restores an UNTRUSTED dump and is
+# restore-data.sh's job (trusted schema, data only, no superuser).
 #
 # The source is only read: every source session runs with
 # default_transaction_read_only=on, and only pg_dump and SELECTs go to it.
@@ -29,10 +29,10 @@ log() { printf 'migrate-db: %s\n' "$*"; }
 readonly NAME_RE='^[a-z_][a-z0-9_]*$'
 readonly LOCALE_RE='^[A-Za-z0-9_.@-]+$'
 readonly READ_ONLY_OPTIONS='-c default_transaction_read_only=on'
+readonly SHARED_PG_PORT=5432
 
 SRC_HOST="" SRC_PORT="" SRC_DB="" SRC_USER=""
 DST_HOST="" DST_PORT="" DST_DB="" DST_USER=""
-REPLACE=0
 BINDIR=/opt/homebrew/opt/postgresql@16/bin
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -44,7 +44,6 @@ while [[ $# -gt 0 ]]; do
     --dst-port) DST_PORT="$2"; shift 2 ;;
     --dst-db) DST_DB="$2"; shift 2 ;;
     --dst-user) DST_USER="$2"; shift 2 ;;
-    --replace) REPLACE=1; shift ;;
     --pg-bindir) BINDIR="$2"; shift 2 ;;
     *) die "unknown argument $1" ;;
   esac
@@ -55,6 +54,7 @@ done
 [[ "$SRC_DB" =~ $NAME_RE && "$DST_DB" =~ $NAME_RE ]] || die "database names must match $NAME_RE"
 [[ "$SRC_PORT" =~ ^[0-9]+$ && "$DST_PORT" =~ ^[0-9]+$ ]] || die "ports must be numbers"
 [[ "$SRC_HOST:$SRC_PORT" != "$DST_HOST:$DST_PORT" ]] || die "source and destination are the same cluster"
+[[ "$DST_PORT" != "$SHARED_PG_PORT" ]] || die "migrate-db.sh never restores into the shared cluster (port $SHARED_PG_PORT): a full restore there runs the dump's DDL as a superuser; use restore-data.sh"
 for tool in psql pg_dump pg_restore; do [[ -x "$BINDIR/$tool" ]] || die "$tool not found in $BINDIR"; done
 
 ME="$(id -un)"
@@ -90,15 +90,11 @@ log "source $SRC_DB on $SRC_HOST:$SRC_PORT ($ENCODING, $COLLATE)"
 
 # ---------- destination ----------
 if [[ "$(dst_psql -d postgres -c "SELECT 1 FROM pg_database WHERE datname = '${DST_DB}'")" == "1" ]]; then
-  if (( REPLACE == 1 )); then
-    KEEP="${DST_DB}_before_$(date +%Y%m%d%H%M%S)"
-    dst_psql -d postgres -c "ALTER DATABASE \"${DST_DB}\" RENAME TO \"${KEEP}\"" || die "cannot rename $DST_DB (is something still connected?)"
-    log "kept the previous destination database as $KEEP"
-  elif [[ -z "$(dst_psql -d "$DST_DB" -c "$TABLES_SQL")" ]]; then
+  if [[ -z "$(dst_psql -d "$DST_DB" -c "$TABLES_SQL")" ]]; then
     dst_psql -d postgres -c "DROP DATABASE \"${DST_DB}\""
     log "dropped the empty destination database $DST_DB"
   else
-    die "destination $DST_DB already has tables; use --replace to keep it under another name"
+    die "destination $DST_DB already has tables; refusing to overwrite it"
   fi
 fi
 dst_psql -d postgres -c "CREATE DATABASE \"${DST_DB}\" TEMPLATE template0 ENCODING '${ENCODING}' LC_COLLATE '${COLLATE}' LC_CTYPE '${CTYPE}'"

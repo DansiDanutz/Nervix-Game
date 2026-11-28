@@ -10,7 +10,7 @@
  */
 
 import { spawn, spawnSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import net from "node:net";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -139,15 +139,18 @@ async function waitFor(predicate, what, timeoutMs = SOCKET_WAIT_MS) {
 /**
  * pg-init.sh on the layout's state dir, then the cluster's postgres under
  * nervix-demo-pg.sb (as the plist runs it). Returns { stop() }.
+ * `sandboxed: false` runs postgres unsandboxed and `trust: true` swaps the
+ * peer-only pg_hba for "local all all trust": together they stand in for the
+ * SHARED cluster (trust auth, COPY ... TO PROGRAM works), for the restore tests.
  */
-export async function startCluster(layout) {
+export async function startCluster(layout, { sandboxed = true, trust = false } = {}) {
   const init = spawnSync("bash", [join(ISO_DIR, "pg-init.sh"), layout.state, PG_BINDIR], { encoding: "utf8" });
   if (init.status !== 0) throw new Error(`pg-init failed: ${init.stderr}`);
-  const child = spawn("/usr/bin/sandbox-exec", [
-    "-f", join(layout.current, "nervix-demo-pg.sb"),
-    "-D", `STATE=${layout.state}`, "-D", `PG_BIN=${PG_BIN}`, "-D", `BREW=${BREW}`,
-    PG_BIN, "-D", join(layout.state, "pgdata"),
-  ], { cwd: layout.state, env: { LC_ALL: "en_US.UTF-8", LANG: "en_US.UTF-8" }, stdio: ["ignore", "pipe", "pipe"] });
+  if (trust) writeFileSync(join(layout.state, "pgdata", "pg_hba.conf"), "local all all trust\n", { mode: 0o600 });
+  const pgArgs = [PG_BIN, "-D", join(layout.state, "pgdata")];
+  const sandbox = ["-f", join(layout.current, "nervix-demo-pg.sb"), "-D", `STATE=${layout.state}`, "-D", `PG_BIN=${PG_BIN}`, "-D", `BREW=${BREW}`];
+  const [command, args] = sandboxed ? ["/usr/bin/sandbox-exec", [...sandbox, ...pgArgs]] : [PG_BIN, pgArgs.slice(1)];
+  const child = spawn(command, args, { cwd: layout.state, env: { LC_ALL: "en_US.UTF-8", LANG: "en_US.UTF-8" }, stdio: ["ignore", "pipe", "pipe"] });
   const output = [];
   child.stdout.on("data", (d) => output.push(d.toString()));
   child.stderr.on("data", (d) => output.push(d.toString()));

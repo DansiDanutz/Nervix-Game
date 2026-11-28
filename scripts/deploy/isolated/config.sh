@@ -22,6 +22,8 @@ readonly ISO_DB_NAME=nervix_world_demo
 # The shared Homebrew cluster the demo leaves (read with pg_dump only).
 readonly ISO_SHARED_PG_HOST=/tmp
 readonly ISO_SHARED_PG_PORT=5432
+# The NOSUPERUSER role rollback --restore-data loads the (untrusted) demo data as.
+readonly ISO_RESTORE_ROLE=nervix_demo_restore
 
 readonly ISO_API_PORT=28810
 readonly ISO_WEB_PORT=28811
