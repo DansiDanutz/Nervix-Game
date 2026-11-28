@@ -132,7 +132,7 @@ None external. The 2026-11-27 blockers are resolved: Blender 5.3.0 is installed,
 4. **V4 density:** stalls, awnings, bunting and a draw-call budget, plus an E2E frame-time check (no hitch over 100 ms).
 5. **B5:** a second street or district (migration 020, chunk load/unload per district, an E2E walk to a new door and back).
 6. **V5:** final judged A01 sign-off with the city populated.
-7. **Record the crowd result in `docs/PERF.md`.** The C6 crowd E2E has run: 100 bots at 60.3 FPS on desktop, 30 full and 70 impostor (`e2e-zoom-green.log`). PERF.md still lists it as unrun.
+7. **Measure crowd draw calls.** The crowd E2E results (100 bots at about 60 FPS, every LOD tier at its cap) are in `docs/PERF.md`. Its `calls`/`triangles` read the post-processing output pass (always 1), so read `renderer.info` before post-processing to confirm the 25-call budget.
 
 ## Two walk-in houses (done)
 

@@ -60,8 +60,34 @@ are ignored):
 
 ## Crowd rendering (C6) — budget, 2026-11-28
 
-Status: logic and components written and unit-tested; **not yet mounted and not yet measured**. The
-GPU numbers below are the budget the C6 E2E (`app/e2e/crowd.spec.ts`, unrun) must confirm and record.
+Status: **mounted and measured.** `RemoteCrowd` is mounted in `scene/SceneView.tsx`. The C6 E2E
+(`app/e2e/crowd.spec.ts`) passed in every recorded run, with 100 bots in the plaza room:
+
+| Run (log in `docs/evidence/slice/`) | View | FPS | Total | Full | Impostor | Labels | Shadow casters |
+|---|---|---|---|---|---|---|---|
+| `e2e-w5-green.log` | desktop 1280×800 | 60.4 | 100 | 30 | 70 | 12 | 8 |
+| `e2e-w5-green.log` | mobile emulation 390×844 @2x | 60.2 | 100 | 30 | 70 | 12 | 8 |
+| `e2e-merge-main-green.log` | desktop | 60.3 | 100 | 30 | 70 | 12 | 8 |
+| `e2e-merge-main-green.log` | mobile emulation | 60.3 | 100 | 30 | 70 | 12 | 8 |
+| `e2e-zoom-green.log` | desktop | 60.3 | 100 | 30 | 70 | 12 | 8 |
+| `e2e-zoom-green.log` | mobile emulation | 60.3 | 100 | 30 | 70 | 12 | 8 |
+
+Screenshots: `crowd-labelled-desktop.png`, `crowd-labelled-mobile.png`.
+
+How to read it:
+- Every tier sits exactly on its cap (30 full, 12 labels, 8 shadow casters), and full + impostor = total.
+- FPS is the vsync cap. The logs do not record which renderer ran. 60 FPS matches the GPU (Metal)
+  path, since SwiftShader runs the district at 22–27 FPS.
+- "Mobile emulation" is a phone-sized viewport with touch on the Mac Studio's GPU. It is **not** a phone
+  measurement, so it does not settle the mobile frame-rate floor (decision D14).
+- **Draw calls and triangles were not measured.** Every run reports `calls: 1, triangles: 1`. The hook
+  reads `renderer.info` after the frame's last render pass. On the plaza that is the EffectComposer
+  output pass in `scene/ArrivalAmbientOcclusion.tsx` (GTAO, bloom, output), which draws one full-screen
+  triangle.
+  The bounded-calls budget below (at most 25 crowd calls plus 6 shadow calls) is still unconfirmed. To
+  measure it, read `renderer.info` before post-processing, or turn post-processing off for the run.
+
+The budget below is what the code is designed to hold.
 
 Code: `app/src/world/remoteCrowd.ts` (pure: interpolation and LOD plan, 21 unit tests) and
 `app/src/world3d/RemoteCrowd.tsx` with `RemoteCrowdParts.tsx` and `RemoteCrowdLabels.tsx` (three.js).
@@ -99,15 +125,15 @@ Level of detail, decided every frame from the camera position, nearest first:
 Not covered here: skinned animation for the nearest players is C7 (it replaces the near tier); bandwidth
 headroom (interest management, quantised positions) is still the open C4 note above.
 
-To measure (after the lead mounts it): `PW_GL=metal ... pnpm exec playwright test e2e/crowd.spec.ts`.
+To re-measure: `PW_GL=metal ... pnpm exec playwright test e2e/crowd.spec.ts`.
 It prints `[crowd] {...}` lines (fps, calls, triangles and tier counts) for desktop and mobile emulation
 and writes `docs/evidence/slice/crowd-labelled-{desktop,mobile}.png`. `calls` is read from
 `renderer.info` in the frame loop, so it is the previous frame's last render pass; if post-processing
 renders several passes, read it as a lower bound.
 
-### Skinned avatar (C7) — budget, not measured, 2026-11-28
+### Skinned avatar (C7) — budget, mounted, not measured separately, 2026-11-28
 
-- `world3d/SkinnedAvatar.tsx` (unmounted) draws the K1 pedestrian (`kits/k1/k1_pedestrian.glb`, about 2.5–3.4k
+- `world3d/SkinnedAvatar.tsx` (mounted for the local player through `player/LocalAvatar.tsx`) draws the K1 pedestrian (`kits/k1/k1_pedestrian.glb`, about 2.5–3.4k
   triangles per preset, 18 joints) with one `AnimationMixer` per avatar and three always-playing actions
   (idle, walk, run) whose weights come from `world/locomotion.ts`. CPU cost is one mixer update per avatar
   per frame; the GLB is loaded once (`useGLTF` cache) and cloned per avatar with `SkeletonUtils.clone`. The
@@ -125,7 +151,7 @@ renders several passes, read it as a lower bound.
   8 m), the rest stay on the C6 instanced parts and impostors. That is at most 45 extra calls.
 - To measure after mounting: read `__nervixCrowd.calls` with and without the skinned near tier.
 
-### Fixture walkers and merchant NPCs (C8) — budget, not measured, 2026-11-28
+### Fixture walkers and merchant NPCs (C8) — budget, mounted, not measured separately, 2026-11-28
 
 - `server/scripts/fixture-walkers.mjs` (DEMO only) adds at most 8 presence sockets (default 6) moving at 5 Hz
   at 1.4 m/s: about 30 moves per second into the plaza room, well inside the C4 load runs above (100 bots at
@@ -135,7 +161,7 @@ renders several passes, read it as a lower bound.
 - Guard limitation: the slice / live-payments / production checks read the walker's own environment; the
   server's `/health` only reports the hard-coded `DEMO_MODE`. Run the walkers from the server's shell
   environment until `/health` reports the server's real payment mode and NODE_ENV.
-- `world3d/MerchantNpcs.tsx` (unmounted) draws one idle K1 skinned NPC per street house with a manifest plot
+- `world3d/MerchantNpcs.tsx` (mounted in `scene/SceneView.tsx`) draws one idle K1 skinned NPC per street house with a manifest plot
   (7 directory houses today, 6 on the street) plus one two-line label sprite each: 3–5 calls per NPC, so
   about 36 calls with 6 street NPCs. NPCs stand inside their houses, so most are occluded from the plaza;
   if the budget is tight the scene wave can mount them only near the player or only inside the house room
