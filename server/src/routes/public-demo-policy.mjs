@@ -80,16 +80,23 @@ export function unclassifiedWriteRoutes(routes) {
   return Object.keys(routes).filter((key) => isWriteRoute(key) && !CLASSIFIED.has(key));
 }
 
-const disabled = (key) => async () => {
+/**
+ * A wrapper keeps the wrapped handler's raw-body marker (M5, R5): dispatch reads
+ * it off the handler, so a dropped marker would send a raw-body route through
+ * the JSON rule (415) instead of its own response.
+ */
+const keepRawBody = (handler, wrapped) => (handler?.rawBody ? Object.freeze(Object.assign(wrapped, { rawBody: handler.rawBody })) : wrapped);
+
+const disabled = (key, handler) => keepRawBody(handler, async () => {
   throw new AccessError(`${key} is disabled in the public demo`, "demo_disabled");
-};
+});
 
 function limited(handler, rate, now) {
   const limit = createClientLimiter(rate, now, "too many assistant requests, retry shortly");
-  return async (body, params) => {
+  return keepRawBody(handler, async (body, params) => {
     limit(clientKey(params));
     return handler(body, params);
-  };
+  });
 }
 
 /** A new frozen route table with the public demo policy applied. Every listed key must exist and every write route be classified. */
@@ -102,7 +109,7 @@ export function applyPublicDemoPolicy(routes, now = Date.now) {
   const out = { ...routes };
   for (const key of PUBLIC_DEMO_DISABLED) {
     if (!Object.hasOwn(out, key)) throw new Error(`public demo policy names unknown route ${key}`);
-    out[key] = disabled(key);
+    out[key] = disabled(key, out[key]);
   }
   for (const [key, rate] of Object.entries(PUBLIC_DEMO_LIMITED)) {
     if (!Object.hasOwn(out, key)) throw new Error(`public demo policy names unknown route ${key}`);
