@@ -2,13 +2,20 @@
   "gl": "metal",
   "tolerance": 0.004,
   "recorded": "2026-11-28",
-  "size": [1672, 941],
+  "size": [
+    1672,
+    941
+  ],
   "dpr": 1,
   "backends": {
     "webgpu": {
       "score": 0.2338,
       "tier": "ultra",
-      "runs": [0.2327, 0.2338, 0.2339],
+      "runs": [
+        0.2327,
+        0.2338,
+        0.2339
+      ],
       "spread": 0.0012,
       "medianFps": 59.9,
       "renderer": "WebGPURenderer, three 0.187, Ultra: GTAO full-res, SSR, bloom at the lighting-derived threshold, SMAA, AgX Punchy",
@@ -17,7 +24,11 @@
     "webgl": {
       "score": 0.2371,
       "tier": "high",
-      "runs": [0.2371, 0.2371, 0.2371],
+      "runs": [
+        0.2371,
+        0.2371,
+        0.2371
+      ],
       "spread": 0.0,
       "medianFps": 59.9,
       "renderer": "WebGLRenderer, three 0.187, High: EffectComposer GTAO + UnrealBloom, MSAA",
@@ -25,5 +36,78 @@
     }
   },
   "history": "Pre-Q1 shared baseline 0.2339 (WebGLRenderer, three 0.170, origin/main 12aaa77, frame docs/evidence/q1/before-first-frame.png). WebGPU once scored 0.249 with its bloom threshold capped at 1: that bloomed sunlit paving into a haze the histogram term rewarded; with the threshold fixed it is 0.2338 (the capped variant re-measured at 0.2496 with SMAA).",
-  "note": "Score = 0.5 * SSIM(luma) + 0.5 * (1 - RGB histogram distance) vs assets/references/A01-plaza.png; see app/src/quality/a01Score.ts. One floor per backend (score - tolerance); raise only after an accepted improvement, never lower to pass."
+  "note": "Score = 0.5 * SSIM(luma) + 0.5 * (1 - RGB histogram distance) vs assets/references/A01-plaza.png; see app/src/quality/a01Score.ts. One floor per backend (score - tolerance); raise only after an accepted improvement, never lower to pass.",
+  "clarity": {
+    "margin": 0.1,
+    "method": "app/src/quality/clarityMetrics.ts on the full-resolution 1672x941 first frame: per region, Laplacian variance and Tenengrad must stay above floor * (1 - margin); whole-frame mean luma must stay inside the band. Negative control: the frame box-blurred by 1 px must fail.",
+    "recorded": "2026-11-28",
+    "backends": {
+      "webgpu": {
+        "floors": {
+          "whole": {
+            "lapVar": 835.1,
+            "tenengrad": 11652
+          },
+          "hillFar": {
+            "lapVar": 750.4,
+            "tenengrad": 12513
+          },
+          "buildings": {
+            "lapVar": 503,
+            "tenengrad": 8772
+          },
+          "groundFar": {
+            "lapVar": 1441.2,
+            "tenengrad": 25082
+          },
+          "groundNear": {
+            "lapVar": 423.1,
+            "tenengrad": 11899
+          }
+        },
+        "luma": {
+          "min": 75.4,
+          "max": 87.5
+        },
+        "source": "floors = min over 6 runs of origin/main daf4c45 (two suite runs, PW_GL=metal); spread under 3% on every region",
+        "mainMeanLuma": [
+          81.4,
+          81.48
+        ]
+      },
+      "webgl": {
+        "floors": {
+          "whole": {
+            "lapVar": 860.7,
+            "tenengrad": 11286
+          },
+          "hillFar": {
+            "lapVar": 847.1,
+            "tenengrad": 12830
+          },
+          "buildings": {
+            "lapVar": 475.4,
+            "tenengrad": 7734
+          },
+          "groundFar": {
+            "lapVar": 1369.6,
+            "tenengrad": 23491
+          },
+          "groundNear": {
+            "lapVar": 508.3,
+            "tenengrad": 12092
+          }
+        },
+        "luma": {
+          "min": 79.5,
+          "max": 91.5
+        },
+        "source": "floors = min over 5 runs of origin/main daf4c45 (two suite runs, PW_GL=metal); spread under 3% on every region",
+        "mainMeanLuma": [
+          85.35,
+          85.52
+        ]
+      }
+    }
+  }
 }
