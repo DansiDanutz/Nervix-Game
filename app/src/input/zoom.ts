@@ -23,6 +23,12 @@ export const ZOOM_LIMITS = Object.freeze({ min: 0.35, max: 3.5 });
 export const DEFAULT_ZOOM = 1;
 /** Wheel zoom per pixel, as an exponent: one 100 px notch scales the boom by e^0.2 (~1.22x). */
 export const WHEEL_ZOOM_PER_PX = 0.002;
+/**
+ * Largest wheel exponent either way: one event may sweep the whole zoom range
+ * (min to max) and no further, so a huge delta clamps instead of overflowing
+ * Math.exp to Infinity (which clampZoom would read as a reset to the default).
+ */
+const WHEEL_MAX_EXPONENT = Math.log(ZOOM_LIMITS.max / ZOOM_LIMITS.min);
 /** Rate (1/s) the shown zoom eases toward the target level. */
 export const ZOOM_EASE_RATE = 8;
 /** Pixels per wheel "line" (deltaMode 1); a "page" (deltaMode 2) is taken as 800 px. */
@@ -43,7 +49,8 @@ export function clampZoom(level: number): number {
 export function wheelZoomFactor(deltaY: number, deltaMode = 0): number {
   if (!Number.isFinite(deltaY)) return 1;
   const px = deltaMode === 1 ? deltaY * WHEEL_LINE_PX : deltaMode === 2 ? deltaY * WHEEL_PAGE_PX : deltaY;
-  return Math.exp(px * WHEEL_ZOOM_PER_PX);
+  const exponent = Math.min(WHEEL_MAX_EXPONENT, Math.max(-WHEEL_MAX_EXPONENT, px * WHEEL_ZOOM_PER_PX));
+  return Math.exp(exponent);
 }
 
 /** Level after a pinch scale: fingers apart (scale > 1) bring the camera closer. */

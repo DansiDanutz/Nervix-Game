@@ -12,7 +12,7 @@ import { bindZoom, DEFAULT_ZOOM, lerpZoom } from "../input/zoom";
 import { scaleLook } from "../ui/controlSettingsModel";
 import { controlSettingsStore, useControlSettings, useReducedMotion } from "../ui/useControlSettings";
 import { LocalAvatar } from "./LocalAvatar";
-import { applyLook, moveVector, pulledInCamera, resolveMove, VIEW, type Box, type Look } from "./cameraRig";
+import { applyLook, moveVector, PITCH_LIMITS, pulledInCamera, resolveMove, VIEW, type Box, type Look } from "./cameraRig";
 import { playerState } from "./playerState";
 import { zoomedRig } from "./zoomRig";
 
@@ -155,7 +155,7 @@ export function PlayerController({
     // CT6 zoom: level 1 is exactly the judged camera; further out the boom lifts and, outdoors, goes aerial.
     const zoomTarget = requestedZoom.current;
     shownZoom.current = snapped.current ? lerpZoom(shownZoom.current, zoomTarget, delta, undefined, reducedMotion) : zoomTarget;
-    const rig = zoomedRig(interior ? VIEW.interior : VIEW.exterior, look.current, cameraBlockers, shownZoom.current, interior);
+    const rig = zoomedRig(interior ? VIEW.interior : VIEW.exterior, look.current, cameraBlockers, shownZoom.current, interior, PITCH_LIMITS.max);
     // Over the right shoulder so the avatar never covers the centre of the view; pulled in before a wall or, aerial, a roof.
     const frame = pulledInCamera({
       at: { x: g.position.x, z: g.position.z }, look: rig.look, view: rig.view,
