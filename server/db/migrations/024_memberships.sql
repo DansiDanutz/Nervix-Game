@@ -42,6 +42,10 @@ CREATE TABLE membership_orders (
   updated_at    timestamptz NOT NULL DEFAULT now()
 );
 CREATE UNIQUE INDEX membership_orders_one_pending ON membership_orders (buyer_id) WHERE state = 'pending';
+-- The NervixPay transaction that granted the order (set by the paid CAS). Only a
+-- refund of this transaction revokes the order's entitlements; a refunded double
+-- payment does not (section 4.1).
+ALTER TABLE membership_orders ADD COLUMN paid_transaction_id text;
 
 -- One registry for every NervixPay link the server created; the webhook resolves only through it.
 CREATE TABLE world_payment_links (

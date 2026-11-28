@@ -71,6 +71,8 @@ export function normalizeEvent(payload, { rawBody, signatureT }) {
     eventId: `nervixpay:${type}:${orderId}:${transactionId}`,
     type,
     paymentLinkId: kept.paymentLinkId,
+    // The paid transaction, or for a refund the transaction it refunds (assumed shape: confirm in the test-mode round trip).
+    transactionId: kept.transactionId,
     amountMinor: kept.amountMinor,
     currency: kept.currencyToken,
     network: kept.network,

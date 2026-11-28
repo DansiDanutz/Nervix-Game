@@ -147,10 +147,22 @@ test("paid on a refunded or expired order is ignored", () => {
 });
 
 test("refunded: paid orders revoke, pending orders close, others are recorded only", () => {
-  const refunded = { type: "payment.refunded" };
-  assert.deepEqual(decideMembershipEvent({ order: order("paid"), link: LINK, event: refunded }), { action: "refund_paid", status: 200 });
+  const refunded = { type: "payment.refunded", transactionId: "tx_grant" };
+  const paidOrder = { ...order("paid"), paidTransactionId: "tx_grant" };
+  assert.deepEqual(decideMembershipEvent({ order: paidOrder, link: LINK, event: refunded }), { action: "refund_paid", status: 200 });
   assert.deepEqual(decideMembershipEvent({ order: order("pending"), link: LINK, event: refunded }), { action: "refund_pending", status: 200 });
   assert.deepEqual(decideMembershipEvent({ order: order("expired"), link: LINK, event: refunded }), { action: "record", status: 200, ignored: true });
+});
+
+test("refunded for another transaction on a paid order (a refunded double payment) revokes nothing", () => {
+  const paidOrder = { ...order("paid"), paidTransactionId: "tx_grant" };
+  for (const transactionId of ["tx_second", null, undefined, ""]) {
+    const event = { type: "payment.refunded", transactionId };
+    assert.deepEqual(decideMembershipEvent({ order: paidOrder, link: LINK, event }), { action: "refund_of_duplicate", status: 200, ignored: true }, String(transactionId));
+  }
+  // An order whose granting payment named no transaction can never be matched: the admin decides.
+  const unknownGrant = { ...order("paid"), paidTransactionId: null };
+  assert.equal(decideMembershipEvent({ order: unknownGrant, link: LINK, event: { type: "payment.refunded", transactionId: null } }).action, "refund_of_duplicate");
 });
 
 test("expired and failed close a pending order only", () => {

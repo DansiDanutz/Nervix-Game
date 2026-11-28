@@ -23,6 +23,7 @@ const rowOf = (r) => Object.freeze({
 const orderOf = (r) => r && Object.freeze({
   id: r.id, buyerId: r.buyer_id, planId: r.plan_id, priceMinor: r.price_minor, currency: r.currency,
   network: r.network, isTest: r.is_test, state: r.state, createdAt: r.created_at.toISOString(),
+  paidTransactionId: r.paid_transaction_id ?? null,
 });
 
 const linkOf = (r) => r && Object.freeze({
@@ -81,6 +82,14 @@ async function insertWindows(client, { userId, planId, grants, rows, now, days, 
 /** CAS on a membership order's state; true when it moved. */
 async function moveOrder(client, id, from, to) {
   const { rowCount } = await client.query("UPDATE membership_orders SET state = $3, updated_at = now() WHERE id = $1 AND state = $2", [id, from, to]);
+  return rowCount === 1;
+}
+
+/** CAS pending -> paid, recording the granting transaction; true when it moved. */
+async function markPaid(client, id, transactionId) {
+  const { rowCount } = await client.query(
+    "UPDATE membership_orders SET state = 'paid', paid_transaction_id = $2, updated_at = now() WHERE id = $1 AND state = 'pending'",
+    [id, transactionId ?? null]);
   return rowCount === 1;
 }
 
@@ -252,7 +261,7 @@ export const membershipMethods = Object.freeze({
 async function applyDecision(client, { decision, order, plan, event, now }) {
   switch (decision.action) {
     case "grant": {
-      if (!(await moveOrder(client, order.id, "pending", "paid"))) throw new Error("membership order changed under lock");
+      if (!(await markPaid(client, order.id, event.transactionId))) throw new Error("membership order changed under lock");
       const rows = await membershipRows(client, order.buyerId);
       const windows = await insertWindows(client, {
         userId: order.buyerId, planId: order.planId, grants: plan.grants, rows, now, days: plan.periodDays,

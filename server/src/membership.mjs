@@ -152,7 +152,10 @@ function matchesLink(link, event) {
 /**
  * The 4.1 table for a known event on a membership order:
  * { action, status, ignored? }. Actions: grant, mismatch, double_payment,
- * ignore_late_paid, refund_paid, refund_pending, expire, record.
+ * ignore_late_paid, refund_paid, refund_of_duplicate, refund_pending, expire,
+ * record. A refund revokes only when it refunds the transaction that granted
+ * the order (`order.paidTransactionId`); a refund naming another transaction,
+ * or none, is a refunded double payment: recorded and audited, nothing revoked.
  */
 export function decideMembershipEvent({ order, link, event }) {
   if (event.type === PAID) {
@@ -162,7 +165,10 @@ export function decideMembershipEvent({ order, link, event }) {
     return { action: "ignore_late_paid", status: 200, ignored: true };
   }
   if (event.type === REFUNDED) {
-    if (order.state === "paid") return { action: "refund_paid", status: 200 };
+    if (order.state === "paid") {
+      const granting = Boolean(order.paidTransactionId) && event.transactionId === order.paidTransactionId;
+      return granting ? { action: "refund_paid", status: 200 } : { action: "refund_of_duplicate", status: 200, ignored: true };
+    }
     if (order.state === "pending") return { action: "refund_pending", status: 200 };
     return { action: "record", status: 200, ignored: true };
   }

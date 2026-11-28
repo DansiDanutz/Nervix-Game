@@ -259,6 +259,7 @@ COMMIT;
 - `entitlements.cancelled_at` for cancel at period end (section 2.3);
 - `entitlements_one_public_demo`: a unique index on `(user_id, kind)` for `source='demo'` rows without an order (public demo memberships; the route also allows one grant per user);
 - `entitlements_demo_is_test`: a `demo` row is always `is_test`.
+- `membership_orders.paid_transaction_id`: the NervixPay transaction that granted the order, written by the `pending → paid` CAS. Only a refund of that transaction revokes (table below); a refunded double payment does not.
 - The pre-M3 `link-registry.mjs` writes a different `world_payment_links` table in the separate registry database (`WORLD_REGISTRY_URL`, goods); the table above lives in the game database. The goods links move here when goods are wired to this dispatcher.
 - 024 lands before M2's 023: see the out-of-order note in the migrations README.
 
@@ -266,6 +267,7 @@ COMMIT;
 
 As built (`server/src/payments-webhook.mjs`, `nervixpay-signature.mjs`, `store/memberships.mjs`, `membership.mjs`):
 - **Signature rejections are logged, not audited.** An unsigned request is anyone on the internet; auditing it would let them write rows at will. Every *signed* rejection (bad payload, unknown link, mismatch, unsupported subject) is audited.
+- **Refund payload (assumed):** a `payment.refunded` delivery names the transaction it refunds in `transactionId`. The test-mode round trip must confirm this before live mode; if NervixPay sends its own refund id instead, every refund lands in the `refund_of_duplicate` row (nothing revoked, admin queue) until the matching is adapted.
 - **Event id** = `nervixpay:<event>:<NervixPay orderId>:<transactionId>`. NervixPay retries one delivery with the same body and asks receivers to be idempotent by order id; a second payment on the same order carries a new transaction id and lands in the double-payment row.
 - **Amount check**: NervixPay settles a randomised payable amount (`amountReceived` is the exact amount, a little above the price), so the check is `floor(amountReceivedBaseUnits / 10^4) >= expected_minor` (USDC has 6 decimals). Underpayment is a mismatch; the dust is not.
 - **`is_test`**: a NervixPay delivery is always live (`is_test=false`). Only the local demo signer adds `"test": true`, so a demo link can never be paid by a real event and a real link never by a demo one.
@@ -285,7 +287,8 @@ As built (`server/src/payments-webhook.mjs`, `nervixpay-signature.mjs`, `store/m
 | `payment.paid`, membership order `pending` | Lock buyer's membership entitlements (`SELECT ... FOR UPDATE`); CAS `pending → paid`; insert one entitlement per plan grant with `starts_at = max(now, latest active ends_at)`, `ends_at = starts_at + period_days`; merchant grant runs `ensureMerchant(owner=buyer_id, status='pending')`; insert `payment_events`; audit | 200 | `event_id` PK; `entitlements.source_event_id` UNIQUE (suffixed per grant kind); order CAS |
 | `payment.paid`, order already `paid` (new event id: double payment) | Insert `payment_events`; audit `double_payment` to the admin refund queue; no second grant | 200 | order CAS |
 | `payment.paid`, order `refunded` or `expired` (out of order) | Insert `payment_events`; no grant; audit | 200 `{ignored:true}` | order CAS |
-| `payment.refunded`, order `paid` | CAS `paid → refunded`; set `revoked_at` on that order's entitlements; audit | 200 | `event_id` PK |
+| `payment.refunded`, order `paid`, refunds the granting transaction (`transactionId = paid_transaction_id`) | CAS `paid → refunded`; set `revoked_at` on that order's entitlements; audit | 200 | `event_id` PK |
+| `payment.refunded`, order `paid`, any other transaction or none (a refunded double payment) | Insert `payment_events`; audit `refund_of_duplicate`; no revoke, the order stays `paid` | 200 `{ignored:true}` | `event_id` PK |
 | `payment.refunded`, order `pending` (refund before paid) | CAS `pending → refunded`; a later paid event is ignored (row above) | 200 | `event_id` PK |
 | `payment.expired` / `payment.failed`, order `pending` | CAS `pending → expired` | 200 | `event_id` PK |
 | Database or other transient error | Roll back | 503 (NervixPay retries) | none |
@@ -318,8 +321,11 @@ sequenceDiagram
   N->>S: payment.paid (same event_id)
   S-->>N: 200 {duplicate:true}
   Note over S,N: Refund
-  N->>S: payment.refunded (signed)
+  N->>S: payment.refunded (signed, the granting transaction)
   S->>D: tx: CAS paid→refunded, set revoked_at
+  S-->>N: 200
+  N->>S: payment.refunded (a double payment's transaction)
+  S->>D: record, audit refund_of_duplicate, no revoke
   S-->>N: 200
   Note over S,N: Out of order: refund arrives before paid
   N->>S: payment.refunded (order still pending)

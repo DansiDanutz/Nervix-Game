@@ -290,12 +290,32 @@ it("row: refunded on a paid order revokes at once, with no grace", async () => {
   const target = await checkout("refund", "merchant");
   assert.equal((await deliver(paidEvent(target))).status, 200);
   assert.equal((await call("GET", "/me", "refund")).body.level, "build");
-  const r = await deliver({ event: "payment.refunded", orderId: `np_${target.order.id}`, paymentLinkId: target.linkId, transactionId: "tx_refund" });
+  // Assumed shape (confirm in the NervixPay test-mode round trip): a refund names the transaction it refunds.
+  const r = await deliver({ event: "payment.refunded", orderId: `np_${target.order.id}`, paymentLinkId: target.linkId, transactionId: "tx1" });
   assert.equal(r.status, 200, JSON.stringify(r.body));
   assert.equal(await orderState(target.order.id), "refunded");
   assert.ok((await windowsOf("usr_m3_refund")).every((w) => w.revoked_at !== null));
   assert.equal((await call("GET", "/me/membership", "refund")).body.status, "revoked");
   assert.equal((await call("GET", "/me", "refund")).body.level, "browse");
+});
+
+it("row: refunding a double payment keeps the membership the buyer paid for, and is audited", async () => {
+  await newUser("dup_refund");
+  const target = await checkout("dup_refund", "merchant");
+  assert.equal((await deliver(paidEvent(target, { transactionId: "tx_grant" }))).status, 200);
+  assert.equal((await deliver(paidEvent(target, { transactionId: "tx_extra" }))).body.doublePayment, true);
+  const before = await auditCount("membership.refund_of_duplicate");
+  const refund = (transactionId) => deliver({ event: "payment.refunded", orderId: `np_${target.order.id}`, paymentLinkId: target.linkId, transactionId });
+  const r = await refund("tx_extra");
+  assert.deepEqual([r.status, r.body.ignored, r.body.state], [200, true, "paid"], JSON.stringify(r.body));
+  assert.equal(await orderState(target.order.id), "paid");
+  assert.ok((await windowsOf("usr_m3_dup_refund")).every((w) => w.revoked_at === null));
+  assert.equal((await call("GET", "/me", "dup_refund")).body.level, "build");
+  assert.equal(await auditCount("membership.refund_of_duplicate"), before + 1);
+  assert.equal(await eventCount(`nervixpay:payment.refunded:np_${target.order.id}`), 1, "recorded");
+  // The granting payment's refund still revokes.
+  assert.equal((await refund("tx_grant")).body.state, "refunded");
+  assert.equal((await call("GET", "/me", "dup_refund")).body.level, "browse");
 });
 
 it("row: refund before paid closes the order; the late paid event is ignored and grants nothing", async () => {
