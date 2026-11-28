@@ -7,6 +7,7 @@ import {
   boxBlur,
   clarityFailures,
   clarityMetrics,
+  contrastNormalized,
   laplacianVariance,
   meanLuma,
   tenengrad,
@@ -131,4 +132,30 @@ test("mean luma matches the A01 score's Rec. 601 luma plane", async () => {
   const L = lumaPlane(img);
   const expected = L.reduce((a, b) => a + b, 0) / L.length;
   assert.ok(Math.abs(clarityMetrics(img, {}).whole.meanLuma - expected) < 0.5);
+});
+
+const scaled = (img: Rgba, k: number) =>
+  image(img.width, img.height, (x, y) => {
+    const p = (y * img.width + x) * 4;
+    return [img.data[p] * k, img.data[p + 1] * k, img.data[p + 2] * k];
+  });
+
+test("each region reports its luma variance (contrast), zero on a flat image", () => {
+  assert.equal(clarityMetrics(image(W, H, () => [90, 90, 90]), { whole: WHOLE }).whole.lumaVar, 0);
+  assert.ok(clarityMetrics(noisy(W, H), { whole: WHOLE }).whole.lumaVar > 100);
+});
+
+test("contrast-normalised sharpness ignores a brightness/contrast scale but not a blur", () => {
+  const sharp = noisy(W, H);
+  const a = clarityMetrics(sharp, { whole: WHOLE }).whole;
+  const dim = clarityMetrics(scaled(sharp, 0.5), { whole: WHOLE }).whole;
+  // Raw metrics scale with contrast squared: a 0.5x frame keeps about a quarter.
+  assert.ok(dim.lapVar < a.lapVar * 0.3, `raw lapVar ${dim.lapVar} vs ${a.lapVar}`);
+  const na = contrastNormalized(a);
+  const nd = contrastNormalized(dim);
+  assert.ok(Math.abs(nd.lapVar / na.lapVar - 1) < 0.05, `normalised lapVar ${nd.lapVar} vs ${na.lapVar}`);
+  assert.ok(Math.abs(nd.tenengrad / na.tenengrad - 1) < 0.05, `normalised tenengrad ${nd.tenengrad} vs ${na.tenengrad}`);
+  const nb = contrastNormalized(clarityMetrics(boxBlur(sharp, 1), { whole: WHOLE }).whole);
+  assert.ok(nb.lapVar < na.lapVar * 0.6, `blurred normalised lapVar ${nb.lapVar} vs ${na.lapVar}`);
+  assert.deepEqual(contrastNormalized({ lapVar: 5, tenengrad: 5, meanLuma: 9, lumaVar: 0 }), { lapVar: 0, tenengrad: 0 }, "a flat region has no detail");
 });

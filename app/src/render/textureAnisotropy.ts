@@ -80,3 +80,14 @@ export function sharpenTextures(root: TextureHost, level: number): number {
   }
   return changed;
 }
+
+export type AnisotropyStats = { readonly textures: number; readonly min: number | null; readonly max: number | null };
+
+/** The live anisotropy of every distinct image texture under `root` (read-only; for the DEV probe). */
+export function anisotropyStats(root: TextureHost): AnisotropyStats {
+  const textures = new Set<TextureLike>();
+  collect(root, textures);
+  if (textures.size === 0) return { textures: 0, min: null, max: null };
+  const levels = [...textures].map((t) => t.anisotropy);
+  return { textures: textures.size, min: Math.min(...levels), max: Math.max(...levels) };
+}

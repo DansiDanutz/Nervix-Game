@@ -7,7 +7,9 @@
  *
  * - lapVar: variance of the 4-neighbour Laplacian of Rec. 601 luma (fine detail, blur-sensitive);
  * - tenengrad: mean squared Sobel gradient magnitude (edge energy);
- * - meanLuma: mean Rec. 601 luma, 0-255 (the band catches a darkened frame or a bloom wash).
+ * - meanLuma: mean Rec. 601 luma, 0-255 (the band catches a darkened frame or a bloom wash);
+ * - lumaVar: variance of luma (contrast). lapVar and tenengrad scale with contrast squared, so a
+ *   brighter exposure raises them with no gain in detail; contrastNormalized() divides it out.
  *
  * Measured at full resolution (no downsampling: that is itself a blur). Pure functions on RGBA
  * buffers; PNG decoding lives in the E2E spec (app/e2e/first-frame-quality.spec.ts).
@@ -16,7 +18,7 @@ import type { Rgba } from "./a01Score";
 
 /** [x0, y0, x1, y1) in pixels; clipped to the frame. */
 export type PixelRect = readonly [number, number, number, number];
-export type RegionClarity = { readonly lapVar: number; readonly tenengrad: number; readonly meanLuma: number };
+export type RegionClarity = { readonly lapVar: number; readonly tenengrad: number; readonly meanLuma: number; readonly lumaVar: number };
 export type ClarityMetrics = { readonly whole: RegionClarity; readonly regions: Readonly<Record<string, RegionClarity>> };
 export type ClarityFloor = { readonly lapVar: number; readonly tenengrad: number };
 export type ClarityBaseline = {
@@ -95,13 +97,38 @@ export function meanLuma(L: Float64Array, width: number, height: number, rect: P
   return sum / n;
 }
 
+export function lumaVariance(L: Float64Array, width: number, height: number, rect: PixelRect): number {
+  const [x0, y0, x1, y1] = clip(width, height, rect);
+  let sum = 0, sum2 = 0, n = 0;
+  for (let y = y0; y < y1; y++) {
+    for (let x = x0; x < x1; x++, n++) {
+      const v = L[y * width + x];
+      sum += v;
+      sum2 += v * v;
+    }
+  }
+  const mean = sum / n;
+  return Math.max(0, sum2 / n - mean * mean);
+}
+
 const round = (v: number, digits: number) => Number(v.toFixed(digits));
+
+/**
+ * Sharpness with the region's contrast divided out (lapVar / lumaVar, tenengrad / lumaVar): a
+ * uniform brightness or contrast scale leaves it unchanged, a blur lowers it. It separates a
+ * filtering gain from an exposure gain; the gate itself floors the raw metrics.
+ */
+export function contrastNormalized(r: RegionClarity): ClarityFloor {
+  if (r.lumaVar <= 0) return { lapVar: 0, tenengrad: 0 };
+  return { lapVar: round(r.lapVar / r.lumaVar, 4), tenengrad: round(r.tenengrad / r.lumaVar, 4) };
+}
 
 function regionClarity(L: Float64Array, width: number, height: number, rect: PixelRect): RegionClarity {
   return {
     lapVar: round(laplacianVariance(L, width, height, rect), 1),
     tenengrad: round(tenengrad(L, width, height, rect), 0),
     meanLuma: round(meanLuma(L, width, height, rect), 2),
+    lumaVar: round(lumaVariance(L, width, height, rect), 1),
   };
 }
 

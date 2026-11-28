@@ -1,7 +1,7 @@
 // Run from app/: node --test src/render/textureAnisotropy.test.ts
 import test from "node:test";
 import assert from "node:assert/strict";
-import { IMAGE_TEXTURE_SLOTS, TEXTURE_ANISOTROPY, anisotropyLevel, rendererMaxAnisotropy, sharpenTextures, type AnisotropyRenderer, type TextureHost } from "./textureAnisotropy.ts";
+import { IMAGE_TEXTURE_SLOTS, TEXTURE_ANISOTROPY, anisotropyLevel, anisotropyStats, rendererMaxAnisotropy, sharpenTextures, type AnisotropyRenderer, type TextureHost } from "./textureAnisotropy.ts";
 
 type FakeTexture = { isTexture: true; anisotropy: number; version: number; needsUpdate?: boolean };
 const tex = (anisotropy = 1): FakeTexture => ({ isTexture: true, anisotropy, version: 0 });
@@ -55,4 +55,13 @@ test("lightmaps and roughness are covered (the ground is seen at grazing angles)
   for (const slot of ["map", "normalMap", "roughnessMap", "metalnessMap", "lightMap", "aoMap", "emissiveMap"]) {
     assert.ok(IMAGE_TEXTURE_SLOTS.includes(slot as (typeof IMAGE_TEXTURE_SLOTS)[number]), slot);
   }
+});
+
+test("anisotropyStats reports the live sampler state of every distinct image texture (E2E probe)", () => {
+  const shared = tex(16);
+  const root = group([mesh({ map: shared, lightMap: tex(4) }), mesh([{ normalMap: shared }, { map: null }])]);
+  assert.deepEqual(anisotropyStats(root), { textures: 2, min: 4, max: 16 });
+  sharpenTextures(root, 16);
+  assert.deepEqual(anisotropyStats(root), { textures: 2, min: 16, max: 16 });
+  assert.deepEqual(anisotropyStats(group([])), { textures: 0, min: null, max: null }, "nothing loaded is not a pass");
 });
