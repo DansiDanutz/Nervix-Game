@@ -8,7 +8,10 @@
 # 1. create-user.sh and layout.sh (account _nervixdemo, /usr/local/nervix-demo).
 # 2. Builds <deploy-checkout> as the invoking user (SUDO_USER), with the same
 #    steps as install.sh (lib.sh deploy_build); --skip-build uses it as built.
-# 3. Copies the build into releases/<rev>/ (root-owned, read-only) and points current at it.
+# 3. Copies the build into releases/<rev>/ (root-owned, read-only) and runs
+#    it sandboxed as _nervixdemo once (smoke). First install: current points
+#    at it now. Upgrade (the daemons are already installed): current keeps
+#    pointing at the running release until step 8 has succeeded.
 # 4. Writes env/api.env and env/web.env from the old LaunchAgents' environment
 #    (values are copied, never printed), pointing the API at the demo cluster.
 # 5. Initialises the demo cluster (pg-init.sh as _nervixdemo) and starts
@@ -18,11 +21,21 @@
 #    cannot start them again next to the daemons).
 # 7. First run only: migrate-db.sh copies nervix_world_demo from the shared
 #    cluster (read-only) and verifies every table's row count.
-# 8. Applies pending migrations and the public demo seed (sandboxed) to the demo cluster.
+# 8. Applies pending migrations and the public demo seed (sandboxed) to the
+#    demo cluster, from the new release; on an upgrade, current moves to it now.
 # 9. Starts com.nervix.world.demo-api and demo-web, health-checks the same
 #    ports (28810/28811: Tailscale Funnel needs no change), checks that both
-#    listeners belong to _nervixdemo, and prints a summary. If anything after
-#    step 6 fails, it runs rollback-isolated.sh, which restores the LaunchAgents.
+#    listeners belong to _nervixdemo, and prints a summary.
+#
+# Failure, Ctrl-C, SIGTERM or a dropped terminal (SIGHUP) before the end of
+# step 9 always recovers (a completion flag, not $?, decides):
+#   - before step 6: current goes back to the previous release; the running
+#     services were not stopped;
+#   - first install, from step 6: rollback-isolated.sh (back to the LaunchAgents);
+#   - upgrade, from step 6: back to the previous ISOLATED release (current,
+#     env files and daemon plists as they were, daemons restarted and
+#     health-checked). It never falls back to the unsandboxed LaunchAgents.
+# Run it inside tmux/screen anyway: a dropped session triggers that recovery.
 #
 # Never touches: the shared cluster's config or service (only pg_dump/SELECT on
 # first run), Tailscale Funnel, ports other than 28810/28811.
@@ -76,12 +89,21 @@ for tool in curl plutil launchctl lsof sandbox-exec realpath git; do command -v 
 NODE_BIN="$(realpath "$ISO_BREW/opt/node/bin/node")"
 PG_BIN="$(realpath "$ISO_PG_BINDIR/postgres")"
 readonly NODE_BIN PG_BIN
-iso_set_node_sandbox "$NODE_BIN"
 NODE_MAJOR="$("$NODE_BIN" -p 'process.versions.node.split(".")[0]')"
 (( NODE_MAJOR >= MIN_NODE_MAJOR )) || iso_die "node $MIN_NODE_MAJOR+ required (found $NODE_MAJOR)"
 FREE_KB="$(df -Pk /usr/local | awk 'NR==2 {print $4}')"
 (( FREE_KB >= MIN_FREE_KB )) || iso_die "less than 2 GiB free on /usr/local"
 iso_log "checkout $CHECKOUT, build user $OWNER, node $NODE_BIN, postgres $PG_BIN"
+
+RENDERED="$(mktemp -d)"
+STAMP="$(date +%Y%m%d%H%M%S)"
+readonly RENDERED STAMP
+cleanup_install() {
+  rm -rf "$RENDERED"
+  [[ -z "${STAGING:-}" ]] || rm -rf "$STAGING"
+}
+ISO_ON_EXIT=cleanup_install
+iso_install_exit_traps
 
 # ---------- 1. account and layout ----------
 "$SCRIPT_DIR/create-user.sh"
@@ -99,6 +121,26 @@ REV="$(as_owner git -C "$CHECKOUT" rev-parse --short=12 HEAD)"
 readonly RELEASE="$ISO_RELEASES/$REV"
 PREVIOUS="$(readlink "$ISO_CURRENT" 2>/dev/null || true)"
 readonly PREVIOUS
+# Upgrade: an isolated demo is installed and running (its daemons, a current release).
+IS_UPGRADE=0
+if [[ -n "$PREVIOUS" && -f "$ISO_DAEMON_DIR/$ISO_API_LABEL.plist" ]]; then IS_UPGRADE=1; fi
+readonly IS_UPGRADE
+UPGRADE_BACKUP="$ISO_BACKUP/upgrade-$STAMP"
+readonly UPGRADE_BACKUP
+OLD_COPY=""
+
+# restore_current: current (and a same-revision release dir replaced in place) as before this run.
+restore_current() {
+  if [[ -n "$OLD_COPY" && -d "$OLD_COPY" ]]; then
+    rm -rf "$RELEASE" && mv "$OLD_COPY" "$RELEASE" && OLD_COPY=""
+  fi
+  if [[ -n "$PREVIOUS" ]]; then
+    ln -sfh "$PREVIOUS" "$ISO_CURRENT"
+    iso_log "current is back on $PREVIOUS"
+  fi
+}
+ISO_ON_FAILURE=restore_current
+
 STAGING="$ISO_RELEASES/.staging-$REV-$$"
 rm -rf "$STAGING"
 "$SCRIPT_DIR/stage-release.sh" "$CHECKOUT" "$STAGING"
@@ -109,20 +151,32 @@ if [[ -e "$RELEASE" ]]; then
   mv "$RELEASE" "$OLD_COPY"
 fi
 mv "$STAGING" "$RELEASE"
-ln -sfh "releases/$REV" "$ISO_CURRENT"
-iso_log "release $RELEASE is current (previous: ${PREVIOUS:-none})"
+STAGING=""
+# First install: nothing runs from current yet (the demo-pg daemon of step 5 needs it).
+# Upgrade: the running daemons keep the previous release until step 8 has succeeded.
+if (( IS_UPGRADE == 0 )); then ln -sfh "releases/$REV" "$ISO_CURRENT"; fi
+iso_log "release $RELEASE staged (previous: ${PREVIOUS:-none}; $( ((IS_UPGRADE == 1)) && echo upgrade || echo 'first install'))"
 
-# The account, the sandbox and node work together before anything is stopped.
+# The new release, its sandbox profile, the account and node work together before anything is stopped.
+iso_set_node_sandbox "$NODE_BIN" "$RELEASE"
 SMOKE="$(as_demo "${ISO_NODE_PROCESS_ENV[@]}" /usr/bin/sandbox-exec "${ISO_NODE_SANDBOX[@]}" \
   "$NODE_BIN" -e 'require("fs").readFileSync(process.argv[1]); try { require("fs").readdirSync("/Users"); console.log("OPEN") } catch { console.log("ok") }' \
-  "$ISO_CURRENT/server/src/index.mjs" 2>&1)" || SMOKE="failed: $SMOKE"
-if [[ "$SMOKE" != "ok" ]]; then
-  # Nothing is stopped yet; leave current where it was.
-  if [[ -n "$PREVIOUS" ]]; then ln -sfh "$PREVIOUS" "$ISO_CURRENT"; else rm -f "$ISO_CURRENT"; fi
-  iso_die "node does not run sandboxed as $ISO_DEMO_USER, or the sandbox does not hide /Users: $SMOKE"
-fi
+  "$RELEASE/server/src/index.mjs" 2>&1)" || SMOKE="failed: $SMOKE"
+[[ "$SMOKE" == "ok" ]] || iso_die "node does not run sandboxed as $ISO_DEMO_USER, or the sandbox does not hide /Users: $SMOKE"
 
 # ---------- 4. environment files ----------
+if (( IS_UPGRADE == 1 )); then
+  # What rollback_upgrade puts back: the running release's env files and daemon plists.
+  mkdir -p "$UPGRADE_BACKUP"
+  chmod 700 "$UPGRADE_BACKUP"
+  for label in "$ISO_PG_LABEL" "$ISO_API_LABEL" "$ISO_WEB_LABEL"; do
+    if [[ -f "$ISO_DAEMON_DIR/$label.plist" ]]; then cp -p "$ISO_DAEMON_DIR/$label.plist" "$UPGRADE_BACKUP/"; fi
+  done
+  for name in api web; do
+    if [[ -f "$ISO_ENV_DIR/$name.env" ]]; then cp -p "$ISO_ENV_DIR/$name.env" "$UPGRADE_BACKUP/"; fi
+  done
+  iso_log "saved the running daemon plists and env files to $UPGRADE_BACKUP"
+fi
 mkdir -p "$ISO_AGENT_BACKUP"
 chmod 700 "$ISO_AGENT_BACKUP"
 STAMPED="$ISO_BACKUP/launchagents-$(date +%Y%m%d%H%M%S)"
@@ -158,9 +212,7 @@ write_env web "$ISO_WEB_LABEL" --set "SERVE_PORT=$ISO_WEB_PORT" --set "API_URL=h
   --set "DIST_DIR=$ISO_CURRENT/app/dist" --set "PUBLIC_ORIGIN=$ISO_PUBLIC_ORIGIN"
 
 # ---------- 5. demo cluster ----------
-as_demo bash "$ISO_CURRENT/pg-init.sh" "$ISO_STATE" "$ISO_PG_BINDIR"
-RENDERED="$(mktemp -d)"
-trap 'rm -rf "$RENDERED"' EXIT
+as_demo bash "$RELEASE/pg-init.sh" "$ISO_STATE" "$ISO_PG_BINDIR"
 "$NODE_BIN" "$SCRIPT_DIR/render-plists.mjs" "$SCRIPT_DIR/launchd" "$RENDERED" \
   "CURRENT=$ISO_CURRENT" "RELEASES=$ISO_RELEASES" "STATE=$ISO_STATE" "ENV_DIR=$ISO_ENV_DIR" \
   "NODE_BIN=$NODE_BIN" "PG_BIN=$PG_BIN" "BREW=$ISO_BREW" "API_PORT=$ISO_API_PORT" "WEB_PORT=$ISO_WEB_PORT" \
@@ -180,21 +232,53 @@ install_daemon() {
   iso_log "started $label"
 }
 install_daemon "$ISO_PG_LABEL"
-for _ in $(seq "$ISO_PG_WAIT_TRIES"); do
-  as_demo "$ISO_PG_BINDIR/pg_isready" -q -h "$ISO_PG_SOCKET_DIR" -p "$ISO_PG_PORT" && break
-  sleep 1
-done
-as_demo "$ISO_PG_BINDIR/pg_isready" -q -h "$ISO_PG_SOCKET_DIR" -p "$ISO_PG_PORT" || iso_die "demo Postgres did not start; see $ISO_STATE/logs/pg.err.log"
+wait_pg() {
+  for _ in $(seq "$ISO_PG_WAIT_TRIES"); do
+    as_demo "$ISO_PG_BINDIR/pg_isready" -q -h "$ISO_PG_SOCKET_DIR" -p "$ISO_PG_PORT" && return 0
+    sleep 1
+  done
+  return 1
+}
+wait_pg || iso_die "demo Postgres did not start; see $ISO_STATE/logs/pg.err.log"
 
 # ---------- 6. stop the old services ----------
-restore_on_failure() {
-  local status="$1"
-  (( status == 0 )) && return 0
-  iso_log "install failed (exit $status); rolling back to the LaunchAgents"
-  "$SCRIPT_DIR/rollback-isolated.sh" || iso_log "rollback failed too; see $ISO_BACKUP and the README"
-  exit "$status"
+# First install: back to the LaunchAgents the demo ran as before.
+rollback_first_install() {
+  restore_current
+  iso_log "first install did not complete; rolling back to the LaunchAgents"
+  "$SCRIPT_DIR/rollback-isolated.sh"
 }
-trap 'status=$?; rm -rf "$RENDERED"; restore_on_failure "$status"' EXIT
+# Upgrade: back to the previous isolated release, never to the unsandboxed LaunchAgents.
+rollback_upgrade() {
+  local label ok=1
+  iso_log "upgrade did not complete; returning to the previous isolated release $PREVIOUS"
+  iso_bootout "system/$ISO_WEB_LABEL"
+  iso_bootout "system/$ISO_API_LABEL"
+  restore_current
+  for name in api web; do
+    if [[ -f "$UPGRADE_BACKUP/$name.env" ]]; then cp -p "$UPGRADE_BACKUP/$name.env" "$ISO_ENV_DIR/$name.env" || ok=0; fi
+  done
+  if [[ -f "$UPGRADE_BACKUP/$ISO_PG_LABEL.plist" ]] && ! cmp -s "$UPGRADE_BACKUP/$ISO_PG_LABEL.plist" "$ISO_DAEMON_DIR/$ISO_PG_LABEL.plist"; then
+    iso_bootout "system/$ISO_PG_LABEL"
+    install -o root -g wheel -m 644 "$UPGRADE_BACKUP/$ISO_PG_LABEL.plist" "$ISO_DAEMON_DIR/$ISO_PG_LABEL.plist" || ok=0
+  fi
+  iso_loaded "system/$ISO_PG_LABEL" || launchctl bootstrap system "$ISO_DAEMON_DIR/$ISO_PG_LABEL.plist" || ok=0
+  wait_pg || { iso_log "the demo Postgres is not ready"; ok=0; }
+  for label in "$ISO_API_LABEL" "$ISO_WEB_LABEL"; do
+    if [[ -f "$UPGRADE_BACKUP/$label.plist" ]]; then
+      install -o root -g wheel -m 644 "$UPGRADE_BACKUP/$label.plist" "$ISO_DAEMON_DIR/$label.plist" || ok=0
+    fi
+    launchctl bootstrap system "$ISO_DAEMON_DIR/$label.plist" || ok=0
+  done
+  if deploy_health_check "$ISO_API_PORT" "$ISO_WEB_PORT" "$ISO_HEALTH_TRIES"; then
+    iso_log "the previous isolated release $PREVIOUS is serving again (migrations already applied by the failed release stay applied)"
+  else
+    ok=0
+  fi
+  (( ok == 1 )) || iso_log "the previous isolated release did not come back cleanly; saved files in $UPGRADE_BACKUP; see the README (Recovery)"
+  (( ok == 1 ))
+}
+if (( IS_UPGRADE == 1 )); then ISO_ON_FAILURE=rollback_upgrade; else ISO_ON_FAILURE=rollback_first_install; fi
 iso_bootout "system/$ISO_WEB_LABEL"
 iso_bootout "system/$ISO_API_LABEL"
 for label in "${ISO_AGENT_LABELS[@]}"; do
@@ -222,10 +306,11 @@ if ! demo_db_populated; then
   fi
 fi
 
-# ---------- 8. schema and seed ----------
+# ---------- 8. schema and seed (from the new release; ISO_NODE_SANDBOX uses its profile) ----------
 deploy_apply_migrations "$RELEASE" demo_psql -d "$ISO_DB_NAME"
 (cd "$RELEASE/server" && as_demo "${ISO_NODE_PROCESS_ENV[@]}" /usr/bin/sandbox-exec "${ISO_NODE_SANDBOX[@]}" \
   "$NODE_BIN" "--env-file=$ISO_ENV_DIR/api.env" "$RELEASE/server/seed/public-demo.mjs")
+if (( IS_UPGRADE == 1 )); then ln -sfh "releases/$REV" "$ISO_CURRENT" && iso_log "current -> releases/$REV"; fi
 
 # ---------- 9. services ----------
 install_daemon "$ISO_API_LABEL"
@@ -235,10 +320,10 @@ for port in "$ISO_API_PORT" "$ISO_WEB_PORT"; do
   owner_of_listener="$(lsof -nP -iTCP:"$port" -sTCP:LISTEN -Fu 2>/dev/null | awk '/^u/ {print substr($0, 2); exit}')"
   [[ "$owner_of_listener" == "$(id -u "$ISO_DEMO_USER")" ]] || iso_die "port $port is not served by $ISO_DEMO_USER (uid $owner_of_listener)"
 done
-trap 'rm -rf "$RENDERED"' EXIT
+iso_mark_completed
 
 # ---------- cleanup and summary ----------
-[[ -z "${OLD_COPY:-}" ]] || rm -rf "$OLD_COPY"
+[[ -z "$OLD_COPY" ]] || rm -rf "$OLD_COPY"
 KEEP="$(basename "$RELEASE")|$(basename "${PREVIOUS:-none}")"
 # shellcheck disable=SC2012  # release names are plain [0-9a-z-]
 ls -1t "$ISO_RELEASES" | { grep -vE "^(${KEEP})$" || true; } | tail -n +"$ISO_KEEP_RELEASES" | while IFS= read -r old; do

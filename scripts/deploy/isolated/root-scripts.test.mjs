@@ -293,6 +293,112 @@ describe("install-isolated.sh / rollback-isolated.sh guards", () => {
   });
 });
 
+describe("install-isolated.sh exit handling (config.sh iso_install_exit_traps, with /bin/bash 3.2)", () => {
+  let dir;
+  // The construct install-isolated.sh uses: recovery runs on ANY exit before
+  // iso_mark_completed, signals included, whatever $? happens to be.
+  const HARNESS = `set -euo pipefail
+ISO_SCRIPT=harness
+source "$1"
+recover() { echo "recovered" >> "$MARK"; }
+tidy() { echo "tidied" >> "$MARK"; }
+ISO_ON_EXIT=tidy
+iso_install_exit_traps
+ISO_ON_FAILURE=recover
+echo ready
+case "$2" in
+  fail) false ;;
+  exit0) exit 0 ;;
+  wait) sleep 3 ;;
+  complete) iso_mark_completed ;;
+esac
+`;
+  const start = (mode, mark) => spawn("/bin/bash", ["-c", HARNESS, "harness", join(ISO_DIR, "config.sh"), mode], { env: { ...process.env, MARK: mark }, detached: true, stdio: ["ignore", "pipe", "pipe"] });
+  const finish = (child) => new Promise((done) => {
+    let out = "";
+    child.stdout.on("data", (d) => { out += d; });
+    child.stderr.on("data", (d) => { out += d; });
+    child.once("exit", (code, signal) => done({ code, signal, out }));
+  });
+  // Resolves at "ready", or when the harness exits first (so a broken harness fails instead of hanging).
+  const ready = (child) => new Promise((done) => { child.stdout.once("data", done); child.once("exit", done); });
+  const marks = (mark) => (existsSync(mark) ? readFileSync(mark, "utf8").trim().split("\n") : []);
+
+  before(() => { dir = mkdtempSync("/private/tmp/nxiso-trap-"); });
+  after(() => rmSync(dir, { recursive: true, force: true }));
+
+  for (const [signal, code] of [["SIGINT", 130], ["SIGHUP", 129], ["SIGTERM", 143]]) {
+    for (const target of ["script", "process group"]) {
+      test(`${signal} to the ${target} runs the recovery and exits ${code}`, async () => {
+        const mark = join(dir, `${signal}-${target.replace(" ", "-")}`);
+        const child = start("wait", mark);
+        const done = finish(child);
+        await ready(child);
+        process.kill(target === "script" ? child.pid : -child.pid, signal);
+        const result = await done;
+        assert.equal(result.code, code, result.out);
+        assert.deepEqual(marks(mark), ["recovered", "tidied"]);
+      });
+    }
+  }
+
+  test("a failing command runs the recovery and keeps its status", async () => {
+    const mark = join(dir, "fail");
+    const result = await finish(start("fail", mark));
+    assert.equal(result.code, 1);
+    assert.deepEqual(marks(mark), ["recovered", "tidied"]);
+  });
+
+  test("exit 0 before completion still counts as a failure", async () => {
+    const mark = join(dir, "exit0");
+    const result = await finish(start("exit0", mark));
+    assert.equal(result.code, 1);
+    assert.deepEqual(marks(mark), ["recovered", "tidied"]);
+  });
+
+  test("after iso_mark_completed: no recovery, exit 0, cleanup still runs", async () => {
+    const mark = join(dir, "complete");
+    const result = await finish(start("complete", mark));
+    assert.equal(result.code, 0, result.out);
+    assert.deepEqual(marks(mark), ["tidied"]);
+  });
+
+  test("install-isolated.sh arms recovery before it changes anything and completes only after the listener check", () => {
+    const code = readFileSync(join(ISO_DIR, "install-isolated.sh"), "utf8");
+    const at = (re) => {
+      const m = code.match(re);
+      assert.ok(m, `install-isolated.sh lacks ${re}`);
+      return m.index;
+    };
+    assert.doesNotMatch(code, /trap '[^']*\$\?/, "no trap decides on $?");
+    assert.ok(at(/^iso_install_exit_traps$/m) < at(/stage-release\.sh/), "traps before the first change");
+    assert.ok(at(/^ISO_ON_FAILURE=restore_current$/m) < at(/^mv "\$STAGING" "\$RELEASE"$/m), "current is restored on failure from step 3 on");
+    const completed = at(/^iso_mark_completed$/m);
+    assert.ok(at(/is not served by \$ISO_DEMO_USER/) < completed, "completed only after the listener-owner check");
+    assert.equal(code.match(/^iso_mark_completed$/gm).length, 1);
+  });
+
+  test("an upgrade rolls back inside the isolated setup; only a first install goes back to the LaunchAgents", () => {
+    const code = readFileSync(join(ISO_DIR, "install-isolated.sh"), "utf8");
+    assert.match(code, /if \(\( IS_UPGRADE == 1 \)\); then ISO_ON_FAILURE=rollback_upgrade; else ISO_ON_FAILURE=rollback_first_install; fi/);
+    const upgrade = code.slice(code.indexOf("rollback_upgrade() {"), code.indexOf("\n}\n", code.indexOf("rollback_upgrade() {")));
+    assert.doesNotMatch(upgrade, /rollback-isolated\.sh/);
+    assert.match(upgrade, /restore_current/);
+    assert.match(upgrade, /deploy_health_check/);
+    assert.match(code, /cp -p "\$ISO_DAEMON_DIR\/\$label\.plist" "\$UPGRADE_BACKUP\/"/, "previous daemon plists are saved before install_daemon overwrites them");
+  });
+
+  test("on an upgrade, current moves to the new release only after migrations and seed", () => {
+    const code = readFileSync(join(ISO_DIR, "install-isolated.sh"), "utf8");
+    const switchAt = code.indexOf('if (( IS_UPGRADE == 1 )); then ln -sfh "releases/$REV" "$ISO_CURRENT"');
+    assert.ok(switchAt > 0, "the deferred switch exists");
+    assert.ok(switchAt > code.indexOf("deploy_apply_migrations"), "after the migrations");
+    assert.ok(switchAt > code.indexOf("seed/public-demo.mjs"), "after the seed");
+    assert.ok(switchAt < code.indexOf('install_daemon "$ISO_API_LABEL"'), "before the new daemons start");
+    assert.match(code, /if \(\( IS_UPGRADE == 0 \)\); then ln -sfh "releases\/\$REV" "\$ISO_CURRENT"/);
+  });
+});
+
 describe("shellcheck", { skip: spawnSync("sh", ["-c", "command -v shellcheck"]).status === 0 ? false : "shellcheck not installed" }, () => {
   test("every deploy shell script is clean", () => {
     const scripts = [

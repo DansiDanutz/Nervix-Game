@@ -44,17 +44,48 @@ readonly ISO_SAFE_PATH=/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin
 iso_log() { printf '%s: %s\n' "${ISO_SCRIPT:-isolated}" "$*"; }
 iso_die() { printf '%s: error: %s\n' "${ISO_SCRIPT:-isolated}" "$*" >&2; exit 1; }
 
-# iso_set_node_sandbox <node-bin>: sets ISO_NODE_SANDBOX to the sandbox-exec
-# arguments for nervix-demo.sb, the same ones the api/web daemons use.
-# (An array, not a function's output: /bin/bash 3.2 under sudo has no mapfile.)
+# iso_set_node_sandbox <node-bin> [release-dir]: sets ISO_NODE_SANDBOX to the
+# sandbox-exec arguments for nervix-demo.sb, the same ones the api/web daemons
+# use, and ISO_NODE_PROCESS_ENV to the process environment the plists give
+# them (env-file is read too late for OpenSSL). The profile and openssl.cnf
+# come from <release-dir> (default: current), so the installer can run a new
+# release sandboxed before current points at it.
+# (Arrays, not a function's output: /bin/bash 3.2 under sudo has no mapfile.)
 iso_set_node_sandbox() {
-  ISO_NODE_SANDBOX=(-f "$ISO_CURRENT/nervix-demo.sb"
+  local from="${2:-$ISO_CURRENT}"
+  ISO_NODE_SANDBOX=(-f "$from/nervix-demo.sb"
     -D "RELEASES=$ISO_RELEASES" -D "CURRENT=$ISO_CURRENT" -D "STATE=$ISO_STATE" -D "ENV_DIR=$ISO_ENV_DIR"
     -D "NODE_BIN=$1" -D "BREW=$ISO_BREW" -D "API_PORT=$ISO_API_PORT" -D "WEB_PORT=$ISO_WEB_PORT")
+  ISO_NODE_PROCESS_ENV=("OPENSSL_CONF=$from/openssl.cnf" "SSL_CERT_FILE=$ISO_BREW/etc/ca-certificates/cert.pem")
 }
 
-# The process environment the plists give the node services (env-file is read too late for OpenSSL).
-readonly ISO_NODE_PROCESS_ENV=("OPENSSL_CONF=$ISO_CURRENT/openssl.cnf" "SSL_CERT_FILE=$ISO_BREW/etc/ca-certificates/cert.pem")
+# ---------- exit handling ----------
+# Recovery is decided by a completion flag, never by $?: an EXIT trap after
+# SIGINT/SIGHUP/SIGTERM can see $? = 0. ISO_ON_FAILURE (a function name) runs on
+# every exit before iso_mark_completed, signals included; ISO_ON_EXIT (cleanup)
+# runs on every exit. Signals become non-zero exits, and are ignored while the
+# recovery runs, so a second Ctrl-C or a dropped SSH session cannot cut it short.
+ISO_COMPLETED=0
+ISO_ON_FAILURE=""
+ISO_ON_EXIT=""
+iso_exit_handler() {
+  local status=$?
+  trap '' INT HUP TERM
+  if [[ -n "$ISO_ON_FAILURE" ]] && (( ISO_COMPLETED != 1 )); then
+    (( status != 0 )) || status=1
+    iso_log "stopped before completion (exit $status); recovering with $ISO_ON_FAILURE" >&2 || true
+    "$ISO_ON_FAILURE" || iso_log "recovery failed too; see the README (Recovery)" >&2 || true
+  fi
+  if [[ -n "$ISO_ON_EXIT" ]]; then "$ISO_ON_EXIT" || true; fi
+  exit "$status"
+}
+iso_install_exit_traps() {
+  trap iso_exit_handler EXIT
+  trap 'exit 130' INT
+  trap 'exit 129' HUP
+  trap 'exit 143' TERM
+}
+iso_mark_completed() { ISO_COMPLETED=1; }
 
 iso_listener_pids() { lsof -nP -iTCP:"$1" -sTCP:LISTEN -t 2>/dev/null || true; }
 
