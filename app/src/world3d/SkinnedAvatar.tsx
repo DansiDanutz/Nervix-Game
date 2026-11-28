@@ -121,7 +121,7 @@ export interface SkinnedAvatarProps {
 }
 
 export function SkinnedAvatar({ preset, source, initialHeading = 0, debug = false, fallback = null }: SkinnedAvatarProps) {
-  const kit = useK1Kit();
+  const { kit } = useK1Kit();
   const loco = useRef<Locomotion>(createLocomotion(initialHeading));
   const facing = useRef<THREE.Group | null>(null);
   const lastDebug = useRef(0);

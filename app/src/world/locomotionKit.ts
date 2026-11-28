@@ -88,3 +88,22 @@ export function visiblePartNodes(kit: K1Kit, presetId: string): ReadonlySet<stri
   const wanted = new Set(kit.presets.find((p) => p.id === presetId)?.parts ?? []);
   return new Set(kit.parts.filter((p) => p.category === "base" || wanted.has(p.id)).map((p) => p.node));
 }
+
+/** How a preset dresses a copy of the kit GLB (world3d/k1Dress.ts applies it). */
+export interface K1Dressing {
+  /** Every part node; part nodes not in `shown` are hidden. */
+  readonly partNodes: ReadonlySet<string>;
+  readonly shown: ReadonlySet<string>;
+  /** GLB material name -> #rrggbb from the preset palette; other materials keep their colour. */
+  readonly colours: ReadonlyMap<string, string>;
+}
+
+export function presetDressing(kit: K1Kit, presetId: string): K1Dressing {
+  const palette = kit.presets.find((p) => p.id === presetId)?.palette ?? {};
+  const colours = Object.entries(kit.slots).flatMap(([slot, material]) => (palette[slot] ? [[material, palette[slot]] as const] : []));
+  return Object.freeze({
+    partNodes: new Set(kit.parts.map((p) => p.node)),
+    shown: visiblePartNodes(kit, presetId),
+    colours: new Map(colours),
+  });
+}

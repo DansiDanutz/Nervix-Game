@@ -1,10 +1,11 @@
-import { Component, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Component, Suspense, useEffect, useMemo, useRef, type ReactNode } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import { useGLTF } from "@react-three/drei";
 import * as THREE from "three";
-import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
 import { gpuTierOf } from "../render/gpuTier";
-import { PLAZA_WALKERS, clearWalkers, parseK1, samplePath, visibleNodes, type K1Kit, type WalkerPlan } from "./plazaWalkers";
+import { PLAZA_WALKERS, clearWalkers, samplePath, type WalkerPlan } from "./plazaWalkers";
+import type { K1Kit } from "../world/locomotionKit";
+import { K1_KIT_DIR, dressK1, useK1Kit } from "../world3d/k1Dress";
 import type { PlazaLayout } from "./slice";
 import { ContactShadow } from "./ContactShadow";
 
@@ -14,62 +15,13 @@ import { ContactShadow } from "./ContactShadow";
  * Dynamic, so they stay lit by the runtime rig (tuned to match the bake). GPU tier only: the
  * software rasteriser already sits near its frame-rate floor.
  */
-const KIT_DIR = "/kits/k1";
 const CROSSFADE_S = 0.3;
 /** K1 figure height (kit manifest height_m). */
 const FIGURE_HEIGHT_M = 1.8;
 
-function useKit(): K1Kit | null {
-  const [kit, setKit] = useState<K1Kit | null>(null);
-  useEffect(() => {
-    let live = true;
-    fetch(`${KIT_DIR}/manifest.json`)
-      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
-      .then((json) => live && setKit(parseK1(json)))
-      .catch((e: unknown) => console.warn(`[arrival] pedestrian kit unavailable: ${e instanceof Error ? e.message : String(e)}`));
-    return () => {
-      live = false;
-    };
-  }, []);
-  return kit;
-}
-
-/** A skinned copy of the kit dressed as `presetId`; recoloured materials are owned by the copy. */
-function dress(scene: THREE.Object3D, kit: K1Kit, presetId: string) {
-  const root = cloneSkinned(scene);
-  const show = visibleNodes(kit, presetId);
-  const partNodes = new Set(kit.parts.map((p) => p.node));
-  const palette = kit.presets.find((p) => p.id === presetId)?.palette ?? {};
-  const slotByMaterial = new Map(Object.entries(kit.slots).map(([slot, name]) => [name, slot]));
-  const created: THREE.Material[] = [];
-  const recoloured = new Map<THREE.Material, THREE.Material>();
-  root.traverse((o) => {
-    if (partNodes.has(o.name)) o.visible = show.has(o.name);
-    const mesh = o as THREE.Mesh;
-    if (!mesh.isMesh) return;
-    mesh.castShadow = true;
-    mesh.receiveShadow = true;
-    mesh.frustumCulled = false; // skinned bounds follow the bind pose, not the animation
-    const recolour = (m: THREE.Material) => {
-      const hex = palette[slotByMaterial.get(m.name) ?? ""];
-      const std = m as THREE.MeshStandardMaterial;
-      if (!hex || !std.isMeshStandardMaterial) return m;
-      const known = recoloured.get(m);
-      if (known) return known;
-      const copy = std.clone();
-      copy.color = new THREE.Color(hex);
-      recoloured.set(m, copy);
-      created.push(copy);
-      return copy;
-    };
-    mesh.material = Array.isArray(mesh.material) ? mesh.material.map(recolour) : recolour(mesh.material);
-  });
-  return { root, created };
-}
-
 function Walker({ plan, kit }: { plan: WalkerPlan; kit: K1Kit }) {
-  const { scene, animations } = useGLTF(`${KIT_DIR}/${kit.glb}`);
-  const dressed = useMemo(() => dress(scene, kit, plan.preset), [scene, kit, plan.preset]);
+  const { scene, animations } = useGLTF(`${K1_KIT_DIR}/${kit.glb}`);
+  const dressed = useMemo(() => dressK1(scene, kit, plan.preset), [scene, kit, plan.preset]);
   const mixer = useMemo(() => new THREE.AnimationMixer(dressed.root), [dressed]);
   const travelled = useRef(plan.offset);
 
@@ -124,7 +76,7 @@ class PedestrianBoundary extends Component<{ children: ReactNode }, { failed: bo
 export function Pedestrians({ plaza }: { plaza: PlazaLayout }) {
   const gl = useThree((s) => s.gl);
   const tier = useMemo(() => gpuTierOf(gl), [gl]);
-  const kit = useKit();
+  const { kit } = useK1Kit();
   const cast = useMemo(() => clearWalkers(PLAZA_WALKERS, plaza.obstacles, plaza.bounds), [plaza.obstacles, plaza.bounds]);
   if (tier !== "gpu" || !kit) return null;
   return (
