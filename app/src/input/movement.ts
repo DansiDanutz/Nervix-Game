@@ -78,3 +78,46 @@ export function blendVelocity(current: Vec2, target: Vec2, accel: number, delta:
   const nz = current.z + (target.z - current.z) * k;
   return { x: nx, z: nz };
 }
+
+/** Integral of the exponential velocity blend: travel is independent of step partitioning.
+ * Brake faster on release so the player can stop and reverse precisely. */
+export function travelStep(current: Vec2, target: Vec2, dt: number) {
+  const rate = target.x === 0 && target.z === 0 ? 2 * ACCELERATION : ACCELERATION;
+  const velocity = blendVelocity(current, target, rate, dt);
+  return { velocity, dx: target.x * dt + (current.x - velocity.x) / rate,
+    dz: target.z * dt + (current.z - velocity.z) / rate };
+}
+
+/** Split at input edges, not just render boundaries. Limit catch-up after a suspended tab. */
+export function driveClock(initial: Drive, now: number) {
+  let drive = initial, cursor = now;
+  const changes: { at: number; drive: Drive; cancel: boolean }[] = [];
+  return {
+    change(at: number, next: Drive, cancel: boolean) {
+      if (cancel) changes.length = 0; // Do not replay queued input across a focus/capture loss.
+      const prev = changes.at(-1)?.drive ?? drive;
+      if (cancel || prev.forward !== next.forward || prev.strafe !== next.strafe || prev.turn !== next.turn || prev.run !== next.run)
+        changes.push({ at, drive: next, cancel });
+    },
+    advance(end: number, step: (drive: Drive, dt: number) => void, stop: () => void) {
+      cursor = Math.max(cursor, end - 250);
+      const until = (at: number) => {
+        while (cursor < at) {
+          const ms = Math.min(at - cursor, MAX_FRAME_DELTA * 1000);
+          step(drive, ms / 1000);
+          cursor += ms;
+        }
+      };
+      for (const change of changes) {
+        if (change.cancel) {
+          // A lost input must not replay unrendered motion after focus/capture loss.
+          cursor = Math.max(cursor, change.at);
+          stop();
+        } else until(change.at);
+        drive = change.drive;
+      }
+      changes.length = 0;
+      until(end);
+    },
+  };
+}

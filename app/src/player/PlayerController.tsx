@@ -4,9 +4,9 @@ import * as THREE from "three";
 import type { Marker } from "../scene/CityScene";
 import { touch, touchPad, withTouch } from "../net/input";
 import { useDragLook } from "../input/useDragLook";
-import { useHeldKeys } from "../input/useHeldKeys";
+import { bindHeldKeys, EMPTY_KEYS } from "../input/keys";
 import { bindPointerLockLook } from "../input/pointerLockLook";
-import { driveFrom, blendVelocity, frameDelta, turnYaw, groundSpeed, ACCELERATION } from "../input/movement";
+import { driveClock, driveFrom, travelStep, frameDelta, turnYaw, groundSpeed } from "../input/movement";
 import { scaleLook } from "../ui/controlSettingsModel";
 import { controlSettingsStore, useControlSettings, useReducedMotion } from "../ui/useControlSettings";
 import { LocalAvatar } from "./LocalAvatar";
@@ -78,7 +78,17 @@ export function PlayerController({
   useEffect(() => () => onNearbyRef.current(null), []);
 
   // Movement keys (one typing filter, cleared on blur, hidden tab and Meta) and drag-to-orbit.
-  const keys = useHeldKeys();
+  const clock = useRef<ReturnType<typeof driveClock> | null>(null);
+  useEffect(() => {
+    const keys = { current: EMPTY_KEYS };
+    const read = () => withTouch(driveFrom(keys.current, touch), touchPad.get());
+    const timeline = driveClock(read(), performance.now());
+    clock.current = timeline;
+    const changed = (cancelled: boolean) => timeline.change(performance.now(), read(), cancelled);
+    const unbind = bindHeldKeys(window, document, keys, changed);
+    const unsubscribe = touchPad.subscribe(changed);
+    return () => { unbind(); unsubscribe(); clock.current = null; };
+  }, []);
   useDragLook(gl.domElement, (dx, dy) => {
     look.current = settledLook(look.current, dx, dy);
   });
@@ -111,32 +121,34 @@ export function PlayerController({
     }
 
     // --- Smooth acceleration-based movement ---
-    const drive = withTouch(driveFrom(keys.current, touch), touchPad.get());
-    if (drive.turn !== 0) look.current = { ...look.current, yaw: turnYaw(look.current.yaw, drive.turn, delta) };
+    const startX = g.position.x, startZ = g.position.z;
+    clock.current?.advance(performance.now(), (drive, dt) => {
+      if (drive.turn !== 0) look.current = { ...look.current, yaw: turnYaw(look.current.yaw, drive.turn, dt) };
 
-    const dir = moveVector(drive.forward, drive.strafe, look.current.yaw);
-    const desiredSpeed = groundSpeed(drive.run);
-    const targetVel = { x: dir.x * desiredSpeed, z: dir.z * desiredSpeed };
-    const newVel = blendVelocity(velocity.current, targetVel, ACCELERATION, delta);
-    velocity.current = newVel;
+      const dir = moveVector(drive.forward, drive.strafe, look.current.yaw);
+      const desiredSpeed = groundSpeed(drive.run);
+      const targetVel = { x: dir.x * desiredSpeed, z: dir.z * desiredSpeed };
+      const { velocity: newVel, dx, dz } = travelStep(velocity.current, targetVel, dt);
+      velocity.current = newVel;
 
-    // Only move if there's actual velocity (avoids micro-jitter)
-    const speed = Math.hypot(newVel.x, newVel.z);
-    if (speed > 0.001) {
-      const from = { x: g.position.x, z: g.position.z };
-      const next = resolveMove(
-        from,
-        { x: from.x + newVel.x * delta, z: from.z + newVel.z * delta },
-        obstacles, PLAYER_RADIUS, bounds
-      );
-      g.position.x = next.x;
-      g.position.z = next.z;
-
-      const now = performance.now();
-      if (onMove && now - lastSent.current > 150) {
-        lastSent.current = now;
-        onMove(g.position.x, g.position.z);
+      // Only move if there's actual velocity (avoids micro-jitter)
+      const speed = Math.hypot(newVel.x, newVel.z);
+      if (speed > 0.001) {
+        const from = { x: g.position.x, z: g.position.z };
+        const next = resolveMove(
+          from,
+          { x: from.x + dx, z: from.z + dz },
+          obstacles, PLAYER_RADIUS, bounds
+        );
+        g.position.x = next.x;
+        g.position.z = next.z;
       }
+    }, () => { velocity.current = { x: 0, z: 0 }; });
+
+    const now = performance.now();
+    if (onMove && now - lastSent.current > 150 && (g.position.x !== startX || g.position.z !== startZ)) {
+      lastSent.current = now;
+      onMove(g.position.x, g.position.z);
     }
 
     // Read-only player state for presence and the scene: the look yaw (forward = (-sin, -cos)).
