@@ -277,3 +277,14 @@ it("owners see their full list; a published, verified merchant is public", async
   assert.equal(open.status, 200);
   assert.ok(open.body.items.some((i) => i.sku === "m1-mer_dangg"));
 });
+
+it("M3: a published house of a suspended merchant has no public catalogue; a listed one does", async () => {
+  for (const who of ["visitor", "dangg"]) {
+    const res = await call("GET", "/businesses/prop_mer_m1_susp/catalog", who);
+    assert.equal(res.body.error, "not_found", String(who));
+    assert.equal(res.body.items, undefined, String(who));
+  }
+  const open = await call("GET", "/businesses/prop_dangg/catalog", "visitor");
+  assert.equal(open.status, 200, JSON.stringify(open.body));
+  assert.ok(open.body.items.some((i) => i.sku === "m1-mer_dangg"));
+});

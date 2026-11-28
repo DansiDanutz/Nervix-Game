@@ -2,7 +2,7 @@
 
 import { AccessError } from "../entitlement.mjs";
 import { authorizeMerchantEdit } from "../house-authority.mjs";
-import { validateProduct, validateAgentConfig, validateAppearance } from "../merchants.mjs";
+import { validateProduct, validateAgentConfig, validateAppearance, publiclyListed } from "../merchants.mjs";
 import { APPS, findApp, validateConfig, healthFor, publicApp } from "../apps.mjs";
 import { caller, requireMerchantOwner } from "./guards.mjs";
 import { provisionForCaller } from "./businesses.mjs";
@@ -22,9 +22,6 @@ async function isVerifiedOwner(ctx, params) {
     throw error;
   }
 }
-
-/** Public catalogue rule (as /businesses/:id/catalog): a published house of a verified, unsuspended merchant. */
-const publiclyListed = (visibility) => visibility.published && visibility.verified && !visibility.suspended;
 
 /**
  * GET /merchants/:merchantId/products: the list is public only under the
