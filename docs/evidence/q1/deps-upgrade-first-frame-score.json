@@ -1,0 +1,18 @@
+{
+  "generated": "2026-11-28T17:35:13.733Z",
+  "gl": "metal",
+  "size": [
+    1672,
+    941
+  ],
+  "metricSize": [
+    836,
+    470
+  ],
+  "score": 0.2364,
+  "ssim": 0.062,
+  "histDistance": 0.5892,
+  "medianFps": 59.9,
+  "fpsWindowMs": 3000,
+  "method": "0.5 * SSIM(luma, 8x8 windows) + 0.5 * (1 - RGB histogram TV distance, 8 bins/channel)"
+}

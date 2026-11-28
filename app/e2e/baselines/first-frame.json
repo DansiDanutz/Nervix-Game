@@ -1,0 +1,29 @@
+{
+  "gl": "metal",
+  "tolerance": 0.004,
+  "recorded": "2026-11-28",
+  "size": [1672, 941],
+  "dpr": 1,
+  "backends": {
+    "webgpu": {
+      "score": 0.2338,
+      "tier": "ultra",
+      "runs": [0.2327, 0.2338, 0.2339],
+      "spread": 0.0012,
+      "medianFps": 59.9,
+      "renderer": "WebGPURenderer, three 0.187, Ultra: GTAO full-res, SSR, bloom at the lighting-derived threshold, SMAA, AgX Punchy",
+      "frame": "docs/evidence/q1/after-first-frame-webgpu.png"
+    },
+    "webgl": {
+      "score": 0.2371,
+      "tier": "high",
+      "runs": [0.2371, 0.2371, 0.2371],
+      "spread": 0.0,
+      "medianFps": 59.9,
+      "renderer": "WebGLRenderer, three 0.187, High: EffectComposer GTAO + UnrealBloom, MSAA",
+      "frame": "docs/evidence/q1/after-first-frame-webgl.png"
+    }
+  },
+  "history": "Pre-Q1 shared baseline 0.2339 (WebGLRenderer, three 0.170, origin/main 12aaa77, frame docs/evidence/q1/before-first-frame.png). WebGPU once scored 0.249 with its bloom threshold capped at 1: that bloomed sunlit paving into a haze the histogram term rewarded; with the threshold fixed it is 0.2338 (the capped variant re-measured at 0.2496 with SMAA).",
+  "note": "Score = 0.5 * SSIM(luma) + 0.5 * (1 - RGB histogram distance) vs assets/references/A01-plaza.png; see app/src/quality/a01Score.ts. One floor per backend (score - tolerance); raise only after an accepted improvement, never lower to pass."
+}

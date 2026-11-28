@@ -23,23 +23,23 @@ export const AGX_LOOKS: readonly AgxLook[] = Object.freeze(["none", "punchy"]);
 
 /** Fitted Punchy parameters, in Blender's AgX Log space (log2 range -12.47393 .. +12.52607). */
 export const PUNCHY = Object.freeze({ power: 1.12, shadow: 0.02, start: 0.4, pivot: 0.05 });
-const BLENDER_LOG_MIN = -12.47393;
-const BLENDER_LOG_RANGE = 25;
+export const BLENDER_LOG_MIN = -12.47393;
+export const BLENDER_LOG_RANGE = 25;
 /** three's AgX log window (Filament/Blender 3.x AgX). */
-const AGX_MIN_EV = -12.47393;
-const AGX_MAX_EV = 4.026069;
+export const AGX_MIN_EV = -12.47393;
+export const AGX_MAX_EV = 4.026069;
 
 type Vec3 = [number, number, number];
-type Mat3 = readonly [Vec3, Vec3, Vec3]; // columns, as GLSL mat3(c0, c1, c2)
+export type Mat3 = readonly [Vec3, Vec3, Vec3]; // columns, as GLSL mat3(c0, c1, c2)
 
-const SRGB_TO_REC2020: Mat3 = [[0.6274, 0.0691, 0.0164], [0.3293, 0.9195, 0.088], [0.0433, 0.0113, 0.8956]];
-const REC2020_TO_SRGB: Mat3 = [[1.6605, -0.1246, -0.0182], [-0.5876, 1.1329, -0.1006], [-0.0728, -0.0083, 1.1187]];
-const INSET: Mat3 = [
+export const SRGB_TO_REC2020: Mat3 = [[0.6274, 0.0691, 0.0164], [0.3293, 0.9195, 0.088], [0.0433, 0.0113, 0.8956]];
+export const REC2020_TO_SRGB: Mat3 = [[1.6605, -0.1246, -0.0182], [-0.5876, 1.1329, -0.1006], [-0.0728, -0.0083, 1.1187]];
+export const INSET: Mat3 = [
   [0.856627153315983, 0.137318972929847, 0.11189821299995],
   [0.0951212405381588, 0.761241990602591, 0.0767994186031903],
   [0.0482516061458583, 0.101439036467562, 0.811302368396859],
 ];
-const OUTSET: Mat3 = [
+export const OUTSET: Mat3 = [
   [1.1271005818144368, -0.1413297634984383, -0.14132976349843826],
   [-0.11060664309660323, 1.157823702216272, -0.11060664309660294],
   [-0.016493938717834573, -0.016493938717834257, 1.2519364065950405],
@@ -49,6 +49,8 @@ function mul(m: Mat3, v: Vec3): Vec3 {
   return [0, 1, 2].map((r) => m[0][r] * v[0] + m[1][r] * v[1] + m[2][r] * v[2]) as Vec3;
 }
 
+/** AgX sigmoid polynomial; AGX_CONTRAST holds its coefficients, highest power first (x^6 .. x^0). */
+export const AGX_CONTRAST = Object.freeze([15.5, -40.14, 31.96, -6.868, 0.4298, 0.1191, -0.00232]);
 function contrast(x: number): number {
   const x2 = x * x;
   const x4 = x2 * x2;
