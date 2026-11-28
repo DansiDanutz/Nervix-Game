@@ -50,7 +50,8 @@ jobs:
       - name: Typecheck
         run: pnpm exec tsc --noEmit
       - name: Unit tests
-        run: node --test --test-reporter=spec $(find src -name '*.test.ts') e2e/ports.test.ts e2e/helpers/*.test.mjs
+        # One source for the unit-test globs: app/package.json "test" (Node 26 reports in spec format by default).
+        run: pnpm test
 
   server:
     name: Server suite (Postgres 16)
