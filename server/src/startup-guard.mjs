@@ -57,24 +57,14 @@ export function assertSafeStartup(env = process.env) {
   if (reason) throw new Error(`server refused to start: ${reason}`);
 }
 
-/** The hostname of each parseable origin, lower-cased; unparseable entries are skipped. */
-function originHostnames(origins) {
-  return origins.flatMap((origin) => {
-    try {
-      return [new URL(origin).hostname.toLowerCase()];
-    } catch {
-      return [];
-    }
-  });
-}
-
 /**
  * The Host names the API answers for, or null for any. A run that hands out
  * devCode (no email provider, not the public demo) trusts only loopback names
- * and the allow-listed page origins, so a DNS-rebinding page, which is
- * same-origin with itself, cannot sign in as anyone through the browser.
+ * (H2: never the allow-listed page origins, which would let a public hostname
+ * reach devCode), so a DNS-rebinding page, which is same-origin with itself,
+ * cannot sign in as anyone through the browser.
  */
-export function trustedHosts(env = process.env, allowedOrigins = []) {
+export function trustedHosts(env = process.env) {
   if (publicDemoEnabled(env) || isSet(env.RESEND_API_KEY)) return null;
-  return Object.freeze([...new Set([...LOOPBACK_HOSTS, ...originHostnames(allowedOrigins)])]);
+  return Object.freeze([...LOOPBACK_HOSTS]);
 }

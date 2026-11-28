@@ -69,14 +69,14 @@ test("the real entry point exits non-zero before listening on an unsafe config",
   assert.match(out.stderr, /refused to start/);
 });
 
-test("devCode runs trust only loopback and the allow-listed origins' hosts (DNS rebinding)", () => {
-  const hosts = trustedHosts({ ...PROD }, ["https://world.example", "http://Play.Example:8080"]);
-  for (const host of ["localhost", "127.0.0.1", "[::1]", "world.example", "play.example"]) assert.ok(hosts.includes(host), host);
-  assert.ok(!hosts.includes("rebind.attacker.test"));
-  assert.deepEqual(trustedHosts({ NODE_ENV: "test" }, []).slice().sort(), ["127.0.0.1", "::1", "[::1]", "localhost"].sort(), "test runs hand out devCode too");
+test("devCode runs trust only loopback Host names (DNS rebinding; H2: never the allow-listed origins)", () => {
+  const hosts = trustedHosts({ ...PROD });
+  for (const host of ["localhost", "127.0.0.1", "[::1]"]) assert.ok(hosts.includes(host), host);
+  for (const host of ["rebind.attacker.test", "world.example"]) assert.ok(!hosts.includes(host), host);
+  assert.deepEqual(trustedHosts({ NODE_ENV: "test" }).slice().sort(), ["127.0.0.1", "::1", "[::1]", "localhost"].sort(), "test runs hand out devCode too");
 });
 
 test("an email provider or the public demo needs no Host allow-list", () => {
-  assert.equal(trustedHosts({ ...PROD, RESEND_API_KEY: "re_x" }, []), null);
-  assert.equal(trustedHosts({ ...PROD, NERVIX_WORLD_PUBLIC_DEMO: "1" }, []), null);
+  assert.equal(trustedHosts({ ...PROD, RESEND_API_KEY: "re_x" }), null);
+  assert.equal(trustedHosts({ ...PROD, NERVIX_WORLD_PUBLIC_DEMO: "1" }), null);
 });

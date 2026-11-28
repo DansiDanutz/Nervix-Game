@@ -43,7 +43,7 @@ process.on("unhandledRejection", (reason) => console.error(`unhandled rejection:
 
 const ctx = createContext();
 const allowedOrigins = parseOrigins(process.env.PRESENCE_ALLOWED_ORIGINS);
-const server = http.createServer(createRequestHandler(createRoutes(ctx), { allowedOrigins, trustedHosts: trustedHosts(process.env, allowedOrigins) }));
+const server = http.createServer(createRequestHandler(createRoutes(ctx), { allowedOrigins, trustedHosts: trustedHosts(process.env) }));
 
 attachPresence(server, {
   resolveSession: presenceSessionResolver(ctx),

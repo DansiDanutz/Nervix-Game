@@ -12,6 +12,11 @@
  * accounts. A request the proxy did not attribute to a client fails closed
  * (503 client_unattributed).
  *
+ * A devCode run (no email provider, not the public demo) answers sign-in only
+ * for this machine (H2): a request that came through a proxy (X-Forwarded-For
+ * or Forwarded) or from a page whose Origin is not loopback is refused (403
+ * devcode_local_only) before any code is issued.
+ *
  * Outside the public demo, POST /session takes a body userId only in a test
  * run (ctx.testMode, NODE_ENV=test); otherwise it is refused (400
  * user_id_not_allowed) before any user row is written (M1, T3).
@@ -26,6 +31,7 @@ import { validateDisplayName } from "../display-name.mjs";
 import { AccessError } from "../entitlement.mjs";
 import { clientKey, createClientLimiter, isLoopbackAddress } from "../client-limiter.mjs";
 import { PUBLIC_USER_PREFIX, isPublicAccount, isReservedEmail } from "../public-demo.mjs";
+import { isLoopbackHost } from "../startup-guard.mjs";
 
 const SESSION_DAYS = 7;
 const DAY_MS = 86400000;
@@ -73,6 +79,18 @@ function createAuthLimits(now) {
   });
 }
 
+/** True when a request came through a proxy or from a non-loopback page: never this machine's own client. */
+function notFromThisMachine(req) {
+  const headers = req?.headers ?? {};
+  if (headers["x-forwarded-for"] !== undefined || headers.forwarded !== undefined) return true;
+  if (headers.origin === undefined) return false;
+  try {
+    return !isLoopbackHost(new URL(headers.origin).hostname);
+  } catch {
+    return true; // "null" (sandboxed frames) and malformed origins are not this machine
+  }
+}
+
 /** Creates a fresh public explorer account, or reports why not. Never touches an existing row. */
 async function createPublicAccount(store, email, displayName) {
   if (isReservedEmail(email)) return { error: "invalid_email" };
@@ -100,7 +118,12 @@ export function createSessionRoutes(ctx) {
    * from tailscaled); sign-in then fails closed instead of every visitor
    * sharing one budget.
    */
+  const devCodeRun = !publicDemo && !db.email?.available;
+
   const authKey = (params) => {
+    if (devCodeRun && notFromThisMachine(params?.req)) {
+      throw new AccessError("sign-in codes are shown only to this machine; configure an email provider to sign in remotely", "devcode_local_only");
+    }
     const key = clientKey(params);
     if (publicDemo && isLoopbackAddress(key)) throw new AccessError("sign-in is unavailable: client address unknown", "client_unattributed");
     return key;

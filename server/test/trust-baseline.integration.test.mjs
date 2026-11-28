@@ -189,6 +189,18 @@ it("sign-in through a DNS-rebound Host is refused before any code is issued", as
   assert.equal((await sql("SELECT count(*)::int AS n FROM verification_codes WHERE email = 'usr_m1_susp@fixture.nervix.invalid'"))[0]?.n ?? 0, 0);
 });
 
+it("H2: a devCode run refuses proxied or public-origin sign-in before any code is issued", async () => {
+  const email = "usr_m1_susp@fixture.nervix.invalid";
+  for (const extra of [{ "x-forwarded-for": "203.0.113.9" }, { forwarded: "for=203.0.113.9" }, { origin: "https://world.example" }]) {
+    const res = await fetch(`${server.base}/auth/login`, { method: "POST", headers: { "content-type": "application/json", ...extra }, body: JSON.stringify({ email }) });
+    const body = await res.json();
+    assert.equal(res.status, 403, JSON.stringify(extra));
+    assert.equal(body.error, "devcode_local_only");
+    assert.equal(body.devCode, undefined);
+  }
+  assert.equal((await sql("SELECT count(*)::int AS n FROM verification_codes WHERE email = $1", [email]))[0].n, 0);
+});
+
 // ---------- H1: a sign-in code is burnt after five wrong tries ----------
 
 it("five wrong codes burn the stored code; the right one then signs nobody in", async () => {
