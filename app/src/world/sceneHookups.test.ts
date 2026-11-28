@@ -71,3 +71,10 @@ test("on the plaza only wall-scale boxes stop the camera boom; the house keeps i
   assert.match(scene, /place\.kind === "house" \? ROOM_WALLS/);
   assert.match(scene, /cameraBlockers=\{cameraBlockers\}/);
 });
+
+test("MerchantHouse's header matches its mounting: SceneView mounts it, so it never claims NOT MOUNTED", () => {
+  const house = read("world3d", "MerchantHouse.tsx");
+  assert.match(read("scene", "SceneView.tsx"), /<MerchantHouses\b/);
+  assert.doesNotMatch(house, /NOT MOUNTED/);
+  assert.match(house, /Mounted by scene\/SceneView\.tsx/);
+});

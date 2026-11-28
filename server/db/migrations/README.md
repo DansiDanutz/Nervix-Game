@@ -26,11 +26,12 @@ after checking this table, and add your row in the same change.
 | 013 | `013_sessions.sql` | applied | Sessions |
 | 014 | `014_builders.sql` | applied | Builders and offerings |
 | 015 | `015_house_authority.sql` | applied | House authority and profiles |
-| 016 | `016_conversations_per_user.sql` | **reserved: S3** | Conversations keyed by (property_id, user_id); old table kept |
+| 016 | `016_conversations_per_user.sql` | applied (reserved: S3) | Conversations keyed by (property_id, user_id); old table kept |
 | 017 | `017_plots.sql` | applied (reserved: B1) | Plot registry tied to Blender doors: `plots`, `properties.plot_id` UNIQUE FK, one house per merchant, owner checks on house and catalogue bindings, `builders.merchant_id` |
 | 018 | `018_listing_display.sql` | applied (reserved: P1) | Listing display on `builder_offerings`: `category` (CHECK against `shared/contracts/product-categories.json` ids, NULL = generic), `display_slot` 0-31, `sort_order` ±10000, `active` (false hides from visitors) |
 | 019 | `019_presence_settings.sql` | applied (reserved: C9) | Presence privacy: `presence_settings` (user_id PK FK users ON DELETE CASCADE, `hide_name`, `anonymous`, both default false = names visible, `updated_at`) |
 | 020 | `020_district_plots.sql` | **reserved: B5** | District plots |
+| 021 | `021_trust_fixes.sql` | applied (M1) | Platform safety baseline: `campaigns.owner_id` with a composite FK `(merchant_id, owner_id)` to `merchants (id, owner_id)` (backfilled), and `merchants.agent_config jsonb` (per-merchant assistant config; NULL = frozen default) |
 
 The file names for 016–020 are the planned names; the owner may refine the
 suffix but must keep the number.

@@ -4,7 +4,8 @@
  * anchor sits on the plot threshold, and the blank sign surface gets a canvas
  * texture painted from the merchant record at runtime (identity is never baked).
  *
- * NOT MOUNTED. The scene wave mounts <MerchantHouses> (see the B4 hand-off).
+ * Mounted by scene/SceneView.tsx: <MerchantHouses> draws every directory house
+ * on its street plot (checked by world/sceneHookups.test.ts).
  */
 import { Component, Suspense, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useGLTF } from "@react-three/drei";
