@@ -6,7 +6,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as THREE from "three";
-import { bindClipActions } from "./avatarMixer.ts";
+import { actionWeights, bindClipActions } from "./avatarMixer.ts";
 
 const NAMES = ["idle", "walk", "run"] as const;
 
@@ -56,6 +56,22 @@ test("release stops every action and frees the root's bindings", () => {
   assert.ok(bound.actions.every(({ action }) => !action.isRunning()));
   assert.equal(mixer.stats.actions.total, 0);
   assert.equal(mixer.stats.bindings.total, 0);
+});
+
+test("actionWeights counts a gait clip posed by hand at time scale 0, and nothing once released", () => {
+  const { root, clips, mixer } = rig();
+  const bound = bindClipActions(mixer, root, clips, NAMES);
+  const [idle, walk] = bound.actions;
+  idle.action.setEffectiveWeight(0.25);
+  walk.action.setEffectiveWeight(0.75).setEffectiveTimeScale(0);
+  mixer.update(0.016);
+  assert.deepEqual(actionWeights(bound.actions), [
+    { name: "idle", weight: 0.25 },
+    { name: "walk", weight: 0.75 },
+    { name: "run", weight: 0 },
+  ]);
+  bound.release();
+  assert.ok(actionWeights(bound.actions).every((a) => a.weight === 0));
 });
 
 test("SkinnedAvatar binds its actions inside the effect, never in a memo that outlives the cleanup", async () => {

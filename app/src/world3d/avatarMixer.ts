@@ -38,3 +38,11 @@ export function bindClipActions<N extends string>(
   };
   return Object.freeze({ actions: Object.freeze(actions), release });
 }
+
+/**
+ * Effective weight of each action still scheduled in its mixer. Not isRunning(): the gait clips
+ * are posed by hand at time scale 0, which isRunning() reports as stopped.
+ */
+export function actionWeights<N extends string>(actions: readonly NamedAction<N>[]): readonly { readonly name: N; readonly weight: number }[] {
+  return actions.map(({ name, action }) => ({ name, weight: action.enabled && action.isScheduled() ? action.getEffectiveWeight() : 0 }));
+}

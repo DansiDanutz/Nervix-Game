@@ -19,7 +19,7 @@ import {
   advanceGaitPhase, createLocomotion, gaitCycleRate, stepLocomotion, type Locomotion, type LocomotionSample,
 } from "../world/locomotion";
 import { K1_KIT_DIR, dressK1, useK1Kit } from "./k1Dress";
-import { bindClipActions, type BoundActions } from "./avatarMixer";
+import { actionWeights, bindClipActions, type BoundActions } from "./avatarMixer";
 import { avatarDebugView, avatarLook, dominantClip, type AvatarDebugView } from "../world/avatarLook";
 import { easeTalk, nextTalking, withTalk } from "../world/npcTalk";
 const CLIPS = ["idle", "walk", "run", "talk"] as const;
@@ -125,11 +125,12 @@ class KitBoundary extends Component<{ fallback: ReactNode; children: ReactNode; 
  */
 function publishDebug(loco: Locomotion, avatar: AvatarDebugView): void {
   if (!import.meta.env?.DEV) return;
-  const { state, speed, weights } = loco;
+  const { state, speed, weights, heading } = loco;
   Object.assign(window, {
     __nervixLocomotion: Object.freeze({
       state,
       speed: +speed.toFixed(2),
+      heading: +heading.toFixed(3),
       weights: Object.freeze({ idle: +weights.idle.toFixed(2), walk: +weights.walk.toFixed(2), run: +weights.run.toFixed(2) }),
     }),
     __nervixAvatar: avatar,
@@ -138,7 +139,7 @@ function publishDebug(loco: Locomotion, avatar: AvatarDebugView): void {
 
 function leadingClip(bound: BoundActions<ClipName> | null): string | null {
   if (!bound) return null;
-  return dominantClip(bound.actions.map(({ name, action }) => ({ name, weight: action.isRunning() ? action.getEffectiveWeight() : 0 })));
+  return dominantClip(actionWeights(bound.actions));
 }
 
 export interface SkinnedAvatarProps {
