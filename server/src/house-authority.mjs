@@ -56,6 +56,39 @@ export function authorizeHouseEdit({ user, level, merchant, house }) {
   return true;
 }
 
+/** The signed-in owner of this merchant record, whatever its standing (passport reads). */
+export function authorizePassportRead({ user, merchant }) {
+  if (!user?.id) deny("sign in first", "unauthorized");
+  if (!merchant) deny("unknown merchant", "unknown_merchant");
+  if (merchant.ownerId !== user.id) deny("not your merchant record", "cross_owner");
+  return true;
+}
+
+/**
+ * Building a Business Passport: build level, the owner, not suspended. The
+ * merchant need not be verified yet: approving the passport is what verifies it.
+ */
+export function authorizePassportEdit({ user, level, merchant }) {
+  if (!user?.id) deny("sign in first", "unauthorized");
+  if (!atLeast(level, LEVELS.BUILD)) deny("requires build eligibility", "insufficient_level");
+  authorizePassportRead({ user, merchant });
+  if (merchant.suspended) deny("merchant is suspended", "suspended");
+  return true;
+}
+
+/**
+ * Opening a house (plan 2.2, T7, T22): everything authorizeHouseEdit needs,
+ * plus an active merchant membership (`membership` is resolveMembership's
+ * result for the session user; grace never counts) plus this merchant's
+ * approved Business Passport. Nothing here comes from the request body.
+ */
+export function authorizePublish({ user, level, merchant, house, membership, passport }) {
+  authorizeHouseEdit({ user, level, merchant, house });
+  if (membership?.build !== true) deny("an active merchant membership is required", "membership_required");
+  if (passport?.status !== "approved" || passport.merchantId !== merchant.id) deny("an approved Business Passport is required", "passport_required");
+  return true;
+}
+
 /** Non-throwing form, used to tell the client whether to show edit controls. */
 export function canEditHouse(args) {
   try {
