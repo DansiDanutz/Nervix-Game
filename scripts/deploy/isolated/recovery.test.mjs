@@ -6,7 +6,7 @@
 
 import { after, before, describe, test } from "node:test";
 import assert from "node:assert/strict";
-import { cpSync, readdirSync, readFileSync, readlinkSync, rmSync } from "node:fs";
+import { cpSync, mkdirSync, readdirSync, readFileSync, readlinkSync, rmSync } from "node:fs";
 import http from "node:http";
 import { join } from "node:path";
 import { PG_BIN } from "./helpers.mjs";
@@ -98,6 +98,26 @@ describe("install-isolated.sh recovery before the old services are stopped", { s
       assert.equal(more.length, 0);
       assert.match(hx.read(`prefix/backup/${stash}/api.env`), /^PORT=/m, "they are in backup/env-<stamp>/");
       assert.match(hx.read(`prefix/backup/${stash}/web.env`), /^SERVE_PORT=/m);
+    } finally {
+      hx.remove();
+    }
+  });
+
+  test("first install failing before step 4 is done: env files left by an earlier failed install and the temp file go too", async () => {
+    const hx = await makeHarness();
+    try {
+      mkdirSync(hx.file("prefix/env"), { recursive: true });
+      hx.set("../prefix/env/api.env", "EARLIER_API='1'\n");
+      hx.set("../prefix/env/web.env", "EARLIER_WEB='1'\n");
+      hx.set("chown_fail_env");
+      const result = await hx.run(INSTALL, [hx.checkout, "--skip-build"]);
+      assert.equal(result.status, 1, result.stdout + result.stderr);
+      assert.doesNotMatch(result.stdout, /wrote .*api\.env/, "it failed inside the first write_env");
+      assert.deepEqual(readdirSync(hx.file("prefix/env")), [], "env/ is empty: no api.env, web.env or .<name>.env.<pid>");
+      const [stash, ...more] = envBackups(hx);
+      assert.equal(more.length, 0);
+      assert.equal(hx.read(`prefix/backup/${stash}/api.env`), "EARLIER_API='1'\n");
+      assert.equal(hx.read(`prefix/backup/${stash}/web.env`), "EARLIER_WEB='1'\n");
     } finally {
       hx.remove();
     }

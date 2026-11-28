@@ -8,11 +8,12 @@
  *              (bootstrap fails while ctl/bootstrap_fail exists, as when the owner is not logged in)
  *   sudo       drops "-u <user> -H --" and runs the command as the test user
  *   id -u      prints 0 (the scripts' root check); everything else is the real id
- *   dscl, chown, install   a fixed home, no-op, plain copy
+ *   dscl, install   a fixed home, plain copy
  *   lsof       no listeners, unless ctl/lsof_listener exists: then it prints that
  *              file (a pid) for every query, as if another process held the port;
  *              ctl/lsof_agent_pid is printed only while a demo LaunchAgent is
  *              loaded (KeepAlive agents holding the ports themselves)
+ *   chown      no-op; fails on an env temp file while ctl/chown_fail_env exists
  *   pfctl      (via PFCTL) the anchor in the state dir; "-s info" reports Enabled
  *              for the first <ctl/pf_info_limit> calls only
  *   pgbin/     the real initdb and postgres; pg_isready answers ctl/pg_ready;
@@ -72,7 +73,10 @@ if [[ -e "${h}/ctl/lsof_listener" ]]; then cat "${h}/ctl/lsof_listener"; fi
 if [[ -e "${h}/ctl/lsof_agent_pid" ]] && compgen -G "${h}/launchd/gui_*_com.nervix.world.demo-*" >/dev/null; then cat "${h}/ctl/lsof_agent_pid"; fi
 exit 0
 `);
-  exe(join(bin, "chown"), "#!/bin/bash\nexit 0\n");
+  exe(join(bin, "chown"), `#!/bin/bash
+if [[ -e "${h}/ctl/chown_fail_env" && "$*" == *.env.* ]]; then exit 1; fi
+exit 0
+`);
   exe(join(bin, "install"), `#!/bin/bash
 mode=644
 while getopts o:g:m: opt; do case "$opt" in m) mode="$OPTARG" ;; *) ;; esac; done

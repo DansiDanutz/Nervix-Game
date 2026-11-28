@@ -41,10 +41,11 @@
 #     demo-pf daemons as they were (from backup/upgrade-<stamp>/), demo-pg
 #     restarted on its old plist if this run replaced it. First install: the
 #     demo-pg and demo-pf daemons this run installed are removed again, the
-#     pf anchor is flushed, current is removed and the env files this run
-#     wrote move to backup/env-<stamp>/;
-#   - first install, from step 6: the env files this run wrote move to
-#     backup/env-<stamp>/, then rollback-isolated.sh --no-migrate (back to
+#     pf anchor is flushed, current is removed, env/api.env and web.env
+#     (also an earlier failed install's) move to backup/env-<stamp>/ and
+#     write_env's temp files are removed;
+#   - first install, from step 6: the env files move to backup/env-<stamp>/
+#     the same way, then rollback-isolated.sh --no-migrate (back to
 #     the LaunchAgents, nothing written to the shared cluster; they are
 #     restored even when the demo ports are still taken, and it fails after);
 #   - upgrade, from step 6: back to the previous ISOLATED release (current,
@@ -273,15 +274,19 @@ DATABASE_URL="postgres:///${ISO_DB_NAME}?host=${ISO_PG_SOCKET_DIR//\//%2F}&port=
 # OPENSSL_CONF/SSL_CERT_FILE are not here: node needs them before it reads an env file (the plists set them).
 COMMON_ENV=(--set NODE_ENV=production --set "HOME=$ISO_STATE/runtime" --set "USER=$ISO_DEMO_USER"
   --unset OPENSSL_CONF --unset SSL_CERT_FILE)
-# stash_env_files (first install): the env files this run wrote move to
-# backup/env-<stamp>/ (root only), so a failed install leaves no env/ behind.
-ENV_WRITTEN=""
+# stash_env_files (first install only; nothing isolated runs yet): api.env and
+# web.env, whether this run or an earlier failed install wrote them, move to
+# backup/env-<stamp>/ (root only), and write_env's .<name>.env.<pid> temp files
+# are removed, so a failed first install leaves env/ empty.
 stash_env_files() {
-  local name dest="$ISO_BACKUP/env-$STAMP" ok=1
-  [[ -n "$ENV_WRITTEN" ]] || return 0
-  mkdir -p "$dest" && chmod 700 "$dest" || return 1
-  for name in $ENV_WRITTEN; do
+  local name tmp dest="$ISO_BACKUP/env-$STAMP" ok=1
+  for tmp in "$ISO_ENV_DIR"/.api.env.* "$ISO_ENV_DIR"/.web.env.*; do
+    [[ -e "$tmp" ]] || continue
+    if rm -f "$tmp"; then iso_log "removed ${tmp#"$ISO_PREFIX"/}"; else ok=0; fi
+  done
+  for name in api web; do
     [[ -f "$ISO_ENV_DIR/$name.env" ]] || continue
+    { mkdir -p "$dest" && chmod 700 "$dest"; } || return 1
     if mv "$ISO_ENV_DIR/$name.env" "$dest/"; then iso_log "moved env/$name.env to $dest"; else ok=0; fi
   done
   (( ok == 1 ))
@@ -293,7 +298,6 @@ write_env() {
   chown "root:$ISO_DEMO_GROUP" "$tmp"
   chmod 640 "$tmp"
   mv "$tmp" "$ISO_ENV_DIR/$name.env"
-  ENV_WRITTEN="$ENV_WRITTEN $name"
   iso_log "wrote $ISO_ENV_DIR/$name.env (variables: $(cut -d= -f1 "$ISO_ENV_DIR/$name.env" | tr '\n' ' '))"
 }
 write_env api "$ISO_API_LABEL" --set NERVIX_WORLD_PUBLIC_DEMO=1 --set "PORT=$ISO_API_PORT" \
@@ -344,7 +348,7 @@ install_daemon "$ISO_PF_LABEL"
 # First install: back to the LaunchAgents the demo ran as before.
 rollback_first_install() {
   restore_current
-  stash_env_files || iso_log "warning: could not move this run's env files out of $ISO_ENV_DIR"
+  stash_env_files || iso_log "warning: could not move the env files out of $ISO_ENV_DIR"
   iso_log "first install did not complete; rolling back to the LaunchAgents"
   # --no-migrate: the checkout's migrations may be what just failed; the shared cluster gets no writes.
   "$SCRIPT_DIR/rollback-isolated.sh" --no-migrate
