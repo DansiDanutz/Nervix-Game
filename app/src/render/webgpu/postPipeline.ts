@@ -1,7 +1,7 @@
 /**
  * Arrival post-processing on WebGPU, built from TSL nodes (three's RenderPipeline):
  *   scene pass (MRT: colour, view normal, metal/rough as the tier needs)
- *   -> SSR on the fountain pool (it tags itself in the MRT), traced on the beauty pass
+ *   -> SSR on the fountain pool (it tags itself in the MRT), traced on the beauty pass and added to it
  *   -> GTAO (ground-truth ambient occlusion), blended by the share of the export not baked in Cycles
  *   -> bloom (half-res mips, threshold above sunlit diffuse, like the WebGL chain)
  *   -> AgX - Punchy + sRGB (agxNode.ts), the Blender view the bake was graded under
@@ -10,7 +10,7 @@
  */
 import type * as THREE from "three";
 import { RenderPipeline, type WebGPURenderer } from "three/webgpu";
-import { blendColor, float, mix, mrt, normalView, output, packNormalToRGB, pass, renderOutput, sample, screenUV, uniform, unpackRGBToNormal, vec2, vec4 } from "three/tsl";
+import { float, mix, mrt, normalView, output, packNormalToRGB, pass, renderOutput, sample, screenUV, uniform, unpackRGBToNormal, vec2, vec4 } from "three/tsl";
 import { ao } from "three/examples/jsm/tsl/display/GTAONode.js";
 import { ssr } from "three/examples/jsm/tsl/display/SSRNode.js";
 import { bloom } from "three/examples/jsm/tsl/display/BloomNode.js";
@@ -83,7 +83,10 @@ export function buildArrivalPipeline(
     reflections.quality.value = SSR.quality;
     reflections.intensity.value = SSR.intensity;
     disposables.push(reflections);
-    lit = blendColor(lit, reflections);
+    // Additive: SSRNode's rgb is already weighted (fresnel, metalness, intensity) and its alpha is
+    // the hit distance in metres, not an opacity. Normal blending with it used that distance as
+    // the blend factor and drove the pool black and red, flickering with every small depth change.
+    lit = vec4(lit.rgb.add(reflections.rgb), lit.a);
   }
   if (post.ao) {
     const aoNode: Tsl = ao(depth, normal, camera);
