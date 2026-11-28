@@ -25,6 +25,10 @@ Recovered eased movement and collision-aware zoom. Input listeners and zoom stat
 
 Verified in the recovery worktree with frozen app dependencies via `xs1000 run`: `pnpm test` passed 597/597; `pnpm build` typechecked and bundled 776 modules. Headless Chrome walked to the market in the offline prototype, entered, toggled overview and exited. The database-backed Playwright suite was not run: its setup recreates a PostgreSQL database outside the worktree.
 
+## M3 memberships — server side (branch `feat/m3-memberships`, 2026-11-28)
+
+Migration `024_memberships.sql` (lands before M2's 023; see the migrations README), plans as config (`membership-config.mjs`, validated at startup), membership state and level (`membership.mjs`, `entitlement.mjs`), the single signed webhook dispatcher with real status codes (`payments-webhook.mjs`), membership routes and the local demo adapter (`routes/memberships.mjs`), an opt-in public demo membership (`NERVIX_PUBLIC_DEMO_MEMBERSHIPS=1`, default off, threat T24). Demo adapter only; live membership checkout is refused. Server suite: 792 tests, 0 failures, 0 skipped. Client: the Membership panel from the Menu (`ui/MembershipPanel.tsx`, `net/api/membership.ts`) and `app/e2e/membership.spec.ts`. Open: 025 merchant status and `ensureMerchant` (M4), grace/lapse job, campaign pay via the dispatcher, the NervixPay test-mode round trip. Details: `docs/architecture/world-platform.md` 4.1 and 10.
+
 ## Current milestone
 
 **Build plan to DONE ([docs/BUILD_PLAN.md](docs/BUILD_PLAN.md)): V2–V5 and B5 remain.** Status on `main` `daa3700`, 2026-11-28:
@@ -132,7 +136,7 @@ None external. The 2026-11-27 blockers are resolved: Blender 5.3.0 is installed,
 4. **V4 density:** stalls, awnings, bunting and a draw-call budget, plus an E2E frame-time check (no hitch over 100 ms).
 5. **B5:** a second street or district (migration 020, chunk load/unload per district, an E2E walk to a new door and back).
 6. **V5:** final judged A01 sign-off with the city populated.
-7. **Instance the crowd contact-shadow decals.** Crowd draw calls are now measured (`docs/PERF.md`): 96 per frame with 100 bots, 60 of them the 30 one-mesh decals drawn in two passes. Instancing them brings the crowd to about 40. The whole frame is about 2,900 calls, which is the larger V4 target.
+7. **Instance the crowd contact-shadow decals.** Crowd draw calls are now measured (`docs/PERF.md`): with 100 bots, 54 per frame on WebGPU (the default) and 96 on WebGL, of which the 30 one-mesh decals are 30 and 60. Instancing them brings the crowd to about 26 (WebGPU) or 40 (WebGL). The whole frame is about 1,480 calls on WebGPU (2,920 on WebGL), which is the larger V4 target.
 
 ## Two walk-in houses (done)
 

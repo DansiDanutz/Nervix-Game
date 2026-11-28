@@ -52,3 +52,11 @@ test("NERVIXPAY_BASE_URL is forbidden in the public demo", () => {
   assert.deepEqual(publicDemoRefusals(SAFE_DEMO_ENV), []);
   assert.deepEqual(publicDemoRefusals({ ...SAFE_DEMO_ENV, NERVIXPAY_BASE_URL: "https://pay.example" }), ["NERVIXPAY_BASE_URL must not be set"]);
 });
+
+test("M3: membership money routes are disabled on the public demo; only the reviewed demo grant is rate limited", () => {
+  for (const key of ["POST /memberships/checkout", "POST /memberships/trial", "POST /memberships/cancel", "POST /memberships/demo/pay", "POST /webhooks/nervixpay"]) {
+    assert.ok(PUBLIC_DEMO_DISABLED.includes(key), key);
+  }
+  assert.ok(Object.hasOwn(PUBLIC_DEMO_LIMITED, "POST /memberships/demo"));
+  assert.ok(!PUBLIC_DEMO_ALLOWED.some((key) => key.includes("/memberships")));
+});

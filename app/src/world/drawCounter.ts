@@ -57,3 +57,14 @@ export function createDrawCounter(): DrawCounter {
     },
   };
 }
+
+/** The render half of `renderer.info` on either backend. */
+export type RenderInfoLike = Readonly<{ calls: number; drawCalls?: number }>;
+
+/**
+ * This frame's draw calls. WebGL's `info.render.calls` is per frame; WebGPU's (three.js common/Info)
+ * counts render() calls since start and keeps the frame's draws in `drawCalls` instead.
+ */
+export function frameDrawCalls(render: RenderInfoLike): number {
+  return render.drawCalls ?? render.calls;
+}

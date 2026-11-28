@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createDrawCounter, type DrawHookTarget } from "./drawCounter.ts";
+import { createDrawCounter, frameDrawCalls, type DrawHookTarget } from "./drawCounter.ts";
 
 const target = (): DrawHookTarget => ({ onAfterRender: () => {}, onAfterShadow: () => {} });
 
@@ -69,4 +69,13 @@ test("objects of an unattached counter are not counted", () => {
 
 test("take returns a frozen snapshot", () => {
   assert.equal(Object.isFrozen(createDrawCounter().take()), true);
+});
+
+test("frameDrawCalls reads WebGPU's per-frame drawCalls, not its since-start calls", () => {
+  // three.js common/Info: `calls` counts render() calls since start; `drawCalls` is this frame's draws.
+  assert.equal(frameDrawCalls({ calls: 6064, drawCalls: 1450 }), 1450);
+});
+
+test("frameDrawCalls reads WebGL's calls, which are per-frame draws there", () => {
+  assert.equal(frameDrawCalls({ calls: 2920 }), 2920);
 });

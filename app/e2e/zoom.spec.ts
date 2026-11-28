@@ -1,11 +1,12 @@
 import { test, expect, type Page } from "@playwright/test";
 import { signInAs } from "./helpers/walk";
+import { WHEEL_ZOOM_PER_PX } from "../src/input/zoom.ts";
 
 /**
  * CT6 camera zoom: the wheel over the canvas zooms, Z and a double-click reset,
  * R (turn right) keeps the zoom, and Z typed into the chat never resets. Reads the DEV-only
  * `window.__nervixPlayer.zoom` (the target zoom level; 1 is the judged camera).
- * The wheel is multiplicative: deltaY px scales the level by e^(0.002 * px).
+ * The wheel is multiplicative: deltaY px scales the level by e^(WHEEL_ZOOM_PER_PX * px).
  * Fixture sessions on the throwaway E2E database.
  */
 type ZoomDebug = { zoom?: number; cy: number };
@@ -13,7 +14,7 @@ type ZoomDebug = { zoom?: number; cy: number };
 const debug = (page: Page) =>
   page.evaluate(() => (window as unknown as { __nervixPlayer?: ZoomDebug }).__nervixPlayer ?? null);
 /** The level after wheeling `px` from the default. */
-const wheeled = (px: number) => Math.exp(0.002 * px);
+const wheeled = (px: number) => Math.exp(WHEEL_ZOOM_PER_PX * px);
 const zoomOf = async (page: Page) => (await debug(page))?.zoom ?? null;
 const chatInput = (page: Page) => page.getByTestId("player-chat-input");
 

@@ -2,11 +2,15 @@
  * Route policy for public demo mode. Applied by createRoutes when
  * ctx.publicDemo is set:
  *
- * - every route that creates, pays, fulfils or refunds an order or campaign
- *   (even the simulated demo adapter) answers 403 demo_disabled, so no payment
- *   can be started or marked paid from the internet;
+ * - every route that creates, pays, fulfils or refunds an order, campaign or
+ *   membership (even the simulated demo adapter) answers 403 demo_disabled, so
+ *   no payment can be started or marked paid from the internet;
  * - merchant-assistant messages are budgeted per client, since each one writes
  *   a conversation row;
+ * - the public demo membership (POST /memberships/demo) is budgeted per client.
+ *   Review (M3): it moves no money and is off unless
+ *   NERVIX_PUBLIC_DEMO_MEMBERSHIPS=1; the safety argument is on
+ *   publicDemoGrant in routes/memberships.mjs and in the plan's threat table (T24);
  * - every other write route is listed in PUBLIC_DEMO_ALLOWED. A write route in
  *   none of the three lists makes applyPublicDemoPolicy throw, so a new route
  *   is never exposed to the internet by default (T9).
@@ -29,11 +33,18 @@ export const PUBLIC_DEMO_DISABLED = Object.freeze([
   "POST /campaigns/:id/pause",
   "POST /campaigns/:id/resume",
   "POST /campaigns/:id/cancel",
+  // M3 memberships: money, or a free entitlement that stands in for money.
+  "POST /memberships/checkout",
+  "POST /memberships/trial",
+  "POST /memberships/cancel",
+  "POST /memberships/demo/pay",
 ]);
 
 export const PUBLIC_DEMO_LIMITED = Object.freeze({
   "POST /agent/:propertyId/message": Object.freeze({ burst: 20, perSecond: 0.5 }),
   "POST /agent/:propertyId/speak": Object.freeze({ burst: 20, perSecond: 0.5 }),
+  // Reviewed in M3 (see the module comment): at most 3 tries per client, then one per 10 minutes.
+  "POST /memberships/demo": Object.freeze({ burst: 3, perSecond: 1 / 600 }),
 });
 
 /** Write routes the public demo serves unchanged; each enforces its own session authority. */

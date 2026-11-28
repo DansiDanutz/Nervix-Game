@@ -96,3 +96,24 @@ test("a rate-limited raw-body route keeps its marker through the public demo pol
   assert.deepEqual(applyPublicDemoPolicy(marked)[limitedKey].rawBody, { hmacVerified: false });
   assert.equal(applyPublicDemoPolicy(table)[limitedKey].rawBody, undefined, "an unmarked route stays unmarked");
 });
+
+test("M3: a handler's own status passes through the dispatcher, for raw-body and JSON routes", async () => {
+  const { httpResponse } = await import("../src/routes/http.mjs");
+  const table = Object.freeze({
+    "POST /hook": rawBodyRoute(async () => httpResponse(422, { error: "mismatch" }), { hmacVerified: true }),
+    "POST /json": async () => httpResponse(409, { error: "conflict" }),
+    "POST /plain": async () => ({ ok: true }),
+  });
+  const s = http.createServer(createRequestHandler(table, { allowedOrigins: [] }));
+  await new Promise((r) => s.listen(0, "127.0.0.1", r));
+  const at = (path, type) => fetch(`http://127.0.0.1:${s.address().port}${path}`, { method: "POST", headers: { "content-type": type }, body: "{}" });
+  try {
+    const hook = await at("/hook", "application/octet-stream");
+    assert.deepEqual([hook.status, await hook.json()], [422, { error: "mismatch" }]);
+    const json = await at("/json", "application/json");
+    assert.deepEqual([json.status, await json.json()], [409, { error: "conflict" }]);
+    assert.equal((await at("/plain", "application/json")).status, 200);
+  } finally {
+    await new Promise((r) => s.close(r));
+  }
+});

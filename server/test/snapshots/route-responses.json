@@ -728,20 +728,18 @@
   },
   {
     "label": "webhook paid",
-    "status": 200,
+    "status": 401,
     "setCookie": null,
     "body": {
-      "error": "demo_only",
-      "message": "the payment webhook is disabled in demo mode"
+      "error": "missing_signature"
     }
   },
   {
     "label": "webhook unknown order",
-    "status": 200,
+    "status": 401,
     "setCookie": null,
     "body": {
-      "error": "demo_only",
-      "message": "the payment webhook is disabled in demo mode"
+      "error": "missing_signature"
     }
   },
   {

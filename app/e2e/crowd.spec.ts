@@ -24,9 +24,10 @@ const FPS_SAMPLE_MS = 3000;
 const CAPS = { full: 30, labels: 12, shadows: 8 };
 
 /**
- * Crowd draw-call bound per frame, from world3d/RemoteCrowd.tsx. Measured 2026-11-28 on the plaza:
- * every crowd mesh is drawn in two main passes (the scene pass and the GTAO normal pass of
- * scene/ArrivalAmbientOcclusion.tsx); labels are sprites and are drawn once.
+ * Crowd draw-call bound per frame, from world3d/RemoteCrowd.tsx. Measured 2026-11-28 on the plaza.
+ * On the WebGL backend every crowd mesh is drawn in two main passes (the scene pass and the GTAO
+ * normal pass of scene/ArrivalAmbientOcclusion.tsx); WebGPU (the default on hardware GPUs) draws it
+ * once and uses one shadow map, so this two-pass bound covers both. Labels are sprites, drawn once.
  *   main   = passes × (13 instanced part/impostor meshes + one contact-shadow decal per full figure) + labels
  *          = 2 × (13 + 30) + 12 = 98
  *   shadow = shadow maps × 6 near part meshes = 2 × 6 = 12

@@ -7,8 +7,8 @@ import { PostgresStore } from "../src/store.mjs";
 const API = JSON.parse(readFileSync(new URL("./snapshots/store-api.json", import.meta.url), "utf8"));
 const methods = () => Object.getOwnPropertyNames(PostgresStore.prototype).filter((n) => n !== "constructor").sort();
 
-test("PostgresStore keeps the same 68 public methods (59 from F0, C5 getAvatar and setAvatarPreset, C9 getPresenceSettings and setPresenceSettings, M1 getPlacement, getMerchantVisibility, getMerchantAgentConfig, setMerchantAgentConfig and recordFailedCode)", () => {
-  assert.equal(API.length, 68);
+test("PostgresStore keeps the same 81 public methods (59 from F0, C5 getAvatar and setAvatarPreset, C9 getPresenceSettings and setPresenceSettings, M1 getPlacement, getMerchantVisibility, getMerchantAgentConfig, setMerchantAgentConfig and recordFailedCode, M3 13 membership methods)", () => {
+  assert.equal(API.length, 81);
   assert.deepEqual(methods(), API);
 });
 

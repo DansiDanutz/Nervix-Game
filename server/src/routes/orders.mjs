@@ -14,9 +14,10 @@
  *   (`kind: "membership"`) never goes through them. To anyone else an
  *   existing order looks exactly like a missing one.
  * - Fulfilment comes from the catalogue products and terms are set here.
- * - The webhook is the provider's channel and exists only in live mode, where
- *   the adapter verifies the signature. In demo mode (always, in the slice) it
- *   is refused: demo payments go through the authorized `/events` route.
+ * - The webhook (`POST /webhooks/nervixpay`, routes/webhooks.mjs) is the
+ *   provider's channel. Goods orders are settled through it only in live mode
+ *   (createGoodsWebhook, the dispatcher's fallback for links it does not
+ *   know); demo goods payments go through the authorized `/events` route.
  * - State changes are saved conditionally on the state they were read in.
  * - Live payments exist only when payments-config allows them; the slice and
  *   NODE_ENV=test always stay on the demo adapter.
@@ -31,11 +32,9 @@ import { demoPaymentsAllowed } from "../startup-guard.mjs";
 import { publicDemoEnabled } from "../public-demo.mjs";
 import { notFromThisMachine } from "../local-only.mjs";
 import { resolveUser } from "./guards.mjs";
-import { rawBodyRoute } from "./write-guard.mjs";
 
 const NOT_FOUND = Object.freeze({ error: "not_found" });
 const INVALID_PAYLOAD = Object.freeze({ error: "invalid_payload" });
-const DEMO_WEBHOOK_REFUSED = Object.freeze({ error: "demo_only", message: "the payment webhook is disabled in demo mode" });
 const DEMO_TERMS = "demo";
 
 /** A 400 response whose `error` is `code` (the dispatcher reports `error.name`). */
@@ -147,16 +146,6 @@ export function createOrderRoutes(ctx) {
     return (await db.store.listProducts(merchantId)).filter((p) => p.active);
   }
 
-  /** Live mode only: the adapter verifies the signature before anything is trusted. */
-  async function applyWebhook(body) {
-    const event = await payments.verifyWebhook(body.raw, body.headers);
-    const order = await loadOrder(event.raw?.orderId ?? event.orderId);
-    if (!order) return { error: "unknown_order" };
-    const next = applyWithOpening(order, event);
-    await save(next, order.state);
-    return { ok: true, order: next.id, state: next.state };
-  }
-
   return {
     "GET /catalog": () => ({ items: db.catalog.filter((p) => p.active) }),
 
@@ -223,18 +212,37 @@ export function createOrderRoutes(ctx) {
       return transitionAndSave(order, (o) => refund(o, { reason: body.reason }));
     },
 
-    // A raw-body route (the adapter verifies the signature over the bytes), so
-    // the only one allowed to skip the cookie Origin check (hmacVerified, M5).
-    // The handler never throws: every outcome is a response body.
-    "POST /webhooks/nervixpay": rawBodyRoute(async (body) => {
-      // Unsigned demo payloads would let anyone mark any order paid.
-      if (!payments) return DEMO_WEBHOOK_REFUSED;
+  };
+}
+
+/**
+ * Live mode only: the pre-M3 goods settlement for a signed paid event whose
+ * link is not in world_payment_links (goods links live in the external
+ * registry). Null when payments are not live. Never throws: every outcome is a
+ * body, and the dispatcher turns a non-ok body into 422.
+ */
+export function createGoodsWebhook(ctx) {
+  const { db, env = process.env } = ctx;
+  const payments = livePaymentsAllowed(env) ? db.payments : null;
+  if (!payments) return null;
+  return async (body) => {
+    try {
+      const event = await payments.verifyWebhook(body.raw, body.headers);
+      const id = event.raw?.orderId ?? event.orderId;
+      const order = db.orders.get(id) ?? (db.store ? await db.store.getOrder(id) : null);
+      if (!order) return { error: "unknown_order" };
+      const next = applyWithOpening(order, event);
       try {
-        return await applyWebhook(body);
+        await db.store?.saveOrder(next, { expectedState: order.state });
       } catch (error) {
-        console.error("[orders] webhook rejected:", error);
-        return INVALID_PAYLOAD;
+        db.orders.delete(next.id);
+        throw error;
       }
-    }, { hmacVerified: true }),
+      db.orders.set(next.id, next);
+      return { ok: true, order: next.id, state: next.state };
+    } catch (error) {
+      console.error("[orders] webhook rejected:", error);
+      return INVALID_PAYLOAD;
+    }
   };
 }

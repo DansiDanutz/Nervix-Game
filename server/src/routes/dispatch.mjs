@@ -2,7 +2,7 @@
 
 import { AccessError } from "../entitlement.mjs";
 import { HouseProfileError } from "../house-authority.mjs";
-import { send, readJson, readRaw } from "./http.mjs";
+import { send, readJson, readRaw, statusAndBody } from "./http.mjs";
 import { matchRoute } from "./index.mjs";
 import { hostRefusal, rawBodyRefusal, writeRefusal } from "./write-guard.mjs";
 
@@ -60,12 +60,13 @@ export function createRequestHandler(routes, { allowedOrigins = [], trustedHosts
         const refusal = rawBodyRefusal(req, allowedOrigins, handler.rawBody);
         if (refusal) return send(res, refusal.status, { error: refusal.error, message: refusal.message });
         const raw = await readRaw(req);
-        return send(res, 200, await handler({ raw, headers: req.headers }, params));
+        // A raw-body webhook answers with its own status (non-2xx on rejection, plan 4.1).
+        return send(res, ...statusAndBody(await handler({ raw, headers: req.headers }, params)));
       }
       const refusal = writeRefusal(req, allowedOrigins);
       if (refusal) return send(res, refusal.status, { error: refusal.error, message: refusal.message });
       const body = BODY_METHODS.includes(req.method) ? await readJson(req) : {};
-      return send(res, 200, await handler(body, params));
+      return send(res, ...statusAndBody(await handler(body, params)));
     } catch (error) {
       return errorResponse(res, error);
     }
