@@ -103,6 +103,8 @@ function withStatus(current, next) {
   return { status: next };
 }
 
+const INPUT_FIELDS = Object.freeze(["nervixpayMerchantId", "websiteOrigin", "websiteToken", "offerListingId"]);
+
 /** The part fields an edit may write. A status, decider or verdict outside these is dropped. */
 const EDITABLE = Object.freeze([
   "nervixpayMerchantId", "nervixpayCheckedAt", "websiteOrigin", "websiteToken", "websiteMethod",
@@ -112,11 +114,13 @@ const EDITABLE = Object.freeze([
 /** The patch for an owner's part edit: the whitelisted fields plus the recomputed status. */
 export function editPatch(current, fields, options = {}) {
   const picked = Object.fromEntries(EDITABLE.filter((k) => fields[k] !== undefined).map((k) => [k, fields[k]]));
-  const next = statusAfterParts(current.status, passportParts({ ...current, ...picked }), options);
+  const computed = statusAfterParts(current.status, passportParts({ ...current, ...picked }), options);
+  // An approved passport was approved for these exact inputs: a new account, site or offer needs a new decision.
+  const inputChanged = INPUT_FIELDS.some((k) => picked[k] !== undefined && picked[k] !== current[k]);
+  const next = current.status === "approved" && inputChanged ? "revoked" : computed;
   return Object.freeze({ ...picked, ...withStatus(current, next) });
 }
 
-const INPUT_FIELDS = Object.freeze(["nervixpayMerchantId", "websiteOrigin", "websiteToken", "offerListingId"]);
 const INPUT_OF = Object.freeze({ nervixpay: "nervixpayMerchantId", website: "websiteOrigin", offer: "offerListingId" });
 
 function verdict(kind, current, result) {

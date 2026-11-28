@@ -98,6 +98,13 @@ test("an edit applies only whitelisted part fields and recomputes the status; a 
   assert.equal(editPatch(complete({ status: "incomplete" }), {}).status, "ready");
 });
 
+test("changing a part input of an approved passport sends it back through review, even when the new part passes", () => {
+  const approved = complete({ status: "approved", decidedBy: "usr_admin", decidedAt: T });
+  assert.equal(editPatch(approved, { nervixpayMerchantId: "demo_other", nervixpayCheckedAt: T }).status, "revoked");
+  assert.equal(editPatch(approved, { offerListingId: "off_2", offerCheckedAt: T }).status, "revoked");
+  assert.equal(editPatch(approved, { nervixpayMerchantId: "demo_a", nervixpayCheckedAt: T }).status, "approved", "re-confirming the same account keeps it");
+});
+
 test("leaving rejected for ready clears the old decision", () => {
   const rejected = complete({ status: "rejected", decidedBy: "usr_admin", decidedAt: T, rejectReason: "no" });
   const { patch } = applyChecks(rejected, { inputs: rejected, results: { nervixpay: { ok: true }, website: { ok: true, method: "meta_tag" }, offer: { ok: true } }, now: NOW, resubmit: true });
