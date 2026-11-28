@@ -35,6 +35,12 @@ readonly DOMAIN="gui/${UID_NUM}"
 
 log() { printf 'install: %s\n' "$*"; }
 die() { printf 'install: error: %s\n' "$*" >&2; exit 1; }
+deploy_log() { log "$@"; }
+deploy_fail() { die "$@"; }
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
+readonly SCRIPT_DIR
+# shellcheck source=scripts/deploy/lib.sh
+source "$SCRIPT_DIR/lib.sh"
 
 usage() { die "usage: install.sh <checkout> [--funnel]"; }
 
@@ -79,42 +85,14 @@ psql -h "$PG_HOST" -d postgres -X -Atqc 'SELECT 1' >/dev/null || die "Postgres i
 log "node $NODE_BIN ($("$NODE_BIN" --version))"
 
 # ---------- build ----------
-log "installing dependencies and building the client"
-export CI=true
-(cd "$CHECKOUT/server" && pnpm install --frozen-lockfile --prod --silent)
-(cd "$CHECKOUT/app" && pnpm install --frozen-lockfile --silent)
-# VITE_WS_URL unset: the client uses same-origin wss://<host>/presence.
-(cd "$CHECKOUT/app" && env -u VITE_WS_URL -u VITE_API_TARGET pnpm exec vite build --logLevel warn)
-[[ -f "$CHECKOUT/app/dist/index.html" ]] || die "client build produced no app/dist/index.html"
-# Brotli and gzip copies of the GLBs, scripts and styles; serve.mjs sends them to clients that accept them.
-log "precompressing the client (brotli, gzip)"
-"$NODE_BIN" "$CHECKOUT/scripts/deploy/precompress.mjs" "$CHECKOUT/app/dist" | tail -n 1
+deploy_build "$CHECKOUT"
 
 # ---------- database ----------
-psql_demo() { psql -h "$PG_HOST" -d "$DB_NAME" -X -q -v ON_ERROR_STOP=1 "$@"; }
-
 if [[ "$(psql -h "$PG_HOST" -d postgres -X -Atqc "SELECT 1 FROM pg_database WHERE datname = '${DB_NAME}'")" != "1" ]]; then
   log "creating database $DB_NAME"
   createdb -h "$PG_HOST" "$DB_NAME"
 fi
-HAS_LEDGER="$(psql_demo -Atc "SELECT to_regclass('public.nervix_deploy_migrations') IS NOT NULL")"
-HAS_USERS="$(psql_demo -Atc "SELECT to_regclass('public.users') IS NOT NULL")"
-if [[ "$HAS_LEDGER" != "t" && "$HAS_USERS" == "t" ]]; then
-  die "$DB_NAME has a schema but no deploy ledger; recreate it with 'rollback.sh --drop-db' first"
-fi
-psql_demo -c "CREATE TABLE IF NOT EXISTS nervix_deploy_migrations (filename text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())"
-APPLIED=0
-for file in "$CHECKOUT"/server/db/migrations/*.sql; do
-  name="$(basename "$file")"
-  [[ "$name" =~ ^[0-9]{3}_[a-z0-9_]+\.sql$ ]] || die "unexpected migration file name: $name"
-  [[ "$(psql_demo -Atc "SELECT 1 FROM nervix_deploy_migrations WHERE filename = '${name}'")" == "1" ]] && continue
-  log "migration $name"
-  # One psql run: the ledger row is written right after the file's own COMMIT, and not at all if it fails.
-  # If an install is killed in between, the next run stops on "already exists"; see DEPLOY.md (Troubleshooting).
-  psql_demo -f "$file" -c "INSERT INTO nervix_deploy_migrations (filename) VALUES ('${name}')"
-  APPLIED=$((APPLIED + 1))
-done
-log "migrations up to date ($APPLIED applied now)"
+deploy_apply_migrations "$CHECKOUT" psql -h "$PG_HOST" -d "$DB_NAME"
 
 # The seed gets a clean environment: no keys, no NODE_ENV=test from this shell.
 (cd "$CHECKOUT/server" && env -i PATH="$PATH" HOME="$HOME" USER="$USER" DATABASE_URL="$DATABASE_URL" "$NODE_BIN" seed/public-demo.mjs)
@@ -163,20 +141,7 @@ stop_all() { for label in "${LABELS[@]}"; do launchctl bootout "$DOMAIN/$label" 
 remove_agents() { stop_all; for label in "${LABELS[@]}"; do rm -f "$AGENTS_DIR/${label}.plist"; done; }
 fail_health() { remove_agents; die "$1 (agents stopped and their plists removed; see $LOG_DIR)"; }
 
-up=0
-for _ in $(seq "$HEALTH_TRIES"); do
-  if curl -fsS "http://127.0.0.1:${API_PORT}/health" >/dev/null 2>&1 && curl -fsS "http://127.0.0.1:${WEB_PORT}/api/health" >/dev/null 2>&1; then up=1; break; fi
-  sleep 1
-done
-(( up == 1 )) || fail_health "services did not become healthy"
-curl -fsS "http://127.0.0.1:${WEB_PORT}/" | grep -q 'id="root"' || fail_health "web server does not serve the client"
-ME="$(curl -fsS -H 'Cookie: nervix_session=sess_fixture_admin' "http://127.0.0.1:${WEB_PORT}/api/me")"
-[[ "$ME" == *'"level":"signed_out"'* ]] || fail_health "a fixture session is accepted: public demo mode is not active"
-ORDER_STATUS="$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'content-type: application/json' -d '{}' "http://127.0.0.1:${WEB_PORT}/api/orders")"
-[[ "$ORDER_STATUS" == "403" ]] || fail_health "order creation is not disabled (HTTP $ORDER_STATUS)"
-HOUSES="$(curl -fsS "http://127.0.0.1:${WEB_PORT}/api/world/houses")"
-[[ "$HOUSES" == *'"propertyId"'* ]] || fail_health "the city has no houses (seed missing?)"
-log "healthy: API 127.0.0.1:${API_PORT}, web 127.0.0.1:${WEB_PORT}; fixture sessions refused; orders disabled"
+deploy_health_check "$API_PORT" "$WEB_PORT" "$HEALTH_TRIES" || fail_health "health check failed"
 
 # ---------- funnel ----------
 TS="$(command -v tailscale || echo /Applications/Tailscale.app/Contents/MacOS/Tailscale)"
