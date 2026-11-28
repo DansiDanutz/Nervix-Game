@@ -181,7 +181,7 @@ it("the buyer cannot fulfil their own order", async () => {
   assert.equal((await pool.query("SELECT state FROM orders WHERE id = $1", [id])).rows[0].state, "paid");
 });
 
-// S2 review: the unsigned demo webhook must not move anyone's order
+// S2 review: an unsigned webhook must not move anyone's order
 it("an unauthenticated webhook cannot change an order's state", async () => {
   const created = await call("POST", "/orders", "visitor", seatOrder());
   const id = created.body.order.id;
@@ -190,8 +190,9 @@ it("an unauthenticated webhook cannot change an order's state", async () => {
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ event: "payment.paid", orderId: id }),
   });
-  // 200 with an error body: the dispatcher (F0) answers the raw webhook route with 200.
-  assert.equal((await res.json()).error, "demo_only");
+  // M3: the dispatcher passes the webhook's status through; an unsigned event is 401.
+  assert.equal(res.status, 401);
+  assert.equal((await res.json()).error, "missing_signature");
   assert.equal((await pool.query("SELECT state FROM orders WHERE id = $1", [id])).rows[0].state, "created");
   assert.equal((await call("GET", `/orders/${id}`, "visitor")).body.order.state, "created");
 });
@@ -199,7 +200,8 @@ it("an unauthenticated webhook cannot change an order's state", async () => {
 it("a malformed webhook body gets no parser text back", async () => {
   const res = await fetch(`${server.base}/webhooks/nervixpay`, { method: "POST", headers: { "content-type": "application/json" }, body: "{nope" });
   const text = await res.text();
-  assert.equal(JSON.parse(text).error, "demo_only");
+  assert.equal(res.status, 401, "the signature is checked before any JSON is parsed");
+  assert.equal(JSON.parse(text).error, "missing_signature");
   assert.doesNotMatch(text, /SyntaxError|Expected property/);
 });
 
