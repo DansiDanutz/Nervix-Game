@@ -112,11 +112,16 @@ export function bloomThreshold(sunIntensity: number, hemisphereIntensity: number
 export const BLOOM = Object.freeze({ strength: 0.55, radius: 0.45 });
 /**
  * WebGPU bloom (TSL BloomNode): its mip chain weights the wide levels less than UnrealBloomPass, so
- * the same settings gave lamps no halo. Matched by eye and by the A01 first-frame score: stronger,
- * wider, and a threshold capped at 1 (linear) so lamps, glass and sunlit gold glow, never the
- * shaded stone. A lower threshold scored higher but read as haze; it was rejected.
+ * the same strength and radius gave lamps no halo; it runs stronger and wider. The threshold is the
+ * WebGL one (bloomThreshold, above the sunlit-diffuse peak): a cap at 1 bloomed the lit paving into
+ * a haze that lowered contrast while it raised the A01 histogram score.
  */
-export const WEBGPU_BLOOM = Object.freeze({ strength: 1, radius: 0.7, threshold: 1 });
-export function webgpuBloomThreshold(glThreshold: number): number {
-  return Math.max(1, Math.min(glThreshold, WEBGPU_BLOOM.threshold));
+const WEBGPU_BLOOM_SHAPE = Object.freeze({ strength: 1, radius: 0.7 });
+export interface BloomSettings {
+  strength: number;
+  radius: number;
+  threshold: number;
+}
+export function webgpuBloom(threshold: number): Readonly<BloomSettings> {
+  return Object.freeze({ ...WEBGPU_BLOOM_SHAPE, threshold });
 }

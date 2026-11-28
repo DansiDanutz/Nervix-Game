@@ -28,3 +28,21 @@ test("the quality override reaches storage only through the guarded model", () =
   }
   assert.match(read("ui/ControlSettings.tsx"), /<GraphicsQuality \/>/);
 });
+
+test("a remounted governor (new place) never raises the guard the store already lowered", () => {
+  const governor = read("render/QualityGovernor.tsx");
+  assert.match(governor, /lowestTier\(/);
+  assert.doesNotMatch(governor, /tier: detected \}/);
+  assert.match(read("render/qualityStore.ts"), /setGuard\(guard: QualityTier\) \{\s*const next = lowestTier\(state\.guard, guard\)/);
+});
+
+test("the WebGPU renderer keeps R3F's MSAA default for places drawn without the post pipeline", () => {
+  assert.doesNotMatch(read("render/createRenderer.ts"), /antialias: false/);
+  assert.match(read("render/createRenderer.ts"), /antialias: defaults\.antialias/);
+});
+
+test("the sky dome follows the tier's far plane from props, not the un-notified camera.far", () => {
+  const square = read("scene/ArrivalSquare.tsx");
+  assert.doesNotMatch(square, /s\.camera as THREE\.PerspectiveCamera\)\.far/);
+  assert.match(read("scene/SceneView.tsx"), /<ArrivalLighting lighting=\{plaza\.lighting\} far=\{/);
+});

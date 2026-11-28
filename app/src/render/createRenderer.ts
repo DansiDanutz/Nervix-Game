@@ -4,6 +4,9 @@
  * chain. If WebGPURenderer.init() fails or lands on its WebGL2 fallback backend, the factory
  * disposes it and builds a WebGLRenderer instead.
  *
+ * WebGPURenderer keeps R3F's antialias default (MSAA): venues and houses draw straight to the
+ * canvas, and the arrival's post pipeline sets its own scene-pass samples (webgpu/postPipeline.ts).
+ *
  * The active backend is published to the quality store and on the canvas as
  * `data-backend="webgpu|webgl"` (production-safe, read by the E2E).
  */
@@ -72,7 +75,7 @@ function webgl(defaults: FactoryDefaults, gpu: string, fallbackReason?: string):
 
 async function webgpu(defaults: FactoryDefaults) {
   const kit = await loadNodeKit();
-  const renderer = new kit.WebGPURenderer({ canvas: defaults.canvas as unknown as HTMLCanvasElement, antialias: false, alpha: defaults.alpha, powerPreference: "high-performance" });
+  const renderer = new kit.WebGPURenderer({ canvas: defaults.canvas as unknown as HTMLCanvasElement, antialias: defaults.antialias, alpha: defaults.alpha, powerPreference: "high-performance" });
   try {
     await renderer.init();
   } catch (error) {

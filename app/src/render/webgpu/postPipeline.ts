@@ -1,23 +1,24 @@
 /**
  * Arrival post-processing on WebGPU, built from TSL nodes (three's RenderPipeline):
- *   scene pass (MRT: colour, view normal, metal/rough, velocity as the tier needs)
+ *   scene pass (MRT: colour, view normal, metal/rough as the tier needs)
  *   -> SSR on the fountain pool (it tags itself in the MRT), traced on the beauty pass
  *   -> GTAO (ground-truth ambient occlusion), blended by the share of the export not baked in Cycles
  *   -> bloom (half-res mips, threshold above sunlit diffuse, like the WebGL chain)
- *   -> TRAA (temporal anti-aliasing), or FXAA after the output transform
- *   -> AgX - Punchy + sRGB (agxNode.ts), the Blender view the bake was graded under.
+ *   -> AgX - Punchy + sRGB (agxNode.ts), the Blender view the bake was graded under
+ *   -> SMAA (Ultra/High) or FXAA (Medium) on the display-referred image; Low multisamples the scene.
  * Tier settings (qualityTier.ts) decide which stages exist; the chain is rebuilt when they change.
  */
 import type * as THREE from "three";
 import { RenderPipeline, type WebGPURenderer } from "three/webgpu";
-import { blendColor, float, mix, mrt, normalView, output, packNormalToRGB, pass, renderOutput, sample, screenUV, uniform, unpackRGBToNormal, vec2, vec4, velocity } from "three/tsl";
+import { blendColor, float, mix, mrt, normalView, output, packNormalToRGB, pass, renderOutput, sample, screenUV, uniform, unpackRGBToNormal, vec2, vec4 } from "three/tsl";
 import { ao } from "three/examples/jsm/tsl/display/GTAONode.js";
 import { ssr } from "three/examples/jsm/tsl/display/SSRNode.js";
 import { bloom } from "three/examples/jsm/tsl/display/BloomNode.js";
-import { traa } from "three/examples/jsm/tsl/display/TRAANode.js";
+import { smaa } from "three/examples/jsm/tsl/display/SMAANode.js";
 import { fxaa } from "three/examples/jsm/tsl/display/FXAANode.js";
 import type { PostSettings } from "../qualityTier";
 import type { AgxLook } from "../../scene/agxLook";
+import type { BloomSettings } from "../../scene/postFx";
 import { agxOutput, type Tsl } from "./agxNode";
 
 const MSAA_SAMPLES = 4;
@@ -34,12 +35,6 @@ export interface PipelineView {
   look: AgxLook | null;
 }
 
-export interface BloomSettings {
-  strength: number;
-  radius: number;
-  threshold: number;
-}
-
 export interface ArrivalPipeline {
   render(): void;
   setAoBlend(blend: number): void;
@@ -53,7 +48,6 @@ function sceneTargets(post: PostSettings) {
   // Only surfaces that opt in (the fountain pool's mrtNode) reflect: on the baked metals SSR misses
   // went black where the PMREM sky reflection already reads right.
   if (post.ssr) targets.metalrough = vec2(NO_SSR.metalness, NO_SSR.roughness);
-  if (post.aa === "traa") targets.velocity = velocity;
   return targets;
 }
 
@@ -109,14 +103,9 @@ export function buildArrivalPipeline(
     bloomNode = glow;
     lit = lit.add(glow);
   }
-  if (post.aa === "traa") {
-    const resolved: Tsl = traa(lit, depth, scenePass.getTextureNode("velocity"), camera);
-    disposables.push(resolved);
-    lit = resolved;
-  }
   let out: Tsl = view.look ? agxOutput(lit, exposure, view.look) : renderOutput(lit);
-  if (post.aa === "fxaa") {
-    const smoothed: Tsl = fxaa(out);
+  if (post.aa === "smaa" || post.aa === "fxaa") {
+    const smoothed: Tsl = post.aa === "smaa" ? smaa(out) : fxaa(out);
     disposables.push(smoothed);
     out = smoothed;
   }

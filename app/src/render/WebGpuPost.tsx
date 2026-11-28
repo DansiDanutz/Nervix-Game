@@ -6,7 +6,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import type { WebGPURenderer } from "three/webgpu";
-import { WEBGPU_BLOOM, arrivalView, webgpuBloomThreshold } from "../scene/postFx";
+import { arrivalView, webgpuBloom } from "../scene/postFx";
 import { AO_BLEND, BAKE_POLL_S, arrivalBake, publishFx } from "../scene/arrivalFx";
 import type { PlazaLighting } from "../scene/slice";
 import { nodeKit, type NodeKit } from "./nodeKit";
@@ -27,7 +27,7 @@ export function WebGpuPost({ lighting, threshold, post }: { lighting: PlazaLight
   const look = view.toneMapping === "agx" ? view.look : null;
 
   useEffect(() => {
-    const built = nodeKit().buildArrivalPipeline(gl as unknown as WebGPURenderer, scene, camera, post, { exposure: gl.toneMappingExposure, look }, { strength: WEBGPU_BLOOM.strength, radius: WEBGPU_BLOOM.radius, threshold: webgpuBloomThreshold(threshold) });
+    const built = nodeKit().buildArrivalPipeline(gl as unknown as WebGPURenderer, scene, camera, post, { exposure: gl.toneMappingExposure, look }, webgpuBloom(threshold));
     setChain(built);
     return () => built.dispose();
   }, [gl, scene, camera, post, look, threshold]);

@@ -27,11 +27,11 @@ const SKY_RADIUS_OF_FAR = 0.93;
  * shader dome (skyShader.ts): Blender's camera sees its sky through the same view transform as the
  * buildings, while a scene background skips it.
  */
-function SkyDome({ radius }: { radius: number }) {
+function SkyDome({ radius, far }: { radius: number; far: number }) {
   const time = useMemo(() => ({ value: 0 }), []);
   const gl = useThree((s) => s.gl);
-  // Inside the camera far plane, which the quality tier may pull in (SceneView CameraFar).
-  const far = useThree((s) => (s.camera as THREE.PerspectiveCamera).far);
+  // Inside the camera far plane, which the quality tier may pull in. `far` comes from SceneView (the
+  // value CameraFar applies): camera.far is mutated in place, which never re-renders a store reader.
   const r = Math.min(radius, far * SKY_RADIUS_OF_FAR);
   const geometry = useMemo(() => new THREE.SphereGeometry(r, 48, 24), [r]);
   const material = useMemo(() => (isNodeRenderer(gl) ? nodeKit().skyNodeMaterial(time) : skyMaterial(time)), [gl, time]);
@@ -50,7 +50,7 @@ function SkyDome({ radius }: { radius: number }) {
  * Rendered as a direct child of the Canvas so background/fog attach to the scene,
  * and outside Suspense so the first frame is already lit.
  */
-export function ArrivalLighting({ lighting }: { lighting: PlazaLighting }) {
+export function ArrivalLighting({ lighting, far }: { lighting: PlazaLighting; far: number }) {
   const { background } = lighting;
   const rig = arrivalRig(lighting);
   const { sun, fog } = rig;
@@ -70,7 +70,7 @@ export function ArrivalLighting({ lighting }: { lighting: PlazaLighting }) {
       <color attach="background" args={[background]} />
       <fog attach="fog" args={[fog.color, fog.near, fog.far]} />
       {/* Sized from the exported fog range, like the camera far plane (SceneView), not the graded fog. */}
-      <SkyDome radius={lighting.fog.far * SKY_RADIUS_OF_FOG_FAR} />
+      <SkyDome radius={lighting.fog.far * SKY_RADIUS_OF_FOG_FAR} far={far} />
       <hemisphereLight args={[rig.hemisphere.sky, rig.hemisphere.ground, rig.hemisphere.intensity]} />
       <directionalLight position={rig.fill.position} color={rig.fill.color} intensity={rig.fill.intensity} />
       <directionalLight

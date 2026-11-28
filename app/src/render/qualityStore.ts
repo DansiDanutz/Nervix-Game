@@ -6,7 +6,7 @@
 import { useSyncExternalStore } from "react";
 import type { Backend } from "./backend";
 import { createGraphicsSettingsStore, type StorageLike } from "./graphicsSettings";
-import { initialTier, resolveTier, tierSettings, type QualityOverride, type QualityTier, type TierSettings } from "./qualityTier";
+import { initialTier, lowestTier, resolveTier, tierSettings, type QualityOverride, type QualityTier, type TierSettings } from "./qualityTier";
 
 export interface QualityState {
   /** null until the first renderer exists. */
@@ -66,8 +66,10 @@ function createQualityStore() {
     setDetected(detected: QualityTier) {
       if (detected !== state.detected) publish({ ...state, detected });
     },
+    /** The guard only ever lowers the tier; a remounted governor cannot raise it (new backend resets it). */
     setGuard(guard: QualityTier) {
-      if (guard !== state.guard) publish({ ...state, guard });
+      const next = lowestTier(state.guard, guard);
+      if (next !== state.guard) publish({ ...state, guard: next });
     },
   };
 }

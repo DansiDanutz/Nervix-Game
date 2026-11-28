@@ -2,7 +2,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  QUALITY_TIERS, TIER_GUARD_START, TIER_SETTINGS, PROBE_S, FRAME_BUDGET_MS, initialTier, lowerTier, resolveTier, stepTierGuard, tierAfterProbe, tierSettings,
+  QUALITY_TIERS, TIER_GUARD_START, TIER_SETTINGS, PROBE_S, FRAME_BUDGET_MS, MIN_FPS, DISPLAY_60HZ_MS, displayIntervalOf, frameBudgetMs, guardMinFps,
+  initialTier, lowerTier, lowestTier, resolveTier, stepTierGuard, tierAfterProbe, tierSettings,
 } from "./qualityTier.ts";
 
 const HW = { software: false };
@@ -19,11 +20,15 @@ test("tiers are ordered best first and each lowers cost", () => {
   }
 });
 
-test("ultra on WebGPU runs GTAO, SSR, TRAA and bloom; low runs no post", () => {
+test("ultra on WebGPU runs GTAO, SSR, SMAA and bloom; low runs no post", () => {
   const ultra = tierSettings("ultra", "webgpu");
-  assert.deepEqual({ ao: ultra.post.ao, ssr: ultra.post.ssr, aa: ultra.post.aa, bloom: ultra.post.bloom }, { ao: true, ssr: true, aa: "traa", bloom: true });
+  assert.deepEqual({ ao: ultra.post.ao, ssr: ultra.post.ssr, aa: ultra.post.aa, bloom: ultra.post.bloom }, { ao: true, ssr: true, aa: "smaa", bloom: true });
   const low = tierSettings("low", "webgpu");
   assert.deepEqual({ ao: low.post.ao, ssr: low.post.ssr, bloom: low.post.bloom }, { ao: false, ssr: false, bloom: false });
+});
+
+test("no tier uses temporal AA: its history ghosted the animated walkers (spatial SMAA/FXAA only)", () => {
+  for (const t of QUALITY_TIERS) for (const b of ["webgpu", "webgl"] as const) assert.ok(["smaa", "fxaa", "msaa", "none"].includes(tierSettings(t, b).post.aa), `${t}/${b}`);
 });
 
 test("WebGL keeps its composer: no SSR or TRAA on any tier, and high matches the pre-tier pipeline", () => {
@@ -76,4 +81,35 @@ test("a user override pins the tier and disables automatic changes", () => {
 test("lowerTier steps one tier down and stops at low", () => {
   assert.equal(lowerTier("ultra"), "high");
   assert.equal(lowerTier("low"), "low");
+});
+
+test("lowestTier picks the cheaper of two tiers", () => {
+  assert.equal(lowestTier("ultra", "medium"), "medium");
+  assert.equal(lowestTier("low", "high"), "low");
+  assert.equal(lowestTier("high", "high"), "high");
+});
+
+test("display cadence: the 25th percentile of idle frame intervals, robust to load hitches", () => {
+  assert.equal(displayIntervalOf([]), DISPLAY_60HZ_MS);
+  const throttled = [...Array.from({ length: 36 }, () => 33.3), 120, 250, 90, 80];
+  assert.ok(Math.abs(displayIntervalOf(throttled) - 33.3) < 1e-9);
+  const promotion = Array.from({ length: 40 }, (_, i) => (i % 2 ? 8.3 : 8.4));
+  assert.ok(displayIntervalOf(promotion) < 8.5);
+});
+
+test("a 30 Hz rAF cap (Low Power Mode) is not GPU cost: the probe keeps the tier and the guard never sheds", () => {
+  const capped = 1000 / 30;
+  assert.equal(frameBudgetMs(DISPLAY_60HZ_MS), FRAME_BUDGET_MS, "60 Hz keeps the 52 fps budget");
+  assert.equal(frameBudgetMs(1000 / 120), FRAME_BUDGET_MS, "faster displays never tighten it");
+  const frames = Array.from({ length: 60 }, () => capped);
+  assert.equal(tierAfterProbe("ultra", frames, frameBudgetMs(capped)), "ultra");
+  assert.equal(tierAfterProbe("ultra", frames), "medium", "the 60 Hz budget alone would have shed two tiers");
+  const slow = Array.from({ length: 30 }, () => 2 * capped);
+  assert.notEqual(tierAfterProbe("ultra", slow, frameBudgetMs(capped)), "ultra", "real load at 30 Hz still steps down");
+  assert.equal(guardMinFps(DISPLAY_60HZ_MS), MIN_FPS);
+  let g = { ...TIER_GUARD_START, tier: "ultra" as const };
+  for (let i = 0; i < 30 * 20; i++) g = stepTierGuard(g, 1 / 30, guardMinFps(capped));
+  assert.equal(g.tier, "ultra");
+  for (let i = 0; i < 15 * 10; i++) g = stepTierGuard(g, 1 / 15, guardMinFps(capped));
+  assert.notEqual(g.tier, "ultra", "half the capped rate is still load");
 });

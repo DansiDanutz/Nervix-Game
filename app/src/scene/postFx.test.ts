@@ -1,7 +1,7 @@
 // Run from app/: node --test src/scene/postFx.test.ts
 import test from "node:test";
 import assert from "node:assert/strict";
-import { ARRIVAL_VIEW_DEFAULT, FPS_GUARD_START, FX_LEVELS, LOW_HOLD_S, WARMUP_S, arrivalView, BLOOM, WEBGPU_BLOOM, bloomThreshold, capPlan, webgpuBloomThreshold, fxPlan, stepFpsGuard, type FpsGuard } from "./postFx.ts";
+import { ARRIVAL_VIEW_DEFAULT, FPS_GUARD_START, FX_LEVELS, LOW_HOLD_S, WARMUP_S, arrivalView, BLOOM, bloomThreshold, capPlan, webgpuBloom, fxPlan, stepFpsGuard, type FpsGuard } from "./postFx.ts";
 
 test("arrival view defaults to ACES and honours manifest overrides", () => {
   assert.deepEqual(arrivalView(), { ...ARRIVAL_VIEW_DEFAULT });
@@ -78,9 +78,12 @@ test("the quality tier caps the guard's plan: never more AO samples, AO or bloom
   assert.deepEqual(capPlan(fxPlan("gpu", 2), { ao: true, aoSamples: 16, bloom: false }), { ao: false, aoSamples: 0, bloom: false });
 });
 
-test("WebGPU bloom is stronger and wider than the WebGL pass but never thresholds below 1 (no washed-out haze)", () => {
-  assert.ok(WEBGPU_BLOOM.strength > BLOOM.strength && WEBGPU_BLOOM.radius > BLOOM.radius);
-  assert.ok(WEBGPU_BLOOM.threshold >= 1);
-  assert.equal(webgpuBloomThreshold(5), WEBGPU_BLOOM.threshold);
-  assert.equal(webgpuBloomThreshold(1), 1);
+test("WebGPU bloom is stronger and wider than the WebGL pass and keeps the lighting-derived threshold (sunlit stone never blooms)", () => {
+  const glThreshold = bloomThreshold(4.05 * 1.2, 0.54 * 0.96);
+  assert.equal(glThreshold, 1.919);
+  const settings = webgpuBloom(glThreshold);
+  assert.ok(settings.strength > BLOOM.strength && settings.radius > BLOOM.radius);
+  assert.equal(settings.threshold, glThreshold, "never capped below the sunlit-diffuse peak");
+  assert.equal(webgpuBloom(1).threshold, 1);
+  assert.ok(Object.isFrozen(settings));
 });

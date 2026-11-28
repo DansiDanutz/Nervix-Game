@@ -130,13 +130,13 @@ function StreetHouses({ directory }: { directory: WorldDirectory }) {
   );
 }
 
-function PlazaWorld({ props, plaza, onArrivalFailed }: { props: SceneProps; plaza: PlazaLayout | null; onArrivalFailed: (message: string) => void }) {
+function PlazaWorld({ props, plaza, far, onArrivalFailed }: { props: SceneProps; plaza: PlazaLayout | null; far: number; onArrivalFailed: (message: string) => void }) {
   const { layout } = props;
   // The arrival square supersedes these district chunks and both runtime dressings; never draw both.
   const hide = plaza ? [...plaza.replacesChunks, ...FACADE_REPLACES] : layout ? FACADE_REPLACES : [];
   return (
     <>
-      {plaza ? <ArrivalLighting lighting={plaza.lighting} /> : <LegacyPlazaLighting />}
+      {plaza ? <ArrivalLighting lighting={plaza.lighting} far={far} /> : <LegacyPlazaLighting />}
       {plaza && <ArrivalAmbientOcclusion lighting={plaza.lighting} />}
       <Suspense fallback={null}>
         <CityScene onMarkers={props.onMarkers} mode={props.mode} hide={hide} blockout={!plaza} />
@@ -206,6 +206,7 @@ export default function SceneView(props: SceneProps) {
   const shadowSun = useMemo(() => (arrivalLighting ? sunDirection(arrivalRig(arrivalLighting).sun.position) : null), [arrivalLighting]);
   const preset = useMyPreset(props.selfId);
   const quality = useQuality();
+  const cameraFar = far * quality.settings.drawDistance;
 
   return (
     <Canvas
@@ -225,9 +226,9 @@ export default function SceneView(props: SceneProps) {
       {!plaza && <color attach="background" args={["#2a1d1a"]} />}
       {!plaza && <hemisphereLight intensity={0.45} color="#ffe9c9" groundColor="#b98f63" />}
       {glView && <RendererView view={glView} />}
-      <CameraFar far={far * quality.settings.drawDistance} />
+      <CameraFar far={cameraFar} />
       <QualityGovernor />
-      {plaza && <PlazaWorld props={props} plaza={arrival} onArrivalFailed={onArrivalFailed} />}
+      {plaza && <PlazaWorld props={props} plaza={arrival} far={cameraFar} onArrivalFailed={onArrivalFailed} />}
       {venue && (
         <Suspense fallback={null}>
           <SalonScene exit={layout.salon.exit} danggDoor={layout.salon.danggDoor} houseLabel={props.directory.salonDoors[0]?.label ?? null} />
