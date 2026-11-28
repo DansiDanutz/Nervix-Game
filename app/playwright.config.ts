@@ -1,5 +1,6 @@
 import { defineConfig } from "@playwright/test";
 import { e2ePorts } from "./e2e/ports";
+import { passportZonePath } from "./e2e/helpers/passportZone";
 
 // E2E_API_PORT, E2E_WEB_PORT and E2E_DB give a run its own ports and database (e2e/ports.ts);
 // prepare-db.mjs reads the same variables, so the server always uses the database it prepared.
@@ -38,6 +39,8 @@ export default defineConfig({
         NERVIX_WORLD_TEST_SUBSCRIBER: "usr_dangg,usr_test,usr_sub,usr_unverified",
         NERVIXPAY_AGENT_TOKEN: "",
         RESEND_API_KEY: "",
+        // Business Passport website checks read this test-only zone file and never reach the network.
+        NERVIX_PASSPORT_TEST_ZONE: passportZonePath(API_PORT),
       },
     },
     {
