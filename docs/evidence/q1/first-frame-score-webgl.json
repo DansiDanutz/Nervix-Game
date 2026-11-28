@@ -1,5 +1,5 @@
 {
-  "generated": "2026-11-28T19:16:20.883Z",
+  "generated": "2026-11-28T21:18:43.693Z",
   "gl": "metal",
   "backend": "webgl",
   "tier": "high",
@@ -11,9 +11,9 @@
     836,
     470
   ],
-  "score": 0.237,
-  "ssim": 0.0624,
-  "histDistance": 0.5883,
+  "score": 0.2366,
+  "ssim": 0.0623,
+  "histDistance": 0.5891,
   "medianFps": 59.9,
   "fpsWindowMs": 3000,
   "method": "0.5 * SSIM(luma, 8x8 windows) + 0.5 * (1 - RGB histogram TV distance, 8 bins/channel)"

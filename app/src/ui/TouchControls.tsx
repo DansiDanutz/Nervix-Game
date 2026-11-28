@@ -1,6 +1,7 @@
 import { useEffect, useSyncExternalStore, type PointerEvent } from "react";
 import { isHeld, pressTouch, releaseAllTouch, releaseTouch, resetTouch, toggleTouchRun, touchPad } from "../net/input";
 import { MOVE_ROWS, TURN_BUTTONS, padClassName, touchAction, type PadButtonSpec } from "./touchControlsModel";
+import { usePointerModality } from "../input/usePointerModality";
 import "./TouchControls.css";
 
 /**
@@ -67,9 +68,10 @@ export function TouchControls({
 }) {
   const pad = useSyncExternalStore(touchPad.subscribe, touchPad.get, touchPad.get);
   const action = touchAction(interior, canEnter);
+  const fine = usePointerModality() === "fine";
   useReleaseOnHide();
   return (
-    <div className={padClassName(action)} role="group" aria-label="Movement controls" data-testid="touch-controls">
+    <div className={padClassName(action, fine)} role="group" aria-label="Movement controls" data-testid="touch-controls">
       <div className="touchpad__dpad">
         {MOVE_ROWS.map((row) => (
           <div className="touchpad__row" key={row[0].id}>

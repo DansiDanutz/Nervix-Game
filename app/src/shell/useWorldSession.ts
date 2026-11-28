@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { api, type QuestProgress, type Session } from "../net/api";
+import { canProvisionHouse } from "../profile/access";
 
 export type ApiStatus = "connecting" | "connected" | "offline";
 
@@ -12,10 +13,10 @@ export function useWorldSession(onResume: () => void) {
 
   useEffect(() => {
     // Resume an existing verified session; never enter on a client flag.
-    void api
-      .me()
+    const resumed = api.me().catch(() => null);
+    void resumed
       .then((me) => {
-        if (me.level === "signed_out") return;
+        if (!me || me.level === "signed_out") return;
         setSession({ userId: me.userId ?? "", displayName: me.displayName ?? "Traveler", role: me.level === "build" ? "merchant_owner" : "player", demo: true });
         onResume();
       })
@@ -27,8 +28,9 @@ export function useWorldSession(onResume: () => void) {
         const s = await api.session();
         if (!alive) return;
         setSession(s);
-        // Only eligible builders reserve a property; visitors just explore.
-        const property = await api.provision("merchant").then((r) => r.property).catch(() => null);
+        // Only subscribers (build) reserve a property; asking for anyone else only earns a 403.
+        const level = (await resumed)?.level;
+        const property = canProvisionHouse(level) ? await api.provision("merchant").then((r) => r.property).catch(() => null) : null;
         if (!alive) return;
         if (property) setPropertyId(property.id);
         setQuest((await api.progress(s.userId)).progress);

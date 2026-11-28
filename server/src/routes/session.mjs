@@ -3,7 +3,8 @@
  *
  * In every mode the three auth routes are rate limited per client and, for
  * verify, per email (valid emails only), and a code is burnt after
- * MAX_CODE_ATTEMPTS wrong tries (H1).
+ * MAX_CODE_ATTEMPTS wrong tries (H1). A test run (NODE_ENV=test) gets wider
+ * per-client budgets (TEST_AUTH_RATES): its E2E visitors share one client.
  *
  * Public demo mode (ctx.publicDemo, see ../public-demo.mjs) tightens every
  * route here: POST /session never writes and ignores the body's userId; signup
@@ -51,6 +52,21 @@ export const AUTH_RATES = Object.freeze({
   verifyPerEmail: Object.freeze({ burst: 5, perSecond: PER_MINUTE / 2 }),
 });
 
+/**
+ * Test runs only (ctx.testMode, NODE_ENV=test): the E2E suite signs every
+ * visitor up from one loopback client, so the per-client budgets are wider.
+ * They stay bounded, and the per-email verify budget is the production one.
+ */
+export const TEST_AUTH_RATES = Object.freeze({
+  signup: Object.freeze({ burst: 60, perSecond: 1 }),
+  login: Object.freeze({ burst: 60, perSecond: 1 }),
+  verify: Object.freeze({ burst: 120, perSecond: 2 }),
+  verifyPerEmail: AUTH_RATES.verifyPerEmail,
+});
+
+/** The sign-in budgets for this run. */
+export const authRatesFor = ({ testMode = false } = {}) => (testMode ? TEST_AUTH_RATES : AUTH_RATES);
+
 /** A client tried to choose its own user id outside a test run; the dispatcher answers 400. */
 export class UserIdNotAllowedError extends Error {
   constructor() {
@@ -70,13 +86,13 @@ const storableName = (raw) => {
 
 const emailHash = (email) => createHash("sha256").update(email).digest("hex");
 
-function createAuthLimits(now) {
+function createAuthLimits(rates, now) {
   const message = "too many sign-in attempts, retry shortly";
   return Object.freeze({
-    signup: createClientLimiter(AUTH_RATES.signup, now, message),
-    login: createClientLimiter(AUTH_RATES.login, now, message),
-    verify: createClientLimiter(AUTH_RATES.verify, now, message),
-    verifyEmail: createClientLimiter(AUTH_RATES.verifyPerEmail, now, message),
+    signup: createClientLimiter(rates.signup, now, message),
+    login: createClientLimiter(rates.login, now, message),
+    verify: createClientLimiter(rates.verify, now, message),
+    verifyEmail: createClientLimiter(rates.verifyPerEmail, now, message),
   });
 }
 
@@ -99,7 +115,7 @@ async function createPublicAccount(store, email, displayName) {
 
 export function createSessionRoutes(ctx) {
   const { db, publicDemo = false, testMode = false } = ctx;
-  const limits = createAuthLimits(ctx.clock?.now ?? Date.now);
+  const limits = createAuthLimits(authRatesFor({ testMode }), ctx.clock?.now ?? Date.now);
 
   /**
    * The client key for an auth limit. In the public demo a loopback key means

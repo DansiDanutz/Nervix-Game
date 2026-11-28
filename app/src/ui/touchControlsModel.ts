@@ -25,7 +25,10 @@ export function touchAction(interior: boolean, canEnter: boolean): TouchAction {
   return canEnter ? "enter" : null;
 }
 
-/** `touchpad--door` lets desktop (fine pointer) show the pad only while a door is in reach. */
-export function padClassName(action: TouchAction): string {
-  return action ? "touchpad touchpad--door" : "touchpad";
+/**
+ * `touchpad--door` lets desktop show the pad only while a door is in reach;
+ * `touchpad--fine` marks a mouse or trackpad in use (input/pointerModality.ts).
+ */
+export function padClassName(action: TouchAction, fine = false): string {
+  return ["touchpad", action ? "touchpad--door" : "", fine ? "touchpad--fine" : ""].filter(Boolean).join(" ");
 }

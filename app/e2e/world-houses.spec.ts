@@ -1,4 +1,4 @@
-import { test, expect, type Browser, type Page } from "@playwright/test";
+import { test, expect, type APIRequestContext, type Browser, type Page } from "@playwright/test";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -33,9 +33,23 @@ async function openAs(browser: Browser, session?: string): Promise<Page> {
   return page;
 }
 
+/**
+ * The admin only calls the API: a cookie-carrying request context, no page. Every open
+ * page draws the scene, and with WebGPU (Q1) each extra live page slows the next page's
+ * renderer init (measured: the fourth concurrent page needed more than DOOR_MS to mount its doors).
+ */
+async function adminApi(browser: Browser): Promise<APIRequestContext> {
+  const context = await browser.newContext();
+  await context.addCookies([{ name: "nervix_session", value: ADMIN, domain: "127.0.0.1", path: "/" }]);
+  return context.request;
+}
+
+/** Closes a page's context once its checks are done, so it stops drawing before the next page loads. */
+const closePage = (page: Page) => page.context().close();
+
 const directory = async (page: Page) => ((await (await page.request.get("/api/world/houses")).json()) as { houses: WorldHouse[] }).houses;
-const setSuspended = (page: Page, merchantId: string, suspended: boolean) =>
-  page.request.post(`/api/admin/merchants/${merchantId}/${suspended ? "suspend" : "reinstate"}`, { data: {} });
+const setSuspended = (admin: APIRequestContext, merchantId: string, suspended: boolean) =>
+  admin.post(`/api/admin/merchants/${merchantId}/${suspended ? "suspend" : "reinstate"}`, { data: {} });
 
 test("the directory lists at least 6 verified houses, never the unverified one, with public fields only", async ({ browser }) => {
   const page = await openAs(browser);
@@ -49,18 +63,20 @@ test("the directory lists at least 6 verified houses, never the unverified one, 
 const doorOf = (page: Page, house: WorldHouse) => page.getByTestId(`label-${house.plotId}`);
 
 test("suspend, reload: the house leaves the directory and its door is gone; reinstate brings it back", async ({ browser }) => {
-  const admin = await openAs(browser, ADMIN);
+  const admin = await adminApi(browser);
   const before = await openAs(browser, "sess_fixture_visitor");
   const target = (await directory(before)).find((h) => h.propertyId === "prop_test");
   expect(target, "prop_test must be listed before the suspension").toBeTruthy();
   await expect(doorOf(before, target!)).toHaveCount(1, { timeout: DOOR_MS });
+  await closePage(before);
   expect((await setSuspended(admin, "mer_test", true)).ok()).toBe(true);
   try {
     const visitor = await openAs(browser, "sess_fixture_visitor");
     expect((await directory(visitor)).map((h) => h.propertyId)).not.toContain("prop_test");
     await expect(doorOf(visitor, target!)).toHaveCount(0);
+    await closePage(visitor);
   } finally {
-    await setSuspended(admin, "mer_test", false);
+    expect((await setSuspended(admin, "mer_test", false)).ok()).toBe(true);
   }
   const again = await openAs(browser, "sess_fixture_visitor");
   expect((await directory(again)).map((h) => h.propertyId)).toContain("prop_test");
