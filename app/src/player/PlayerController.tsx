@@ -7,7 +7,7 @@ import { useDragLook } from "../input/useDragLook";
 import { bindHeldKeys, EMPTY_KEYS, isZoomResetKey } from "../input/keys";
 import { bindPinchZoom } from "../input/pinchZoom";
 import { bindPointerLockLook } from "../input/pointerLockLook";
-import { clipVelocity, driveClock, driveFrom, frameDelta, STILL, targetSpeed, travelStep, turnYaw, type Velocity } from "../input/movement";
+import { clipVelocity, driveClock, driveFrom, frameDelta, frameTime, STILL, targetSpeed, travelStep, turnYaw, type Velocity } from "../input/movement";
 import { bindZoom, DEFAULT_ZOOM, lerpZoom } from "../input/zoom";
 import { scaleLook } from "../ui/controlSettingsModel";
 import { controlSettingsStore, useControlSettings, useReducedMotion } from "../ui/useControlSettings";
@@ -125,8 +125,10 @@ export function PlayerController({
     }
 
     // CT6 smooth walking, timed between input changes (driveClock) and collision-checked in short steps.
+    // Advanced to the presented frame's time, not to whenever this callback runs: each frame then
+    // moves the player by exactly the interval it is on screen for (no judder at a steady 60 fps).
     const startX = g.position.x, startZ = g.position.z;
-    clock.current?.advance(performance.now(), (drive, dt) => {
+    clock.current?.advance(frameTime(document.timeline, () => performance.now()), (drive, dt) => {
       if (drive.turn !== 0) look.current = { ...look.current, yaw: turnYaw(look.current.yaw, drive.turn, dt) };
       const dir = moveVector(drive.forward, drive.strafe, look.current.yaw);
       const speed = targetSpeed(drive);
