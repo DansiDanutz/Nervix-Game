@@ -19,7 +19,9 @@ import {
   advanceGaitPhase, createLocomotion, gaitCycleRate, stepLocomotion, type Locomotion, type LocomotionSample,
 } from "../world/locomotion";
 import { K1_KIT_DIR, dressK1, useK1Kit } from "./k1Dress";
+import { bindClipActions, type BoundActions } from "./avatarMixer";
 const CLIPS = ["idle", "walk", "run"] as const;
+type ClipName = (typeof CLIPS)[number];
 /** Longest mixer step (s): a stalled tab resumes mid-stride instead of skipping cycles. */
 const MAX_MIXER_STEP_S = 0.1;
 /** DEV hook refresh interval for E2E (ms). */
@@ -39,34 +41,31 @@ function Dressed({ kit, preset, loco }: { kit: K1Kit; preset: string; loco: Loco
   const presetId = resolvePreset(kit, preset);
   const dressed = useMemo(() => dressK1(scene, kit, presetId), [scene, kit, presetId]);
   const mixer = useMemo(() => new THREE.AnimationMixer(dressed.root), [dressed]);
-  const actions = useMemo(
-    () => CLIPS.map((name) => {
-      const clip = THREE.AnimationClip.findByName(animations, name);
-      return clip ? { name, action: mixer.clipAction(clip) } : null;
-    }).filter((a): a is { name: (typeof CLIPS)[number]; action: THREE.AnimationAction } => a !== null),
-    [animations, mixer],
-  );
+  // Actions live only between an effect mount and its cleanup (see avatarMixer.ts): a StrictMode
+  // remount after uncacheRoot() gets fresh ones instead of replaying stale bindings.
+  const bound = useRef<BoundActions<ClipName> | null>(null);
 
   useEffect(() => {
-    actions.forEach(({ action }) => action.reset().setEffectiveWeight(0).play());
+    const next = bindClipActions(mixer, dressed.root, animations, CLIPS);
+    bound.current = next;
     return () => {
-      mixer.stopAllAction();
-      mixer.uncacheRoot(dressed.root);
+      if (bound.current === next) bound.current = null;
+      next.release();
     };
-  }, [actions, mixer, dressed]);
+  }, [animations, mixer, dressed]);
   useEffect(() => () => dressed.created.forEach((m) => m.dispose()), [dressed]);
 
   const durations = useMemo(() => {
-    const length = (name: string) => actions.find((a) => a.name === name)?.action.getClip().duration ?? 0;
+    const length = (name: string) => THREE.AnimationClip.findByName(animations, name)?.duration ?? 0;
     return Object.freeze({ walk: length("walk"), run: length("run") });
-  }, [actions]);
+  }, [animations]);
   const phase = useRef(0);
 
   useFrame((_, delta) => {
     const dt = Math.min(delta, MAX_MIXER_STEP_S);
     const { weights, rates } = loco.current;
     phase.current = advanceGaitPhase(phase.current, dt, gaitCycleRate(weights, rates, durations));
-    for (const { name, action } of actions) {
+    for (const { name, action } of bound.current?.actions ?? []) {
       action.setEffectiveWeight(weights[name]);
       if (name === "idle") {
         action.setEffectiveTimeScale(rates.idle);
