@@ -1,11 +1,13 @@
 import { test, expect, type Page } from "@playwright/test";
 import { layout, placeOf, player, walkToTestBuilderDoor } from "./helpers/walk";
-import { holdRequests, level, signUpThroughGate } from "./helpers/newVisitor";
+import { holdRequests, level, openCardFromChip, signUpThroughGate } from "./helpers/newVisitor";
 
 /**
  * A brand-new visitor's first minutes, through the UI only: sign up, verify,
- * see the arrival loading overlay come and go, finish the profile on the new
- * card, walk to the Test Builder door and step inside to the merchant card.
+ * see the arrival loading overlay come and go, find the arrival view clear of
+ * any card or chip, take the first steps, open the card from the "Choose your
+ * name" chip and finish the profile, walk to the Test Builder door and step
+ * inside to the merchant card.
  * No fixture session and no dev hook that raises the level: the level comes
  * from POST /me/profile, sent by the card. The walk reads the DEV position
  * probe (__nervixPlayer) like every walking spec; it never changes access.
@@ -14,6 +16,13 @@ import { holdRequests, level, signUpThroughGate } from "./helpers/newVisitor";
 const EVIDENCE = "../docs/evidence/first-visit";
 const ARRIVAL_GLB = "**/slice/nervix_arrival_square.glb";
 const PROFILE_NAME = "Mara Fountain";
+const CARD = { name: "Finish your profile" } as const;
+
+/** The arrival view stays clean (first untouched frame rule): no card and no chip before the first steps. */
+async function expectCleanArrival(page: Page) {
+  await expect(page.getByRole("dialog", CARD)).toHaveCount(0);
+  await expect(page.getByTestId("name-chip")).toHaveCount(0);
+}
 
 async function expectLoadingOverlayCycle(page: Page, release: () => void) {
   const overlay = page.getByTestId("arrival-loading");
@@ -66,7 +75,11 @@ test("a new visitor signs up, sees the arrival load, finishes the profile and en
   await expectLoadingOverlayCycle(page, release);
 
   expect(await level(page)).toBe("explore");
+  await expectCleanArrival(page);
+  await openCardFromChip(page);
   await finishProfile(page, "welcome");
+  // Named: the chip never comes back.
+  await expect(page.getByTestId("name-chip")).toHaveCount(0);
 
   const L = await layout(page);
   await walkToTestBuilderDoor(page, L);
@@ -78,12 +91,9 @@ test("a new visitor signs up, sees the arrival load, finishes the profile and en
 test("an explorer who skipped the card gets it at the door, and finishing it takes them inside", async ({ page }) => {
   test.setTimeout(240_000);
   await signUpThroughGate(page, "doorvisitor");
-  const card = page.getByRole("dialog", { name: "Finish your profile" });
-  await expect(card).toBeVisible();
-  await card.getByRole("button", { name: "Not now" }).click();
-  await expect(card).toHaveCount(0);
   await expect.poll(() => player(page), { timeout: 30_000 }).not.toBeNull();
   await expect(page.getByTestId("arrival-loading")).toHaveCount(0, { timeout: 60_000 });
+  await expectCleanArrival(page);
 
   const L = await layout(page);
   await walkToTestBuilderDoor(page, L);
@@ -97,10 +107,13 @@ test("an explorer who skipped the card gets it at the door, and finishing it tak
 test("Esc closes the profile card and the explorer stays outside", async ({ page }) => {
   test.setTimeout(120_000);
   await signUpThroughGate(page, "escvisitor");
-  const card = page.getByRole("dialog", { name: "Finish your profile" });
+  await expect(page.getByTestId("arrival-loading")).toHaveCount(0, { timeout: 60_000 });
+  const card = await openCardFromChip(page);
   await expect(card.getByLabel("Display name")).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(card).toHaveCount(0);
+  // Not now is not never: the chip stays to reopen the card.
+  await expect(page.getByTestId("name-chip")).toBeVisible();
   expect(await level(page)).toBe("explore");
   await expect.poll(() => placeOf(page)).toBe("plaza");
 });

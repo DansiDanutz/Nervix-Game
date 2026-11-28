@@ -27,8 +27,8 @@ async function saveProfile(name: string): Promise<{ refusal: NameRefusal | null;
 }
 
 /**
- * "Finish your profile": shown right after verification and again when an
- * explorer tries a door. Asks for the display name (checked like the server
+ * "Finish your profile": opened from the "Choose your name" chip (never over
+ * the arrival view) and when an explorer tries a door. Asks for the display name (checked like the server
  * does); the character look stays optional until the character creator (M2).
  * Focus starts in the name field and returns to where it was on close; Esc
  * closes it like the other panels.

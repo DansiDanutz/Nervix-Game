@@ -25,7 +25,8 @@ import { useWorldDirectory } from "./world/useWorldDirectory";
 import { houseSnapshot } from "./world/useHouseSnapshot";
 import { ProfileCard } from "./ui/ProfileCard";
 import { useProfilePrompt } from "./profile/useProfilePrompt";
-import { canEnterBusinesses, needsProfile } from "./profile/access";
+import { canEnterBusinesses, needsProfile, showsNameChip } from "./profile/access";
+import { NameChip } from "./ui/NameChip";
 import { ArrivalLoader } from "./loading/ArrivalLoader";
 import { arrivalGlbUrl, downloadSettled, markArrivalFailed, markArrivalPrepared, startArrivalLoad, useArrivalLoad } from "./loading/arrivalStore";
 import { useQuality } from "./render/qualityStore";
@@ -34,15 +35,18 @@ const loadSceneView = () => import("./scene/SceneView");
 const SceneView = lazy(loadSceneView);
 const ArrivalPreload = lazy(() => import("./loading/ArrivalPreload"));
 
-/** Walking this far from the arrival spawn ends the arrival shot (quest card opens). */
+/** Walking this far from the arrival spawn ends the arrival shot (quest card and name chip appear). */
 const EXPLORE_DISTANCE = 1.0;
 const SIGN_IN_REQUIRED = "Sign in to step inside businesses.";
 const NO_SESSION: Session = { userId: "", displayName: "", role: "player", demo: true };
 
 export function App() {
   const [entered, setEntered] = useState(false);
-  const { session, setSession, propertyId, status, quest, setQuest } = useWorldSession(() => setEntered(true));
   const profile = useProfilePrompt();
+  const { session, setSession, propertyId, status, quest, setQuest } = useWorldSession(() => {
+    setEntered(true);
+    void profile.checkAfterSignIn();
+  });
   const arrivalLoad = useArrivalLoad();
   const [markers, setMarkers] = useState<Marker[]>([]);
   const [nearby, setNearby] = useState<Marker | null>(null);
@@ -119,12 +123,13 @@ export function App() {
     },
     [layout, place, profile.askForDoor],
   );
-  const { prompt: profilePrompt, close: closeProfile } = profile;
+  const { prompt: profilePrompt, named: profileNamed } = profile;
   const onProfileDone = useCallback((displayName: string) => {
-    closeProfile();
+    profileNamed();
     setSession((s) => (s ? { ...s, displayName } : s));
     if (profilePrompt?.next) void go(profilePrompt.next);
-  }, [closeProfile, setSession, profilePrompt, go]);
+  }, [profileNamed, setSession, profilePrompt, go]);
+  const nameChip = showsNameChip({ needsName: profile.needsName, arrivalShotOver: exploring, cardOpen: profilePrompt !== null });
 
   const activate = useCallback((t: Target | null) => {
     if (t) void go(destinationOf(t, place));
@@ -149,17 +154,17 @@ export function App() {
     openGuide: () => setShowGuide(true),
     onSignedIn: (s) => {
       setSession(s);
-      void profile.askAfterSignIn();
+      void profile.checkAfterSignIn();
       void api.progress(s.userId).then((r) => setQuest(r.progress));
     },
-  }), [session, propertyId, entered, showGuide, setSession, setQuest, profile.askAfterSignIn]);
+  }), [session, propertyId, entered, showGuide, setSession, setQuest, profile.checkAfterSignIn]);
   const arrivalExpected = !!layout?.plaza;
 
   return (
     <div className="app">
       {/* CT5: always mounted, so the live region exists before the first announcement ("Enter OpenPoker"). */}
       <A11yLayer place={place} target={target} />
-      {!entered && <AccessGate onEnter={() => { setEntered(true); void profile.askAfterSignIn(); }} />}
+      {!entered && <AccessGate onEnter={() => { setEntered(true); void profile.checkAfterSignIn(); }} />}
       {/* Parses the downloaded square into the loader cache the scene reads, even behind the gate. */}
       {layout?.plaza && arrivalLoad.phase === "preparing" && <Suspense fallback={null}>
         <ArrivalPreload url={arrivalGlbUrl(layout.plaza)} onReady={markArrivalPrepared} onError={markArrivalFailed} />
@@ -190,7 +195,7 @@ export function App() {
       <ArrivalLoader active={entered && arrivalExpected && place.kind === "plaza"} />
       {entered && profilePrompt && (
         <ProfileCard key={`${profilePrompt.reason}:${placeKey(profilePrompt.next ?? PLAZA)}`} reason={profilePrompt.reason}
-          onDone={onProfileDone} onDismiss={closeProfile} />
+          onDone={onProfileDone} onDismiss={profile.close} />
       )}
       {interior && <InteriorCatalog door={interior} onHouse={houseSnapshot.set} />}
       {entered && <InteriorPanelHost ctx={shellCtx} />}
@@ -227,6 +232,7 @@ export function App() {
         )}
         {authError && <div className="app__notice">{authError}</div>}
         <PanelHost registry={sidePanels} ctx={shellCtx} />
+        {entered && nameChip && place.kind === "plaza" && <NameChip onOpen={profile.askForName} />}
         {/* G toggles the guide even while the menu is closed. */}
         {entered && showGuide && <GuidePanel markers={districtMarkers} onClose={() => setShowGuide(false)} />}
       </div>

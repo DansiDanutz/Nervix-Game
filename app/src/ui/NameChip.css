@@ -1,0 +1,26 @@
+.name-chip {
+  align-self: flex-end;
+  min-height: 44px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 999px;
+  background: #fffdf8;
+  color: var(--plum);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  box-shadow: 0 4px 14px rgba(43, 33, 24, 0.2);
+  cursor: pointer;
+}
+
+.name-chip:focus-visible {
+  outline: 2px solid var(--plum);
+  outline-offset: 2px;
+}
+
+/* Phones: the side column sits at the bottom; the chip stays above the Menu button. */
+@media (max-width: 900px) {
+  .name-chip {
+    order: -1;
+  }
+}

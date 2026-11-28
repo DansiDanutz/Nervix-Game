@@ -30,3 +30,42 @@ export async function holdRequests(page: Page, pattern: string, all: boolean) {
   });
   return () => release();
 }
+
+/** Arrival-shot length in App.tsx (EXPLORE_DISTANCE) plus headroom, in metres. */
+const OFF_SPAWN_M = 1.5;
+const STEP_MS = 50;
+const MAX_STEPS = 80;
+
+/**
+ * Ends the arrival shot by walking forward off the spawn; the "Choose your name"
+ * chip then appears for an explorer. Reads only the DEV position probe.
+ */
+export async function walkOffSpawn(page: Page) {
+  const probe = () => page.evaluate(() => (window as unknown as { __nervixPlayer?: { x: number; z: number } }).__nervixPlayer ?? null);
+  await expect.poll(probe, { timeout: 30_000 }).not.toBeNull();
+  const start = (await probe())!;
+  await page.keyboard.down("w");
+  try {
+    for (let i = 0; i < MAX_STEPS; i++) {
+      await page.waitForTimeout(STEP_MS);
+      const now = (await probe())!;
+      if (Math.hypot(now.x - start.x, now.z - start.z) > OFF_SPAWN_M) return;
+    }
+    throw new Error("the player never walked off the spawn");
+  } finally {
+    await page.keyboard.up("w");
+  }
+}
+
+/** Walks off the spawn and opens the welcome card from the chip; returns the card. */
+export async function openCardFromChip(page: Page) {
+  const chip = page.getByTestId("name-chip");
+  await expect(chip).toHaveCount(0);
+  await walkOffSpawn(page);
+  await expect(chip).toBeVisible();
+  await chip.click();
+  await expect(chip).toHaveCount(0);
+  const card = page.getByRole("dialog", { name: "Finish your profile" });
+  await expect(card).toBeVisible();
+  return card;
+}

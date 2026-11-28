@@ -1,6 +1,6 @@
 import { test, expect } from "@playwright/test";
 import { layout, placeOf, walkToTestBuilderDoor } from "./helpers/walk";
-import { holdRequests, level, signUpThroughGate } from "./helpers/newVisitor";
+import { holdRequests, level, openCardFromChip, signUpThroughGate } from "./helpers/newVisitor";
 
 /**
  * The first visit's escape hatches: a hung arrival download (the stall deadline
@@ -17,7 +17,8 @@ test("a hung arrival download offers Enter now, which mounts the scene with a st
   test.setTimeout(240_000);
   const release = await holdRequests(page, ARRIVAL_GLB, true);
   await signUpThroughGate(page, "slowvisitor");
-  await page.getByRole("dialog", { name: "Finish your profile" }).getByRole("button", { name: "Not now" }).click();
+  // Nothing covers the arrival: the profile card waits for the chip.
+  await expect(page.getByRole("dialog", { name: "Finish your profile" })).toHaveCount(0);
   const overlay = page.getByTestId("arrival-loading");
   await expect(overlay).toBeVisible();
   await expect(page.locator("canvas")).toHaveCount(0);
@@ -38,8 +39,8 @@ test("dismissing the card while its save is in flight keeps the explorer outside
   test.setTimeout(240_000);
   await signUpThroughGate(page, "cancelvisitor");
   const card = page.getByRole("dialog", { name: "Finish your profile" });
-  await card.getByRole("button", { name: "Not now" }).click();
   await expect(page.getByTestId("arrival-loading")).toHaveCount(0, { timeout: 60_000 });
+  await expect(card).toHaveCount(0);
 
   const L = await layout(page);
   await walkToTestBuilderDoor(page, L);
@@ -64,8 +65,8 @@ const PAD_TOP_FROM_BOTTOM = 172;
 test("on phones the card fits the screen and stays clear of the touch pad", async ({ page }) => {
   test.setTimeout(120_000);
   await signUpThroughGate(page, "phonevisitor");
-  const card = page.getByRole("dialog", { name: "Finish your profile" });
-  await expect(card).toBeVisible();
+  await expect(page.getByTestId("arrival-loading")).toHaveCount(0, { timeout: 60_000 });
+  const card = await openCardFromChip(page);
   for (const [width, height] of [[390, 844], [844, 390]]) {
     await page.setViewportSize({ width, height });
     const box = await card.boundingBox();

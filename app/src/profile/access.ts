@@ -14,3 +14,14 @@ export const needsProfile = (level: Level): boolean => level === "explore";
 
 /** POST /merchants/provision requires build; anyone else would only collect a 403. */
 export const canProvisionHouse = (level: Level): boolean => level === "build";
+
+/**
+ * The small "Choose your name" chip that offers the profile card to an explorer.
+ * It never shows in the arrival shot (the first untouched frame stays clean,
+ * AGENTS.md): only once the player has walked off the spawn, and never beside the open card.
+ */
+export const showsNameChip = ({ needsName, arrivalShotOver, cardOpen }: Readonly<{
+  needsName: boolean;
+  arrivalShotOver: boolean;
+  cardOpen: boolean;
+}>): boolean => needsName && arrivalShotOver && !cardOpen;
