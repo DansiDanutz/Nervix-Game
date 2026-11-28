@@ -39,7 +39,8 @@
  * (presence-chat-limits.mjs), then sent once to the sender's room as `say`; a
  * refused line gets `say-rejected` with a reason. Nothing is retained.
  *
- * Abuse bounds: small frames (maxPayload), a cap on open sockets, an Origin
+ * Abuse bounds: small frames (maxPayload), a cap on open sockets (and, when
+ * configured, per client address, plus a deadline to join), an Origin
  * allow-list on the upgrade, per-socket move/emote token buckets, and no
  * session lookup before a join. One bad frame can never take the process down.
  */
@@ -59,6 +60,7 @@ import { moderateSay, sayFrame } from "./presence-chat.mjs";
 import { createSayLimits } from "./presence-chat-limits.mjs";
 import { every, presenceOptions } from "./presence-config.mjs";
 import { createRooms } from "./presence-rooms.mjs";
+import { createAddressCounter, createJoinDeadline } from "./presence-admission.mjs";
 
 const HANDLE_BYTES = 6;
 const DEFAULT_EMOTE = "wave";
@@ -92,7 +94,7 @@ export function attachPresence(server, options = {}) {
   const {
     path, resolveSession, resolvePreset, resolvePrivacy, isKnownProperty, onError, maxPayload, maxConnections, roomCapacity,
     tickMs, heartbeatMs, maxBufferedBytes, clock, placeBounds, moveLimit, emoteLimit, placeLimit, maxQueue,
-    sayLimit, sayUserLimit, sayAddressLimit, sessionRecheckMs, allowedOrigins,
+    sayLimit, sayUserLimit, sayAddressLimit, sessionRecheckMs, allowedOrigins, maxPerAddress, joinDeadlineMs,
   } = presenceOptions(options);
 
   const verifyClient = ({ req }, done) => (originAllowed(req, allowedOrigins) ? done(true) : done(false, HTTP_FORBIDDEN));
@@ -102,6 +104,8 @@ export function attachPresence(server, options = {}) {
   const validatePlace = createPlaceValidator({ isKnownProperty, onError, now: clock.now });
   const batch = createRoomBatcher();
   const liveness = createLiveness();
+  const perAddress = createAddressCounter(maxPerAddress);
+  const joinDeadline = createJoinDeadline(joinDeadlineMs);
   const sharedSays = createSayLimits({ perUser: sayUserLimit, perAddress: sayAddressLimit }, clock.now);
   const { roomOf, roomSize, broadcastRoom, flush } = createRooms({ players, batch, publicView, maxBufferedBytes });
 
@@ -123,9 +127,18 @@ export function attachPresence(server, options = {}) {
     }
   });
   const stopHeartbeat = heartbeatMs > 0 ? every(clock, heartbeatMs, heartbeat) : () => {};
+  /** Closes sockets that opened but never joined within the deadline (idle sockets would hold capacity). */
+  const sweepUnjoined = () => {
+    for (const ws of joinDeadline.overdue(clock.now(), (s) => players.has(s))) {
+      joinDeadline.forget(ws);
+      ws.close(CLOSE_POLICY_VIOLATION, "join timeout");
+    }
+  };
+  const stopDeadline = joinDeadline.enabled ? every(clock, Math.max(1, Math.floor(joinDeadlineMs / 2)), sweepUnjoined) : () => {};
   const stopTimers = () => {
     stopTick();
     stopHeartbeat();
+    stopDeadline();
   };
   wss.on("close", stopTimers);
   server.on?.("close", stopTimers);
@@ -181,13 +194,15 @@ export function attachPresence(server, options = {}) {
 
   wss.on("connection", (ws, req) => {
     if (wss.clients.size > maxConnections) return ws.close(CLOSE_TRY_AGAIN_LATER, "server busy");
+    const address = clientAddress(req); // socket address; the proxy-set hop only from loopback
+    if (!perAddress.admit(address)) return ws.close(CLOSE_TRY_AGAIN_LATER, "too many connections from this address");
+    joinDeadline.opened(ws, clock.now());
 
     const moves = createTokenBucket(moveLimit, clock.now);
     const emotes = createTokenBucket(emoteLimit, clock.now);
     const says = createTokenBucket(sayLimit, clock.now);
     const placeChanges = createTokenBucket(placeLimit, clock.now);
     const joins = createTokenBucket(placeLimit, clock.now);
-    const address = clientAddress(req); // socket address; the proxy-set hop only from loopback
     let identity = null; // resolved once, on the first join
     let stopWatch = () => {};
 
@@ -343,9 +358,13 @@ export function attachPresence(server, options = {}) {
       }
     });
 
+    let released = false;
     const gone = () => {
       stopWatch();
       leave(ws);
+      joinDeadline.forget(ws);
+      if (!released) perAddress.release(address);
+      released = true;
     };
     ws.on("close", gone);
     ws.on("error", gone);

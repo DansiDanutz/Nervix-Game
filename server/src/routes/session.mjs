@@ -5,7 +5,9 @@
  * route here: POST /session never writes and ignores the body's userId; signup
  * creates only fresh `usr_pub_` explorer accounts and never claims an existing
  * or reserved (.invalid) email; login and verify serve only those accounts; and
- * all three auth routes are rate limited per client and, for verify, per email.
+ * all three auth routes are rate limited per client and, for verify, per email
+ * (valid emails only). A request the proxy did not attribute to a client fails
+ * closed (503 client_unattributed).
  */
 
 import { createHash, randomBytes } from "node:crypto";
@@ -14,14 +16,15 @@ import { newCodeRecord, verifyCode, normalizeEmail, isValidEmail } from "../auth
 import { cookie } from "./http.mjs";
 import { resolveUser } from "./guards.mjs";
 import { validateDisplayName } from "../display-name.mjs";
-import { clientKey, createClientLimiter } from "../client-limiter.mjs";
+import { AccessError } from "../entitlement.mjs";
+import { clientKey, createClientLimiter, isLoopbackAddress } from "../client-limiter.mjs";
 import { PUBLIC_USER_PREFIX, isPublicAccount, isReservedEmail } from "../public-demo.mjs";
 
 const SESSION_DAYS = 7;
 const DAY_MS = 86400000;
 const SESSION_MAX_AGE_S = 604800;
 const USER_HASH_CHARS = 12;
-const PUBLIC_USER_HASH_CHARS = 16;
+const PUBLIC_USER_ID_BYTES = 8;
 const GUEST_ID_BYTES = 6;
 const UNIQUE_VIOLATION = "23505";
 const PER_MINUTE = 1 / 60;
@@ -59,7 +62,8 @@ function createAuthLimits(now) {
 async function createPublicAccount(store, email, displayName) {
   if (isReservedEmail(email)) return { error: "invalid_email" };
   if (await store.findUserByEmail(email)) return { error: "email_taken" };
-  const userId = `${PUBLIC_USER_PREFIX}${emailHash(email).slice(0, PUBLIC_USER_HASH_CHARS)}`;
+  // Random, not derived from the email: an id that leaks reveals nothing about its address.
+  const userId = `${PUBLIC_USER_PREFIX}${randomBytes(PUBLIC_USER_ID_BYTES).toString("hex")}`;
   try {
     await store.createUser({ id: userId, email, displayName, verified: false });
   } catch (error) {
@@ -74,6 +78,18 @@ async function createPublicAccount(store, email, displayName) {
 export function createSessionRoutes(ctx) {
   const { db, publicDemo = false } = ctx;
   const limits = publicDemo ? createAuthLimits(ctx.clock?.now ?? Date.now) : null;
+
+  /**
+   * The client key for an auth limit. In the public demo a loopback key means
+   * the proxy could not attribute the request to a client (no X-Forwarded-For
+   * from tailscaled); sign-in then fails closed instead of every visitor
+   * sharing one budget.
+   */
+  const authKey = (params) => {
+    const key = clientKey(params);
+    if (publicDemo && isLoopbackAddress(key)) throw new AccessError("sign-in is unavailable: client address unknown", "client_unattributed");
+    return key;
+  };
 
   /** Stores a new code for `email`; returns it only when no email provider is configured. */
   async function issueCode(email) {
@@ -102,7 +118,7 @@ export function createSessionRoutes(ctx) {
     },
 
     "POST /auth/signup": async (body, params) => {
-      limits?.signup(clientKey(params));
+      limits?.signup(authKey(params));
       if (!db.store) return { error: "identity_requires_database" };
       const email = normalizeEmail(body.email);
       if (!isValidEmail(email)) return { error: "invalid_email" };
@@ -120,7 +136,7 @@ export function createSessionRoutes(ctx) {
     },
 
     "POST /auth/login": async (body, params) => {
-      limits?.login(clientKey(params));
+      limits?.login(authKey(params));
       if (!db.store) return { error: "identity_requires_database" };
       const email = normalizeEmail(body.email);
       const user = await db.store.findUserByEmail(email);
@@ -131,7 +147,9 @@ export function createSessionRoutes(ctx) {
 
     "POST /auth/verify": async (body, params) => {
       const email = normalizeEmail(body.email);
-      limits?.verify(clientKey(params));
+      limits?.verify(authKey(params));
+      // Only a valid, length-capped email becomes a per-email limiter key.
+      if (!isValidEmail(email)) return { error: "invalid_email" };
       limits?.verifyEmail(email);
       if (!db.store) return { error: "identity_requires_database" };
       if (publicDemo && !isPublicAccount(await db.store.findUserByEmail(email))) return { error: "no_such_user" };

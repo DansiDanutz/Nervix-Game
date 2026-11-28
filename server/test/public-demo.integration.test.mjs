@@ -52,7 +52,8 @@ async function startDemoApi(port) {
 }
 
 async function call(method, path, { body, cookie } = {}) {
-  const headers = { "content-type": "application/json" };
+  // As tailscaled does: the proxy attributes the request to this client address.
+  const headers = { "content-type": "application/json", "x-forwarded-for": "203.0.113.50" };
   if (cookie) headers.cookie = `nervix_session=${cookie}`;
   const res = await fetch(`${base}/api${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
   return { status: res.status, body: await res.json(), setCookie: res.headers.get("set-cookie") };

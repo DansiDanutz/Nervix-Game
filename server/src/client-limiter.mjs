@@ -12,10 +12,13 @@ import { isIP } from "node:net";
 import { AccessError } from "./entitlement.mjs";
 import { createTokenBucket } from "./presence-transport.mjs";
 
-/** Bound on tracked keys; the table starts over when it fills. */
+/** Bound on tracked keys; a full table evicts its least recently used key. */
 export const MAX_TRACKED_CLIENTS = 1000;
 
 const LOOPBACK = new Set(["127.0.0.1", "::1", "::ffff:127.0.0.1"]);
+
+/** Is this a loopback address (a request the proxy could not attribute to a client)? */
+export const isLoopbackAddress = (address) => LOOPBACK.has(address);
 
 /** The address a request is counted under (see the module comment). */
 export function clientAddress(req) {
@@ -31,10 +34,12 @@ export const clientKey = (params) => clientAddress(params?.req);
 
 /** (key) => void, throwing a 429 AccessError (cap_reached) once `key` has spent its token bucket. */
 export function createClientLimiter(rate, now = Date.now, message = "too many requests, retry shortly") {
-  let buckets = new Map();
+  const buckets = new Map(); // insertion order = recency: a used key is moved to the end
   return (key) => {
-    if (!buckets.has(key) && buckets.size >= MAX_TRACKED_CLIENTS) buckets = new Map();
-    if (!buckets.has(key)) buckets.set(key, createTokenBucket(rate, now));
-    if (!buckets.get(key).take()) throw new AccessError(message, "cap_reached");
+    const bucket = buckets.get(key) ?? createTokenBucket(rate, now);
+    buckets.delete(key);
+    if (buckets.size >= MAX_TRACKED_CLIENTS) buckets.delete(buckets.keys().next().value);
+    buckets.set(key, bucket);
+    if (!bucket.take()) throw new AccessError(message, "cap_reached");
   };
 }

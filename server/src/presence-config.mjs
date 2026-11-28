@@ -68,5 +68,7 @@ export function presenceOptions(options = {}, env = process.env) {
     sayAddressLimit: pick("sayAddressLimit", DEFAULT_SAY_ADDRESS_LIMIT),
     sessionRecheckMs: pick("sessionRecheckMs", DEFAULT_SESSION_RECHECK_MS),
     allowedOrigins: pick("allowedOrigins", parseOrigins(env.PRESENCE_ALLOWED_ORIGINS)),
+    maxPerAddress: pick("maxPerAddress", Infinity),
+    joinDeadlineMs: pick("joinDeadlineMs", 0),
   });
 }

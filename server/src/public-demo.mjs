@@ -17,6 +17,8 @@ export const PUBLIC_USER_PREFIX = "usr_pub_";
 export const FIXTURE_SESSION_PREFIX = "sess_fixture";
 export const DEMO_DB_MARKER = "demo";
 export const PUBLIC_DEMO_HOST = "127.0.0.1";
+/** Presence bounds for the public demo: open sockets per client address, and how long a socket may stay unjoined. */
+export const PUBLIC_DEMO_PRESENCE = Object.freeze({ maxPerAddress: 8, joinDeadlineMs: 10_000 });
 
 const ON_VALUES = Object.freeze(["1", "true", "on"]);
 /** Variables that must be unset (or empty): paid providers, live payments and the test subscriber override. */

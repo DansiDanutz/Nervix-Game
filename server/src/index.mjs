@@ -16,7 +16,7 @@ import { presenceSessionResolver } from "./routes/presence.mjs";
 import { presenceStoreResolvers } from "./presence-resolvers.mjs";
 import { createRoutes } from "./routes/index.mjs";
 import { createRequestHandler } from "./routes/dispatch.mjs";
-import { assertPublicDemoEnv, PUBLIC_DEMO_HOST } from "./public-demo.mjs";
+import { assertPublicDemoEnv, PUBLIC_DEMO_HOST, PUBLIC_DEMO_PRESENCE } from "./public-demo.mjs";
 
 const DEFAULT_PORT = 8787;
 const PORT = Number(process.env.PORT ?? DEFAULT_PORT);
@@ -32,10 +32,17 @@ try {
 // The public demo is reached only through the local proxy (scripts/deploy/serve.mjs), never directly.
 const HOST = publicDemo ? PUBLIC_DEMO_HOST : undefined;
 
+// A stray rejected promise is logged, never fatal: one bad request must not take the API down.
+process.on("unhandledRejection", (reason) => console.error(`unhandled rejection: ${reason?.stack ?? reason}`));
+
 const ctx = createContext();
 const server = http.createServer(createRequestHandler(createRoutes(ctx)));
 
-attachPresence(server, { resolveSession: presenceSessionResolver(ctx), ...presenceStoreResolvers(ctx) });
+attachPresence(server, {
+  resolveSession: presenceSessionResolver(ctx),
+  ...presenceStoreResolvers(ctx),
+  ...(publicDemo ? PUBLIC_DEMO_PRESENCE : {}),
+});
 
 async function boot() {
   const { db } = ctx;
