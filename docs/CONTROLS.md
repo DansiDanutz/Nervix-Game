@@ -6,6 +6,8 @@ plus the touch pad). Tuning values are named constants in
 pure functions in `app/src/input/keys.ts`. Unit tests: `app/src/input/*.test.ts`.
 E2E: `app/e2e/controls.spec.ts`.
 
+Scroll down over the world to pull the camera back; scroll up or spread two fingers to move closer. Double-click or Z resets. Each new place starts at normal zoom. R still turns right. Details: [Camera zoom](#camera-zoom-ct6).
+
 ## Keyboard
 
 | Key | Action | Notes |
@@ -33,7 +35,7 @@ E2E: `app/e2e/controls.spec.ts`.
   while ⌘ is held). A key held into a text field still releases.
 - **Modifiers**: ⌘/Ctrl/Alt + a shell key (E, Enter, Esc, G) does nothing, so
   browser shortcuts never walk through a door.
-- A frame step is capped at 0.05 s (`MAX_FRAME_DELTA`), so a stall never teleports the player.
+- Input changes are timed between render frames. Movement is collision-checked in steps of at most 0.05 s (`MAX_FRAME_DELTA`), with at most 0.25 s of catch-up after a stall. Blur, Meta, a hidden tab or cancelled pad input stops coasting.
 
 ### Hookup status
 
@@ -50,7 +52,7 @@ typing filter and the no-stuck-keys rules for movement are already live.
 |---|---|---|
 | Drag on the world (any button) | Orbit the camera: horizontal turns, vertical pitches | 0.005 rad per px; dragging right turns right; pitch clamped |
 | Click a door (press and release within 6 px) | Enter that door | `CLICK_MAX_TRAVEL_PX` |
-| Wheel over the world | Zoom the camera: down moves out, up moves in | 0.2 levels per 100 px notch (`WHEEL_ZOOM_PER_PX`), level 0.35–3.5; page scroll elsewhere is untouched |
+| Wheel over the world | Zoom the camera: down moves out, up moves in | Multiplicative: a 100 px notch scales the level by e^0.2 ≈ 1.22 (`WHEEL_ZOOM_PER_PX`), level 0.35–3.5; page scroll elsewhere is untouched |
 | Double-click the world | Reset the zoom | |
 
 ### Camera zoom (CT6)
@@ -61,10 +63,12 @@ and, outdoors, tilts it up (`ZOOM_PITCH_LIFT`); above level 1.6
 taken as roofline-tall (`AERIAL_ROOF_Y`, 9.5 m), so the boom passes over a roof
 only once it is really above it and is still pulled in before a facade. Indoors the walls always pull the boom in. The zoom eases
 (`ZOOM_EASE_RATE`) unless reduced motion is on, and resets to 1 on Z, on a
-double-click and in every new place. Code: `app/src/input/zoom.ts`,
-`app/src/input/useZoom.ts`, `app/src/input/pinchZoom.ts`,
-`app/src/player/zoomRig.ts`, `app/src/ui/ZoomResetHandler.tsx`. E2E:
-`app/e2e/zoom.spec.ts`.
+double-click and in every new place. The level belongs to the place's canvas
+(`bindZoom`), not the document: the keyed per-place canvas remounts the player
+controller, so a new place starts at level 1 with no shared store to reset.
+Code: `app/src/input/zoom.ts`, `app/src/input/pinchZoom.ts`,
+`app/src/player/zoomRig.ts`. E2E: `app/e2e/zoom.spec.ts`,
+`app/e2e/zoom-gestures.spec.ts`.
 
 A press is either a drag or a click, never both: the look-drag threshold
 (`LOOK_DRAG_THRESHOLD_PX`) equals the door click guard and a unit test keeps

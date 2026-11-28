@@ -4,11 +4,11 @@ import * as THREE from "three";
 import type { Marker } from "../scene/CityScene";
 import { touch, touchPad, withTouch } from "../net/input";
 import { useDragLook } from "../input/useDragLook";
-import { useHeldKeys } from "../input/useHeldKeys";
+import { bindHeldKeys, EMPTY_KEYS, isZoomResetKey } from "../input/keys";
+import { bindPinchZoom } from "../input/pinchZoom";
 import { bindPointerLockLook } from "../input/pointerLockLook";
-import { driveFrom, frameDelta, STILL, stepVelocity, targetSpeed, turnYaw, type Velocity } from "../input/movement";
-import { useZoomInput } from "../input/useZoom";
-import { lerpZoom, zoom } from "../input/zoom";
+import { clipVelocity, driveClock, driveFrom, frameDelta, STILL, targetSpeed, travelStep, turnYaw, type Velocity } from "../input/movement";
+import { bindZoom, DEFAULT_ZOOM, lerpZoom } from "../input/zoom";
 import { scaleLook } from "../ui/controlSettingsModel";
 import { controlSettingsStore, useControlSettings, useReducedMotion } from "../ui/useControlSettings";
 import { LocalAvatar } from "./LocalAvatar";
@@ -17,6 +17,7 @@ import { playerState } from "./playerState";
 import { zoomedRig } from "./zoomRig";
 
 const INTERACT_DISTANCE = 2.6;
+const ZOOM_INPUTS = Object.freeze({ isResetKey: isZoomResetKey, bindPinch: bindPinchZoom });
 const PLAYER_RADIUS = 0.35;
 const LOOK_SENSITIVITY = 0.005;
 
@@ -58,34 +59,49 @@ export function PlayerController({
 }: PlayerControllerProps) {
   const group = useRef<THREE.Group>(null);
   const look = useRef<Look>({ yaw: spawn.yaw ?? 0, pitch: interior ? VIEW.interior.pitch : VIEW.exterior.pitch });
-  // Exposed for tests: the arrival view must be pedestrian height and level.
-  if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).__nervixView = { exterior: VIEW.exterior, interior: VIEW.interior };
-  const { camera, gl } = useThree();
   const [nearbyId, setNearbyId] = useState<string | null>(null);
   const lastSent = useRef(0);
   const appliedTeleport = useRef(0);
   const lastPos = useRef(0);
   const snapped = useRef(false);
   const velocity = useRef<Velocity>(STILL);
-  // The eased zoom the camera shows; snapped to the stored level on the first frame.
-  const shownZoom = useRef(Number.NaN);
+  // The zoom level this place's canvas asked for, and the eased zoom the camera shows.
+  const requestedZoom = useRef(DEFAULT_ZOOM);
+  const shownZoom = useRef(DEFAULT_ZOOM);
   const onNearbyRef = useRef(onNearby);
   onNearbyRef.current = onNearby;
+
+  // Exposed for tests: the arrival view must be pedestrian height and level.
+  if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).__nervixView = { exterior: VIEW.exterior, interior: VIEW.interior };
+
+  const { camera, gl } = useThree();
+
+  // CT6: wheel, pinch, double-click and Z zoom, owned by this place's canvas: a new place starts at level 1.
+  useEffect(() => bindZoom(gl.domElement, window, (level) => { requestedZoom.current = level; }, ZOOM_INPUTS), [gl]);
 
   // A nearby prompt belongs to this place only: clear it when the place (canvas) goes away.
   useEffect(() => () => onNearbyRef.current(null), []);
 
   // Movement keys (one typing filter, cleared on blur, hidden tab and Meta) and drag-to-orbit.
-  const keys = useHeldKeys();
+  const clock = useRef<ReturnType<typeof driveClock> | null>(null);
+  useEffect(() => {
+    const keys = { current: EMPTY_KEYS };
+    const read = () => withTouch(driveFrom(keys.current, touch), touchPad.get());
+    const timeline = driveClock(read(), performance.now());
+    clock.current = timeline;
+    const changed = (cancelled: boolean) => timeline.change(performance.now(), read(), cancelled);
+    const unbind = bindHeldKeys(window, document, keys, changed);
+    const unsubscribe = touchPad.subscribe(changed);
+    return () => { unbind(); unsubscribe(); clock.current = null; };
+  }, []);
   useDragLook(gl.domElement, (dx, dy) => {
     look.current = settledLook(look.current, dx, dy);
   });
-  // CT6: wheel, pinch and double-click zoom on this canvas (Z and place changes reset in ZoomResetHandler).
-  useZoomInput(gl.domElement);
   // CT5: optional pointer lock (a local preference), camera boom pull-in and reduced motion.
   const settings = useControlSettings();
   const reducedMotion = useReducedMotion();
   const boom = useRef(Number.NaN);
+
   useEffect(() => {
     if (!settings.pointerLock) return undefined;
     return bindPointerLockLook(gl.domElement, document, (dx, dy) => {
@@ -96,57 +112,64 @@ export function PlayerController({
   useFrame((_, rawDelta) => {
     const g = group.current;
     if (!g) return;
+
     const delta = frameDelta(rawDelta);
     if (teleportTo && teleportTo.key !== appliedTeleport.current) {
       appliedTeleport.current = teleportTo.key;
+      // A doorway or fast-travel arrival starts a new movement and camera frame.
+      velocity.current = STILL;
+      boom.current = Number.NaN;
+      snapped.current = false;
       g.position.set(teleportTo.x, 0, teleportTo.z);
       if (teleportTo.yaw !== undefined) look.current = { ...look.current, yaw: teleportTo.yaw };
-      velocity.current = STILL;
     }
-    const drive = withTouch(driveFrom(keys.current, touch), touchPad.get());
-    if (drive.turn !== 0) look.current = { ...look.current, yaw: turnYaw(look.current.yaw, drive.turn, delta) };
-    // CT6: the velocity eases toward the held direction (soft start, quick stop).
-    const dir = moveVector(drive.forward, drive.strafe, look.current.yaw);
-    const speed = targetSpeed(drive);
-    velocity.current = stepVelocity(velocity.current, { x: dir.x * speed, z: dir.z * speed }, delta);
-    const vel = velocity.current;
 
-    if (vel.x !== 0 || vel.z !== 0) {
+    // CT6 smooth walking, timed between input changes (driveClock) and collision-checked in short steps.
+    const startX = g.position.x, startZ = g.position.z;
+    clock.current?.advance(performance.now(), (drive, dt) => {
+      if (drive.turn !== 0) look.current = { ...look.current, yaw: turnYaw(look.current.yaw, drive.turn, dt) };
+      const dir = moveVector(drive.forward, drive.strafe, look.current.yaw);
+      const speed = targetSpeed(drive);
+      const step = travelStep(velocity.current, { x: dir.x * speed, z: dir.z * speed }, dt);
+      if (step.dx === 0 && step.dz === 0) {
+        velocity.current = step.velocity;
+        return;
+      }
       const from = { x: g.position.x, z: g.position.z };
-      const next = resolveMove(from, { x: from.x + vel.x * delta, z: from.z + vel.z * delta }, obstacles, PLAYER_RADIUS, bounds);
-      // A wall stops the push into it: carry on with the velocity actually travelled.
-      if (delta > 0) velocity.current = { x: (next.x - from.x) / delta, z: (next.z - from.z) / delta };
+      const next = resolveMove(from, { x: from.x + step.dx, z: from.z + step.dz }, obstacles, PLAYER_RADIUS, bounds);
+      // A wall stops the push into it: no banked speed lurches the player on when the wall ends.
+      velocity.current = clipVelocity(step.velocity, step, { dx: next.x - from.x, dz: next.z - from.z });
+      // No g.rotation.y here: the skinned avatar turns itself toward travel (LocalAvatar).
       g.position.x = next.x;
       g.position.z = next.z;
-      // No g.rotation.y here: the skinned avatar turns itself toward travel (LocalAvatar).
-      const now = performance.now();
-      if (onMove && now - lastSent.current > 150) {
-        lastSent.current = now;
-        onMove(g.position.x, g.position.z);
-      }
+    }, () => { velocity.current = STILL; });
+
+    const now = performance.now();
+    if (onMove && now - lastSent.current > 150 && (g.position.x !== startX || g.position.z !== startZ)) {
+      lastSent.current = now;
+      onMove(g.position.x, g.position.z);
     }
     // Read-only player state for presence and the scene: the look yaw (forward = (-sin, -cos)).
     playerState.publish({ x: g.position.x, z: g.position.z, yaw: look.current.yaw, tMs: performance.now() });
 
     // CT6 zoom: level 1 is exactly the judged camera; further out the boom lifts and, outdoors, goes aerial.
-    const zoomTarget = zoom.get().level;
+    const zoomTarget = requestedZoom.current;
     shownZoom.current = snapped.current ? lerpZoom(shownZoom.current, zoomTarget, delta, undefined, reducedMotion) : zoomTarget;
     const rig = zoomedRig(interior ? VIEW.interior : VIEW.exterior, look.current, cameraBlockers, shownZoom.current, interior);
-    // Over the right shoulder so the avatar never covers the centre of the view; pulled in before a wall.
+    // Over the right shoulder so the avatar never covers the centre of the view; pulled in before a wall or, aerial, a roof.
     const frame = pulledInCamera({
       at: { x: g.position.x, z: g.position.z }, look: rig.look, view: rig.view,
       blockers: rig.blockers, boom: boom.current, delta, reducedMotion,
     });
     boom.current = frame.boom;
+
     const target = new THREE.Vector3(frame.camera.x, frame.camera.y, frame.camera.z);
-    // The first frame is already the settled arrival view: no swoop from a default camera.
     if (!snapped.current) {
       camera.position.copy(target);
       snapped.current = true;
     } else {
       camera.position.lerp(target, frame.alpha);
     }
-    // Look past the player's shoulder toward where they face, at eye height.
     camera.lookAt(frame.target.x, frame.target.y, frame.target.z);
 
     if (import.meta.env.DEV) {
@@ -157,6 +180,7 @@ export function PlayerController({
         zoom: zoomTarget, shownZoom: +shownZoom.current.toFixed(3),
       };
     }
+
     const nowPos = performance.now();
     if (onPosition && nowPos - lastPos.current > 120) {
       lastPos.current = nowPos;

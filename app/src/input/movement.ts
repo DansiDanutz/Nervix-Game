@@ -17,8 +17,8 @@ export const MAX_FRAME_DELTA = 0.05;
  * rate (1/s) while speeding up or turning, so a step starts soft and never jumps.
  */
 export const ACCELERATION = 9;
-/** Faster rate (1/s) while slowing down: a released key stops within ~0.25 m. */
-export const DECELERATION = 18;
+/** Faster rate (1/s) once input is released: the player stops within ~0.25 m and can reverse precisely. */
+export const DECELERATION = 2 * ACCELERATION;
 /** Below this speed (m/s) with no input the player is stopped, so the ease never trails on. */
 export const STOP_SPEED = 0.05;
 
@@ -87,10 +87,73 @@ export function blendVelocity(current: Velocity, target: Velocity, rate: number,
   return Object.freeze({ x: current.x + (target.x - current.x) * k, z: current.z + (target.z - current.z) * k });
 }
 
-/** One frame of smooth walking: accelerate toward a faster target, brake harder toward a slower one, then stop. */
-export function stepVelocity(current: Velocity, target: Velocity, delta: number): Velocity {
-  const slowing = Math.hypot(target.x, target.z) < Math.hypot(current.x, current.z);
-  const next = blendVelocity(current, target, slowing ? DECELERATION : ACCELERATION, delta);
+export interface TravelStep {
+  readonly velocity: Velocity;
+  readonly dx: number;
+  readonly dz: number;
+}
+
+/**
+ * One step of smooth walking: the exact integral of the exponential velocity
+ * ease, so the distance travelled is independent of how the time is split
+ * (render frames, input edges, collision steps). Accelerates at ACCELERATION,
+ * brakes at DECELERATION when input is released, then stops below STOP_SPEED.
+ */
+export function travelStep(current: Velocity, target: Velocity, dt: number): TravelStep {
   const idle = target.x === 0 && target.z === 0;
-  return idle && Math.hypot(next.x, next.z) < STOP_SPEED ? STILL : next;
+  const rate = idle ? DECELERATION : ACCELERATION;
+  const eased = blendVelocity(current, target, rate, dt);
+  const dx = target.x * dt + (current.x - eased.x) / rate;
+  const dz = target.z * dt + (current.z - eased.z) / rate;
+  const velocity = idle && Math.hypot(eased.x, eased.z) < STOP_SPEED ? STILL : eased;
+  return Object.freeze({ velocity, dx, dz });
+}
+
+/**
+ * Velocity after collision: an axis the wall blocked (moved less than asked)
+ * loses its speed, so pushing into a wall never banks speed that lurches the
+ * player on once the wall ends. Pure.
+ */
+export function clipVelocity(velocity: Velocity, intended: { dx: number; dz: number }, moved: { dx: number; dz: number }): Velocity {
+  const blocked = (want: number, got: number) => Math.abs(want - got) > 1e-9;
+  const x = blocked(intended.dx, moved.dx) ? 0 : velocity.x;
+  const z = blocked(intended.dz, moved.dz) ? 0 : velocity.z;
+  return x === velocity.x && z === velocity.z ? velocity : Object.freeze({ x, z });
+}
+
+/** Longest catch-up simulated after a stalled or suspended tab, milliseconds. */
+export const MAX_CATCH_UP_MS = 250;
+
+/** Split at input edges, not just render boundaries. Limit catch-up after a suspended tab. */
+export function driveClock(initial: Drive, now: number) {
+  let drive = initial, cursor = now;
+  const changes: { at: number; drive: Drive; cancel: boolean }[] = [];
+  return {
+    change(at: number, next: Drive, cancel: boolean) {
+      if (cancel) changes.length = 0; // Do not replay queued input across a focus/capture loss.
+      const prev = changes.at(-1)?.drive ?? drive;
+      if (cancel || prev.forward !== next.forward || prev.strafe !== next.strafe || prev.turn !== next.turn || prev.run !== next.run)
+        changes.push({ at, drive: next, cancel });
+    },
+    advance(end: number, step: (drive: Drive, dt: number) => void, stop: () => void) {
+      cursor = Math.max(cursor, end - MAX_CATCH_UP_MS);
+      const until = (at: number) => {
+        while (cursor < at) {
+          const ms = Math.min(at - cursor, MAX_FRAME_DELTA * 1000);
+          step(drive, ms / 1000);
+          cursor += ms;
+        }
+      };
+      for (const change of changes) {
+        if (change.cancel) {
+          // A lost input must not replay unrendered motion after focus/capture loss.
+          cursor = Math.max(cursor, change.at);
+          stop();
+        } else until(change.at);
+        drive = change.drive;
+      }
+      changes.length = 0;
+      until(end);
+    },
+  };
 }

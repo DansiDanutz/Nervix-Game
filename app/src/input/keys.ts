@@ -130,15 +130,19 @@ interface VisibilitySource extends EventTarget {
  * Wires held movement keys to a window and document: typing never adds keys;
  * window blur, a hidden tab and any Meta press clear them. Returns the unbind.
  */
-export function bindHeldKeys(win: EventTarget, doc: VisibilitySource, held: { current: HeldKeys }): () => void {
+export function bindHeldKeys(win: EventTarget, doc: VisibilitySource, held: { current: HeldKeys }, changed?: (cancelled: boolean) => void): () => void {
   const down = (e: Event) => {
-    held.current = pressKey(held.current, e as unknown as KeyEventLike);
+    const key = e as KeyboardEvent;
+    held.current = pressKey(held.current, key);
+    changed?.(key.metaKey || keyName(key) === META);
   };
   const up = (e: Event) => {
-    held.current = releaseKey(held.current, e as unknown as KeyEventLike);
+    held.current = releaseKey(held.current, e as KeyboardEvent);
+    changed?.(keyName(e as KeyboardEvent) === META);
   };
   const clear = () => {
     held.current = EMPTY_KEYS;
+    changed?.(true);
   };
   const onVisibility = () => {
     if (doc.visibilityState === "hidden") clear();

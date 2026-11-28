@@ -82,3 +82,25 @@ test("pinchSpan needs exactly two pointers", () => {
   assert.equal(pinchSpan(new Map([p(1, 0, 0), p(2, 3, 4)])), 5);
   assert.equal(pinchSpan(new Map([p(1, 0, 0), p(2, 3, 4), p(3, 9, 9)])), 0);
 });
+
+test("a third finger is ignored, so the pinch keeps going", () => {
+  const { el, win, scales } = setup();
+  el.dispatchEvent(pointer("pointerdown", 1, 0));
+  el.dispatchEvent(pointer("pointerdown", 2, 100));
+  el.dispatchEvent(pointer("pointerdown", 3, 500));
+  win.dispatchEvent(pointer("pointermove", 2, 200));
+  assert.deepEqual(scales, [2]);
+});
+
+test("mouse and pen pointers never pinch; window blur ends the gesture", () => {
+  const { el, win, scales } = setup();
+  el.dispatchEvent(Object.assign(pointer("pointerdown", 1, 0), { pointerType: "mouse" }));
+  el.dispatchEvent(Object.assign(pointer("pointerdown", 2, 100), { pointerType: "touch" }));
+  el.dispatchEvent(Object.assign(pointer("pointerdown", 3, 0), { pointerType: "pen" }));
+  win.dispatchEvent(pointer("pointermove", 2, 200));
+  assert.deepEqual(scales, []);
+  el.dispatchEvent(Object.assign(pointer("pointerdown", 4, 0), { pointerType: "touch" }));
+  win.dispatchEvent(new Event("blur"));
+  win.dispatchEvent(pointer("pointermove", 2, 400));
+  assert.deepEqual(scales, []);
+});

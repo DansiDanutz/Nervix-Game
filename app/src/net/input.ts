@@ -66,17 +66,17 @@ export function withTouch(drive: Drive, pad: TouchPad): Drive {
 // --- The store the pad writes and the controller reads ---------------------
 
 let current: TouchPad = EMPTY_PAD;
-const listeners = new Set<() => void>();
+const listeners = new Set<(cancelled: boolean) => void>();
 
-function commit(next: TouchPad) {
+function commit(next: TouchPad, cancelled = false) {
   if (next === current) return;
   current = next;
-  for (const listener of [...listeners]) listener();
+  for (const listener of [...listeners]) listener(cancelled);
 }
 
 export const touchPad = Object.freeze({
   get: (): TouchPad => current,
-  subscribe(listener: () => void): () => void {
+  subscribe(listener: (cancelled: boolean) => void): () => void {
     listeners.add(listener);
     return () => {
       listeners.delete(listener);
@@ -85,9 +85,9 @@ export const touchPad = Object.freeze({
 });
 
 export const pressTouch = (pointerId: number, button: TouchButton) => commit(pressPad(current, pointerId, button));
-export const releaseTouch = (pointerId: number) => commit(releasePad(current, pointerId));
+export const releaseTouch = (pointerId: number, cancelled = false) => commit(releasePad(current, pointerId), cancelled);
 /** Blur or a hidden tab: let go of every held button, keep the run mode. */
-export const releaseAllTouch = () => commit(releaseAllPad(current));
+export const releaseAllTouch = () => commit(releaseAllPad(current), true);
 export const toggleTouchRun = () => commit(toggleRun(current));
 /** Leaving the world: no holds and walking speed. */
 export const resetTouch = () => commit(EMPTY_PAD);

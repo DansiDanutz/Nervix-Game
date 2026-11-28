@@ -35,6 +35,15 @@ export function isFixtureWalker(walker) {
 }
 
 export async function applyWalkers(q) {
+  await applyWalkerCharacters(q);
+  for (const w of WALKERS) {
+    await q(`INSERT INTO sessions (id, user_id, expires_at) VALUES ($1, $2, now() + interval '7 days')
+             ON CONFLICT (id) DO UPDATE SET expires_at = excluded.expires_at`, [w.sessionId, w.userId]);
+  }
+}
+
+/** The walkers' users and avatar presets only, without sessions (the public demo seed uses this). */
+export async function applyWalkerCharacters(q) {
   for (const w of WALKERS) {
     await q(`INSERT INTO users (id, email, display_name, role, email_verified, profile_completed)
              VALUES ($1, $2, $3, 'player', true, true)
@@ -43,7 +52,5 @@ export async function applyWalkers(q) {
     await q(`INSERT INTO avatars (user_id, config, updated_at) VALUES ($1, jsonb_build_object('preset', $2::text), now())
              ON CONFLICT (user_id) DO UPDATE SET config = avatars.config || jsonb_build_object('preset', $2::text), updated_at = now()`,
       [w.userId, w.preset]);
-    await q(`INSERT INTO sessions (id, user_id, expires_at) VALUES ($1, $2, now() + interval '7 days')
-             ON CONFLICT (id) DO UPDATE SET expires_at = excluded.expires_at`, [w.sessionId, w.userId]);
   }
 }

@@ -1,9 +1,13 @@
 /**
  * Two-finger pinch → zoom, for touch screens (CT6). Each binding tracks the
  * pointers that pressed its element; while exactly two are down, every move
- * reports the span scale (current / previous). A single finger (look drag) and
- * pointers that pressed elsewhere (the touch pad) never report.
+ * reports the span scale (current / previous). A single finger (look drag),
+ * pointers that pressed elsewhere (the touch pad), a third finger and mouse or
+ * pen pointers never report. Window blur ends the gesture.
  */
+
+/** Most fingers a pinch tracks: a resting palm or third finger never freezes it. */
+const PINCH_FINGERS = 2;
 
 interface PointerLike {
   readonly pointerId: number;
@@ -26,6 +30,12 @@ export function pinchSpan(points: Points): number {
   return Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
 }
 
+/** Touch only; a synthetic event without a pointerType counts as touch. */
+const isTouch = (e: Event): boolean => {
+  const type = (e as unknown as { pointerType?: unknown }).pointerType;
+  return type === undefined || type === "touch";
+};
+
 const withPoint = (points: Points, p: PointerLike): Points => new Map([...points, [p.pointerId, p]]);
 const withoutPoint = (points: Points, id: number): Points => new Map([...points].filter(([k]) => k !== id));
 
@@ -36,7 +46,7 @@ export function bindPinchZoom(el: EventTarget, win: EventTarget, onScale: (scale
 
   const onDown = (e: Event) => {
     const p = asPointer(e);
-    if (!p) return;
+    if (!p || !isTouch(e) || points.size >= PINCH_FINGERS) return;
     points = withPoint(points, p);
     lastSpan = pinchSpan(points);
   };
@@ -57,17 +67,23 @@ export function bindPinchZoom(el: EventTarget, win: EventTarget, onScale: (scale
     lastSpan = pinchSpan(points);
   };
 
+  const onBlur = () => {
+    points = new Map();
+    lastSpan = 0;
+  };
+
   el.addEventListener("pointerdown", onDown);
   win.addEventListener("pointermove", onMove);
   win.addEventListener("pointerup", onEnd);
   win.addEventListener("pointercancel", onEnd);
+  win.addEventListener("blur", onBlur);
 
   return () => {
-    points = new Map();
-    lastSpan = 0;
+    onBlur();
     el.removeEventListener("pointerdown", onDown);
     win.removeEventListener("pointermove", onMove);
     win.removeEventListener("pointerup", onEnd);
     win.removeEventListener("pointercancel", onEnd);
+    win.removeEventListener("blur", onBlur);
   };
 }

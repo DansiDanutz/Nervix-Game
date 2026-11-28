@@ -17,6 +17,12 @@ Omit secrets. Record evidence, not intentions.
 | Postgres | **16.15 at /tmp:5432** | `nervix_world` created; migrations 001–004 applied; seed 3/3/3/3 |
 | NervixPay | demo only | no documented endpoints or credentials |
 
+## Issue 4 — camera recovery
+
+Recovered eased movement and collision-aware zoom. Input listeners and zoom state belong to the keyed place canvas, not the document. The offline [walkthrough](docs/prototypes/Nervix-Walkthrough.html) and archived visual notes are prototypes, not game assets.
+
+Verified in the recovery worktree with frozen app dependencies via `xs1000 run`: `pnpm test` passed 597/597; `pnpm build` typechecked and bundled 776 modules. Headless Chrome walked to the market in the offline prototype, entered, toggled overview and exited. The database-backed Playwright suite was not run: its setup recreates a PostgreSQL database outside the worktree.
+
 ## Current milestone
 
 **Milestone 1 — COMPLETE** (district built and validated). **Milestone 0 — COMPLETE.** `nervix_city_district_01.blend` built, validated 7/7, exported to GLB and loaded by the runtime (blockout retired).
@@ -126,6 +132,11 @@ Omit secrets. Record evidence, not intentions.
 - Walking verified: plaza → OpenPoker door (9, -8.4) → interior (owner name shown) → exit (9, -5.6); plaza → Test Builder door (6, 4) → interior → exit (6, 6.8).
 - **Open:** browser catalogue still shows “Loading…” (page fetch of `/api/houses/...` unresolved); app link therefore not yet rendered. No transaction requests observed (only a Vite `.tsx` source URL, not an API call).
 - Blender scene and exports untouched.
+
+## Issue 6 — player input
+
+- Fixed dropped elapsed time on slow renders and coasting after input cancellation. The shared keyboard/pad clock splits at input changes and collision steps; acceleration distance no longer depends on frame partitioning.
+- Local socket-only fixture verification: 21 browser cases passed (controls, touch, arrival, route, real wheel/double-click/two-finger zoom); one unchanged conditional skip because the visitor menu has no text field. Keyboard and touch distance ratios also passed four repetitions each. `npm test`: 600 passed. `npm run build`: passed. Local evidence: `docs/evidence/slice/iterations/issue-6/`.
 
 ## Conventions
 

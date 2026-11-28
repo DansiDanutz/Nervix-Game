@@ -1,15 +1,21 @@
-import test from "node:test";
 import assert from "node:assert/strict";
+import test from "node:test";
 import {
-  adjustZoom, clampZoom, DEFAULT_ZOOM, lerpZoom, resetZoom, setZoom, wheelZoomStep, zoom, ZOOM_DEFAULT, ZOOM_LIMITS, zoomByPinch,
+  bindZoom, clampZoom, DEFAULT_ZOOM, lerpZoom, pinchedZoom, wheelZoomFactor, ZOOM_LIMITS,
 } from "./zoom.ts";
+import { isZoomResetKey } from "./keys.ts";
+import { bindPinchZoom } from "./pinchZoom.ts";
 
-test("the default level is 1 and frozen", () => {
-  resetZoom();
-  assert.equal(ZOOM_DEFAULT, 1);
-  assert.equal(zoom.get(), DEFAULT_ZOOM);
-  assert.equal(zoom.get().level, 1);
-  assert.ok(Object.isFrozen(zoom.get()));
+const INPUTS = { isResetKey: isZoomResetKey, bindPinch: bindPinchZoom };
+
+const send = (el: EventTarget, type: string, props = {}) => el.dispatchEvent(Object.assign(new Event(type, { cancelable: true }), props));
+const touch = (el: EventTarget, type: string, pointerId: number, clientX: number) => send(el, type, { pointerType: "touch", pointerId, clientX, clientY: 0 });
+/** A keydown on `win`; `target` (a getter on Event) is redefined for the typing filter. */
+const key = (win: EventTarget, k: string, { target = null, ...props }: Record<string, unknown> = {}) =>
+  win.dispatchEvent(Object.defineProperty(Object.assign(new Event("keydown"), { key: k, ...props }), "target", { value: target }));
+
+test("the default level is 1", () => {
+  assert.equal(DEFAULT_ZOOM, 1);
 });
 
 test("clampZoom keeps the level inside the limits and treats non-finite input as default", () => {
@@ -20,62 +26,86 @@ test("clampZoom keeps the level inside the limits and treats non-finite input as
   assert.equal(clampZoom(Number.POSITIVE_INFINITY), 1);
 });
 
-test("adjustZoom adds a step, clamps, and replaces the state instead of mutating it", () => {
-  resetZoom();
-  const before = zoom.get();
-  adjustZoom(0.5);
-  assert.equal(zoom.get().level, 1.5);
-  assert.notEqual(zoom.get(), before);
-  assert.equal(before.level, 1);
-  adjustZoom(100);
-  assert.equal(zoom.get().level, ZOOM_LIMITS.max);
-  adjustZoom(-100);
-  assert.equal(zoom.get().level, ZOOM_LIMITS.min);
-  adjustZoom(Number.NaN);
-  assert.equal(zoom.get().level, ZOOM_LIMITS.min);
-  resetZoom();
+test("wheel down zooms out, wheel up zooms in by the same factor; line and page modes scale to pixels", () => {
+  assert.ok(Math.abs(wheelZoomFactor(100) - Math.exp(0.2)) < 1e-12);
+  assert.ok(Math.abs(wheelZoomFactor(100) * wheelZoomFactor(-100) - 1) < 1e-12);
+  assert.equal(wheelZoomFactor(3, 1), wheelZoomFactor(48, 0));
+  assert.equal(wheelZoomFactor(1, 2), wheelZoomFactor(800, 0));
+  assert.equal(wheelZoomFactor(Number.NaN), 1);
 });
 
-test("listeners hear real changes only and can unsubscribe", () => {
-  resetZoom();
-  let calls = 0;
-  const off = zoom.subscribe(() => calls++);
-  setZoom(2);
-  setZoom(2);
-  adjustZoom(100);
-  adjustZoom(1); // already at max: no change
-  assert.equal(calls, 2);
+test("a pinch spread brings the camera closer, a squeeze moves it out, bad scales are ignored", () => {
+  assert.equal(pinchedZoom(1, 2), 0.5);
+  assert.equal(pinchedZoom(0.5, 0.25), 2);
+  assert.equal(pinchedZoom(2, 0), 2);
+  assert.equal(pinchedZoom(2, Number.NaN), 2);
+  assert.equal(pinchedZoom(1, 100), ZOOM_LIMITS.min);
+});
+
+test("wheel clamps, consumes scrolling and resets only on the bound canvas", () => {
+  const canvas = new EventTarget(), win = new EventTarget(), levels: number[] = [];
+  const off = bindZoom(canvas, win, z => levels.push(z), INPUTS);
+  send(win, "wheel", { deltaY: 20 });
+  assert.equal(send(canvas, "wheel", { deltaY: 99999 }), false);
+  send(canvas, "wheel", { deltaY: -99999 });
+  send(canvas, "dblclick");
   off();
-  resetZoom();
-  assert.equal(calls, 2);
+  assert.equal(send(canvas, "wheel", { deltaY: 20 }), true);
+  assert.deepEqual(levels, [3.5, 0.35, 1]);
 });
 
-test("resetZoom returns to the shared default state", () => {
-  setZoom(3);
-  resetZoom();
-  assert.equal(zoom.get(), DEFAULT_ZOOM);
-  setZoom(1);
-  assert.equal(zoom.get(), DEFAULT_ZOOM);
+test("Z resets the zoom; R (turn right), modifiers, repeats and typing never do", () => {
+  const canvas = new EventTarget(), win = new EventTarget(), levels: number[] = [];
+  const off = bindZoom(canvas, win, z => levels.push(z), INPUTS);
+  send(canvas, "wheel", { deltaY: 300 });
+  key(win, "r");
+  key(win, "z", { metaKey: true });
+  key(win, "z", { repeat: true });
+  key(win, "z", { target: { tagName: "INPUT" } });
+  assert.equal(levels.length, 1);
+  key(win, "Z");
+  assert.deepEqual(levels, [levels[0], 1]);
+  off();
+  send(canvas, "wheel", { deltaY: 300 });
+  key(win, "z");
+  assert.equal(levels.length, 2);
 });
 
-test("a pinch spread brings the camera closer, a pinch squeeze moves it out", () => {
-  resetZoom();
-  zoomByPinch(2);
-  assert.equal(zoom.get().level, 0.5);
-  zoomByPinch(0.25);
-  assert.equal(zoom.get().level, 2);
-  zoomByPinch(0);
-  zoomByPinch(Number.NaN);
-  assert.equal(zoom.get().level, 2);
-  resetZoom();
+test("every binding (a new place's canvas) starts at the default zoom", () => {
+  const win = new EventTarget(), first: number[] = [], second: number[] = [];
+  const a = new EventTarget();
+  const offA = bindZoom(a, win, z => first.push(z), INPUTS);
+  send(a, "wheel", { deltaY: 400 });
+  offA();
+  const b = new EventTarget();
+  const offB = bindZoom(b, win, z => second.push(z), INPUTS);
+  send(b, "dblclick"); // already at the default: nothing to report
+  send(b, "wheel", { deltaY: 100 });
+  offB();
+  assert.ok(Math.abs(second[0] - Math.exp(0.2)) < 1e-12);
+  assert.ok(first[0] > second[0]);
 });
 
-test("wheel down zooms out, wheel up zooms in, line and page modes scale to pixels", () => {
-  assert.ok(Math.abs(wheelZoomStep(100) - 0.2) < 1e-9);
-  assert.ok(wheelZoomStep(-100) < 0);
-  assert.equal(wheelZoomStep(3, 1), wheelZoomStep(48, 0));
-  assert.equal(wheelZoomStep(1, 2), wheelZoomStep(800, 0));
-  assert.equal(wheelZoomStep(Number.NaN), 0);
+test("pinch needs two local touches; cancel, blur and canvas replacement end the gesture", () => {
+  const a = new EventTarget(), b = new EventTarget(), win = new EventTarget();
+  const first: number[] = [], second: number[] = [];
+  const offA = bindZoom(a, win, z => first.push(z), INPUTS);
+  const offB = bindZoom(b, win, z => second.push(z), INPUTS);
+  touch(a, "pointerdown", 1, 0); touch(b, "pointerdown", 2, 10);
+  touch(win, "pointermove", 2, 20);
+  touch(a, "pointerdown", 3, 10); touch(win, "pointermove", 3, 20);
+  touch(win, "pointercancel", 3, 20); touch(win, "pointermove", 3, 30);
+  offA();
+  touch(b, "pointerdown", 4, 30); touch(win, "pointermove", 4, 25);
+  send(win, "blur"); touch(win, "pointermove", 4, 40);
+  offB();
+  assert.deepEqual(first, [0.5]); assert.deepEqual(second, [2]);
+});
+
+test("zoom easing approaches without overshoot regardless of frame subdivision", () => {
+  const halfway = lerpZoom(1, 3, 0.025);
+  assert.ok(halfway > 1 && halfway < 3);
+  assert.ok(Math.abs(lerpZoom(halfway, 3, 0.025) - lerpZoom(1, 3, 0.05)) < 1e-12);
 });
 
 test("lerpZoom eases toward the target, snaps when close, and reduced motion jumps", () => {

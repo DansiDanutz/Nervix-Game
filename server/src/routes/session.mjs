@@ -1,14 +1,41 @@
-/** Demo sessions and email-code sign-in. */
+/**
+ * Demo sessions and email-code sign-in.
+ *
+ * Public demo mode (ctx.publicDemo, see ../public-demo.mjs) tightens every
+ * route here: POST /session never writes and ignores the body's userId; signup
+ * creates only fresh `usr_pub_` explorer accounts and never claims an existing
+ * or reserved (.invalid) email; login and verify serve only those accounts; and
+ * all three auth routes are rate limited per client and, for verify, per email
+ * (valid emails only). A request the proxy did not attribute to a client fails
+ * closed (503 client_unattributed).
+ */
 
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { verificationEmail } from "../email.mjs";
 import { newCodeRecord, verifyCode, normalizeEmail, isValidEmail } from "../auth.mjs";
 import { cookie } from "./http.mjs";
+import { resolveUser } from "./guards.mjs";
 import { validateDisplayName } from "../display-name.mjs";
+import { AccessError } from "../entitlement.mjs";
+import { clientKey, createClientLimiter, isLoopbackAddress } from "../client-limiter.mjs";
+import { PUBLIC_USER_PREFIX, isPublicAccount, isReservedEmail } from "../public-demo.mjs";
 
 const SESSION_DAYS = 7;
 const DAY_MS = 86400000;
 const SESSION_MAX_AGE_S = 604800;
+const USER_HASH_CHARS = 12;
+const PUBLIC_USER_ID_BYTES = 8;
+const GUEST_ID_BYTES = 6;
+const UNIQUE_VIOLATION = "23505";
+const PER_MINUTE = 1 / 60;
+
+/** Public demo budgets. Verify is also bounded per email, so a code cannot be brute-forced from many clients. */
+export const AUTH_RATES = Object.freeze({
+  signup: Object.freeze({ burst: 5, perSecond: PER_MINUTE }),
+  login: Object.freeze({ burst: 5, perSecond: PER_MINUTE }),
+  verify: Object.freeze({ burst: 10, perSecond: 2 * PER_MINUTE }),
+  verifyPerEmail: Object.freeze({ burst: 5, perSecond: PER_MINUTE / 2 }),
+});
 
 /** The name stored when none is given or the given one fails the policy (C9); never the email's local part. */
 export const NEUTRAL_DISPLAY_NAME = "Traveler";
@@ -19,9 +46,67 @@ const storableName = (raw) => {
   return verdict.ok ? verdict.name : NEUTRAL_DISPLAY_NAME;
 };
 
-export function createSessionRoutes({ db }) {
+const emailHash = (email) => createHash("sha256").update(email).digest("hex");
+
+function createAuthLimits(now) {
+  const message = "too many sign-in attempts, retry shortly";
+  return Object.freeze({
+    signup: createClientLimiter(AUTH_RATES.signup, now, message),
+    login: createClientLimiter(AUTH_RATES.login, now, message),
+    verify: createClientLimiter(AUTH_RATES.verify, now, message),
+    verifyEmail: createClientLimiter(AUTH_RATES.verifyPerEmail, now, message),
+  });
+}
+
+/** Creates a fresh public explorer account, or reports why not. Never touches an existing row. */
+async function createPublicAccount(store, email, displayName) {
+  if (isReservedEmail(email)) return { error: "invalid_email" };
+  if (await store.findUserByEmail(email)) return { error: "email_taken" };
+  // Random, not derived from the email: an id that leaks reveals nothing about its address.
+  const userId = `${PUBLIC_USER_PREFIX}${randomBytes(PUBLIC_USER_ID_BYTES).toString("hex")}`;
+  try {
+    await store.createUser({ id: userId, email, displayName, verified: false });
+  } catch (error) {
+    if (error?.code === UNIQUE_VIOLATION) return { error: "email_taken" };
+    throw error;
+  }
+  const stored = await store.findUserByEmail(email);
+  if (!stored || stored.id !== userId || !isPublicAccount(stored)) return { error: "email_taken" };
+  return { userId };
+}
+
+export function createSessionRoutes(ctx) {
+  const { db, publicDemo = false } = ctx;
+  const limits = publicDemo ? createAuthLimits(ctx.clock?.now ?? Date.now) : null;
+
+  /**
+   * The client key for an auth limit. In the public demo a loopback key means
+   * the proxy could not attribute the request to a client (no X-Forwarded-For
+   * from tailscaled); sign-in then fails closed instead of every visitor
+   * sharing one budget.
+   */
+  const authKey = (params) => {
+    const key = clientKey(params);
+    if (publicDemo && isLoopbackAddress(key)) throw new AccessError("sign-in is unavailable: client address unknown", "client_unattributed");
+    return key;
+  };
+
+  /** Stores a new code for `email`; returns it only when no email provider is configured. */
+  async function issueCode(email) {
+    const record = newCodeRecord(email);
+    await db.store.createCode(record);
+    const sent = db.email.available ? await db.email.send({ to: email, ...verificationEmail(record.code) }) : false;
+    return { devCode: sent ? null : record.code, emailed: sent };
+  }
+
   return {
-    "POST /session": async (body) => {
+    "POST /session": async (body, params) => {
+      if (publicDemo) {
+        // Public demo: the cookie's user, else a display-only guest. No row is written and the body cannot pick an id.
+        const user = await resolveUser(ctx, params);
+        if (user) return { userId: user.id, displayName: user.displayName, role: "player", demo: true };
+        return { userId: `guest_${randomBytes(GUEST_ID_BYTES).toString("hex")}`, displayName: storableName(body.displayName), role: "player", demo: true };
+      }
       const session = {
         userId: body.userId ?? `demo_${Math.random().toString(36).slice(2, 10)}`,
         displayName: storableName(body.displayName),
@@ -32,34 +117,42 @@ export function createSessionRoutes({ db }) {
       return session;
     },
 
-    "POST /auth/signup": async (body) => {
+    "POST /auth/signup": async (body, params) => {
+      limits?.signup(authKey(params));
       if (!db.store) return { error: "identity_requires_database" };
       const email = normalizeEmail(body.email);
       if (!isValidEmail(email)) return { error: "invalid_email" };
-      const userId = `usr_${createHash("sha256").update(email).digest("hex").slice(0, 12)}`;
       const displayName = storableName(body.displayName);
-      await db.store.createUser({ id: userId, email, displayName, verified: false });
-      const record = newCodeRecord(email);
-      await db.store.createCode(record);
-      const sent = db.email.available ? await db.email.send({ to: email, ...verificationEmail(record.code) }) : false;
+      let userId = `usr_${emailHash(email).slice(0, USER_HASH_CHARS)}`;
+      if (publicDemo) {
+        const created = await createPublicAccount(db.store, email, displayName);
+        if (created.error) return { error: created.error };
+        userId = created.userId;
+      } else {
+        await db.store.createUser({ id: userId, email, displayName, verified: false });
+      }
       // The code is returned only when no email provider is configured.
-      return { userId, email, displayName, verified: false, devCode: sent ? null : record.code, emailed: sent };
+      return { userId, email, displayName, verified: false, ...(await issueCode(email)) };
     },
 
-    "POST /auth/login": async (body) => {
+    "POST /auth/login": async (body, params) => {
+      limits?.login(authKey(params));
       if (!db.store) return { error: "identity_requires_database" };
       const email = normalizeEmail(body.email);
       const user = await db.store.findUserByEmail(email);
-      if (!user) return { error: "no_such_user" };
-      const record = newCodeRecord(email);
-      await db.store.createCode(record);
-      const sent = db.email.available ? await db.email.send({ to: email, ...verificationEmail(record.code) }) : false;
-      return { userId: user.id, email, devCode: sent ? null : record.code, emailed: sent };
+      // Public demo: a seeded, fixture, merchant or admin account looks exactly like a missing one.
+      if (!user || (publicDemo && !isPublicAccount(user))) return { error: "no_such_user" };
+      return { userId: user.id, email, ...(await issueCode(email)) };
     },
 
     "POST /auth/verify": async (body, params) => {
-      if (!db.store) return { error: "identity_requires_database" };
       const email = normalizeEmail(body.email);
+      limits?.verify(authKey(params));
+      // Only a valid, length-capped email becomes a per-email limiter key.
+      if (!isValidEmail(email)) return { error: "invalid_email" };
+      limits?.verifyEmail(email);
+      if (!db.store) return { error: "identity_requires_database" };
+      if (publicDemo && !isPublicAccount(await db.store.findUserByEmail(email))) return { error: "no_such_user" };
       const record = await db.store.latestCode(email);
       const check = verifyCode({ record, code: String(body.code ?? "") });
       if (!check.ok) return { error: check.reason };
@@ -67,10 +160,10 @@ export function createSessionRoutes({ db }) {
       const user = await db.store.findUserByEmail(email);
       if (!user) return { error: "no_such_user" };
       await db.store.markVerified(user.id);
-      if (db.store) {
-        const sid = await db.store.createSession(user.id, new Date(Date.now() + SESSION_DAYS * DAY_MS).toISOString());
-        params.res.setHeader("set-cookie", `nervix_session=${sid}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${SESSION_MAX_AGE_S}`);
-      }
+      const sid = await db.store.createSession(user.id, new Date(Date.now() + SESSION_DAYS * DAY_MS).toISOString());
+      // The public demo is served over HTTPS only (Tailscale Funnel), so its cookie is Secure.
+      const secure = publicDemo ? "; Secure" : "";
+      params.res.setHeader("set-cookie", `nervix_session=${sid}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${SESSION_MAX_AGE_S}${secure}`);
       return { userId: user.id, displayName: user.displayName, role: user.role, verified: true, demo: true };
     },
 
