@@ -45,7 +45,7 @@ Verified 2026-11-28 on `main` (`93d48f5`). Nothing here is claimed without a com
 
 ## Open
 
-1. **Visual quality (V2–V5).** V1 (A01 camera harness and weighted rubric) is done. Fidelity rounds 1–2 (PBR textures, bake, fountain, people, dressing) lifted the judged A01 score from 34.4% to 49.0%. Lighting, materials/KTX2, density and the final sign-off remain.
+1. **Visual quality (V2–V5).** V1 (A01 camera harness and weighted rubric) is done. Fidelity round 1 lifted the judged A01 score from 34.4% to 49.0%. Round 2 (PBR textures, bake, fountain, people, dressing) is built but unjudged because its capture was blocked by the disk guard. Lighting, materials/KTX2, density and the final sign-off remain.
 2. **B5, a second street or district** (migration 020, chunk streaming per district), not started.
 3. **Mobile frame-rate floor** not set; touch works but is outside the DONE gate (decision D14 in the build plan).
 4. **Live services need keys:** NervixPay credentials, `RESEND_API_KEY`, an agent model provider. All are absent by design in the public demo.
