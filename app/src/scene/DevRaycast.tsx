@@ -11,6 +11,8 @@ export function DevRaycast() {
     const dir = target.clone().sub(camera.position);
     const dist = dir.length();
     ray.set(camera.position, dir.normalize());
+    // Sprites (place labels) raycast against the camera; without it three logs an error and throws.
+    ray.camera = camera;
     const hits = ray.intersectObjects(scene.children, true).filter((h) => h.object.visible);
     const first = hits[0];
     const project = (name: string) => {
