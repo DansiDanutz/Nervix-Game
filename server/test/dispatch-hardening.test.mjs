@@ -8,14 +8,14 @@ import assert from "node:assert/strict";
 import http from "node:http";
 
 import { createRequestHandler } from "../src/routes/dispatch.mjs";
-import { hostRefusal } from "../src/routes/write-guard.mjs";
+import { hostRefusal, rawBodyRoute } from "../src/routes/write-guard.mjs";
 
 const calls = [];
 const ROUTES = Object.freeze({
   "GET /thing": async () => ({ ok: true }),
   "POST /thing": async (body) => (calls.push(body), { ok: true }),
   "DELETE /thing": async () => (calls.push("delete"), { ok: true }),
-  "POST /webhooks/nervixpay": async ({ raw }) => ({ bytes: raw.length }),
+  "POST /webhooks/nervixpay": rawBodyRoute(async ({ raw }) => ({ bytes: raw.length }), { hmacVerified: true }),
 });
 const ALLOWED = "https://world.example";
 let server;

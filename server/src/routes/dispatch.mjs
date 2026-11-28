@@ -4,7 +4,7 @@ import { AccessError } from "../entitlement.mjs";
 import { HouseProfileError } from "../house-authority.mjs";
 import { send, readJson, readRaw } from "./http.mjs";
 import { matchRoute } from "./index.mjs";
-import { hostRefusal, writeRefusal } from "./write-guard.mjs";
+import { hostRefusal, rawBodyRefusal, writeRefusal } from "./write-guard.mjs";
 
 const BODY_METHODS = ["POST", "PATCH", "PUT"];
 
@@ -51,20 +51,17 @@ export function createRequestHandler(routes, { allowedOrigins = [], trustedHosts
     const path = url.pathname.replace(/\/$/, "") || "/";
     const { handler, params: pathParams } = matchRoute(routes, req.method, path);
 
-    const rawBodyRoute = req.method === "POST" && path === "/webhooks/nervixpay";
     const params = { ...Object.fromEntries(url.searchParams.entries()), ...pathParams, req, res };
-    if (rawBodyRoute) {
-      // The webhook route verifies the raw bytes, so its stream must stay unread.
-      try {
-        const raw = await readRaw(req);
-        return send(res, 200, await handler({ raw, headers: req.headers }, params));
-      } catch (error) {
-        return errorResponse(res, error);
-      }
-    }
     if (!handler) return send(res, 404, { error: "not_found", path });
     try {
-      // Inside the try: the guard decodes the session cookie, and a malformed one must still get a response.
+      // Inside the try: the guards decode the session cookie, and a malformed one must still get a response.
+      if (handler.rawBody) {
+        // Raw-body routes (write-guard.mjs rawBodyRoute) read the bytes themselves; the stream stays unread until here.
+        const refusal = rawBodyRefusal(req, allowedOrigins, handler.rawBody);
+        if (refusal) return send(res, refusal.status, { error: refusal.error, message: refusal.message });
+        const raw = await readRaw(req);
+        return send(res, 200, await handler({ raw, headers: req.headers }, params));
+      }
       const refusal = writeRefusal(req, allowedOrigins);
       if (refusal) return send(res, refusal.status, { error: refusal.error, message: refusal.message });
       const body = BODY_METHODS.includes(req.method) ? await readJson(req) : {};

@@ -29,6 +29,7 @@ import { createCheckout as demoCheckout, verifyWebhook as demoVerify } from "../
 import { livePaymentsAllowed } from "../payments-config.mjs";
 import { demoPaymentsAllowed } from "../startup-guard.mjs";
 import { resolveUser } from "./guards.mjs";
+import { rawBodyRoute } from "./write-guard.mjs";
 
 const NOT_FOUND = Object.freeze({ error: "not_found" });
 const INVALID_PAYLOAD = Object.freeze({ error: "invalid_payload" });
@@ -214,9 +215,10 @@ export function createOrderRoutes(ctx) {
       return transitionAndSave(order, (o) => refund(o, { reason: body.reason }));
     },
 
-    // The dispatcher does not catch errors on this raw-body route, so the
-    // handler never throws: every outcome is a response body.
-    "POST /webhooks/nervixpay": async (body) => {
+    // A raw-body route (the adapter verifies the signature over the bytes), so
+    // the only one allowed to skip the cookie Origin check (hmacVerified, M5).
+    // The handler never throws: every outcome is a response body.
+    "POST /webhooks/nervixpay": rawBodyRoute(async (body) => {
       // Unsigned demo payloads would let anyone mark any order paid.
       if (!payments) return DEMO_WEBHOOK_REFUSED;
       try {
@@ -225,6 +227,6 @@ export function createOrderRoutes(ctx) {
         console.error("[orders] webhook rejected:", error);
         return INVALID_PAYLOAD;
       }
-    },
+    }, { hmacVerified: true }),
   };
 }
