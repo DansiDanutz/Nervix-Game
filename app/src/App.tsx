@@ -23,8 +23,12 @@ import { HintStack } from "./shell/HintStack";
 import { A11yLayer } from "./ui/LiveRegion";
 import { useWorldDirectory } from "./world/useWorldDirectory";
 import { houseSnapshot } from "./world/useHouseSnapshot";
+import { ArrivalLoader } from "./loading/ArrivalLoader";
+import { arrivalGlbUrl, downloadSettled, markArrivalFailed, markArrivalPrepared, startArrivalLoad, useArrivalLoad } from "./loading/arrivalStore";
 
-const SceneView = lazy(() => import("./scene/SceneView"));
+const loadSceneView = () => import("./scene/SceneView");
+const SceneView = lazy(loadSceneView);
+const ArrivalPreload = lazy(() => import("./loading/ArrivalPreload"));
 
 /** Walking this far from the arrival spawn ends the arrival shot (quest card opens). */
 const EXPLORE_DISTANCE = 1.0;
@@ -34,6 +38,7 @@ const NO_SESSION: Session = { userId: "", displayName: "", role: "player", demo:
 export function App() {
   const [entered, setEntered] = useState(false);
   const { session, setSession, propertyId, status, quest, setQuest } = useWorldSession(() => setEntered(true));
+  const arrivalLoad = useArrivalLoad();
   const [markers, setMarkers] = useState<Marker[]>([]);
   const [nearby, setNearby] = useState<Marker | null>(null);
   const [fps, setFps] = useState(0);
@@ -66,6 +71,9 @@ export function App() {
     loadSliceLayout()
       .then((l) => {
         setLayout(l);
+        // Fetch the arrival square and the 3D code while the gate is still open (ArrivalLoader shows the rest).
+        if (l.plaza) startArrivalLoad(arrivalGlbUrl(l.plaza));
+        void loadSceneView();
         // Arrive where the Blender camera study put the street spawn, when exported.
         setSpawn(streetSpawn(l));
       })
@@ -128,14 +136,19 @@ export function App() {
       void api.progress(s.userId).then((r) => setQuest(r.progress));
     },
   }), [session, propertyId, entered, showGuide, setSession, setQuest]);
+  const arrivalExpected = !!layout?.plaza;
 
   return (
     <div className="app">
       {/* CT5: always mounted, so the live region exists before the first announcement ("Enter OpenPoker"). */}
       <A11yLayer place={place} target={target} />
       {!entered && <AccessGate onEnter={() => setEntered(true)} />}
-      {/* The scene mounts once the layout is known, so the first frame is the real arrival. */}
-      {entered && (layout || layoutError) && <Suspense fallback={null}>
+      {/* Parses the downloaded square into the loader cache the scene reads, even behind the gate. */}
+      {layout?.plaza && arrivalLoad.phase === "preparing" && <Suspense fallback={null}>
+        <ArrivalPreload url={arrivalGlbUrl(layout.plaza)} onReady={markArrivalPrepared} onError={markArrivalFailed} />
+      </Suspense>}
+      {/* The scene mounts once the layout is known and the square downloaded, so the first frame is the real arrival. */}
+      {entered && (layout || layoutError) && (!arrivalExpected || downloadSettled(arrivalLoad)) && <Suspense fallback={null}>
         <SceneView
           markers={districtMarkers}
           onMarkers={onMarkers}
@@ -157,6 +170,7 @@ export function App() {
         />
       </Suspense>}
 
+      <ArrivalLoader active={entered && arrivalExpected && place.kind === "plaza"} />
       {interior && <InteriorCatalog door={interior} onHouse={houseSnapshot.set} />}
       {entered && <InteriorPanelHost ctx={shellCtx} />}
       {entered && <PlayerChat enterFocuses={target === null} />}
