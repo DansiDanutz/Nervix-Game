@@ -1,0 +1,122 @@
+import { test, expect, type Page } from "@playwright/test";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { PNG } from "pngjs";
+import { a01Score, downsample2x, medianFps, type Rgba } from "../src/quality/a01Score.ts";
+
+/**
+ * The first untouched frame rule (AGENTS.md): a fresh player enters through the normal game
+ * page (no ?cam override, nothing hidden, no input after entering), and the first settled frame
+ * is scored against A01 (app/src/quality/a01Score.ts). The score must not fall below the
+ * committed baseline minus its tolerance. Also records the median fps over FPS_WINDOW_MS.
+ *
+ * Record a new baseline only on purpose: NERVIX_RECORD_FIRST_FRAME=1 skips the gate and the
+ * run's score is written to the evidence JSON for the baseline file.
+ */
+const WIDTH = 1672;
+const HEIGHT = 941;
+const FPS_WINDOW_MS = 3000;
+const PROBE_SETTLE_MS = 600;
+const SETTLE_STEP_MS = 250;
+const SETTLE_STEPS = 40;
+const SETTLE_EPSILON_M = 0.001;
+const REFERENCE = new URL("../../assets/references/A01-plaza.png", import.meta.url);
+const BASELINE = new URL("./baselines/first-frame.json", import.meta.url);
+const EVIDENCE = new URL("../../docs/evidence/q1/", import.meta.url);
+const RECORDING = process.env.NERVIX_RECORD_FIRST_FRAME === "1";
+
+type Baseline = { score: number; tolerance: number };
+type Player = { cx: number; cy: number; cz: number };
+
+// Read-only observers; neither changes the scene, camera or avatar.
+const player = (page: Page) => page.evaluate(() => (window as unknown as { __nervixPlayer?: Player }).__nervixPlayer ?? null);
+const arrivalLoaded = (page: Page) =>
+  page.evaluate(() => (window as unknown as { __nervixArrival?: { loaded: boolean } }).__nervixArrival?.loaded ?? false);
+
+const decode = (buf: Buffer): Rgba => {
+  const png = PNG.sync.read(buf);
+  return { width: png.width, height: png.height, data: new Uint8Array(png.data) };
+};
+
+/** Fresh player through the normal gate: sign up, verify the demo code, enter. */
+async function enterAsFreshPlayer(page: Page) {
+  await page.goto("/");
+  await page.getByRole("button", { name: /create an account|sign up|new here/i }).first().click().catch(() => {});
+  await page.getByLabel("Email").fill(`firstframe_${Date.now()}@fixture.nervix.invalid`);
+  await page.getByRole("button", { name: "Create account", exact: true }).click();
+  const code = (await page.locator(".gate__hint strong").textContent())?.trim() ?? "";
+  await page.getByPlaceholder("6-digit code").fill(code);
+  await page.getByRole("button", { name: "Verify" }).click();
+}
+
+/** First settled frame: canvas drawn, arrival GLB in, assets idle, camera at rest. */
+async function waitFirstSettledFrame(page: Page) {
+  await page.locator("canvas").waitFor();
+  await expect.poll(() => arrivalLoaded(page), { timeout: 60_000, message: "arrival GLB never appeared" }).toBe(true);
+  await page.waitForLoadState("networkidle");
+  await expect.poll(() => player(page), { timeout: 30_000 }).not.toBeNull();
+  let prev = await player(page);
+  for (let i = 0; i < SETTLE_STEPS; i++) {
+    await page.waitForTimeout(SETTLE_STEP_MS);
+    const cur = await player(page);
+    const moved = prev && cur ? Math.abs(cur.cx - prev.cx) + Math.abs(cur.cy - prev.cy) + Math.abs(cur.cz - prev.cz) : Infinity;
+    if (moved < SETTLE_EPSILON_M) {
+      await page.waitForTimeout(PROBE_SETTLE_MS);
+      return;
+    }
+    prev = cur;
+  }
+  throw new Error("camera never settled");
+}
+
+const frameTimestamps = (page: Page, windowMs: number) =>
+  page.evaluate(
+    (ms) =>
+      new Promise<number[]>((resolve) => {
+        const stamps: number[] = [];
+        const tick = (t: number) => {
+          stamps.push(t);
+          if (t - stamps[0] < ms) requestAnimationFrame(tick);
+          else resolve(stamps);
+        };
+        requestAnimationFrame(tick);
+      }),
+    windowMs,
+  );
+
+test.use({ viewport: { width: WIDTH, height: HEIGHT }, deviceScaleFactor: 1 });
+
+test("first untouched frame scores at least the A01 baseline", async ({ page }) => {
+  await enterAsFreshPlayer(page);
+  await waitFirstSettledFrame(page);
+
+  const shot = await page.locator("canvas").screenshot();
+  const frame = decode(shot);
+  expect([frame.width, frame.height], "canvas must fill the fixed viewport").toEqual([WIDTH, HEIGHT]);
+  const reference = decode(readFileSync(REFERENCE));
+  expect([reference.width, reference.height]).toEqual([WIDTH, HEIGHT]);
+  const result = a01Score(downsample2x(reference), downsample2x(frame));
+  const fps = medianFps(await frameTimestamps(page, FPS_WINDOW_MS));
+
+  mkdirSync(EVIDENCE, { recursive: true });
+  writeFileSync(new URL("first-frame.png", EVIDENCE), shot);
+  const report = {
+    generated: new Date().toISOString(),
+    gl: process.env.PW_GL ?? "swiftshader",
+    size: [WIDTH, HEIGHT],
+    metricSize: [WIDTH >> 1, HEIGHT >> 1],
+    score: Number(result.score.toFixed(4)),
+    ssim: Number(result.ssim.toFixed(4)),
+    histDistance: Number(result.histDistance.toFixed(4)),
+    medianFps: Number(fps.toFixed(1)),
+    fpsWindowMs: FPS_WINDOW_MS,
+    method: "0.5 * SSIM(luma, 8x8 windows) + 0.5 * (1 - RGB histogram TV distance, 8 bins/channel)",
+  };
+  writeFileSync(new URL("first-frame-score.json", EVIDENCE), `${JSON.stringify(report, null, 2)}\n`);
+
+  if (RECORDING) return;
+  expect(existsSync(BASELINE), "no app/e2e/baselines/first-frame.json; record one with NERVIX_RECORD_FIRST_FRAME=1").toBe(true);
+  const baseline: Baseline = JSON.parse(readFileSync(BASELINE, "utf8"));
+  expect(result.score, `A01 score ${report.score} vs baseline ${baseline.score} - ${baseline.tolerance}`).toBeGreaterThanOrEqual(
+    baseline.score - baseline.tolerance,
+  );
+});

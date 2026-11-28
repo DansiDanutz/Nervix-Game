@@ -8,3 +8,20 @@
 - Payments: server-side only. A redirect or an agent statement is never proof of payment.
 - Merchant data (names, logos, catalogs, ad creatives) loads at runtime; never bake it into the city.
 - Commit small, verified steps. `main` is merge-only once the repo is shared.
+## The first untouched frame rule
+
+Applies to every agent (Codex, ERNIE, Opus and any other) and to every change that can alter what the player sees: Blender scenes and exports, renderer, tone mapping, post, lighting, materials, camera, avatar and HUD.
+
+1. Build from the player's eye level, not from a free or overhead camera.
+2. Export, then enter through the normal game page: `/`, sign up through the gate, enter. No `?cam` override, no dev hooks that move the camera or hide anything.
+3. Take the first settled frame with no input after entering.
+4. That frame must show the fountain unobstructed (the avatar never covers it), with the fountain and the A01 anchors (cafe awning on the left, the square behind the fountain) in frame.
+5. The A01 similarity score of that frame must not fall below the recorded baseline minus its tolerance.
+
+Spawn coordinates being right is not enough; the frame is what counts.
+
+Enforced by:
+- [`app/e2e/first-frame-quality.spec.ts`](app/e2e/first-frame-quality.spec.ts): scores the first settled canvas at 1672x941 against `assets/references/A01-plaza.png` with [`app/src/quality/a01Score.ts`](app/src/quality/a01Score.ts) (0.5 x luma SSIM + 0.5 x (1 - RGB histogram distance)), records the median fps over 3 s in `docs/evidence/q1/first-frame-score.json`, and fails when the score drops below [`app/e2e/baselines/first-frame.json`](app/e2e/baselines/first-frame.json) `score - tolerance`.
+- [`app/e2e/arrival.spec.ts`](app/e2e/arrival.spec.ts): eye-level spawn facing the square, unobstructed sightline to the fountain, the avatar covering neither the fountain nor the cafe awning, and a clean HUD.
+
+Raise the baseline only after an accepted improvement: run the spec three times with `NERVIX_RECORD_FIRST_FRAME=1` on the GPU (`PW_GL=metal`), check the spread is below the tolerance, and commit the new baseline with the frame. Never lower it to make a change pass.
