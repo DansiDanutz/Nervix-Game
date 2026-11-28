@@ -14,7 +14,8 @@ export const DEMO_MODE = true;
 
 const TIMEOUT_MS = 15 * 60 * 1000;
 
-export function createCheckout(order, now = Date.now()) {
+/** `ttlMs`: how long the handle is good for; membership checkout passes its server TTL (checkoutTtlMinutes). */
+export function createCheckout(order, now = Date.now(), { ttlMs = TIMEOUT_MS } = {}) {
   if (!order?.id) throw new Error("order id required");
   return {
     provider: "nervixpay-demo",
@@ -22,7 +23,7 @@ export function createCheckout(order, now = Date.now()) {
     checkoutId: `demo_${order.id}`,
     url: `https://demo.nervixpay.invalid/checkout/${order.id}`,
     state: "awaiting_payment",
-    expiresAt: new Date(now + TIMEOUT_MS).toISOString(),
+    expiresAt: new Date(now + ttlMs).toISOString(),
     amountMinor: order.totalMinor,
     currency: order.currency,
     payeeId: order.merchantId,

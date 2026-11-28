@@ -8,7 +8,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 
 import { AccessError } from "../src/entitlement.mjs";
-import { createOrderRoutes } from "../src/routes/orders.mjs";
+import { createOrderRoutes, createGoodsWebhook } from "../src/routes/orders.mjs";
 import { createOrder } from "../src/ledger.mjs";
 
 const USERS = Object.freeze({
@@ -76,29 +76,24 @@ async function paidOrder(routes) {
   return r.order;
 }
 
-test("the demo webhook is refused: nobody can mark an order paid without a session", async () => {
-  const { routes, store } = setup();
+test("demo mode has no goods webhook: the order routes no longer serve the webhook, and a demo order cannot be settled through it", async () => {
+  // M3: POST /webhooks/nervixpay is the signed dispatcher (routes/webhooks.mjs, test/payments-webhook.test.mjs).
+  const { routes, store, db } = setup();
   const order = await newOrder(routes);
-  const r = await routes["POST /webhooks/nervixpay"](raw({ event: "payment.paid", orderId: order.id }), as(null));
-  assert.equal(r.error, "demo_only");
+  assert.equal(routes["POST /webhooks/nervixpay"], undefined);
+  assert.equal(createGoodsWebhook({ db, env: DEMO_ENV }), null);
   assert.equal(store.rows.get(order.id).state, "created");
-});
-
-test("the demo webhook refuses a malformed body without echoing parser text", async () => {
-  const { routes } = setup();
-  const r = await routes["POST /webhooks/nervixpay"](raw("{nope"), as(null));
-  assert.equal(r.error, "demo_only");
-  assert.doesNotMatch(JSON.stringify(r), /SyntaxError|JSON|Expected|position/i);
 });
 
 test("in live mode a payload the adapter cannot verify returns a generic invalid_payload", async () => {
   const payments = { verifyWebhook() { throw new SyntaxError("Expected property name or '}' in JSON at position 1"); } };
-  const { routes } = setup({ env: LIVE_ENV, payments });
+  const { db } = setup({ env: LIVE_ENV, payments });
+  const goods = createGoodsWebhook({ db, env: LIVE_ENV });
   const logged = [];
   const original = console.error;
   console.error = (...args) => logged.push(args.join(" "));
   try {
-    const r = await routes["POST /webhooks/nervixpay"](raw("{nope"), as(null));
+    const r = await goods(raw("{nope"));
     assert.deepEqual(r, { error: "invalid_payload" });
   } finally {
     console.error = original;
@@ -108,13 +103,14 @@ test("in live mode a payload the adapter cannot verify returns a generic invalid
 
 test("in live mode a transition error or a store conflict never escapes the webhook handler", async () => {
   const payments = { verifyWebhook: (rawBody) => ({ ...JSON.parse(rawBody.toString("utf8")), type: "payment_succeeded" }) };
-  const { routes, store } = setup({ env: LIVE_ENV, payments });
+  const { db, store } = setup({ env: LIVE_ENV, payments });
+  const goods = createGoodsWebhook({ db, env: LIVE_ENV });
   const order = createOrder({ id: "ord_live_1", buyerId: "usr_buyer", merchantId: "mer_a", currency: "EUR", fulfillment: "digital", items: [{ sku: "seat", name: "Seat", unitAmountMinor: 1750, quantity: 1 }] });
   store.rows.set(order.id, { ...order, state: "expired" });
   const original = console.error;
   console.error = () => {};
   try {
-    const r = await routes["POST /webhooks/nervixpay"](raw({ eventId: "ev1", orderId: order.id }), as(null));
+    const r = await goods(raw({ eventId: "ev1", orderId: order.id }));
     assert.deepEqual(r, { error: "invalid_payload" });
   } finally {
     console.error = original;

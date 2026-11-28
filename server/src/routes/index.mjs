@@ -17,6 +17,8 @@ import { createAdminRoutes } from "./admin.mjs";
 import { createPresenceRoutes } from "./presence.mjs";
 import { createWorldRoutes } from "./world.mjs";
 import { createCampaignRoutes } from "./campaigns.mjs";
+import { createMembershipRoutes } from "./memberships.mjs";
+import { createWebhookRoutes } from "./webhooks.mjs";
 import { applyPublicDemoPolicy } from "./public-demo-policy.mjs";
 
 export const ROUTE_MODULES = Object.freeze({
@@ -32,6 +34,8 @@ export const ROUTE_MODULES = Object.freeze({
   orders: createOrderRoutes,
   agent: createAgentRoutes,
   campaigns: createCampaignRoutes,
+  memberships: createMembershipRoutes,
+  webhooks: createWebhookRoutes,
   presence: createPresenceRoutes,
 });
 
