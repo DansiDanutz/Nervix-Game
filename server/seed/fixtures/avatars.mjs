@@ -10,8 +10,10 @@ export const AVATARS = Object.freeze({
   usr_admin_fixture: "terracotta",
 });
 
-export async function applyAvatars(q) {
+/** `only` (a Set of user ids) limits the rows written; the default writes every fixture avatar. */
+export async function applyAvatars(q, only = null) {
   for (const [userId, preset] of Object.entries(AVATARS)) {
+    if (only && !only.has(userId)) continue;
     await q(`INSERT INTO avatars (user_id, config, updated_at) VALUES ($1, jsonb_build_object('preset', $2::text), now())
              ON CONFLICT (user_id) DO UPDATE SET config = avatars.config || jsonb_build_object('preset', $2::text), updated_at = now()`,
       [userId, preset]);

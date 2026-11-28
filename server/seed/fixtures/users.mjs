@@ -32,7 +32,12 @@ export const USERS = Object.freeze([
 ]);
 
 export async function applyUsers(q) {
-  for (const [id, name, role] of USERS) {
+  await applyUserRows(q, USERS);
+}
+
+/** Upserts the given [id, displayName, role] rows (the public demo seed passes USERS without the admin). */
+export async function applyUserRows(q, rows) {
+  for (const [id, name, role] of rows) {
     await q(`INSERT INTO users (id, email, display_name, role, email_verified, profile_completed)
              VALUES ($1, $2, $3, $4, true, true)
              ON CONFLICT (id) DO UPDATE SET display_name = excluded.display_name, role = excluded.role,

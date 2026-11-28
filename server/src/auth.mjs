@@ -41,6 +41,10 @@ export function normalizeEmail(email) {
   return String(email ?? "").trim().toLowerCase();
 }
 
+/** RFC 5321 path limit; longer strings are never stored, looked up or used as a limiter key. */
+export const MAX_EMAIL_LENGTH = 254;
+
 export function isValidEmail(email) {
-  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizeEmail(email));
+  const normalized = normalizeEmail(email);
+  return normalized.length <= MAX_EMAIL_LENGTH && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalized);
 }

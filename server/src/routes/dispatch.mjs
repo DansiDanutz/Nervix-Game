@@ -7,10 +7,11 @@ import { matchRoute } from "./index.mjs";
 
 const BODY_METHODS = ["POST", "PATCH", "PUT"];
 
-const ACCESS_STATUS = Object.freeze({ unauthorized: 401, unknown_property: 404, cap_reached: 429 });
+const ACCESS_STATUS = Object.freeze({ unauthorized: 401, unknown_property: 404, cap_reached: 429, client_unattributed: 503 });
 const FORBIDDEN = 403;
 const BAD_REQUEST = 400;
 const SERVER_ERROR = 500;
+const LOCAL_ORIGIN = "http://localhost";
 
 function errorResponse(res, error) {
   if (error instanceof AccessError) return send(res, ACCESS_STATUS[error.code] ?? FORBIDDEN, { error: error.code, message: error.message });
@@ -23,9 +24,21 @@ function errorResponse(res, error) {
   return send(res, BAD_REQUEST, { error: error.name, message: error.message });
 }
 
+/** The request URL, parsed against a fixed origin: the Host header never takes part, and "//x" stays a path. Null when unparseable. */
+function requestUrl(rawUrl) {
+  const raw = String(rawUrl ?? "/");
+  if (!raw.startsWith("/")) return null;
+  try {
+    return new URL(`${LOCAL_ORIGIN}${raw}`);
+  } catch {
+    return null;
+  }
+}
+
 export function createRequestHandler(routes) {
   return async (req, res) => {
-    const url = new URL(req.url, `http://${req.headers.host}`);
+    const url = requestUrl(req.url);
+    if (!url) return send(res, BAD_REQUEST, { error: "bad_request", message: "malformed request URL" });
     const path = url.pathname.replace(/\/$/, "") || "/";
     const { handler, params: pathParams } = matchRoute(routes, req.method, path);
 
