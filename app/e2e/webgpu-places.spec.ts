@@ -1,4 +1,4 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Locator, type Page } from "@playwright/test";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { PNG } from "pngjs";
 import { layout, placeOf, player, walkIntoOpenPoker, walkTo } from "./helpers/walk";
@@ -11,7 +11,9 @@ import { layout, placeOf, player, walkIntoOpenPoker, walkTo } from "./helpers/wa
  * - the renderer has MSAA on, read through the DEV-only `window.__nervix` (the R3F renderer,
  *   set by SceneView's onCreated for every place's canvas): WebGPURenderer `samples` > 0, or the
  *   WebGL context's `antialias` attribute;
- * - the frame is not blank: the luma standard deviation of the canvas is above MIN_LUMA_STDDEV;
+ * - the frame is not blank: the luma standard deviation of the canvas pixels alone (HTML overlays
+ *   hidden for the capture) is above MIN_LUMA_STDDEV, and a negative control holds: with the scene
+ *   hidden (clear colour only) the same capture stays below it;
  * - no console error or uncaught page error was logged on the way, apart from KNOWN_ERRORS.
  * Screenshots go to docs/evidence/fx/<backend>-<place>.png. Fixture sessions on the throwaway E2E database.
  */
@@ -22,6 +24,25 @@ const EVIDENCE = new URL("../../docs/evidence/fx/", import.meta.url);
 const MIN_LUMA_STDDEV = 8;
 const DRAWN_TIMEOUT_MS = 30_000;
 const SETTLE_MS = 1500;
+/** Frames to let the render loop present after the negative control hides the scene. */
+const BLANK_SETTLE_MS = 500;
+/**
+ * locator.screenshot() captures the composited page in the canvas's box, so the HTML overlays drawn
+ * over the full-screen canvas (panels, hints, buttons, drei <Html> labels) would count as "drawn".
+ * Hide everything but the canvas for the capture; visibility can be overridden on a descendant.
+ */
+const CANVAS_ONLY_STYLE = "* { visibility: hidden !important } canvas { visibility: visible !important }";
+
+/** A screenshot of the canvas pixels only (no HTML overlays). */
+const frameShot = (canvas: Locator) => canvas.screenshot({ style: CANVAS_ONLY_STYLE });
+
+/** Test-only toggle of the DEV `window.__nervixScene` scene: hidden, the frame is the clear colour only. */
+const setSceneVisible = (page: Page, visible: boolean) =>
+  page.evaluate((v) => {
+    const s = (window as unknown as { __nervixScene?: { scene: { visible: boolean } } }).__nervixScene;
+    if (!s) throw new Error("window.__nervixScene (DEV) is missing");
+    s.scene.visible = v;
+  }, visible);
 
 type Antialias = { kind: "webgpu"; samples: number } | { kind: "webgl"; antialias: boolean };
 
@@ -94,10 +115,19 @@ async function checkPlace(page: Page, backend: BackendName, place: string, shotN
   let shot = Buffer.alloc(0);
   await expect
     .poll(async () => {
-      shot = await canvas.screenshot();
+      shot = await frameShot(canvas);
       return lumaStdDev(shot);
     }, { timeout: DRAWN_TIMEOUT_MS, message: `${place} on ${backend} stays blank` })
     .toBeGreaterThan(MIN_LUMA_STDDEV);
+  // Negative control: the threshold separates a blank frame from a drawn one.
+  await setSceneVisible(page, false);
+  try {
+    await page.waitForTimeout(BLANK_SETTLE_MS);
+    const blank = lumaStdDev(await frameShot(canvas));
+    expect(blank, `${place} on ${backend}: a clear-colour frame measures as blank`).toBeLessThan(MIN_LUMA_STDDEV);
+  } finally {
+    await setSceneVisible(page, true);
+  }
   mkdirSync(EVIDENCE, { recursive: true });
   writeFileSync(new URL(`${backend}-${shotName}.png`, EVIDENCE), shot);
 }
