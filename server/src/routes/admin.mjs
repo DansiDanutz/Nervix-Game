@@ -17,7 +17,7 @@ export function createAdminRoutes(ctx) {
       await db.store.addAudit({ actorId: admin.id, action: "merchant.suspend", subject: params.merchantId });
       // Plan 7A: suspension revokes an approved or queued Business Passport; reinstating does not restore it.
       const passport = await revokeForSuspension(params.merchantId, { store: db.store }, admin.id);
-      return { merchant: params.merchantId, suspended: true, passportStatus: passport?.status ?? null };
+      return { merchant: params.merchantId, suspended: true, ...(passport ? { passportStatus: passport.status } : {}) };
     },
 
     "POST /admin/merchants/:merchantId/reinstate": async (_b, params) => {
