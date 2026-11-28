@@ -6,7 +6,7 @@ import { touch, touchPad, withTouch } from "../net/input";
 import { useDragLook } from "../input/useDragLook";
 import { useHeldKeys } from "../input/useHeldKeys";
 import { bindPointerLockLook } from "../input/pointerLockLook";
-import { driveFrom, frameDelta, groundSpeed, turnYaw } from "../input/movement";
+import { driveFrom, frameDelta, STILL, stepVelocity, targetSpeed, turnYaw, type Velocity } from "../input/movement";
 import { scaleLook } from "../ui/controlSettingsModel";
 import { controlSettingsStore, useControlSettings, useReducedMotion } from "../ui/useControlSettings";
 import { LocalAvatar } from "./LocalAvatar";
@@ -63,6 +63,7 @@ export function PlayerController({
   const appliedTeleport = useRef(0);
   const lastPos = useRef(0);
   const snapped = useRef(false);
+  const velocity = useRef<Velocity>(STILL);
   const onNearbyRef = useRef(onNearby);
   onNearbyRef.current = onNearby;
 
@@ -93,15 +94,21 @@ export function PlayerController({
       appliedTeleport.current = teleportTo.key;
       g.position.set(teleportTo.x, 0, teleportTo.z);
       if (teleportTo.yaw !== undefined) look.current = { ...look.current, yaw: teleportTo.yaw };
+      velocity.current = STILL;
     }
     const drive = withTouch(driveFrom(keys.current, touch), touchPad.get());
     if (drive.turn !== 0) look.current = { ...look.current, yaw: turnYaw(look.current.yaw, drive.turn, delta) };
+    // CT6: the velocity eases toward the held direction (soft start, quick stop).
     const dir = moveVector(drive.forward, drive.strafe, look.current.yaw);
+    const speed = targetSpeed(drive);
+    velocity.current = stepVelocity(velocity.current, { x: dir.x * speed, z: dir.z * speed }, delta);
+    const vel = velocity.current;
 
-    if (dir.x !== 0 || dir.z !== 0) {
-      const step = groundSpeed(drive.run) * delta;
+    if (vel.x !== 0 || vel.z !== 0) {
       const from = { x: g.position.x, z: g.position.z };
-      const next = resolveMove(from, { x: from.x + dir.x * step, z: from.z + dir.z * step }, obstacles, PLAYER_RADIUS, bounds);
+      const next = resolveMove(from, { x: from.x + vel.x * delta, z: from.z + vel.z * delta }, obstacles, PLAYER_RADIUS, bounds);
+      // A wall stops the push into it: carry on with the velocity actually travelled.
+      if (delta > 0) velocity.current = { x: (next.x - from.x) / delta, z: (next.z - from.z) / delta };
       g.position.x = next.x;
       g.position.z = next.z;
       // No g.rotation.y here: the skinned avatar turns itself toward travel (LocalAvatar).

@@ -1,6 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { driveFrom, frameDelta, groundSpeed, KEY_TURN_RATE, RUN_MULTIPLIER, turnYaw, WALK_SPEED } from "./movement.ts";
+import {
+  ACCELERATION, blendVelocity, DECELERATION, driveFrom, frameDelta, groundSpeed, KEY_TURN_RATE, RUN_MULTIPLIER, STILL, STOP_SPEED,
+  stepVelocity, targetSpeed, turnYaw, velocityBlend, WALK_SPEED,
+} from "./movement.ts";
 
 const NO_TOUCH = Object.freeze({ forward: false, back: false, left: false, right: false });
 const FPS = 60;
@@ -60,4 +63,73 @@ test("frameDelta clamps long frames and rejects bad input", () => {
   assert.equal(frameDelta(5), 0.05);
   assert.equal(frameDelta(-1), 0);
   assert.equal(frameDelta(Number.NaN), 0);
+});
+
+test("velocityBlend closes 1 - exp(-rate * dt) of the gap and snaps on a bad rate", () => {
+  assert.equal(velocityBlend(ACCELERATION, 0), 0);
+  assert.ok(Math.abs(velocityBlend(ACCELERATION, 0.1) - (1 - Math.exp(-0.9))) < 1e-12);
+  assert.equal(velocityBlend(ACCELERATION, -1), 0);
+  assert.equal(velocityBlend(0, 0.016), 1);
+  assert.equal(velocityBlend(Number.NaN, 0.016), 1);
+});
+
+test("blendVelocity eases toward the target and never mutates its input", () => {
+  const current = Object.freeze({ x: 0, z: 0 });
+  const next = blendVelocity(current, { x: 4, z: -2 }, ACCELERATION, Math.log(2) / ACCELERATION);
+  assert.ok(Math.abs(next.x - 2) < 1e-9 && Math.abs(next.z + 1) < 1e-9);
+  assert.deepEqual(current, { x: 0, z: 0 });
+  assert.deepEqual(blendVelocity(current, { x: 4, z: 0 }, ACCELERATION, 0), { x: 0, z: 0 });
+});
+
+test("targetSpeed is the walk or run speed for any held direction, diagonals included", () => {
+  const speed = (keys: string[]) => targetSpeed(driveFrom(new Set(keys), NO_TOUCH));
+  assert.equal(speed([]), 0);
+  assert.equal(speed(["w"]), WALK_SPEED);
+  assert.equal(speed(["w", "d"]), WALK_SPEED);
+  assert.equal(speed(["s", "a"]), WALK_SPEED);
+  assert.equal(speed(["shift", "w"]), WALK_SPEED * RUN_MULTIPLIER);
+  assert.equal(speed(["shift", "w", "a"]), WALK_SPEED * RUN_MULTIPLIER);
+  assert.equal(speed(["shift"]), 0);
+  assert.equal(speed(["w", "s"]), 0);
+});
+
+/** Distance and final speed after holding a speed for `hold` s, then releasing for `coast` s at 60 fps. */
+function smoothWalk(speed: number, hold: number, coast: number) {
+  let v = STILL;
+  let d = 0;
+  for (let i = 0; i < hold * FPS; i++) {
+    v = stepVelocity(v, { x: speed, z: 0 }, 1 / FPS);
+    d += v.x / FPS;
+  }
+  const held = d;
+  const top = v.x;
+  for (let i = 0; i < coast * FPS; i++) {
+    v = stepVelocity(v, STILL, 1 / FPS);
+    d += v.x / FPS;
+  }
+  return { held, top, total: d, end: v };
+}
+
+test("smooth walking reaches walking speed within half a second and stops within 0.3 m", () => {
+  const w = smoothWalk(WALK_SPEED, 0.5, 0.5);
+  assert.ok(w.top > WALK_SPEED * 0.98, `top ${w.top}`);
+  assert.ok(w.total - w.held < 0.3, `coast ${w.total - w.held}`);
+  assert.equal(w.end, STILL);
+  assert.ok(ACCELERATION < DECELERATION);
+});
+
+test("the first frame starts soft: no instant jump to full speed", () => {
+  const v = stepVelocity(STILL, { x: WALK_SPEED, z: 0 }, 1 / FPS);
+  assert.ok(v.x > 0 && v.x < WALK_SPEED * 0.2, `first frame ${v.x}`);
+});
+
+test("the run ratio survives smooth acceleration (Shift+W covers 1.6-1.8 times W)", () => {
+  const ratio = smoothWalk(WALK_SPEED * RUN_MULTIPLIER, 0.6, 0.15).total / smoothWalk(WALK_SPEED, 0.6, 0.15).total;
+  assert.ok(ratio >= 1.6 && ratio <= 1.8, `ratio ${ratio}`);
+});
+
+test("stepVelocity stops a slow drift with no input but keeps a slow push", () => {
+  assert.equal(stepVelocity({ x: STOP_SPEED / 2, z: 0 }, STILL, 1 / FPS), STILL);
+  const pushing = stepVelocity({ x: 0.01, z: 0 }, { x: WALK_SPEED, z: 0 }, 1 / FPS);
+  assert.ok(pushing.x > 0.01);
 });

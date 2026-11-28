@@ -7,6 +7,8 @@ import { dragLook, layout, placeOf, player, signInAs, walkIntoOpenPoker, walkToT
  * fixture sessions on the throwaway E2E database.
  */
 const HOLD_MS = 1000;
+/** CT6 smooth walking brakes over ~0.25 m instead of stopping dead: let it settle before checking for a stuck key. */
+const BRAKE_MS = 200;
 const yaw = async (page: Page) => (await player(page))!.yaw;
 
 /** Metres covered while holding the keys for `ms` (press order matters: modifiers first). */
@@ -71,6 +73,7 @@ test("Meta, window blur and a hidden tab clear held movement keys", async ({ pag
   await page.keyboard.down("w");
   await page.keyboard.down("Meta");
   await page.keyboard.up("Meta");
+  await page.waitForTimeout(BRAKE_MS);
   const stoppedAt = (await player(page))!;
   await page.waitForTimeout(400);
   const after = (await player(page))!;
@@ -80,6 +83,7 @@ test("Meta, window blur and a hidden tab clear held movement keys", async ({ pag
   await page.keyboard.down("s");
   await page.waitForTimeout(150);
   await page.evaluate(() => window.dispatchEvent(new Event("blur")));
+  await page.waitForTimeout(BRAKE_MS);
   const blurred = (await player(page))!;
   await page.waitForTimeout(400);
   const later = (await player(page))!;

@@ -12,6 +12,28 @@ export const RUN_MULTIPLIER = 1.7;
 export const KEY_TURN_RATE = 1.8;
 /** Longest frame step simulated, seconds: a stall never teleports the player. */
 export const MAX_FRAME_DELTA = 0.05;
+/**
+ * Smooth walking (CT6): the velocity eases toward the input target at this
+ * rate (1/s) while speeding up or turning, so a step starts soft and never jumps.
+ */
+export const ACCELERATION = 9;
+/** Faster rate (1/s) while slowing down: a released key stops within ~0.25 m. */
+export const DECELERATION = 18;
+/** Below this speed (m/s) with no input the player is stopped, so the ease never trails on. */
+export const STOP_SPEED = 0.05;
+
+export interface Velocity {
+  readonly x: number;
+  readonly z: number;
+}
+
+export const STILL: Velocity = Object.freeze({ x: 0, z: 0 });
+
+/** Share of the velocity gap closed this frame (1 - exp(-rate * dt)); a bad rate snaps. */
+export function velocityBlend(rate: number, delta: number): number {
+  if (!Number.isFinite(rate) || rate <= 0) return 1;
+  return 1 - Math.exp(-rate * Math.max(0, delta));
+}
 
 export interface TouchState {
   readonly forward: boolean;
@@ -52,4 +74,23 @@ export function turnYaw(yaw: number, turn: number, delta: number): number {
 export function frameDelta(raw: number): number {
   if (!Number.isFinite(raw) || raw <= 0) return 0;
   return Math.min(raw, MAX_FRAME_DELTA);
+}
+
+/** Target ground speed (m/s): the walk or run speed whenever any direction is held (diagonals never faster). */
+export function targetSpeed(drive: Drive): number {
+  return drive.forward === 0 && drive.strafe === 0 ? 0 : groundSpeed(drive.run);
+}
+
+/** Velocity eased toward the target at `rate` over `delta` seconds. Pure. */
+export function blendVelocity(current: Velocity, target: Velocity, rate: number, delta: number): Velocity {
+  const k = velocityBlend(rate, delta);
+  return Object.freeze({ x: current.x + (target.x - current.x) * k, z: current.z + (target.z - current.z) * k });
+}
+
+/** One frame of smooth walking: accelerate toward a faster target, brake harder toward a slower one, then stop. */
+export function stepVelocity(current: Velocity, target: Velocity, delta: number): Velocity {
+  const slowing = Math.hypot(target.x, target.z) < Math.hypot(current.x, current.z);
+  const next = blendVelocity(current, target, slowing ? DECELERATION : ACCELERATION, delta);
+  const idle = target.x === 0 && target.z === 0;
+  return idle && Math.hypot(next.x, next.z) < STOP_SPEED ? STILL : next;
 }
