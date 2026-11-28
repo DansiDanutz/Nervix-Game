@@ -56,7 +56,7 @@ Nervix World is a walkable city where every shop is a real merchant's house, eve
 
 ### 2.1 Plans
 
-All prices are server configuration (`membership_plans` rows), settled in USDC through NervixPay. Each paid plan's first month is free (`trial_days`, default 30, once per user per entitlement kind).
+All prices are server configuration, settled in USDC through NervixPay. Each paid plan's first month is free (`trial_days`, default 30, once per user per entitlement kind). **As built (M3):** the price authority is `server/src/membership-config.mjs` (`MEMBERSHIP_DEFAULTS`, overridable per value by env, validated at startup: an invalid value stops the server and names the variable, never its value). The server upserts the `membership_plans` rows from that config before the first order or grant, and every order copies its price from the config; the client only names a plan id. Env overrides: `NERVIX_MEMBERSHIP_PRICE_{CREATOR,MERCHANT,BOTH}_MINOR` (1-100000 cents; Both may not exceed Creator plus Merchant), `NERVIX_MEMBERSHIP_CURRENCY` (USDC only), `NERVIX_MEMBERSHIP_NETWORK` (polygon only), `NERVIX_MEMBERSHIP_PERIOD_DAYS` (1-366, default 30), `NERVIX_MEMBERSHIP_TRIAL_DAYS` (0-90, default 30), `NERVIX_MEMBERSHIP_GRACE_DAYS` (0-60, default 14), `NERVIX_MEMBERSHIP_CHECKOUT_TTL_MINUTES` (5-1440, default 60), `NERVIX_PUBLIC_DEMO_MEMBERSHIP_DAYS` (1-30, default 7).
 
 | Plan | Price / month | Grants | Default |
 |---|---|---|---|
@@ -72,11 +72,11 @@ All prices are server configuration (`membership_plans` rows), settled in USDC t
 | **Visitor** | Opens the page, no account | `signed_out` | Walk the plaza, enter published houses, make a character locally, read Gazette and Directory Board, view Counter Apps |
 | **Player** | Signs in with an emailed code | `explore` / `browse` (completed profile) | Save the character, chat, follow shops, rate after a verified visit, buy goods, use Counter Apps, start membership checkout (`browse` only) |
 | **Merchant member** | Active `merchant_membership` from the signed webhook (or trial) | `build` | Hold a plot, edit a **draft** house, upload product photos, configure Counter Apps, build a Business Passport. With an **approved passport and verified merchant**: publish the house, sell live listings, buy creator assets |
-| **Creator member** | Active `creator_membership` | flag on the preloaded user (`isCreator`), level unchanged | List recipe assets in the Creator Asset Market (M12), receive payouts |
+| **Creator member** | Active `creator_membership` | flag on the preloaded user (`resolveMembership(...).creator`: `member` plus the capability flags `CREATOR_CAPABILITIES` in `membership.mjs`, unused until M12), level unchanged | List recipe assets in the Creator Asset Market (M12), receive payouts |
 | Admin | Seeded operator account | separate admin guard | Verify/suspend merchants, decide passports, moderate media and assets, roll back world builds |
 
 Rules:
-- `resolveLevel` stays the single level gate and stays **synchronous**: the session resolver preloads the user's active entitlement rows (one indexed query) and attaches them to the user object.
+- `resolveLevel` stays the single level gate and stays **synchronous**: the session resolver preloads the user's active entitlement rows (one indexed query) and attaches them to the user object. As built: `resolveUser` (`routes/guards.mjs`) adds `memberships` (from `listMembershipRows`) to a new user object, and `subscriptionState` (`entitlement.mjs`) turns them into BUILD when the merchant kind is active or on trial (Merchant or Both). `/me` keeps its shape; `subscription.source` is the membership's source (`nervixpay`, `trial`, `demo`) when a membership grants BUILD, else `unavailable` as before.
 - Write authority stays in `house-authority.mjs`. Two new authorizers are mapped explicitly per route by a test:
   - `authorizeDraftEdit`: `build`, owner match, merchant `pending` or `verified`, not suspended.
   - `authorizePublish`: everything in `authorizeHouseEdit` (verified merchant, owner and merchant ids match) **plus** an active merchant membership **plus** an `approved` Business Passport.
@@ -88,14 +88,16 @@ Rules:
 |---|---|---|
 | **trial** | `source='trial'` row active | Same as active. One trial per user per kind (unique index). Opening a house still needs a passport, which bounds trial abuse |
 | **active** | `revoked_at IS NULL AND now() BETWEEN starts_at AND ends_at` | Level `build` (merchant) / `isCreator` (creator) |
-| **renewal** | A new paid membership order while active or in grace | New entitlement row with `starts_at = max(now, latest ends_at)`, serialized per user (section 4.1). NervixPay has no subscription primitive, so renewal is a re-purchase with reminders at T-7 and T-1 days |
+| **renewal** | A new paid membership order while active or in grace | New entitlement row with `starts_at = max(now, latest ends_at)`, serialized per user (section 4.1). NervixPay has no subscription primitive, so renewal is a re-purchase with reminders at T-7 and T-1 days. Chaining only looks at rows with the same `is_test` flag, so a demo window never delays or extends a paid one |
+| **cancelled** | `POST /memberships/cancel` sets `entitlements.cancelled_at` on live and future windows and expires a pending order | Still active until `ends_at` (`cancelAtPeriodEnd: true`), then grace as usual. Nothing auto-renews anyway; the mark stops renewal prompts |
 | **grace** | `ends_at < now() <= ends_at + GRACE` (default 14 days) | Level drops to `browse`, edits stop. House stays published and read-only |
 | **lapsed** | After grace | Nightly job sets `properties.stage='closed'`, unpublishes, audits. Designs, media, apps and plot binding are kept |
 | **revoked** | Refund or chargeback sets `revoked_at` | Immediate drop, no grace |
-| **demo** | Local demo adapter | `source='demo', is_test=true` through the same signed code path; ignored whenever `NERVIXPAY_MODE=live` |
-| **public demo** | `public-demo.mjs` mode | Checkout, trial, plot hold, publish, passport, upload and market routes are `PUBLIC_DEMO_DISABLED` |
+| **demo** | Local demo adapter (`POST /memberships/demo/pay`) | `source='demo', is_test=true` through the same signed code path; ignored whenever `NERVIXPAY_MODE=live` |
+| **public demo** | `public-demo.mjs` mode | Checkout, trial, cancel, the demo adapter, the webhook, plot hold, publish, passport, upload and market routes are `PUBLIC_DEMO_DISABLED` |
+| **public demo membership** | `POST /memberships/demo`, public demo only, `NERVIX_PUBLIC_DEMO_MEMBERSHIPS=1` (default off) | One per user: `source='demo', is_test=true`, no order and no payment link, 7 days (config). Ignored whenever `NERVIXPAY_MODE=live`. Safety review: T24 |
 
-A redirect back from NervixPay is never proof of payment; the client polls `GET /me/membership`. **Hard gate:** M3 does not start until a production email provider is configured (otherwise sign-in hands out devCode and membership accounts can be taken over).
+A redirect back from NervixPay is never proof of payment; the client polls `GET /me/membership`. **Hard gate:** M3 does not start until a production email provider is configured (otherwise sign-in hands out devCode and membership accounts can be taken over). As built, the M3 server side runs only on the demo adapter: live membership checkout answers `403 live_checkout_disabled`, so the gate now applies to switching live mode on, together with the NervixPay test-mode round trip (section 10, M3).
 
 ## 3. System architecture
 
@@ -253,7 +255,24 @@ CREATE INDEX entitlements_active ON entitlements (user_id, kind, ends_at) WHERE 
 COMMIT;
 ```
 
+**As built in `024_memberships.sql`** (the DDL above, plus):
+- `entitlements.cancelled_at` for cancel at period end (section 2.3);
+- `entitlements_one_public_demo`: a unique index on `(user_id, kind)` for `source='demo'` rows without an order (public demo memberships; the route also allows one grant per user);
+- `entitlements_demo_is_test`: a `demo` row is always `is_test`.
+- The pre-M3 `link-registry.mjs` writes a different `world_payment_links` table in the separate registry database (`WORLD_REGISTRY_URL`, goods); the table above lives in the game database. The goods links move here when goods are wired to this dispatcher.
+- 024 lands before M2's 023: see the out-of-order note in the migrations README.
+
 **Webhook contract** (`POST /webhooks/nervixpay`, header `x-nervixpay-signature: t=<unix>,v1=<hex>`, HMAC-SHA256 of `<t>.<raw body>`, 300 s tolerance; see `verifyWebhook` in `nervixpay.live.mjs`). The adapter supports only `payment.paid` today; refund and expiry event names are **assumed** and must be confirmed in the M3 NervixPay test-mode round trip before live mode. Every rejection returns non-2xx and is written to `audit_events` (event id and code only), never to `payment_events`, so a later valid redelivery is not mistaken for a duplicate.
+
+As built (`server/src/payments-webhook.mjs`, `nervixpay-signature.mjs`, `store/memberships.mjs`, `membership.mjs`):
+- **Signature rejections are logged, not audited.** An unsigned request is anyone on the internet; auditing it would let them write rows at will. Every *signed* rejection (bad payload, unknown link, mismatch, unsupported subject) is audited.
+- **Event id** = `nervixpay:<event>:<NervixPay orderId>:<transactionId>`. NervixPay retries one delivery with the same body and asks receivers to be idempotent by order id; a second payment on the same order carries a new transaction id and lands in the double-payment row.
+- **Amount check**: NervixPay settles a randomised payable amount (`amountReceived` is the exact amount, a little above the price), so the check is `floor(amountReceivedBaseUnits / 10^4) >= expected_minor` (USDC has 6 decimals). Underpayment is a mismatch; the dust is not.
+- **`is_test`**: a NervixPay delivery is always live (`is_test=false`). Only the local demo signer adds `"test": true`, so a demo link can never be paid by a real event and a real link never by a demo one.
+- **Secret**: live mode uses `NERVIXPAY_WEBHOOK_SECRET`. A local demo or test run uses a random per-process secret (in a test run, the one the test generated), which the demo adapter signs with; the public demo has none and disables the route.
+- **Signed body with no event or order id**: 400, audited (not in the table above).
+- **Goods fallback**: a paid event whose link is not in `world_payment_links` goes, in live mode only, to the pre-M3 goods path (`createGoodsWebhook` in `routes/orders.mjs`); its rejection is now 422 instead of 200. Order and campaign subjects in the table answer 422 `unsupported_subject` until they are registered here.
+- **Not built yet:** `ensureMerchant(owner=buyer_id, status='pending')` on a merchant grant needs `merchants.status` from 025 (M3/M4) and moves to M4; the grant itself is in place.
 
 | Event / condition | Action (one transaction) | Status | Idempotency key |
 |---|---|---|---|
@@ -271,7 +290,7 @@ COMMIT;
 | `payment.expired` / `payment.failed`, order `pending` | CAS `pending → expired` | 200 | `event_id` PK |
 | Database or other transient error | Roll back | 503 (NervixPay retries) | none |
 
-Concurrent renewals are serialized by the per-buyer row lock, so two paid renewals chain (`starts_at` of the second is the `ends_at` of the first) instead of overlapping. **Known gap:** the merged webhook answers 200 even on rejection, because `createRequestHandler` in `routes/dispatch.mjs` does not pass the handler's status through. M3 fixes that and adds a test per row above.
+Concurrent renewals are serialized by the per-buyer row lock, so two paid renewals chain (`starts_at` of the second is the `ends_at` of the first) instead of overlapping. As built, the lock is `SELECT ... FROM users WHERE id = buyer FOR UPDATE` (a lock on the buyer's entitlement rows locks nothing for a first purchase), taken by every write that changes a user's entitlements: the webhook, trials, public demo grants and cancel. **Fixed in M3:** the merged webhook answered 200 even on rejection, because `createRequestHandler` in `routes/dispatch.mjs` did not pass the handler's status through. A handler may now return `httpResponse(status, body)` (`routes/http.mjs`), and each row above has a test (`test/payments-webhook.test.mjs`, `test/memberships.integration.test.mjs`).
 
 ```mermaid
 sequenceDiagram
@@ -280,7 +299,7 @@ sequenceDiagram
   participant S as Game server
   participant D as Postgres
   participant N as NervixPay
-  P->>S: POST /memberships/checkout {planId}
+  P->>S: POST /memberships/checkout {plan}
   S->>D: insert membership_orders (server price), world_payment_links
   S->>N: create payment link (server-only token)
   S-->>P: {checkoutUrl}
@@ -320,9 +339,12 @@ Conventions: identity only from `resolveUser`; every write audits; JSON-only wri
 | Method | Path | Auth | Purpose |
 |---|---|---|---|
 | GET | `/memberships/plans` | public | Plans and server prices |
-| GET | `/me/membership` | session | `{status, plan, endsAt, graceEndsAt, source}` display only |
-| POST | `/memberships/checkout` | `browse` + completed profile; demo-disabled | Create membership order and NervixPay link; returns `{checkoutUrl}` |
-| POST | `/memberships/trial` | `browse`; demo-disabled | Start the free first month once per kind |
+| GET | `/me/membership` | session | `{status, plan, endsAt, graceEndsAt, source}` display only; as built also `build`, `kinds`, `creator`, `cancelAtPeriodEnd`, `pendingOrder` |
+| POST | `/memberships/checkout` | `browse` + verified email + completed profile; demo-disabled | Body `{plan}` (`planId` accepted). Creates the pending membership order (server price) and its `world_payment_links` row; returns `{order, checkout}` (a demo handle with an `.invalid` URL). One pending order per buyer: the same plan returns it, another is 409 until it expires (checkout TTL). Live mode: 403 `live_checkout_disabled` until the round trip |
+| POST | `/memberships/trial` | `browse` + verified email; demo-disabled | Start the free first month once per kind (409 `trial_used`) |
+| POST | `/memberships/cancel` | session; demo-disabled | End at the period end (`cancelled_at`), expire a pending order |
+| POST | `/memberships/demo/pay` | session, buyer's own test order; test or loopback devCode run, this machine only; demo-disabled | Demo adapter: signs a paid event with the local secret and runs it through the webhook dispatcher |
+| POST | `/memberships/demo` | public demo only, `NERVIX_PUBLIC_DEMO_MEMBERSHIPS=1`, `browse` + verified; `PUBLIC_DEMO_LIMITED` | One demo membership per user (T24) |
 | POST | `/webhooks/nervixpay` | HMAC over raw body | Single dispatcher; contract in 4.1 |
 | GET | `/plots/available` | public | Free plots joined with manifest plots |
 | POST / DELETE | `/plots/:plotId/hold` | `build`; demo-disabled | 48 h row-locked hold, then `allocateHouse` |
@@ -516,16 +538,16 @@ Absent from the nightly code path. `pipeline/manual/` only, run from an interact
 | # | Threat | Asset at risk | Mitigation | Test that proves it |
 |---|---|---|---|---|
 | T1 | Unauthenticated campaign writes, self-asserted `verified:true` | Ads, money | M1: create needs `requireMerchantOwner`; pause/cancel need ownership only; server price; pay only via webhook | Unit: non-owner 403, `{verified:true}` 403 |
-| T1b | Buyer marks their own order paid through the demo payment route (C1) | Orders, money | Demo order events, fulfil and refund run only in a test run or a loopback devCode run (the public demo disables them); `startupRefusal` refuses a non-loopback `HOST` without live payments; memberships live in `membership_orders`, unreachable from goods routes | Unit: startup refuses; demo event route refused on a non-loopback config |
+| T1b | Buyer marks their own order paid through the demo payment route (C1) | Orders, money | Demo order events, fulfil and refund run only in a test run or a loopback devCode run (the public demo disables them); `startupRefusal` refuses a non-loopback `HOST` without live payments; memberships live in `membership_orders`, unreachable from goods routes | Unit: startup refuses; demo event route refused on a non-loopback config; integration (M3): `/orders/:id/{events,fulfil,refund}` on a membership order id is `not_found` |
 | T2 | Merchant A's agent config leaks to all houses | Agent behaviour | M1: per-merchant `agent_config`, frozen default | Unit: A's PATCH leaves B on default |
 | T3 | User-row spoofing via `POST /session body.userId` | Identity | M1: refused outside test | Unit: no row created |
 | T4 | Account takeover via devCode on an internet-facing host | Accounts | M1: `startupRefusal` refuses a non-demo, non-loopback `HOST` without an email provider (test runs included) | Unit: startup throws |
 | T4a | Sign-in code guessing (H1) | Accounts, including admins | Auth limiters in every mode (not only the public demo); a code is burned after 5 wrong tries | Unit: 6th wrong try fails even with the right code; limits apply outside demo |
 | T4b | DNS rebinding: a hostile page whose name resolves to `127.0.0.1` reaches a devCode API as same-origin | Accounts on a dev machine | When the server hands out devCode, `trustedHosts` limits the served Host names and `hostRefusal` answers `421 untrusted_host` for any other, on HTTP requests and on presence WebSocket upgrades (`verifyClient` in `presence.mjs`) | Unit: foreign Host 421; loopback Host served |
 | T5 | CSRF through form or GET writes | Session actions | M1: JSON-only writes (415), same-origin check for cookie writes; SameSite=Lax kept | Unit: form-encoded POST 415, foreign Origin 403 |
-| T6 | Forged or replayed webhook, underpayment, wrong subject, out-of-order delivery | Membership, orders, licenses | HMAC + 300 s window, `payment_events` dedupe, resolve only via `world_payment_links`, amount/currency/network/is_test check, CAS, per-buyer lock, non-2xx on every rejection (fixed in M3) | Unit: one test per row of the 4.1 table |
+| T6 | Forged or replayed webhook, underpayment, wrong subject, out-of-order delivery | Membership, orders, licenses | HMAC + 300 s window, `payment_events` dedupe, resolve only via `world_payment_links`, amount/currency/network/is_test check, CAS, per-buyer lock, non-2xx on every rejection (fixed in M3) | `test/payments-webhook.test.mjs` (pre-transaction rows, status codes) and `test/memberships.integration.test.mjs` (one test per row of the 4.1 table on Postgres, five parallel redeliveries grant once) |
 | T7 | Payment treated as edit authority | Other merchants' houses | `authorizePublish` needs verified merchant + owner match + approved passport | Unit: payment without verification or passport cannot publish; route-to-authorizer map test |
-| T8 | Demo entitlements honoured in live mode | Revenue | `source='demo'` ignored when `NERVIXPAY_MODE=live` | Unit |
+| T8 | Demo entitlements honoured in live mode | Revenue | `source='demo'` and `is_test` rows ignored when `NERVIXPAY_MODE=live` (`ignoresTestRows`); renewals chain only over rows with the same test flag | Unit (`membership.test.mjs`, `entitlement.test.mjs`); integration: a server with `NERVIXPAY_MODE=live` gives a demo-paid user `browse` |
 | T9 | Public demo exposes money, creator or admin routes | Demo integrity | `PUBLIC_DEMO_DISABLED` by default for those; test that every write route is classified | Unit: unclassified route fails test |
 | T10 | Client-decided value: visitor sets stamps, rewards or bookings | Merchant money, trust | Counters change only through server causes; `storage.shop` read-only to visitors; `storage.visitor` and agent output never redeem | Unit: visitor write to `storage.shop` 403; counter unchanged by any client call; replayed cause changes nothing |
 | T11 | App or agent fakes a checkout or auto-confirms | Buyer money | Purchase UI drawn by host only; server prices; app gets status only; agent tools cannot start checkout | E2E: `cart.propose` + auto-confirm attempt fails |
@@ -541,6 +563,9 @@ Absent from the nightly code path. `pipeline/manual/` only, run from an interact
 | T21 | SSRF through passport website checks | Internal network | https only, public addresses only (checked after resolution and on connect), no cross-origin redirects, size and time caps | Unit: private, loopback, metadata and rebinding targets refused |
 | T22 | Fake business opens a shop with a trial | Visitors | Passport: NervixPay account, website proof, real offer, admin decision | Unit: publish 403 without approved passport |
 | T23 | Unlicensed or refunded creator asset placed | Creator revenue | License checked on draft save and publish; refund revokes | Unit: placement without license 403 |
+| T24 | Public demo membership (`POST /memberships/demo`) abused or turned into a real one | Revenue, demo integrity | Off unless `NERVIX_PUBLIC_DEMO_MEMBERSHIPS=1`, public demo mode only (live payments cannot be configured there, and the database must be a `demo` one); no order and no payment link, so no webhook or refund can touch it; `source='demo', is_test=true`, ignored when `NERVIXPAY_MODE=live`, never chained into a paid window; one per user (locked check plus a unique index), `browse` + verified public account, per-client rate limit (3, then one per 10 minutes) and the per-user write budget; BUILD alone opens no write (every house and merchant write needs a verified merchant, which only an admin grants, and the public demo has no admin) | `test/memberships-public-demo.integration.test.mjs`: flag off 403, one grant then 409, two parallel grants yield one, 429 after the burst, money routes 403 |
+| T25 | Client picks its own price, plan grant or buyer | Revenue | Checkout reads only a plan id; price, currency, network and grants come from `membership-config.mjs`; the buyer is the session user | Integration: a body `priceMinor`, `currency` and `buyerId` are ignored |
+| T26 | Demo adapter reached from another machine (a dev proxy) to self-grant | Accounts on a dev machine | `POST /memberships/demo/pay` runs only where demo payments are allowed (test or loopback devCode run, never live or public demo), only for `notFromThisMachine`-clean requests, and only for the caller's own `is_test` order | Integration: forwarded client 403, stranger's order 404 |
 
 ## 10. Milestone plan
 
@@ -569,6 +594,8 @@ Acceptance: unit rejects unknown parts, off-palette colours, oversized arrays; s
 ### M3 - Memberships (M)
 **Gate**: production email provider configured. Scope: migration 024 and the merchant status part of 025; `membership.mjs`, `payments-webhook.mjs` with status codes passed through `createRequestHandler`; plans (Free, Creator, Merchant, Both), trial, checkout, `/me/membership`; webhook creates a pending merchant; grace/lapse job; campaign pay wired to the dispatcher; demo adapter; public-demo entries; `membershipPanel.tsx`.
 Acceptance: unit one test per row of the 4.1 table; one trial per kind; Both grants two entitlements; concurrent renewals chain; demo rows ignored in live mode; public demo checkout 403. E2E (demo adapter): buy, panel shows Active only after the signed webhook. Live mode stays off until a NervixPay test-mode round trip confirms `payment_link_id` and refund event semantics.
+
+**Status (branch `feat/m3-memberships`, server side):** done: migration 024; `membership-config.mjs`; `membership.mjs`; `nervixpay-signature.mjs`; `payments-webhook.mjs` with statuses passed through `createRequestHandler`; `routes/memberships.mjs` (plans, checkout, trial, cancel, `/me/membership`, demo adapter, public demo membership) and `routes/webhooks.mjs`; level from membership rows; public demo classification; the acceptance unit and integration tests above. Not yet: the merchant status part of 025 and `ensureMerchant` on a merchant grant (moved to M4 with 025), the nightly grace/lapse job, campaign pay through the dispatcher, renewal reminders, `membershipPanel.tsx` and its E2E, live checkout (needs the email gate and the NervixPay round trip).
 
 ### M4 - Deed flow and Business Passport (M, includes M14-lite)
 Scope: rest of 025 and 026; `routes/plots.mjs`; `authorizeDraftEdit` / `authorizePublish`; publish/unpublish; scaffold and "Coming soon" sign; `features/deedWizard`; passport checks and admin queue (7A); `/world/houses` adds slug and stage; `/h/:slug`.
@@ -622,7 +649,7 @@ Goal: 95-99% on the judged A01 rubric from the matching camera, at least 60 fps 
 
 Only business decisions are listed.
 
-1. **Membership prices** are set (2.1) and configurable; confirm the USDC network and whether a yearly plan is wanted.
+1. **Membership prices** are set (2.1) and configurable; confirm the USDC network and whether a yearly plan is wanted. M3 defaults awaiting Dan's confirmation, all in `membership-config.mjs` with env overrides: Free $0, Creator 299, Merchant 799, Both 999 USDC cents a month on polygon; 30-day period; first month free (30-day trial, once per kind); 14-day grace; a pending checkout expires after 60 minutes; a public demo membership lasts 7 days and is off unless `NERVIX_PUBLIC_DEMO_MEMBERSHIPS=1`; Both may not cost more than Creator plus Merchant.
 2. **Grace and retention lengths.** Proposed: 14-day read-only grace, then "closed for renovation"; how long a lapsed merchant keeps their plot.
 3. **Merchant verification staffing.** Admin passport decisions first; NervixPay KYC as default verifier is full M14 (Later). Who staffs the queue, with what turnaround.
 4. **Moderation staffing and SLA** for photos, apps and creator assets.
