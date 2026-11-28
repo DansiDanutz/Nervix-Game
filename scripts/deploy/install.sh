@@ -80,6 +80,7 @@ log "node $NODE_BIN ($("$NODE_BIN" --version))"
 
 # ---------- build ----------
 log "installing dependencies and building the client"
+export CI=true
 (cd "$CHECKOUT/server" && pnpm install --frozen-lockfile --prod --silent)
 (cd "$CHECKOUT/app" && pnpm install --frozen-lockfile --silent)
 # VITE_WS_URL unset: the client uses same-origin wss://<host>/presence.
