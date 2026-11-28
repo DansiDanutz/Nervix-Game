@@ -244,6 +244,17 @@ and any self-hosted run that is not the public demo.
   `server/src/routes/write-guard.mjs`). This stops a hostile web page whose
   name resolves to `127.0.0.1` from using the API as same-origin. If you see
   421 locally, open the app via `localhost` or `127.0.0.1`, not a LAN name.
+- **Sign-in only for this machine (devCode runs).** The same run answers
+  `POST /auth/signup`, `/auth/login` and `/auth/verify` with
+  `403 {"error":"devcode_local_only"}` unless the request is from this
+  machine: a loopback client address (the right-most `X-Forwarded-For` hop
+  when the socket is loopback), every forwarded hop and any
+  `X-Forwarded-Host` loopback, no `Forwarded` header, and no `Origin` other
+  than a loopback page (`null` is refused). The Vite dev proxy forwards the
+  client address (`xfwd`), so the app on `localhost:5173` works, while a Vite
+  server reached over the LAN, Tailscale Serve or Funnel is refused. The demo
+  payment routes apply the same check and answer `403 demo_only`. To sign in
+  from another machine, configure `RESEND_API_KEY`.
 - **Writes.** Every write must be `Content-Type: application/json` (415
   otherwise), and a write carrying the session cookie must come from an
   allowed origin (403 `cross_origin`).
@@ -258,6 +269,7 @@ and any self-hosted run that is not the public demo.
 | `has a schema but no deploy ledger` | the database was created by hand; `rollback.sh --drop-db`, then install again |
 | Page loads, no other players / presence fails | `PRESENCE_ALLOWED_ORIGINS` must equal the public origin; check `web.err.log` and that Funnel forwards WebSockets |
 | API answers `421 untrusted_host` | a devCode run only serves loopback Host names; use `localhost`/`127.0.0.1`, or configure email (see the `HOST` section) |
+| Sign-in answers `403 devcode_local_only` | a devCode run serves sign-in only to this machine; open the app on `localhost`/`127.0.0.1` without another proxy in front, or configure `RESEND_API_KEY` |
 | Sign-in answers `503 client_unattributed` | tailscaled is not sending `X-Forwarded-For`; see Go/no-go above |
 | Agent status | `launchctl print gui/$(id -u)/com.nervix.world.demo-api` |
 | Funnel status | `tailscale funnel status` |
