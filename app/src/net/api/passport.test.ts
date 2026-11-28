@@ -23,6 +23,10 @@ const PASSPORT = Object.freeze({
   instructions: { dnsTxt: { name: "_nervix.shop.example.com", value: `nervix-verify=${TOKEN}` }, metaTag: `<meta name="nervix-verify" content="${TOKEN}">` },
 });
 const VERSION = "c".repeat(64);
+const QUEUE_EXTRA = Object.freeze({
+  version: VERSION, merchantName: "Test Shop", nervixpayClaims: 0,
+  offer: { id: "off_1", name: "Widget", priceMinor: 750, currency: "EUR", description: "A real widget", eligible: true },
+});
 const OWNER = Object.freeze({
   merchantId: "mer_1", passport: PASSPORT,
   checks: [{ kind: "nervixpay", result: "pass", detail: { adapter: "demo" }, at: "2026-11-29T10:00:00.000Z" }],
@@ -107,12 +111,17 @@ test("an approved or rejected passport must carry its decision fields", () => {
 
 test("admin parsers: the queue never needs the token, and a decision is one passport", () => {
   const { websiteToken: _t, instructions: _i, ...adminView } = PASSPORT;
-  const queue = parseAdminPassports({ status: "ready", passports: [{ ...adminView, status: "ready", version: VERSION }] });
+  const queue = parseAdminPassports({ status: "ready", passports: [{ ...adminView, status: "ready", ...QUEUE_EXTRA }] });
   assert.equal(queue.passports.length, 1);
   assert.equal(queue.passports[0].websiteToken, null);
   assert.equal(queue.passports[0].version, VERSION);
+  assert.equal(queue.passports[0].merchantName, "Test Shop");
+  assert.deepEqual(queue.passports[0].offer, QUEUE_EXTRA.offer);
+  assert.equal(queue.passports[0].nervixpayClaims, 0);
+  assert.equal(parseAdminPassports({ status: "ready", passports: [{ ...adminView, status: "ready", ...QUEUE_EXTRA, offer: null }] }).passports[0].offer, null);
+  assert.throws(() => parseAdminPassports({ status: "ready", passports: [{ ...adminView, status: "ready", ...QUEUE_EXTRA, nervixpayClaims: -1 }] }), PassportShapeError);
   assert.throws(() => parseAdminPassports({ status: "ready", passports: [{ ...adminView, status: "ready" }] }), PassportShapeError, "a queue row without its version");
-  assert.throws(() => parseAdminPassports({ status: "ready", passports: [{ ...adminView, status: "nope", version: VERSION }] }), PassportShapeError);
+  assert.throws(() => parseAdminPassports({ status: "ready", passports: [{ ...adminView, status: "nope", ...QUEUE_EXTRA }] }), PassportShapeError);
   assert.throws(() => parseAdminPassports({ status: "ready" }), PassportShapeError);
   assert.equal(parseDecision({ passport: { ...adminView, status: "approved", decidedBy: "usr_admin", decidedAt: "2026-11-29T11:00:00.000Z" } }).status, "approved");
   assert.throws(() => parseDecision({}), PassportShapeError);

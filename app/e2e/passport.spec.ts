@@ -182,6 +182,9 @@ test("a merchant member completes the three steps, reaches ready, and the admin'
     await expect(row).toContainText("demo_test_builder");
     await expect(row).toContainText("https://test-builder.example.com (DNS TXT)");
     await expect(row).not.toContainText(token);
+    // What the admin judges the business by: its offer as listed and a link to the site.
+    await expect(row.getByTestId("passport-queue-offer-mer_test")).toContainText("Test Builder Widget · 7.50 EUR");
+    await expect(row.getByRole("link", { name: "https://test-builder.example.com" })).toHaveAttribute("rel", "noopener noreferrer");
     await shot(queue, "05-admin-queue.png");
     await row.getByRole("button", { name: "Approve mer_test" }).click();
     await expect(queue.getByTestId("passport-queue-notice")).toHaveText("mer_test: approved.");

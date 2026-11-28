@@ -57,3 +57,14 @@ it("approve racing a NervixPay swap never ends approved on the unreviewed id", a
     assert.notEqual(row.status, "approved", `race ${i}: the swapped id was approved`);
   }
 });
+
+it("the queue row tells the admin who the business is and what it sells", async () => {
+  const m = await newMerchant("revinfo");
+  await completePassport(m);
+  const row = await queued(m);
+  assert.equal(row.merchantName, m.merchantId);
+  assert.deepEqual(row.offer, { id: "off_revinfo_1", name: "off_revinfo_1", priceMinor: 500, currency: "USDC", description: "A real thing", eligible: true });
+  assert.equal(row.nervixpayClaims, 0);
+  assert.ok(row.lastCheckedAt);
+  assert.equal(row.websiteToken, undefined);
+});

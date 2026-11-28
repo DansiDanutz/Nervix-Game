@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { call } from "../net/api/http";
 import { passportEndpoints, type Passport, type QueuedPassport } from "../net/api/passport";
 import { useEscapeLayer } from "../input/useEscapeLayer";
-import { isStaleReview, refusalMessage, rejectReasonError } from "./passportModel";
+import { isStaleReview, offerPriceLabel, refusalMessage, rejectReasonError } from "./passportModel";
 import "./PassportPanel.css";
 
 const passports = passportEndpoints(call);
@@ -25,11 +25,24 @@ function QueueRow({ p, busy, onApprove, onReject }: {
   }
   return (
     <li className="passport__queue-row" data-testid={`passport-queue-${p.merchantId}`}>
-      <strong>{p.merchantId}</strong>
+      <strong>{p.merchantName}</strong> <span className="panel__hint">{p.merchantId}</span>
       <dl className="passport__facts">
-        <dt>NervixPay</dt><dd>{p.nervixpayMerchantId}</dd>
-        <dt>Website</dt><dd>{p.websiteOrigin} {p.websiteMethod && `(${METHOD_WORDS[p.websiteMethod]})`}</dd>
-        <dt>Offer</dt><dd>{p.offerListingId}</dd>
+        <dt>NervixPay</dt>
+        <dd>
+          {p.nervixpayMerchantId}
+          {p.nervixpayClaims > 0 && <em className="passport__warn"> · named by {p.nervixpayClaims} other passport{p.nervixpayClaims === 1 ? "" : "s"}</em>}
+        </dd>
+        <dt>Website</dt>
+        <dd>
+          {p.websiteOrigin && <a href={p.websiteOrigin} target="_blank" rel="noopener noreferrer">{p.websiteOrigin}</a>}
+          {" "}{p.websiteMethod && `(${METHOD_WORDS[p.websiteMethod]})`}
+        </dd>
+        <dt>Offer</dt>
+        <dd data-testid={`passport-queue-offer-${p.merchantId}`}>
+          {p.offer ? `${p.offer.name} · ${offerPriceLabel(p.offer)}${p.offer.eligible ? "" : " · no longer qualifies"}` : `${p.offerListingId} (listing gone)`}
+          {p.offer?.description && <span className="passport__offer-desc">{p.offer.description}</span>}
+        </dd>
+        <dt>Checked</dt><dd>{p.lastCheckedAt ? new Date(p.lastCheckedAt).toUTCString() : "never"}</dd>
       </dl>
       <div className="panel__row">
         <button type="button" disabled={busy} onClick={onApprove} aria-label={`Approve ${p.merchantId}`}>Approve</button>

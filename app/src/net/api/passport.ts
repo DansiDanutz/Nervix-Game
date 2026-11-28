@@ -78,9 +78,24 @@ export interface OwnerPassport {
   readonly offers: readonly PassportOffer[];
 }
 
-/** A queue row: the admin view plus the version a decision sends back (bound to what was reviewed). */
+/** The offer listing as the admin sees it, with the server's verdict now. */
+export interface QueuedOffer {
+  readonly id: string;
+  readonly name: string;
+  readonly priceMinor: number;
+  readonly currency: string;
+  readonly description: string | null;
+  readonly eligible: boolean;
+}
+
+/** A queue row: the admin view, the version a decision sends back, and what the admin judges the business by. */
 export interface QueuedPassport extends Passport {
   readonly version: string;
+  readonly merchantName: string;
+  /** Other passports naming the same NervixPay account (existence is proven, control is not). */
+  readonly nervixpayClaims: number;
+  /** Null when the listing is gone or not this merchant's. */
+  readonly offer: QueuedOffer | null;
 }
 
 export interface AdminPassports {
@@ -215,9 +230,29 @@ export function parseOwnerPassport(body: unknown): OwnerPassport {
   });
 }
 
+function count(value: unknown, what: string): number {
+  if (!Number.isSafeInteger(value) || (value as number) < 0) throw new PassportShapeError(what);
+  return value as number;
+}
+
+function parseQueuedOffer(value: unknown): QueuedOffer | null {
+  if (value === null) return null;
+  const o = rec(value, "queue offer");
+  return Object.freeze({
+    id: text(o.id, "offer.id"), name: text(o.name, "offer.name"), priceMinor: count(o.priceMinor, "offer.priceMinor"),
+    currency: text(o.currency, "offer.currency"), description: optText(o.description, "offer.description"), eligible: flag(o.eligible, "offer.eligible"),
+  });
+}
+
 function parseQueued(value: unknown): QueuedPassport {
   const q = rec(value, "queued passport");
-  return Object.freeze({ ...parsePassport(q), version: text(q.version, "version") });
+  return Object.freeze({
+    ...parsePassport(q),
+    version: text(q.version, "version"),
+    merchantName: text(q.merchantName, "merchantName"),
+    nervixpayClaims: count(q.nervixpayClaims, "nervixpayClaims"),
+    offer: parseQueuedOffer(q.offer),
+  });
 }
 
 /** GET /admin/passports. */

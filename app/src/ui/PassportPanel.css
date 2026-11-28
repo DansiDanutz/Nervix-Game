@@ -241,3 +241,13 @@
   margin-left: 4px;
   font-size: 0.72rem;
 }
+
+.passport__warn {
+  color: #8a4b00;
+}
+
+.passport__offer-desc {
+  display: block;
+  font-size: 0.72rem;
+  opacity: 0.85;
+}

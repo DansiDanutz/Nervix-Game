@@ -129,17 +129,32 @@ export const passportMethods = Object.freeze({
   },
 
   /**
-   * Passports in one status, oldest change first (the admin queue). Each
-   * carries `nervixpayClaims`: how many other passports name the same account.
+   * Passports in one status, oldest change first (the admin queue), each with
+   * what the admin judges: `merchantName`, the offer listing (the same
+   * ownership join as getMerchantOffer; null when it is not this merchant's or
+   * gone) and `nervixpayClaims`, how many other passports name the same account.
    */
   async listPassports(status, limit = LIST_MAX) {
     const { rows } = await this.pool.query(
-      `SELECT p.*, (SELECT count(*)::int FROM business_passports o
-                     WHERE o.nervixpay_merchant_id = p.nervixpay_merchant_id AND o.merchant_id <> p.merchant_id) AS nervixpay_claims
+      `SELECT p.*, m.name AS merchant_name,
+              o.id AS o_id, o.name AS o_name, o.price_minor AS o_price, o.currency AS o_currency, o.active AS o_active, o.description AS o_description,
+              (SELECT count(*)::int FROM business_passports c
+                WHERE c.nervixpay_merchant_id = p.nervixpay_merchant_id AND c.merchant_id <> p.merchant_id) AS nervixpay_claims
          FROM (${SELECT} WHERE status = $1 ORDER BY updated_at, merchant_id LIMIT $2) p
+         JOIN merchants m ON m.id = p.merchant_id
+         LEFT JOIN LATERAL (
+           SELECT o.* FROM builder_offerings o JOIN builders b ON b.id = o.builder_id
+            WHERE o.id = p.offer_listing_id AND b.merchant_id = p.merchant_id AND b.owner_id = m.owner_id LIMIT 1) o ON true
         ORDER BY p.updated_at, p.merchant_id`,
       [status, Math.min(limit, LIST_MAX)]);
-    return rows.map((r) => Object.freeze({ ...passportOf(r), nervixpayClaims: r.nervixpay_claims }));
+    return rows.map((r) => Object.freeze({
+      ...passportOf(r),
+      merchantName: r.merchant_name,
+      nervixpayClaims: r.nervixpay_claims,
+      offer: r.o_id ? Object.freeze({
+        id: r.o_id, name: r.o_name, priceMinor: r.o_price, currency: r.o_currency, active: r.o_active, description: r.o_description,
+      }) : null,
+    }));
   },
 
   /** True when another merchant's approved passport holds this NervixPay account. */

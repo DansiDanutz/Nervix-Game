@@ -158,6 +158,20 @@ function ownerRoutes(ctx) {
   };
 }
 
+/**
+ * One admin queue row: the admin view plus what the admin needs to judge a
+ * real business (name, the offer as listed, with the server's verdict now)
+ * and nervixpayClaims, other passports naming the same account (existence is
+ * proven, control is not: T27).
+ */
+function queueRow(p, config) {
+  const offer = p.offer && {
+    id: p.offer.id, name: p.offer.name, priceMinor: p.offer.priceMinor, currency: p.offer.currency,
+    description: p.offer.description, eligible: offerQualifies(p.offer, config).ok,
+  };
+  return { ...passportView(p, { forOwner: false }), merchantName: p.merchantName, nervixpayClaims: p.nervixpayClaims, offer: offer ?? null };
+}
+
 function adminRoutes(ctx) {
   const decide = (makePatch, action) => guarded(async (body, params) => {
     const admin = await requireAdmin(ctx, params);
@@ -180,8 +194,8 @@ function adminRoutes(ctx) {
       const status = params.status ?? "ready";
       if (!PASSPORT_STATUSES.includes(status)) throw new PassportError("invalid_status", 400, `status must be one of ${PASSPORT_STATUSES.join(", ")}`);
       const passports = await passportDepsOf(ctx).store.listPassports(status);
-      // nervixpayClaims: other passports naming the same account (existence is proven, control is not: T27).
-      return { status, passports: passports.map((p) => ({ ...passportView(p, { forOwner: false }), nervixpayClaims: p.nervixpayClaims })) };
+      const { config } = passportDepsOf(ctx);
+      return { status, passports: passports.map((p) => queueRow(p, config)) };
     }),
     "POST /admin/passports/:merchantId/approve": decide((current, args) => approvePatch(current, args), "passport.approve"),
     "POST /admin/passports/:merchantId/reject": decide((current, args) => rejectPatch(current, args), "passport.reject"),
