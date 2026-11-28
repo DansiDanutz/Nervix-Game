@@ -34,7 +34,7 @@ Scroll down over the world to pull the camera back; scroll up or spread two fing
   while ⌘ is held). A key held into a text field still releases.
 - **Modifiers**: ⌘/Ctrl/Alt + a shell key (E, Enter, Esc, G) does nothing, so
   browser shortcuts never walk through a door.
-- A frame step is capped at 0.05 s (`MAX_FRAME_DELTA`), so a stall never teleports the player.
+- Input changes are timed between render frames. Movement is collision-checked in steps of at most 0.05 s (`MAX_FRAME_DELTA`), with at most 0.25 s of catch-up after a stall. Blur, Meta, a hidden tab or cancelled pad input stops coasting.
 
 ### Hookup status
 

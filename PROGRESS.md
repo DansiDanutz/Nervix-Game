@@ -133,6 +133,11 @@ Verified in the recovery worktree with frozen app dependencies via `xs1000 run`:
 - **Open:** browser catalogue still shows “Loading…” (page fetch of `/api/houses/...` unresolved); app link therefore not yet rendered. No transaction requests observed (only a Vite `.tsx` source URL, not an API call).
 - Blender scene and exports untouched.
 
+## Issue 6 — player input
+
+- Fixed dropped elapsed time on slow renders and coasting after input cancellation. The shared keyboard/pad clock splits at input changes and collision steps; acceleration distance no longer depends on frame partitioning.
+- Local socket-only fixture verification: 21 browser cases passed (controls, touch, arrival, route, real wheel/double-click/two-finger zoom); one unchanged conditional skip because the visitor menu has no text field. Keyboard and touch distance ratios also passed four repetitions each. `npm test`: 600 passed. `npm run build`: passed. Local evidence: `docs/evidence/slice/iterations/issue-6/`.
+
 ## Conventions
 
 - Metres. Character 1.8 m, doorway 2.1 m, street 6 m, 1 m snap grid.

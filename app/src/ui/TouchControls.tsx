@@ -17,7 +17,7 @@ function capture(e: PointerEvent<HTMLButtonElement>) {
 }
 
 function HoldButton({ button, held }: { button: PadButtonSpec; held: boolean }) {
-  const release = (e: PointerEvent<HTMLButtonElement>) => releaseTouch(e.pointerId);
+  const release = (e: PointerEvent<HTMLButtonElement>) => releaseTouch(e.pointerId, e.type !== "pointerup");
   return (
     <button
       type="button"
