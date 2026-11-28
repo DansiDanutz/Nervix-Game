@@ -2,7 +2,8 @@ import { test, expect, type Page } from "@playwright/test";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { PNG } from "pngjs";
 import { a01Score, downsample2x, medianFps, type Rgba } from "../src/quality/a01Score.ts";
-import { boxBlur, clarityFailures, clarityMetrics, type ClarityBaseline } from "../src/quality/clarityMetrics.ts";
+import { boxBlur, clarityFailures, clarityMetrics, contrastNormalized, type ClarityBaseline } from "../src/quality/clarityMetrics.ts";
+import { TEXTURE_ANISOTROPY, type AnisotropyStats } from "../src/render/textureAnisotropy.ts";
 
 /**
  * The first untouched frame rule (AGENTS.md): a fresh player enters through the normal game
@@ -28,6 +29,10 @@ import { boxBlur, clarityFailures, clarityMetrics, type ClarityBaseline } from "
  * Negative control: the frame box-blurred by NEGATIVE_BLUR_RADIUS must fail the clarity gate.
  * NERVIX_FIRST_FRAME_RUNS=3 repeats each backend's test (for recording baselines from 3 runs);
  * runs after the first write their evidence with a -run<n> suffix.
+ *
+ * Anisotropy probe (clarity A1): the live sampler state of the drawn arrival GLB's image textures
+ * (window.__nervixArrival.anisotropy, DEV only) must all be at the shared level clamped to this
+ * renderer, which on the GPU runs is TEXTURE_ANISOTROPY (16) on both backends.
  */
 const WIDTH = 1672;
 const HEIGHT = 941;
@@ -62,6 +67,9 @@ type Player = { cx: number; cy: number; cz: number };
 
 // Read-only observers; neither changes the scene, camera or avatar.
 const player = (page: Page) => page.evaluate(() => (window as unknown as { __nervixPlayer?: Player }).__nervixPlayer ?? null);
+type AnisotropyProbe = AnisotropyStats & { expected: number; rendererMax: number };
+const anisotropyProbe = (page: Page) =>
+  page.evaluate(() => (window as unknown as { __nervixArrival?: { anisotropy?: AnisotropyProbe } }).__nervixArrival?.anisotropy ?? null);
 const arrivalLoaded = (page: Page) =>
   page.evaluate(() => (window as unknown as { __nervixArrival?: { loaded: boolean } }).__nervixArrival?.loaded ?? false);
 
@@ -141,6 +149,7 @@ for (const wanted of FORCED ? [FORCED] : BACKENDS) for (let run = 1; run <= RUNS
     const result = a01Score(downsample2x(reference), downsample2x(frame));
     const fps = medianFps(await frameTimestamps(page, FPS_WINDOW_MS));
     const clarity = clarityMetrics(frame);
+    const anisotropy = await anisotropyProbe(page);
 
     mkdirSync(EVIDENCE, { recursive: true });
     writeFileSync(new URL(`first-frame-${backend}${suffix}.png`, EVIDENCE), shot);
@@ -158,9 +167,18 @@ for (const wanted of FORCED ? [FORCED] : BACKENDS) for (let run = 1; run <= RUNS
       fpsWindowMs: FPS_WINDOW_MS,
       method: "0.5 * SSIM(luma, 8x8 windows) + 0.5 * (1 - RGB histogram TV distance, 8 bins/channel)",
       clarity,
+      clarityNormalized: Object.fromEntries(
+        [["whole", clarity.whole] as const, ...Object.entries(clarity.regions)].map(([name, r]) => [name, contrastNormalized(r)]),
+      ),
+      anisotropy,
       clarityMethod: "full-resolution Rec. 601 luma: Laplacian variance, Tenengrad (mean squared Sobel), mean luma; regions in clarityMetrics.ts ARRIVAL_REGIONS",
     };
     writeFileSync(new URL(`first-frame-score-${backend}${suffix}.json`, EVIDENCE), `${JSON.stringify(report, null, 2)}\n`);
+
+    expect(anisotropy, "the DEV arrival probe reports texture anisotropy").not.toBeNull();
+    expect(anisotropy!.textures, "the drawn arrival GLB has image textures").toBeGreaterThan(0);
+    expect([anisotropy!.min, anisotropy!.max], `every arrival texture at the shared level on ${wanted}`).toEqual([anisotropy!.expected, anisotropy!.expected]);
+    if (GL_MODE === "metal") expect(anisotropy!.expected, `${wanted} renderer max ${anisotropy!.rendererMax}`).toBe(TEXTURE_ANISOTROPY);
 
     if (RECORDING) return;
     expect(existsSync(BASELINE), "no app/e2e/baselines/first-frame.json; record one with NERVIX_RECORD_FIRST_FRAME=1").toBe(true);
