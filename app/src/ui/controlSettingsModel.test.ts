@@ -15,15 +15,15 @@ const throwing: StorageLike = {
   setItem: () => { throw new Error("QuotaExceededError"); },
 };
 
-test("defaults: system motion, sensitivity 1, Y not inverted, no pointer lock", () => {
-  assert.deepEqual(DEFAULT_CONTROL_SETTINGS, { reducedMotion: "system", lookSensitivity: 1, invertY: false, pointerLock: false });
+test("defaults: system motion, sensitivity 1, Y not inverted, no pointer lock, mouse steering on", () => {
+  assert.deepEqual(DEFAULT_CONTROL_SETTINGS, { reducedMotion: "system", lookSensitivity: 1, invertY: false, pointerLock: false, mouseSteer: true });
   assert.ok(Object.isFrozen(DEFAULT_CONTROL_SETTINGS));
 });
 
 test("parse keeps valid fields, replaces invalid ones and clamps sensitivity to the range and step", () => {
-  assert.deepEqual(parseControlSettings({ reducedMotion: "on", lookSensitivity: 2, invertY: true, pointerLock: true }),
-    { reducedMotion: "on", lookSensitivity: 2, invertY: true, pointerLock: true });
-  assert.deepEqual(parseControlSettings({ reducedMotion: "fast", lookSensitivity: "x", invertY: 1, pointerLock: null }), DEFAULT_CONTROL_SETTINGS);
+  assert.deepEqual(parseControlSettings({ reducedMotion: "on", lookSensitivity: 2, invertY: true, pointerLock: true, mouseSteer: false }),
+    { reducedMotion: "on", lookSensitivity: 2, invertY: true, pointerLock: true, mouseSteer: false });
+  assert.deepEqual(parseControlSettings({ reducedMotion: "fast", lookSensitivity: "x", invertY: 1, pointerLock: null, mouseSteer: "no" }), DEFAULT_CONTROL_SETTINGS);
   assert.equal(parseControlSettings({ lookSensitivity: 99 }).lookSensitivity, SENSITIVITY_RANGE.max);
   assert.equal(parseControlSettings({ lookSensitivity: 0 }).lookSensitivity, SENSITIVITY_RANGE.min);
   assert.equal(parseControlSettings({ lookSensitivity: 1.3 }).lookSensitivity, 1.25);
@@ -104,4 +104,15 @@ test("the store loads once, saves on set, notifies listeners and survives a fail
   const fragile = createControlSettingsStore(throwing);
   fragile.set(withSetting(fragile.get(), "invertY", true));
   assert.equal(fragile.get().invertY, true, "kept in memory for this visit when storage fails");
+});
+
+test("mouse steering: settings saved before it existed load with it on; turning it off persists", () => {
+  const old = memoryStorage({ [CONTROL_SETTINGS_KEY]: JSON.stringify({ reducedMotion: "off", lookSensitivity: 1.5, invertY: true, pointerLock: false }) });
+  const loaded = loadControlSettings(old);
+  assert.equal(loaded.mouseSteer, true);
+  assert.equal(loaded.lookSensitivity, 1.5);
+  const store = createControlSettingsStore(old);
+  store.set(withSetting(store.get(), "mouseSteer", false));
+  assert.equal(loadControlSettings(old).mouseSteer, false);
+  assert.equal(createControlSettingsStore(throwing).get().mouseSteer, true, "blocked storage: the default for this visit");
 });

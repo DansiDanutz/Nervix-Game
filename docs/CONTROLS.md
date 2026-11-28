@@ -35,6 +35,7 @@ Scroll down over the world to pull the camera back; scroll up or spread two fing
   while ⌘ is held). A key held into a text field still releases.
 - **Modifiers**: ⌘/Ctrl/Alt + a shell key (E, Enter, Esc, G) does nothing, so
   browser shortcuts never walk through a door.
+- Walking advances to the presented frame's time (`document.timeline.currentTime`), so every frame moves the player by exactly the interval it is shown for; an input edge stamped after that time counts from the next frame.
 - Input changes are timed between render frames. Movement is collision-checked in steps of at most 0.05 s (`MAX_FRAME_DELTA`), with at most 0.25 s of catch-up after a stall. Blur, Meta, a hidden tab or cancelled pad input stops coasting.
 
 ### Hookup status
@@ -50,10 +51,38 @@ typing filter and the no-stuck-keys rules for movement are already live.
 
 | Input | Action | Notes |
 |---|---|---|
-| Drag on the world (any button) | Orbit the camera: horizontal turns, vertical pitches | 0.005 rad per px; dragging right turns right; pitch clamped |
+| Point while walking forward (W, Shift+W) | Steer: the cursor's distance left or right of the view centre sets the turn rate | On by default (Controls → "Steer with the mouse while walking", saved in this browser). See [Mouse steering](#mouse-steering) |
+| Drag on the world (any button) | Orbit the camera: horizontal turns, vertical pitches | 0.005 rad per px; dragging right turns right; pitch clamped. Steering pauses while a button is held |
 | Click a door (press and release within 6 px) | Enter that door | `CLICK_MAX_TRAVEL_PX` |
 | Wheel over the world | Zoom the camera: down moves out, up moves in | Multiplicative: a 100 px notch scales the level by e^0.2 ≈ 1.22 (`WHEEL_ZOOM_PER_PX`), level 0.35–3.5; page scroll elsewhere is untouched |
 | Double-click the world | Reset the zoom | |
+
+### Mouse steering
+
+With W or Shift+W held and the cursor over the world, the horizontal offset of
+the cursor from the centre of the view (`x`, from −1 at the left edge to +1 at
+the right) turns the player: right of centre turns right, left turns left, and
+a centred cursor walks straight. Holding the cursor a little to the right gives
+a steady, gentle right curve. Pure maths and tuning live in
+`app/src/input/mouseSteer.ts` (unit tests `mouseSteer.test.ts`, E2E
+`app/e2e/mouse-steer.spec.ts`).
+
+| Constant | Value | Meaning |
+|---|---|---|
+| `DEAD_ZONE` | 0.12 | \|x\| up to 12% of the half-width never steers |
+| `MAX_STEER_RATE` | 1.6 rad/s | Turn rate at the edge of the view (under the Q/R 1.8 rad/s), × look sensitivity |
+| `STEER_CURVE` | 1.3 | rate = 1.6 × ((\|x\| − 0.12) / 0.88)^1.3: 20% right ≈ 0.07 rad/s, 50% ≈ 0.53 rad/s |
+| `STEER_TAU` | 0.12 s | The turn rate eases in and out, so starting, stopping and re-aiming never jerk |
+
+Steering adds to Q/R turning and applies only while walking forward: never when
+standing, walking back or only strafing. It never applies while the cursor is
+over the HUD, the side menu, chat or a panel, while any panel or the menu is
+open, while a mouse button is held (drag-look owns the mouse), under pointer
+lock (which already looks), after the cursor leaves the world, the window loses
+focus or the tab is hidden, and not before the first real mouse move after
+loading. Touch and pen are ignored, so the touch pad and pinch are unchanged.
+Keyboard-only play is unchanged. Turn it off in Controls; the choice is stored
+with the other control settings (`nervix.controls.v1`, guarded storage).
 
 ### Camera zoom (CT6)
 

@@ -47,6 +47,8 @@ async function turnToward(page: Page, p: Player, tx: number, tz: number) {
   const steps = 8;
   for (let i = 1; i <= steps; i++) await page.mouse.move(cx + (dx * i) / steps, cy, { steps: 2 });
   await page.mouse.up();
+  // Back to the centre (the mouse-steer dead zone), so the held W that follows walks straight.
+  await page.mouse.move(cx, cy);
 }
 
 /** Turn with the mouse until facing the target, then hold W until near it. */

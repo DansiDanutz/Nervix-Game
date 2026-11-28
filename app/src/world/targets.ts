@@ -1,4 +1,4 @@
-/** What the player can interact with from where they stand, and the place hint text. */
+/** What the player can interact with from where they stand (the place hint text: placeLabel.ts). */
 import type { HouseDoor } from "../scene/HouseDoors";
 import { near, type Anchor, type Place, type SliceLayout } from "../scene/slice";
 
@@ -38,12 +38,6 @@ export function targetAt(place: Place, layout: SliceLayout | null, x: number, z:
   }
   if (near(layout.facadeDoor, x, z, 3.0)) return { kind: "venue", label: "OpenPoker" };
   return houseTargetNear(doors.plazaDoors, x, z, PLAZA_DOOR_REACH);
-}
-
-export function placeLabel(place: Place): string {
-  if (place.kind === "plaza") return "Plaza · WASD to walk · Shift to run · drag to look · Q/R turn";
-  if (place.kind === "venue") return "OpenPoker salon · a merchant house is in the right alcove · Esc returns to the plaza";
-  return `${place.door.label} · Esc returns to the plaza`;
 }
 
 /** The place a target leads to, given where the player is now. */
