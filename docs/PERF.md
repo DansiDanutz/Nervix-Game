@@ -76,18 +76,46 @@ Screenshots: `crowd-labelled-desktop.png`, `crowd-labelled-mobile.png`.
 
 How to read it:
 - Every tier sits exactly on its cap (30 full, 12 labels, 8 shadow casters), and full + impostor = total.
-- FPS is the vsync cap. The logs do not record which renderer ran. 60 FPS matches the GPU (Metal)
-  path, since SwiftShader runs the district at 22–27 FPS.
+- FPS is the vsync cap. These runs used the GPU (Metal) path: the post chain only mounts on a hardware
+  GPU, and its output pass is what produced the `calls: 1` readings below. SwiftShader runs the
+  district at 22–27 FPS.
 - "Mobile emulation" is a phone-sized viewport with touch on the Mac Studio's GPU. It is **not** a phone
   measurement, so it does not settle the mobile frame-rate floor (decision D14).
-- **Draw calls and triangles were not measured.** Every run reports `calls: 1, triangles: 1`. The hook
-  reads `renderer.info` after the frame's last render pass. On the plaza that is the EffectComposer
-  output pass in `scene/ArrivalAmbientOcclusion.tsx` (GTAO, bloom, output), which draws one full-screen
-  triangle.
-  The bounded-calls budget below (at most 25 crowd calls plus 6 shadow calls) is still unconfirmed. To
-  measure it, read `renderer.info` before post-processing, or turn post-processing off for the run.
 
-The budget below is what the code is designed to hold.
+### Crowd draw calls, measured 2026-11-28
+
+The runs above report `calls: 1, triangles: 1`, which is not a measurement. The hook read
+`renderer.info` after the frame's last render pass: the EffectComposer output pass in
+`scene/ArrivalAmbientOcclusion.tsx`, which draws one full-screen triangle. The hook now counts real
+draws. `world/drawCounter.ts` wraps each crowd object's `onAfterRender`/`onAfterShadow`, and
+`renderer.info` accumulates over the whole frame in DEV (`autoReset` off, reset once per frame).
+
+Run `e2e-crowd-calls-green.log` (GPU, 100 bots, the full suite 67 passed / 3 skipped):
+
+| View | FPS | Crowd main-pass calls | Crowd shadow calls | Whole-frame calls | Whole-frame triangles |
+|---|---|---|---|---|---|
+| desktop 1280×800 | 60.3 | 96 | 12 | 2,920 | 717,440 |
+| mobile emulation 390×844 @2x | 60.3 | 90 | 12 | 2,524 | 666,188 |
+
+Where the 96 desktop crowd calls come from (one-off per-object breakdown over two frames):
+
+| Objects | Count | Passes | Calls per frame |
+|---|---|---|---|
+| Instanced parts (near 6, mid 6) and the impostor | 13 meshes | 2 (scene pass + GTAO normal pass) | 26 |
+| Contact-shadow decals (`RemoteCrowdShadows.tsx`) | 30 meshes, one per full-detail figure | 2 | 60 |
+| Name labels (sprites) | 10 of 12 drawn (frustum-culled) | 1 | 10 |
+| Shadow maps: near parts | 6 meshes | 2 shadow maps | 12 (shadow) |
+
+How it compares with the design budget below:
+- **The crowd is bounded**, since none of these numbers grows with the room. `crowd.spec.ts` now asserts
+  `crowdCalls ≤ 2 × (13 + 30) + 12 = 98` and `crowdShadowCalls ≤ 2 × 6 = 12` with 100 bots.
+- **The original "at most 25" budget left out two costs.** Every mesh is drawn twice under the post
+  chain, and the contact-shadow decals are one mesh each. The decals are 60 of the 96 calls. Instancing
+  them (one mesh, 30 instances) would bring the crowd to about 2 × 14 + 12 = 40.
+- **The crowd is 3% of the frame.** The frame itself is about 2,900 calls, roughly 1,460 per main pass.
+  The scene, not the crowd, is the draw-call cost to address in V4 (draw-call budget, instancing).
+
+The budget below is what the code was designed to hold. The measured numbers above take precedence.
 
 Code: `app/src/world/remoteCrowd.ts` (pure: interpolation and LOD plan, 21 unit tests) and
 `app/src/world3d/RemoteCrowd.tsx` with `RemoteCrowdParts.tsx` and `RemoteCrowdLabels.tsx` (three.js).
@@ -113,7 +141,9 @@ Level of detail, decided every frame from the camera position, nearest first:
 | Labels | full-detail players within 15 m, at most 12 | 1 sprite each (canvas text, one texture per name) | — |
 
 - Thresholds hold a 1 m hysteresis, so a player standing on a boundary does not flicker between tiers.
-- **Crowd draw calls are bounded: at most 13 meshes + 12 labels = 25**, whatever the room size (cap 200),
+- **Crowd draw calls are bounded: at most 13 meshes + 12 labels = 25** per pass in the original design,
+  whatever the room size (cap 200). Measured, it is 96 per frame, from two passes plus the
+  contact-shadow decals (see "Crowd draw calls, measured" above),
   plus 6 shadow-pass calls for the near set. The old `RemotePlayers.tsx` drew 8 meshes per player with
   their own geometry and materials, all casting shadows: 800 calls (and 600 shadow calls) at 100 players.
 - Geometry and materials are shared: 7 geometries and 7 materials for the whole crowd, plus one label
