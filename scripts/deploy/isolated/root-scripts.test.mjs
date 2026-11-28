@@ -6,7 +6,7 @@
 
 import { after, before, describe, test } from "node:test";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { userInfo } from "node:os";
 import { join } from "node:path";
@@ -14,6 +14,18 @@ import { DEPLOY_DIR, ISO_DIR, RUNTIME_FILES } from "./helpers.mjs";
 
 const bash = (script, args = [], env = {}) => spawnSync("bash", [join(ISO_DIR, script), ...args], { encoding: "utf8", env: { ...process.env, ...env } });
 const mode = (path) => (statSync(path).mode & 0o777).toString(8);
+// Tight rmdir/symlink/unlink loop on argv[1] pointing at argv[2] (a bash loop forks too slowly to win the race).
+const SWAPPER = `
+import os, sys
+link, target = sys.argv[1], sys.argv[2]
+while True:
+    for op in (lambda: os.rmdir(link), lambda: os.symlink(target, link), lambda: os.unlink(link)):
+        try:
+            op()
+        except OSError:
+            pass
+`;
+const SWAP_RUNS = 150;
 
 describe("create-user.sh (fake directory service)", () => {
   let dir;
@@ -139,6 +151,45 @@ describe("layout.sh", () => {
     const result = bash("layout.sh", [], { ...env(), NERVIX_DEMO_PREFIX: link });
     assert.equal(result.status, 1);
     assert.match(result.stderr, /is a symlink; refusing/);
+  });
+
+  test("a symlink planted in state/ (demo-owned) is refused and its target left alone", () => {
+    const target = join(prefix, "..", "victim");
+    writeFileSync(target, "root-owned file in production");
+    chmodSync(target, 0o644);
+    const logs = join(prefix, "state", "logs");
+    rmSync(logs, { recursive: true, force: true });
+    symlinkSync(target, logs);
+    try {
+      const result = bash("layout.sh", [], env());
+      assert.equal(result.status, 1);
+      assert.match(result.stderr, /state\/logs is not a plain directory; refusing/);
+      assert.equal(mode(target), "644");
+    } finally {
+      rmSync(logs, { force: true });
+    }
+    assert.equal(bash("layout.sh", [], env()).status, 0);
+  });
+
+  test("a process swapping state/logs with a symlink while layout.sh runs never gets the target chmod-ed", async () => {
+    const target = join(prefix, "..", "victim2");
+    writeFileSync(target, "x");
+    chmodSync(target, 0o644);
+    const logs = join(prefix, "state", "logs");
+    // What a compromised demo process could do: it owns state/, so it can rename entries in it.
+    const swapper = spawn("python3", ["-I", "-c", SWAPPER, logs, target], { stdio: "ignore" });
+    try {
+      for (let run = 0; run < SWAP_RUNS; run += 1) {
+        await new Promise((done) => spawn("bash", [join(ISO_DIR, "layout.sh")], { env: { ...process.env, ...env() }, stdio: "ignore" }).once("exit", done));
+        assert.equal(mode(target), "644", `run ${run}: the symlink target was changed`);
+      }
+    } finally {
+      swapper.kill("SIGKILL");
+      await new Promise((done) => (swapper.exitCode !== null ? done() : swapper.once("exit", done)));
+    }
+    rmSync(logs, { recursive: true, force: true });
+    assert.equal(bash("layout.sh", [], env()).status, 0);
+    assert.equal(mode(logs), "700");
   });
 
   test("refuses to run without root, and without the demo user", () => {
