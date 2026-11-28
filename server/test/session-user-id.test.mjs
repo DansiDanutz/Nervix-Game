@@ -28,11 +28,14 @@ test("outside test, a body userId is refused with a 400-class error and no ensur
   assert.deepEqual(store.ensured, []);
 });
 
-test("outside test, a session without a userId still gets a fresh demo id", async () => {
-  const store = recordingStore();
-  const out = await routesFor(store)["POST /session"]({ displayName: "Wanderer" }, params());
-  assert.match(out.userId, /^demo_[a-z0-9]+$/);
-  assert.deepEqual(store.ensured, [[out.userId, "Wanderer"]]);
+test("outside test, a session without a userId gets a fresh demo id and writes no user row (L2)", async () => {
+  for (const testMode of [false, true]) {
+    const store = recordingStore();
+    const out = await routesFor(store, { testMode })["POST /session"]({ displayName: "Wanderer" }, params());
+    assert.match(out.userId, /^demo_[a-z0-9]+$/);
+    assert.equal(out.displayName, "Wanderer");
+    assert.deepEqual(store.ensured, [], `testMode=${testMode}`);
+  }
 });
 
 test("in a test run (ctx.testMode) the body userId is still honoured", async () => {

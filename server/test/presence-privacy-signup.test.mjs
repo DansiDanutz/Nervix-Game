@@ -11,14 +11,14 @@ import { createSessionRoutes, NEUTRAL_DISPLAY_NAME } from "../src/routes/session
 import { validateDisplayName } from "../src/display-name.mjs";
 
 /** Routes over an in-memory store that records the names it was asked to store. */
-function routesWithStore() {
+function routesWithStore(extra = {}) {
   const stored = [];
   const store = {
     createUser: async (user) => { stored.push(user.displayName); },
     createCode: async () => {},
     ensureUser: async (_id, displayName) => { stored.push(displayName); },
   };
-  return { stored, routes: createSessionRoutes({ db: { store, email: { available: false } } }) };
+  return { stored, routes: createSessionRoutes({ db: { store, email: { available: false } }, ...extra }) };
 }
 
 test("the neutral default name itself passes the display-name policy", () => {
@@ -54,5 +54,10 @@ test("the demo session path applies the same policy", async () => {
   const good = await routes["POST /session"]({ displayName: "Wanderer" });
   const none = await routes["POST /session"]({});
   assert.deepEqual([bad.displayName, good.displayName, none.displayName], [NEUTRAL_DISPLAY_NAME, "Wanderer", NEUTRAL_DISPLAY_NAME]);
-  assert.deepEqual(stored, [NEUTRAL_DISPLAY_NAME, "Wanderer", NEUTRAL_DISPLAY_NAME]);
+  assert.deepEqual(stored, [], "anonymous demo sessions store no row (L2)");
+  // A test run's named session user is stored, under the same policy.
+  const named = routesWithStore({ testMode: true });
+  await named.routes["POST /session"]({ userId: "demo_a", displayName: "Moderator" });
+  await named.routes["POST /session"]({ userId: "demo_b", displayName: "Wanderer" });
+  assert.deepEqual(named.stored, [NEUTRAL_DISPLAY_NAME, "Wanderer"]);
 });

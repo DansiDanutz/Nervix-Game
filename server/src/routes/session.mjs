@@ -19,7 +19,8 @@
  *
  * Outside the public demo, POST /session takes a body userId only in a test
  * run (ctx.testMode, NODE_ENV=test); otherwise it is refused (400
- * user_id_not_allowed) before any user row is written (M1, T3).
+ * user_id_not_allowed) before any user row is written (M1, T3). Without a
+ * body userId it answers a display-only demo id and writes nothing (L2).
  */
 
 import { createHash, randomBytes } from "node:crypto";
@@ -146,14 +147,13 @@ export function createSessionRoutes(ctx) {
         return { userId: `guest_${randomBytes(GUEST_ID_BYTES).toString("hex")}`, displayName: storableName(body.displayName), role: "player", demo: true };
       }
       if (body.userId !== undefined && !testMode) throw new UserIdNotAllowedError();
-      const session = {
-        userId: body.userId ?? `demo_${Math.random().toString(36).slice(2, 10)}`,
-        displayName: storableName(body.displayName),
-        role: "player",
-        demo: true,
-      };
-      await db.store?.ensureUser(session.userId, session.displayName);
-      return session;
+      const displayName = storableName(body.displayName);
+      // An anonymous session is display-only and writes no row (L2): its id is
+      // never bound to a cookie, so a stored row would only grow the users table.
+      if (body.userId === undefined) return { userId: `demo_${randomBytes(GUEST_ID_BYTES).toString("hex")}`, displayName, role: "player", demo: true };
+      // Test runs only: the named user row must exist for the routes it is used with.
+      await db.store?.ensureUser(body.userId, displayName);
+      return { userId: body.userId, displayName, role: "player", demo: true };
     },
 
     "POST /auth/signup": async (body, params) => {
