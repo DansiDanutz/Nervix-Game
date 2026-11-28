@@ -37,15 +37,21 @@
 # Failure, Ctrl-C, SIGTERM or a dropped terminal (SIGHUP) before the end of
 # step 9 always recovers (a completion flag, not $?, decides):
 #   - before step 6: current goes back to the previous release; the running
-#     services were not stopped;
-#   - first install, from step 6: rollback-isolated.sh (back to the LaunchAgents);
+#     services were not stopped. Upgrade: the env files and the demo-pg and
+#     demo-pf daemons as they were (from backup/upgrade-<stamp>/), demo-pg
+#     restarted on its old plist if this run replaced it. First install: the
+#     demo-pg and demo-pf daemons this run installed are removed again, the
+#     pf anchor is flushed and current is removed;
+#   - first install, from step 6: rollback-isolated.sh --no-migrate (back to
+#     the LaunchAgents, nothing written to the shared cluster);
 #   - upgrade, from step 6: back to the previous ISOLATED release (current,
 #     env files and daemon plists as they were, daemons restarted and
 #     health-checked). It never falls back to the unsandboxed LaunchAgents.
 # Run it inside tmux/screen anyway: a dropped session triggers that recovery.
 #
 # Never touches: the shared cluster's config or service (only pg_dump/SELECT on
-# first run), Tailscale Funnel, ports other than 28810/28811.
+# first run; its recovery runs rollback-isolated.sh with --no-migrate), Tailscale
+# Funnel, ports other than 28810/28811.
 set -euo pipefail
 
 export ISO_SCRIPT=install-isolated
@@ -89,6 +95,13 @@ cd /
 as_owner() { sudo -u "$OWNER" -H -- env -i PATH="$ISO_SAFE_PATH" HOME="$OWNER_HOME" USER="$OWNER" "$@"; }
 as_demo() { sudo -u "$ISO_DEMO_USER" -H -- env -i PATH="$ISO_SAFE_PATH" HOME="$ISO_STATE/runtime" USER="$ISO_DEMO_USER" LC_ALL=en_US.UTF-8 "$@"; }
 demo_psql() { as_demo "$ISO_PG_BINDIR/psql" -h "$ISO_PG_SOCKET_DIR" -p "$ISO_PG_PORT" "$@"; }
+wait_pg() {
+  for _ in $(seq "$ISO_PG_WAIT_TRIES"); do
+    as_demo "$ISO_PG_BINDIR/pg_isready" -q -h "$ISO_PG_SOCKET_DIR" -p "$ISO_PG_PORT" && return 0
+    sleep 1
+  done
+  return 1
+}
 
 # ---------- preflight ----------
 for tool in curl plutil launchctl lsof sandbox-exec realpath git; do command -v "$tool" >/dev/null || iso_die "$tool not found"; done
@@ -144,9 +157,61 @@ restore_current() {
   if [[ -n "$PREVIOUS" ]]; then
     ln -sfh "$PREVIOUS" "$ISO_CURRENT"
     iso_log "current is back on $PREVIOUS"
+  elif [[ -L "$ISO_CURRENT" ]]; then
+    rm -f "$ISO_CURRENT"
+    iso_log "current removed (there was none before)"
   fi
 }
-ISO_ON_FAILURE=restore_current
+# restore_daemon <label>: puts back the plist saved in UPGRADE_BACKUP if this
+# run replaced it (booting the new one out), then makes sure it is loaded.
+restore_daemon() {
+  local label="$1" saved="$UPGRADE_BACKUP/$1.plist" dest="$ISO_DAEMON_DIR/$1.plist"
+  if [[ -f "$saved" ]] && ! cmp -s "$saved" "$dest"; then
+    iso_bootout "system/$label"
+    install -o root -g wheel -m 644 "$saved" "$dest" || return 1
+    iso_log "restored $label.plist from $UPGRADE_BACKUP"
+  fi
+  [[ -f "$dest" ]] || return 0
+  iso_loaded "system/$label" || launchctl bootstrap system "$dest"
+}
+# restore_running_setup (upgrade): the running release's env files, demo-pg (ready) and demo-pf, as saved.
+restore_running_setup() {
+  local name ok=1
+  for name in api web; do
+    if [[ -f "$UPGRADE_BACKUP/$name.env" ]]; then cp -p "$UPGRADE_BACKUP/$name.env" "$ISO_ENV_DIR/$name.env" || ok=0; fi
+  done
+  restore_daemon "$ISO_PG_LABEL" || ok=0
+  wait_pg || { iso_log "the demo Postgres is not ready"; ok=0; }
+  restore_daemon "$ISO_PF_LABEL" || ok=0
+  (( ok == 1 ))
+}
+# remove_new_daemons (first install): demo-pg and demo-pf out again, the anchor flushed.
+remove_new_daemons() {
+  local label ok=1
+  for label in "$ISO_PF_LABEL" "$ISO_PG_LABEL"; do
+    iso_bootout "system/$label"
+    [[ -f "$ISO_DAEMON_DIR/$label.plist" ]] || continue
+    if rm -f "$ISO_DAEMON_DIR/$label.plist"; then iso_log "removed $label.plist"; else ok=0; fi
+  done
+  if (( ANCHOR_LOADED == 1 )); then
+    "$SCRIPT_DIR/pf-anchor.sh" unload || iso_log "warning: could not flush the pf anchor (harmless: it only blocks the demo ports off lo0)"
+  fi
+  (( ok == 1 ))
+}
+# Before step 6 nothing of the running demo is stopped: put back what this run changed.
+recover_before_stop() {
+  local ok=1
+  restore_current || ok=0
+  if (( IS_UPGRADE == 1 )); then
+    if [[ -d "$UPGRADE_BACKUP" ]]; then restore_running_setup || ok=0; fi
+  else
+    remove_new_daemons || ok=0
+  fi
+  (( ok == 1 )) || iso_log "the recovery did not complete cleanly; saved files in $ISO_BACKUP; see the README (Recovery)"
+  (( ok == 1 ))
+}
+ANCHOR_LOADED=0
+ISO_ON_FAILURE=recover_before_stop
 
 STAGING="$ISO_RELEASES/.staging-$REV-$$"
 rm -rf "$STAGING"
@@ -176,7 +241,7 @@ if (( IS_UPGRADE == 1 )); then
   # What rollback_upgrade puts back: the running release's env files and daemon plists.
   mkdir -p "$UPGRADE_BACKUP"
   chmod 700 "$UPGRADE_BACKUP"
-  for label in "$ISO_PG_LABEL" "$ISO_API_LABEL" "$ISO_WEB_LABEL"; do
+  for label in "$ISO_PG_LABEL" "$ISO_API_LABEL" "$ISO_WEB_LABEL" "$ISO_PF_LABEL"; do
     if [[ -f "$ISO_DAEMON_DIR/$label.plist" ]]; then cp -p "$ISO_DAEMON_DIR/$label.plist" "$UPGRADE_BACKUP/"; fi
   done
   for name in api web; do
@@ -250,15 +315,9 @@ install_daemon() {
   iso_log "started $label"
 }
 install_daemon "$ISO_PG_LABEL"
-wait_pg() {
-  for _ in $(seq "$ISO_PG_WAIT_TRIES"); do
-    as_demo "$ISO_PG_BINDIR/pg_isready" -q -h "$ISO_PG_SOCKET_DIR" -p "$ISO_PG_PORT" && return 0
-    sleep 1
-  done
-  return 1
-}
 wait_pg || iso_die "demo Postgres did not start; see $ISO_STATE/logs/pg.err.log"
 # From the new release: on an upgrade, current may still be a release without pf-anchor.sh.
+ANCHOR_LOADED=1
 /bin/bash "$RELEASE/pf-anchor.sh" load || iso_die "the pf anchor could not be loaded; not stopping anything (see the README, pf)"
 install_daemon "$ISO_PF_LABEL"
 /bin/bash "$RELEASE/pf-anchor.sh" check || iso_die "the pf anchor is not in place; not stopping anything (see the README, pf)"
@@ -268,7 +327,8 @@ install_daemon "$ISO_PF_LABEL"
 rollback_first_install() {
   restore_current
   iso_log "first install did not complete; rolling back to the LaunchAgents"
-  "$SCRIPT_DIR/rollback-isolated.sh"
+  # --no-migrate: the checkout's migrations may be what just failed; the shared cluster gets no writes.
+  "$SCRIPT_DIR/rollback-isolated.sh" --no-migrate
 }
 # Upgrade: back to the previous isolated release, never to the unsandboxed LaunchAgents.
 rollback_upgrade() {
@@ -277,21 +337,8 @@ rollback_upgrade() {
   iso_bootout "system/$ISO_WEB_LABEL"
   iso_bootout "system/$ISO_API_LABEL"
   restore_current
-  for name in api web; do
-    if [[ -f "$UPGRADE_BACKUP/$name.env" ]]; then cp -p "$UPGRADE_BACKUP/$name.env" "$ISO_ENV_DIR/$name.env" || ok=0; fi
-  done
-  if [[ -f "$UPGRADE_BACKUP/$ISO_PG_LABEL.plist" ]] && ! cmp -s "$UPGRADE_BACKUP/$ISO_PG_LABEL.plist" "$ISO_DAEMON_DIR/$ISO_PG_LABEL.plist"; then
-    iso_bootout "system/$ISO_PG_LABEL"
-    install -o root -g wheel -m 644 "$UPGRADE_BACKUP/$ISO_PG_LABEL.plist" "$ISO_DAEMON_DIR/$ISO_PG_LABEL.plist" || ok=0
-  fi
-  iso_loaded "system/$ISO_PG_LABEL" || launchctl bootstrap system "$ISO_DAEMON_DIR/$ISO_PG_LABEL.plist" || ok=0
-  wait_pg || { iso_log "the demo Postgres is not ready"; ok=0; }
-  for label in "$ISO_API_LABEL" "$ISO_WEB_LABEL"; do
-    if [[ -f "$UPGRADE_BACKUP/$label.plist" ]]; then
-      install -o root -g wheel -m 644 "$UPGRADE_BACKUP/$label.plist" "$ISO_DAEMON_DIR/$label.plist" || ok=0
-    fi
-    launchctl bootstrap system "$ISO_DAEMON_DIR/$label.plist" || ok=0
-  done
+  restore_running_setup || ok=0
+  for label in "$ISO_API_LABEL" "$ISO_WEB_LABEL"; do restore_daemon "$label" || ok=0; done
   if deploy_health_check "$ISO_API_PORT" "$ISO_WEB_PORT" "$ISO_HEALTH_TRIES"; then
     iso_log "the previous isolated release $PREVIOUS is serving again (migrations already applied by the failed release stay applied)"
   else

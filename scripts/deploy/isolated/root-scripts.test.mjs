@@ -396,7 +396,7 @@ esac
     };
     assert.doesNotMatch(code, /trap '[^']*\$\?/, "no trap decides on $?");
     assert.ok(at(/^iso_install_exit_traps$/m) < at(/stage-release\.sh/), "traps before the first change");
-    assert.ok(at(/^ISO_ON_FAILURE=restore_current$/m) < at(/^mv "\$STAGING" "\$RELEASE"$/m), "current is restored on failure from step 3 on");
+    assert.ok(at(/^ISO_ON_FAILURE=recover_before_stop$/m) < at(/^mv "\$STAGING" "\$RELEASE"$/m), "current is restored on failure from step 3 on");
     const completed = at(/^iso_mark_completed$/m);
     assert.ok(at(/is not served by \$ISO_DEMO_USER/) < completed, "completed only after the listener-owner check");
     assert.equal(code.match(/^iso_mark_completed$/gm).length, 1);

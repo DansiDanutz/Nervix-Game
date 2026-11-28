@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Nervix World public demo, isolated: go back to the user LaunchAgents. Root.
 #
-#   sudo scripts/deploy/isolated/rollback-isolated.sh [--restore-data]
+#   sudo scripts/deploy/isolated/rollback-isolated.sh [--restore-data] [--no-migrate]
 #
 # 1. Boots out com.nervix.world.demo-web and demo-api (system domain).
 # 2. --restore-data only: brings the demo's DATA back into the shared cluster
@@ -18,10 +18,14 @@
 #    (pf itself stays as it is) and moves the four daemon plists out of
 #    /Library/LaunchDaemons into backup/daemons-<stamp>/ (nothing starts at boot).
 # 4. Puts the LaunchAgent plists from backup/launchagents/ back into the
-#    owner's ~/Library/LaunchAgents, applies any pending migrations to the
-#    shared demo database (the agents run the deploy checkout's current code,
-#    as install.sh would), bootstraps them into gui/<uid> and health-checks
-#    the same ports. Funnel is not touched.
+#    owner's ~/Library/LaunchAgents and bootstraps them into gui/<uid>. Then,
+#    unless --no-migrate, applies any pending migrations of the deploy
+#    checkout (the agents run its current code, as install.sh would) to the
+#    SHARED demo database as the owner: a write to the shared cluster. A
+#    failing migration is reported as a warning and never keeps the agents
+#    down. Last, health-checks the same ports. Funnel is not touched.
+#    install-isolated.sh's first-install recovery passes --no-migrate (the
+#    migration that failed there would fail here too).
 # Leaves /usr/local/nervix-demo and the _nervixdemo account in place (a later
 # install-isolated.sh reuses them). Idempotent.
 set -euo pipefail
@@ -37,10 +41,12 @@ deploy_fail() { iso_die "$@"; }
 source "$SCRIPT_DIR/../lib.sh"
 
 RESTORE_DATA=0
+MIGRATE=1
 for arg in "$@"; do
   case "$arg" in
     --restore-data) RESTORE_DATA=1 ;;
-    *) iso_die "usage: rollback-isolated.sh [--restore-data]" ;;
+    --no-migrate) MIGRATE=0 ;;
+    *) iso_die "usage: rollback-isolated.sh [--restore-data] [--no-migrate]" ;;
   esac
 done
 [[ "$(id -u)" -eq 0 ]] || iso_die "run as root (sudo)"
@@ -96,13 +102,6 @@ for label in "${ISO_AGENT_LABELS[@]}"; do
   [[ -f "$ISO_AGENT_BACKUP/$label.plist" ]] || iso_die "backup lacks $label.plist"
   install -o "$OWNER" -g staff -m 644 "$ISO_AGENT_BACKUP/$label.plist" "$AGENTS_DIR/$label.plist"
 done
-# The agents run the deploy checkout (the api agent's WorkingDirectory is <checkout>/server).
-CHECKOUT="$(dirname "$(plutil -extract WorkingDirectory raw -o - "$AGENTS_DIR/$ISO_API_LABEL.plist")")"
-if [[ -d "$CHECKOUT/server/db/migrations" ]]; then
-  deploy_apply_migrations "$CHECKOUT" shared_psql -d "$ISO_DB_NAME"
-else
-  iso_log "warning: $CHECKOUT/server/db/migrations not found; shared schema not checked"
-fi
 BOOTED=1
 for label in "${ISO_AGENT_LABELS[@]}"; do
   iso_bootout "$OWNER_DOMAIN/$label"
@@ -113,6 +112,26 @@ for label in "${ISO_AGENT_LABELS[@]}"; do
     iso_log "could not bootstrap $label into $OWNER_DOMAIN (is $OWNER logged in?); it starts at the next login"
   fi
 done
+# The agents run the deploy checkout (the api agent's WorkingDirectory is <checkout>/server).
+migrate_shared() {
+  local checkout
+  checkout="$(dirname "$(plutil -extract WorkingDirectory raw -o - "$AGENTS_DIR/$ISO_API_LABEL.plist")")"
+  if [[ ! -d "$checkout/server/db/migrations" ]]; then
+    iso_log "warning: $checkout/server/db/migrations not found; shared schema not checked"
+    return 0
+  fi
+  deploy_apply_migrations "$checkout" shared_psql -d "$ISO_DB_NAME"
+}
+if (( MIGRATE == 1 )); then
+  # In a subshell with errexit on (an || would turn it off inside): deploy_fail ends only the subshell.
+  set +e
+  (set -e; migrate_shared)
+  MIGRATED=$?
+  set -e
+  (( MIGRATED == 0 )) || iso_log "warning: the shared-cluster migrations failed (exit $MIGRATED); the LaunchAgents run without them; fix the migration in the checkout and re-run this script"
+else
+  iso_log "--no-migrate: no migrations applied to the shared cluster"
+fi
 if (( BOOTED == 1 )); then
   deploy_health_check "$ISO_API_PORT" "$ISO_WEB_PORT" "$ISO_HEALTH_TRIES" || iso_die "LaunchAgents restored but unhealthy; see $OWNER_HOME/Library/Logs/nervix-world-demo"
 fi
