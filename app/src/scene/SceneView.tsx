@@ -192,8 +192,8 @@ export default function SceneView(props: SceneProps) {
       key={key}
       // CT4: a touch drag on the world looks around; the browser never scrolls or zooms the page.
       style={{ touchAction: "none" }}
-      // PCF soft shadow maps (filtered edges) for every place.
-      shadows="soft"
+      // PCF shadow maps for every place (three r180+ removed PCFSoftShadowMap; PCF is filtered).
+      shadows="percentage"
       dpr={[1, 1.5]}
       gl={glView}
       onCreated={({ gl }) => {
