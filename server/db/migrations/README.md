@@ -17,6 +17,14 @@ with anything 021 or 022 create or change (`campaigns.owner_id` and its FK,
 must not be edited to fit it. If B5 needs any of that, it takes the next free
 number instead of 020.
 
+**Out-of-order exception: 023.** M3's 024 exists before M2's 023, so every
+database built today applies 024 first, and an existing database will apply
+023 *after* 024 once M2 adds it. The same rule as for 020 holds: 023 must not
+depend on, alter or conflict with anything 024 creates or changes
+(`membership_plans`, `membership_orders`, `world_payment_links`, the new
+`payment_events` and `entitlements` columns and indexes), and 024 does not
+touch avatars. If M2 needs any of that, it takes the next free number instead.
+
 **This table is the single source of migration numbers.** Plans and other
 docs (`docs/BUILD_PLAN.md`, `docs/architecture/world-platform.md`) mirror it;
 when they disagree, this table wins and the doc is corrected. Numbers are
@@ -49,7 +57,7 @@ change.
 | 021 | `021_trust_fixes.sql` | applied by M1 (branch `feat/m1-safety-baseline`; reserved until merged) | Platform safety baseline: `campaigns.owner_id` with a composite FK `(merchant_id, owner_id)` to `merchants (id, owner_id)` (backfilled), and `merchants.agent_config jsonb` (per-merchant assistant config; NULL = frozen default) |
 | 022 | `022_code_attempts.sql` | applied by M1 (same branch; reserved until merged) | Sign-in code brute force (H1): `verification_codes.failed_attempts` (default 0); the try that reaches the limit burns the code |
 | 023 | `023_avatar_specs.sql` | **reserved: M2** | Avatar specs (`world-platform.md` §4) |
-| 024 | `024_memberships.sql` | **reserved: M3** | Membership plans, `membership_orders`, `world_payment_links`, entitlement windows (`world-platform.md` §4.1) |
+| 024 | `024_memberships.sql` | applied by M3 (branch `feat/m3-memberships`; reserved until merged) | Membership plans, `membership_orders` (one pending per buyer), `world_payment_links`, `payment_events` for non-goods subjects, entitlement windows (`starts_at`, `ends_at`, `revoked_at`, `source`, `is_test`, `source_event_id` UNIQUE, one trial per kind and test flag), plus `entitlements.cancelled_at` and one public demo grant per user and kind (`world-platform.md` §4.1). Applied before 023 on existing databases: see the out-of-order note above |
 | 025 | `025_merchant_onboarding.sql` | **reserved: M3/M4** | Merchant status, verifications, plot holds, house slug and stage |
 | 026 | `026_business_passport.sql` | **reserved: M14-lite (with M4)** | Business Passport (`world-platform.md` §7A) |
 | 027 | `027_house_designs.sql` | **reserved: M5** | House designs |

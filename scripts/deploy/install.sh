@@ -53,7 +53,7 @@ done
 CHECKOUT="$(cd "$CHECKOUT_ARG" && pwd -P)"
 readonly CHECKOUT
 [[ "$CHECKOUT" != *[\|\&\<\>\"\']* ]] || die "checkout path has characters that cannot go into a plist: $CHECKOUT"
-for f in server/src/index.mjs server/src/public-demo.mjs server/seed/public-demo.mjs scripts/deploy/serve.mjs \
+for f in server/src/index.mjs server/src/public-demo.mjs server/seed/public-demo.mjs scripts/deploy/serve.mjs scripts/deploy/precompress.mjs \
   scripts/deploy/launchd/com.nervix.world.demo-api.plist.template scripts/deploy/launchd/com.nervix.world.demo-web.plist.template; do
   [[ -f "$CHECKOUT/$f" ]] || die "checkout lacks $f (is it a public-demo-capable revision?)"
 done
@@ -86,6 +86,9 @@ export CI=true
 # VITE_WS_URL unset: the client uses same-origin wss://<host>/presence.
 (cd "$CHECKOUT/app" && env -u VITE_WS_URL -u VITE_API_TARGET pnpm exec vite build --logLevel warn)
 [[ -f "$CHECKOUT/app/dist/index.html" ]] || die "client build produced no app/dist/index.html"
+# Brotli and gzip copies of the GLBs, scripts and styles; serve.mjs sends them to clients that accept them.
+log "precompressing the client (brotli, gzip)"
+"$NODE_BIN" "$CHECKOUT/scripts/deploy/precompress.mjs" "$CHECKOUT/app/dist" | tail -n 1
 
 # ---------- database ----------
 psql_demo() { psql -h "$PG_HOST" -d "$DB_NAME" -X -q -v ON_ERROR_STOP=1 "$@"; }

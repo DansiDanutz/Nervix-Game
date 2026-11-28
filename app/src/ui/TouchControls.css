@@ -67,9 +67,11 @@
   outline-offset: 2px;
 }
 
-/* Keyboard and mouse: keep the old behaviour, the pad shows only while a door is in reach. */
-@media (hover: hover) and (pointer: fine) {
-  .touchpad:not(.touchpad--door) {
-    display: none;
-  }
+/*
+ * Keyboard and mouse: the pad shows only while a door is in reach. "Fine" comes from the pointer
+ * actually used (input/pointerModality.ts), not (hover)/(pointer) media queries, which describe only
+ * the primary input and misreport hybrid touch laptops and headless browsers.
+ */
+.touchpad--fine:not(.touchpad--door) {
+  display: none;
 }

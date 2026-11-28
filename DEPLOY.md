@@ -154,9 +154,17 @@ Add `--drop-db` to also drop `nervix_world_demo`. Logs are kept.
   `server/src/public-demo.mjs`; `NERVIXPAY_BASE_URL` is listed because it,
   with the agent token, switches the live payment adapter on), or if `DATABASE_URL` is missing or names a database without `demo`.
 - **No payments.** Live payments cannot be built, and every order, payment,
-  webhook, agent-checkout-confirm and campaign write route answers
-  `403 demo_disabled` (`server/src/routes/public-demo-policy.mjs`), including
-  the simulated demo payment events.
+  webhook, agent-checkout-confirm, campaign and membership write route
+  (checkout, trial, cancel, the demo adapter) answers `403 demo_disabled`
+  (`server/src/routes/public-demo-policy.mjs`), including the simulated demo
+  payment events.
+- **Demo memberships (off by default).** With `NERVIX_PUBLIC_DEMO_MEMBERSHIPS=1`
+  a signed-up, verified, profile-completed player can take one demo
+  membership (`POST /memberships/demo`): no money, no order, no payment link,
+  `source='demo', is_test=true`, 7 days (`NERVIX_PUBLIC_DEMO_MEMBERSHIP_DAYS`),
+  once per player, rate limited per client, and ignored whenever
+  `NERVIXPAY_MODE=live`. The safety review is threat T24 in
+  `docs/architecture/world-platform.md`.
 - **No paid keys.** The model provider, speech, email and payment adapter are
   built from an empty environment: the merchant assistant answers with the
   offline `localProvider` from approved knowledge and the catalogue, and speech
@@ -227,7 +235,8 @@ and any self-hosted run that is not the public demo.
 |---|---|---|
 | `HOST` | `127.0.0.1` (`DEFAULT_LISTEN_HOST`) | Interface the API listens on (`listenHost`). Loopback names are `127.0.0.1`, `localhost`, `::1`. |
 | `RESEND_API_KEY` | unset | Email provider. Unset means sign-in returns the code in the response (`devCode`). |
-| `NERVIXPAY_AGENT_TOKEN` + `NERVIXPAY_BASE_URL` (+ `NERVIXPAY_WEBHOOK_SECRET`, `NERVIXPAY_MODE=live`) | unset | Live payments (`payments-config.mjs`). Unset means the demo adapter, whose order events a participant can send. |
+| `NERVIXPAY_AGENT_TOKEN` + `NERVIXPAY_BASE_URL` (+ `NERVIXPAY_WEBHOOK_SECRET`, `NERVIXPAY_MODE=live`) | unset | Live payments (`payments-config.mjs`). Unset means the demo adapter, whose order events a participant can send. Live membership checkout stays refused (`live_checkout_disabled`) until the NervixPay test-mode round trip. |
+| `NERVIX_MEMBERSHIP_*`, `NERVIX_PUBLIC_DEMO_MEMBERSHIP_DAYS` | plan defaults | Membership prices and windows (`server/src/membership-config.mjs`; listed in `world-platform.md` 2.1). An invalid value stops the server at startup. |
 
 - **Boot guard (`startupRefusal`).** A non-loopback `HOST` is refused unless
   **both** an email provider and live payments are configured; otherwise

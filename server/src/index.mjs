@@ -22,6 +22,7 @@ import { createRequestHandler } from "./routes/dispatch.mjs";
 import { parseOrigins } from "./presence-origin.mjs";
 import { assertPublicDemoEnv, PUBLIC_DEMO_HOST, PUBLIC_DEMO_PRESENCE } from "./public-demo.mjs";
 import { assertSafeStartup, listenHost, trustedHosts } from "./startup-guard.mjs";
+import { loadMembershipConfig } from "./membership-config.mjs";
 
 const DEFAULT_PORT = 8787;
 const PORT = Number(process.env.PORT ?? DEFAULT_PORT);
@@ -31,6 +32,8 @@ let publicDemo = false;
 try {
   publicDemo = assertPublicDemoEnv(process.env);
   assertSafeStartup(process.env);
+  // Membership prices and windows are config: an invalid override refuses to start.
+  loadMembershipConfig(process.env);
 } catch (error) {
   console.error(error.message);
   process.exit(1);

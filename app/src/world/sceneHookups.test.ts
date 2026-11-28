@@ -52,7 +52,7 @@ test("the shell mounts the a11y layer and the always-on pad, and registers priva
   assert.match(app, /targetAt\(place, layout, x, z, directory\)/);
   assert.doesNotMatch(app, /\{entered && target && \(\s*<TouchControls/);
   const panels = read("features", "sidePanels.tsx");
-  assert.match(panels, /avatarPanel, privacyPanel, controlSettingsPanel\]/);
+  assert.match(panels, /avatarPanel, privacyPanel, controlSettingsPanel(, \w+)*\]/);
 });
 
 test("remote players and street NPCs lay contact shadows on the baked square (the paving gets no shadow map)", () => {
