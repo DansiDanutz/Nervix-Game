@@ -25,8 +25,10 @@ async function approvedMerchant(key) {
   return m;
 }
 
-async function assertNoLongerVerified(m) {
-  assert.equal((await h.passportRow(m)).status, "revoked");
+async function assertNoLongerVerified(m, cause) {
+  const row = await h.passportRow(m);
+  assert.deepEqual([row.status, row.revoke_cause], ["revoked", cause]);
+  assert.equal((await call("GET", passportPath(m), m.key)).body.passport.revokeCause, cause, "the owner sees why");
   assert.equal(await merchantVerified(m), false, "revocation removes the verification approval gave");
   const denied = await call("POST", `/merchants/${m.merchantId}/products`, m.key, product(`${m.key}-after`));
   assert.deepEqual([denied.status, denied.body.error], [403, "unverified_merchant"]);
@@ -37,14 +39,14 @@ it("the owner changing a part of an approved passport revokes it and unverifies 
   const m = await approvedMerchant("revedit");
   const swapped = await call("POST", passportPath(m, "nervixpay"), m.key, { nervixpayMerchantId: "demo_revedit_other" });
   assert.deepEqual([swapped.status, swapped.body.passport.status], [200, "revoked"]);
-  await assertNoLongerVerified(m);
+  await assertNoLongerVerified(m, "owner_edit");
 });
 
 it("suspension revokes the passport and unverifies the merchant; reinstating restores neither", async () => {
   const m = await approvedMerchant("revsusp");
   assert.equal((await call("POST", `/admin/merchants/${m.merchantId}/suspend`, "admin")).status, 200);
   assert.equal((await call("POST", `/admin/merchants/${m.merchantId}/reinstate`, "admin")).status, 200);
-  await assertNoLongerVerified(m);
+  await assertNoLongerVerified(m, "suspension");
 });
 
 it("a failed nightly re-check revokes the passport and unverifies the merchant", async () => {
@@ -53,7 +55,7 @@ it("a failed nightly re-check revokes the passport and unverifies the merchant",
   sites.set(m.host, { html: "<html>gone</html>" });
   const outcome = (await recheckDuePassports(passportDepsOf(h.ctx))).find((o) => o.merchantId === m.merchantId);
   assert.equal(outcome.status, "revoked");
-  await assertNoLongerVerified(m);
+  await assertNoLongerVerified(m, "check_failed");
 });
 
 it("re-approval verifies the merchant again", async () => {

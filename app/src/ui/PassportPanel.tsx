@@ -2,13 +2,29 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "rea
 import { call } from "../net/api/http";
 import { passportEndpoints, type OwnerPassport, type PartKind } from "../net/api/passport";
 import { useEscapeLayer } from "../input/useEscapeLayer";
-import { STEPS, canRunCheck, offerPriceLabel, offerReasonText, overallView, refusalMessage, stepView } from "./passportModel";
+import {
+  EDIT_AFTER_APPROVAL_WARNING, STEPS, canRunCheck, editNeedsConfirm, offerPriceLabel, offerReasonText, overallView, refusalMessage, stepView,
+} from "./passportModel";
 import "./PassportPanel.css";
 
 const passports = passportEndpoints(call);
 const TITLE_ID = "passport-title";
 
 type Load = { state: "loading" } | { state: "ready"; owner: OwnerPassport } | { state: "error"; error: string };
+type Action = (merchantId: string) => Promise<OwnerPassport>;
+
+/** Asked before a part edit that would revoke an approved passport. */
+function ConfirmEdit({ onConfirm, onCancel }: { onConfirm: () => void; onCancel: () => void }) {
+  return (
+    <div className="passport__confirm" role="alert" data-testid="passport-confirm">
+      <p>{EDIT_AFTER_APPROVAL_WARNING}</p>
+      <div className="panel__row">
+        <button type="button" onClick={onConfirm}>Change it</button>
+        <button type="button" className="panel__link" onClick={onCancel} autoFocus>Keep my approval</button>
+      </div>
+    </div>
+  );
+}
 
 const STEP_TITLES: Readonly<Record<PartKind, string>> = Object.freeze({
   nervixpay: "Connect your NervixPay account",
@@ -115,6 +131,7 @@ export function PassportPanel({ onClose }: { onClose: () => void }) {
   const [load, setLoad] = useState<Load>({ state: "loading" });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [pending, setPending] = useState<Action | null>(null);
   const title = useRef<HTMLHeadingElement>(null);
   useEscapeLayer(true, onClose);
 
@@ -129,7 +146,13 @@ export function PassportPanel({ onClose }: { onClose: () => void }) {
     return () => { live = false; };
   }, [load.state]);
 
-  async function run(action: (merchantId: string) => Promise<OwnerPassport>) {
+  /** A part edit: an approved passport asks first, since the server revokes it for a new decision. */
+  function edit(action: Action) {
+    if (load.state === "ready" && editNeedsConfirm(load.owner.passport)) setPending(() => action);
+    else void run(action);
+  }
+
+  async function run(action: Action) {
     if (load.state !== "ready") return;
     setBusy(true);
     setError(null);
@@ -165,18 +188,21 @@ export function PassportPanel({ onClose }: { onClose: () => void }) {
             <span className="passport__status-label">{overall.label}</span>
             <span className="passport__status-detail" data-testid="passport-status-detail">{overall.detail}</span>
           </div>
+          {pending && (
+            <ConfirmEdit onCancel={() => setPending(null)} onConfirm={() => { setPending(null); void run(pending); }} />
+          )}
           <ol className="passport__steps" aria-label="Passport steps">
             {STEPS.map((kind, index) => (
               <Step key={kind} owner={owner} kind={kind} index={index}>
                 {kind === "nervixpay" && (
-                  <NervixpayForm owner={owner} busy={busy} onSubmit={(id) => void run((m) => passports.setNervixpay(m, id))} />
+                  <NervixpayForm owner={owner} busy={busy} onSubmit={(id) => edit((m) => passports.setNervixpay(m, id))} />
                 )}
                 {kind === "website" && (
-                  <WebsiteForm owner={owner} busy={busy} onStart={(origin) => void run((m) => passports.startWebsite(m, origin))}
+                  <WebsiteForm owner={owner} busy={busy} onStart={(origin) => edit((m) => passports.startWebsite(m, origin))}
                     onCheck={() => void run(passports.checkPassport)} />
                 )}
                 {kind === "offer" && (
-                  <OfferForm owner={owner} busy={busy} onChoose={(id) => void run((m) => passports.chooseOffer(m, id))} />
+                  <OfferForm owner={owner} busy={busy} onChoose={(id) => edit((m) => passports.chooseOffer(m, id))} />
                 )}
               </Step>
             ))}

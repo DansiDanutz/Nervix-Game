@@ -189,3 +189,17 @@
 .panel .passport__reject {
   background: var(--plum, #5b3a5e);
 }
+
+.passport__confirm {
+  display: grid;
+  gap: 4px;
+  padding: 8px 10px;
+  border: 1px solid #d9a441;
+  border-radius: 10px;
+  background: #fbefd9;
+  font-size: 0.8rem;
+}
+
+.passport__confirm p {
+  margin: 0;
+}

@@ -2,13 +2,13 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import type { OwnerPassport, Passport, PassportCheck } from "../net/api/passport.ts";
 import {
-  STEPS, canRunCheck, isStaleReview, offerPriceLabel, overallView, refusalMessage, rejectReasonError, stepView, websiteFailureText,
+  EDIT_AFTER_APPROVAL_WARNING, STEPS, canRunCheck, editNeedsConfirm, isStaleReview, offerPriceLabel, overallView, refusalMessage, rejectReasonError, stepView, websiteFailureText,
 } from "./passportModel.ts";
 
 const BASE: Passport = Object.freeze({
   merchantId: "mer_1", status: "incomplete", parts: { nervixpay: false, website: false, offer: false },
   nervixpayMerchantId: null, nervixpayCheckedAt: null, websiteOrigin: null, websiteMethod: null, websiteVerifiedAt: null,
-  offerListingId: null, offerCheckedAt: null, decidedBy: null, decidedAt: null, rejectReason: null, lastCheckedAt: null,
+  offerListingId: null, offerCheckedAt: null, decidedBy: null, decidedAt: null, rejectReason: null, revokeCause: null, lastCheckedAt: null,
   websiteToken: null, instructions: null,
 });
 const passport = (patch: Partial<Passport> = {}): Passport => Object.freeze({ ...BASE, ...patch });
@@ -34,6 +34,22 @@ test("overallView: incomplete, ready (waiting for approval), approved, rejected 
   assert.deepEqual([rejected.label, rejected.tone], ["Rejected", "ended"]);
   assert.match(rejected.detail, /Parked domain/);
   assert.equal(overallView(passport({ status: "revoked" })).label, "Revoked");
+});
+
+test("a revoked passport says why: the owner's own change, a failed check, a withdrawn offer or a suspension", () => {
+  const detail = (revokeCause: Passport["revokeCause"]) => overallView(passport({ status: "revoked", revokeCause })).detail;
+  assert.match(detail("owner_edit"), /You changed a part after approval/);
+  assert.match(detail("check_failed"), /no longer passes its check/);
+  assert.match(detail("offer_withdrawn"), /offer listing no longer qualifies/);
+  assert.match(detail("suspension"), /suspended/);
+  assert.match(detail(null), /no longer passes its check/);
+});
+
+test("editing an approved passport needs a confirmation that names the cost", () => {
+  assert.equal(editNeedsConfirm(passport({ status: "approved", decidedAt: "2026-11-29T11:00:00.000Z" })), true);
+  for (const status of ["incomplete", "ready", "rejected", "revoked"] as const) assert.equal(editNeedsConfirm(passport({ status })), false, status);
+  assert.match(EDIT_AFTER_APPROVAL_WARNING, /back for review/);
+  assert.match(EDIT_AFTER_APPROVAL_WARNING, /cannot open until an admin approves it again/);
 });
 
 test("stepView: done from the server's parts, failed from the latest failed check, else to do", () => {

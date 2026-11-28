@@ -17,6 +17,8 @@ export type PartKind = (typeof PART_KINDS)[number];
 const WEBSITE_METHODS = ["dns_txt", "meta_tag"] as const;
 export type WebsiteMethod = (typeof WEBSITE_METHODS)[number];
 const CHECK_RESULTS = ["pass", "fail"] as const;
+export const REVOKE_CAUSES = ["owner_edit", "check_failed", "offer_withdrawn", "suspension"] as const;
+export type RevokeCause = (typeof REVOKE_CAUSES)[number];
 
 export interface PassportParts {
   readonly nervixpay: boolean;
@@ -43,6 +45,8 @@ export interface Passport {
   readonly decidedBy: string | null;
   readonly decidedAt: string | null;
   readonly rejectReason: string | null;
+  /** Why a revoked passport was revoked (null for any other status). */
+  readonly revokeCause: RevokeCause | null;
   readonly lastCheckedAt: string | null;
   /** Owner view only: the random per-passport token. Null in the admin view. */
   readonly websiteToken: string | null;
@@ -166,6 +170,7 @@ export function parsePassport(value: unknown): Passport {
     decidedBy: optText(p.decidedBy, "decidedBy"),
     decidedAt: optText(p.decidedAt, "decidedAt"),
     rejectReason: optText(p.rejectReason, "rejectReason"),
+    revokeCause: optOneOf(p.revokeCause, REVOKE_CAUSES, "revokeCause"),
     lastCheckedAt: optText(p.lastCheckedAt, "lastCheckedAt"),
     websiteToken: optText(p.websiteToken, "websiteToken"),
     instructions: parseInstructions(p.instructions),

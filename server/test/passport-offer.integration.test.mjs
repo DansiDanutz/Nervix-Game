@@ -28,7 +28,7 @@ for (const [name, body] of [["deactivated", { active: false }], ["made free", { 
     const r = await patchOffering(m, `off_${m.key}_1`, body);
     assert.equal(r.status, 200, JSON.stringify(r.body));
     const row = await h.passportRow(m);
-    assert.deepEqual([row.status, row.offer_checked_at], ["revoked", null]);
+    assert.deepEqual([row.status, row.offer_checked_at, row.revoke_cause], ["revoked", null, "offer_withdrawn"]);
     const checks = await h.sql("SELECT result FROM passport_checks WHERE merchant_id = $1 AND kind = 'offer' ORDER BY id DESC LIMIT 1", [m.merchantId]);
     assert.equal(checks[0].result, "fail");
     await publishDenied(m, "unverified_merchant");

@@ -18,7 +18,7 @@ const PASSPORT = Object.freeze({
   merchantId: "mer_1", status: "incomplete", parts: { nervixpay: true, website: false, offer: false },
   nervixpayMerchantId: "demo_shop", nervixpayCheckedAt: "2026-11-29T10:00:00.000Z",
   websiteOrigin: "https://shop.example.com", websiteMethod: null, websiteVerifiedAt: null,
-  offerListingId: null, offerCheckedAt: null, decidedBy: null, decidedAt: null, rejectReason: null, lastCheckedAt: null,
+  offerListingId: null, offerCheckedAt: null, decidedBy: null, decidedAt: null, rejectReason: null, revokeCause: null, lastCheckedAt: null,
   websiteToken: TOKEN,
   instructions: { dnsTxt: { name: "_nervix.shop.example.com", value: `nervix-verify=${TOKEN}` }, metaTag: `<meta name="nervix-verify" content="${TOKEN}">` },
 });
@@ -91,6 +91,12 @@ test("parseOwnerPassport rejects unknown shapes instead of repairing them", () =
   assert.throws(bad({ offers: "none" }), PassportShapeError);
   assert.throws(bad({ checks: [{ kind: "telepathy", result: "pass", detail: null, at: null }] }), PassportShapeError);
   assert.throws(bad({ checks: [{ kind: "website", result: "maybe", detail: null, at: null }] }), PassportShapeError);
+});
+
+test("a revoked passport carries one of the server's causes", () => {
+  const revoked = parseOwnerPassport({ ...OWNER, passport: { ...PASSPORT, status: "revoked", revokeCause: "owner_edit" } });
+  assert.equal(revoked.passport.revokeCause, "owner_edit");
+  assert.throws(() => parseOwnerPassport({ ...OWNER, passport: { ...PASSPORT, status: "revoked", revokeCause: "because" } }), PassportShapeError);
 });
 
 test("an approved or rejected passport must carry its decision fields", () => {

@@ -23,6 +23,8 @@ import { createHash, randomBytes } from "node:crypto";
 export const PASSPORT_STATUSES = Object.freeze(["incomplete", "ready", "approved", "rejected", "revoked"]);
 export const PART_KINDS = Object.freeze(["nervixpay", "website", "offer"]);
 export const WEBSITE_METHODS = Object.freeze(["dns_txt", "meta_tag"]);
+/** Why a passport was revoked: the owner changed a part, a check failed, the offer listing stopped qualifying, or suspension. */
+export const REVOKE_CAUSES = Object.freeze(["owner_edit", "check_failed", "offer_withdrawn", "suspension"]);
 
 const TOKEN_BYTES = 16;
 const ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
@@ -57,7 +59,7 @@ export function emptyPassport({ merchantId, ownerId, websiteToken }) {
     nervixpayMerchantId: null, nervixpayCheckedAt: null,
     websiteOrigin: null, websiteMethod: null, websiteVerifiedAt: null,
     offerListingId: null, offerCheckedAt: null,
-    status: "incomplete", decidedBy: null, decidedAt: null, rejectReason: null, rejectedVersion: null, lastCheckedAt: null,
+    status: "incomplete", decidedBy: null, decidedAt: null, rejectReason: null, rejectedVersion: null, revokeCause: null, lastCheckedAt: null,
   });
 }
 
@@ -96,12 +98,24 @@ export function statusAfterParts(status, parts, { resubmit = false, allowResubmi
 /** Suspending the merchant pulls a passport out of the queue or off the street. */
 export const statusAfterSuspension = (status) => (status === "approved" || status === "ready" ? "revoked" : status);
 
-/** A rejected passport that is resubmitted starts over: the old decision no longer applies. */
-function withStatus(current, next) {
-  if (current.status === "rejected" && next !== "rejected") {
-    return { status: next, decidedBy: null, decidedAt: null, rejectReason: null, rejectedVersion: null };
-  }
-  return { status: next };
+/**
+ * The status fields for a move to `next`. A rejected passport that is
+ * resubmitted starts over (the old decision no longer applies); a move into
+ * revoked records `cause`, and a move out of it clears the cause.
+ */
+function withStatus(current, next, cause) {
+  const cleared = current.status === "rejected" && next !== "rejected"
+    ? { decidedBy: null, decidedAt: null, rejectReason: null, rejectedVersion: null }
+    : {};
+  const why = next === "revoked" && current.status !== "revoked" ? { revokeCause: cause }
+    : next !== "revoked" && current.status === "revoked" ? { revokeCause: null } : {};
+  return { status: next, ...cleared, ...why };
+}
+
+/** The patch suspension writes, or null when the passport is neither approved nor queued. */
+export function suspensionPatch(current) {
+  const status = statusAfterSuspension(current.status);
+  return status === current.status ? null : Object.freeze({ status, revokeCause: "suspension" });
 }
 
 const INPUT_FIELDS = Object.freeze(["nervixpayMerchantId", "websiteOrigin", "websiteToken", "offerListingId"]);
@@ -112,14 +126,18 @@ const EDITABLE = Object.freeze([
   "websiteVerifiedAt", "offerListingId", "offerCheckedAt",
 ]);
 
-/** The patch for an owner's part edit: the whitelisted fields plus the recomputed status. */
+/**
+ * The patch for a part edit: the whitelisted fields plus the recomputed
+ * status. `options.cause` names a revocation that is not the owner's own edit.
+ */
 export function editPatch(current, fields, options = {}) {
   const picked = Object.fromEntries(EDITABLE.filter((k) => fields[k] !== undefined).map((k) => [k, fields[k]]));
   const computed = statusAfterParts(current.status, passportParts({ ...current, ...picked }), options);
   // An approved passport was approved for these exact inputs: a new account, site or offer needs a new decision.
   const inputChanged = INPUT_FIELDS.some((k) => picked[k] !== undefined && picked[k] !== current[k]);
   const next = current.status === "approved" && inputChanged ? "revoked" : computed;
-  return Object.freeze({ ...picked, ...withStatus(current, next) });
+  const cause = inputChanged ? "owner_edit" : (options.cause ?? "check_failed");
+  return Object.freeze({ ...picked, ...withStatus(current, next, cause) });
 }
 
 const INPUT_OF = Object.freeze({ nervixpay: "nervixpayMerchantId", website: "websiteOrigin", offer: "offerListingId" });
@@ -153,7 +171,7 @@ export function applyChecks(current, { inputs, results = {}, now, resubmit = fal
   };
   const held = !mayResubmit(current, { now, cooldownMs });
   const next = statusAfterParts(current.status, passportParts({ ...current, ...parts }), { resubmit: resubmit && !held, allowResubmit });
-  const patch = Object.freeze({ ...parts, lastCheckedAt: at, ...withStatus(current, next) });
+  const patch = Object.freeze({ ...parts, lastCheckedAt: at, ...withStatus(current, next, "check_failed") });
   const checks = Object.freeze(verdicts.map((v) => Object.freeze({ kind: v.kind, result: v.ok ? "pass" : "fail", detail: v.detail })));
   return Object.freeze({ patch, checks });
 }
@@ -251,6 +269,7 @@ export function passportView(p, { forOwner }) {
     decidedBy: p.decidedBy,
     decidedAt: p.decidedAt,
     rejectReason: p.rejectReason,
+    revokeCause: p.status === "revoked" ? (p.revokeCause ?? null) : null,
     lastCheckedAt: p.lastCheckedAt,
   };
   if (!forOwner) return Object.freeze({ ...view, version: passportVersion(p) });

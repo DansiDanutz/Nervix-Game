@@ -34,6 +34,7 @@ CREATE TABLE business_passports (
   decided_at            timestamptz,
   reject_reason         text CHECK (reject_reason IS NULL OR length(reject_reason) BETWEEN 1 AND 500),
   rejected_version      text,                        -- the part inputs' version that was rejected (passportVersion)
+  revoke_cause          text CHECK (revoke_cause IN ('owner_edit', 'check_failed', 'offer_withdrawn', 'suspension')),
   last_checked_at       timestamptz,
   verified_by_passport  boolean NOT NULL DEFAULT false, -- approval set merchants.verified_at; revocation clears it
   created_at            timestamptz NOT NULL DEFAULT now(),
@@ -43,6 +44,7 @@ CREATE TABLE business_passports (
     website_verified_at IS NULL OR (website_origin IS NOT NULL AND website_method IS NOT NULL)),
   CONSTRAINT business_passports_approved_decided CHECK (
     status <> 'approved' OR (decided_by IS NOT NULL AND decided_at IS NOT NULL)),
+  CONSTRAINT business_passports_revoked_cause CHECK ((status = 'revoked') = (revoke_cause IS NOT NULL)),
   CONSTRAINT business_passports_rejected_reason CHECK (
     status <> 'rejected' OR (decided_by IS NOT NULL AND reject_reason IS NOT NULL))
 );

@@ -5,7 +5,7 @@
  * confirmed, the check rows and the offer verdicts. These functions only turn
  * that into words; they never decide that a part passed.
  */
-import type { OwnerPassport, PartKind, Passport, PassportCheck, PassportOffer } from "../net/api/passport";
+import type { OwnerPassport, PartKind, Passport, PassportCheck, PassportOffer, RevokeCause } from "../net/api/passport";
 
 export const STEPS: readonly PartKind[] = Object.freeze(["nervixpay", "website", "offer"]);
 
@@ -33,6 +33,20 @@ export interface OverallView {
   readonly tone: OverallTone;
 }
 
+const REVOKED_WORDS: Readonly<Record<RevokeCause, string>> = Object.freeze({
+  owner_edit: "You changed a part after approval. Run the check to send it back for review; your house cannot open until an admin approves it again.",
+  check_failed: "A part no longer passes its check. Fix it and run the check to send it back for review.",
+  offer_withdrawn: "Your offer listing no longer qualifies (hidden, free or without a description). Fix it or choose another offer, then run the check.",
+  suspension: "Your merchant record was suspended. A reinstated merchant runs the check to send the passport back for review.",
+});
+
+/** Shown before an owner changes a part of an approved passport (the server revokes it). */
+export const EDIT_AFTER_APPROVAL_WARNING =
+  "Changing this sends your passport back for review, and your house cannot open until an admin approves it again.";
+
+/** Whether a part edit needs the owner's confirmation first (it would revoke an approved passport). */
+export const editNeedsConfirm = (p: Passport) => p.status === "approved";
+
 /** What the panel says about the server's passport status. */
 export function overallView(p: Passport): OverallView {
   const view = (label: string, detail: string, tone: OverallTone) => Object.freeze({ label, detail, tone });
@@ -44,7 +58,7 @@ export function overallView(p: Passport): OverallView {
     case "rejected":
       return view("Rejected", `Reason: ${p.rejectReason ?? "none given"}. Fix it and run the check to send it back for review.`, "ended");
     case "revoked":
-      return view("Revoked", "A part no longer passes its check. Fix it and run the check to send it back for review.", "ended");
+      return view("Revoked", REVOKED_WORDS[p.revokeCause ?? "check_failed"], "ended");
     default:
       return view("Incomplete", "Finish the three steps below. The server checks each one.", "todo");
   }

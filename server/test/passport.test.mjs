@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import {
   PASSPORT_STATUSES, PassportError, passportParts, statusAfterParts, statusAfterSuspension,
   approvePatch, rejectPatch, editPatch, applyChecks, cleanRejectReason, cleanNervixpayId, cleanListingId,
-  passportView, websiteInstructions, newWebsiteToken, emptyPassport, passportVersion, mayResubmit,
+  passportView, websiteInstructions, newWebsiteToken, emptyPassport, passportVersion, mayResubmit, suspensionPatch,
 } from "../src/passport.mjs";
 
 const NOW = Date.parse("2026-11-28T12:00:00Z");
@@ -123,6 +123,22 @@ test("changing a part input of an approved passport sends it back through review
   assert.equal(editPatch(approved, { nervixpayMerchantId: "demo_other", nervixpayCheckedAt: T }).status, "revoked");
   assert.equal(editPatch(approved, { offerListingId: "off_2", offerCheckedAt: T }).status, "revoked");
   assert.equal(editPatch(approved, { nervixpayMerchantId: "demo_a", nervixpayCheckedAt: T }).status, "approved", "re-confirming the same account keeps it");
+});
+
+test("every revocation records its cause, and leaving revoked clears it", () => {
+  const approved = complete({ status: "approved", decidedBy: "usr_admin", decidedAt: T });
+  assert.equal(editPatch(approved, { nervixpayMerchantId: "demo_other", nervixpayCheckedAt: T }).revokeCause, "owner_edit");
+  assert.equal(editPatch(approved, { offerCheckedAt: null }, { cause: "offer_withdrawn" }).revokeCause, "offer_withdrawn");
+  const failed = applyChecks(approved, { inputs: approved, results: { nervixpay: { ok: true }, website: { ok: false }, offer: { ok: true } }, now: NOW });
+  assert.equal(failed.patch.revokeCause, "check_failed");
+  assert.deepEqual(suspensionPatch(approved), { status: "revoked", revokeCause: "suspension" });
+  assert.deepEqual(suspensionPatch(complete({ status: "ready" })), { status: "revoked", revokeCause: "suspension" });
+  assert.equal(suspensionPatch(complete({ status: "incomplete" })), null);
+  const revoked = complete({ status: "revoked", revokeCause: "owner_edit" });
+  const back = applyChecks(revoked, { inputs: revoked, results: { nervixpay: { ok: true }, website: { ok: true, method: "dns_txt" }, offer: { ok: true } }, now: NOW });
+  assert.deepEqual([back.patch.status, back.patch.revokeCause], ["ready", null]);
+  assert.equal(passportView(revoked, { forOwner: true }).revokeCause, "owner_edit");
+  assert.equal(passportView(revoked, { forOwner: false }).revokeCause, "owner_edit");
 });
 
 test("leaving rejected for ready clears the old decision", () => {

@@ -14,7 +14,7 @@
  * `deps`: { store, accounts, website, config, now }.
  */
 
-import { applyChecks, approvePatch, editPatch, passportVersion, statusAfterSuspension } from "./passport.mjs";
+import { applyChecks, approvePatch, editPatch, passportVersion, suspensionPatch } from "./passport.mjs";
 import { verifyWebsite } from "./passport-fetch.mjs";
 
 const HOUR_MS = 3_600_000;
@@ -94,9 +94,9 @@ export async function recheckDuePassports(deps, { limit } = {}) {
 export async function revokeForSuspension(merchantId, { store }, actorId) {
   if (!(await store.getPassport(merchantId))) return null;
   return store.savePassport(merchantId, (current) => {
-    const status = statusAfterSuspension(current.status);
-    if (status === current.status) return null;
-    return { patch: { status }, audit: { actorId, action: "passport.revoke", detail: { from: current.status, to: status, cause: "suspension" } } };
+    const patch = suspensionPatch(current);
+    if (!patch) return null;
+    return { patch, audit: { actorId, action: "passport.revoke", detail: { from: current.status, to: patch.status, cause: "suspension" } } };
   });
 }
 
@@ -112,7 +112,7 @@ export async function recheckOfferListing(listingId, { store, config }, actorId)
     if (verdict.ok) continue;
     changed.push(await store.savePassport(merchantId, (current) => {
       if (current.offerListingId !== listingId || !current.offerCheckedAt) return null;
-      const patch = editPatch(current, { offerCheckedAt: null });
+      const patch = editPatch(current, { offerCheckedAt: null }, { cause: "offer_withdrawn" });
       return {
         patch,
         checks: [{ kind: "offer", result: "fail", detail: verdict.detail }],
