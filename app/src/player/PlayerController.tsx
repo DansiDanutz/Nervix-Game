@@ -7,11 +7,14 @@ import { useDragLook } from "../input/useDragLook";
 import { useHeldKeys } from "../input/useHeldKeys";
 import { bindPointerLockLook } from "../input/pointerLockLook";
 import { driveFrom, frameDelta, STILL, stepVelocity, targetSpeed, turnYaw, type Velocity } from "../input/movement";
+import { useZoomInput } from "../input/useZoom";
+import { lerpZoom, zoom } from "../input/zoom";
 import { scaleLook } from "../ui/controlSettingsModel";
 import { controlSettingsStore, useControlSettings, useReducedMotion } from "../ui/useControlSettings";
 import { LocalAvatar } from "./LocalAvatar";
 import { applyLook, moveVector, pulledInCamera, resolveMove, VIEW, type Box, type Look } from "./cameraRig";
 import { playerState } from "./playerState";
+import { zoomedRig } from "./zoomRig";
 
 const INTERACT_DISTANCE = 2.6;
 const PLAYER_RADIUS = 0.35;
@@ -39,7 +42,7 @@ function settledLook(look: Look, dx: number, dy: number): Look {
   return applyLook(look, d.dx, d.dy, LOOK_SENSITIVITY);
 }
 
-/** Third-person player: WASD/arrows move, drag with the mouse to look, Shift runs, Q/R turn (docs/CONTROLS.md). */
+/** Third-person player: WASD/arrows move, drag with the mouse to look, Shift runs, Q/R turn, wheel/pinch zoom (docs/CONTROLS.md). */
 export function PlayerController({
   markers,
   onNearby,
@@ -64,6 +67,8 @@ export function PlayerController({
   const lastPos = useRef(0);
   const snapped = useRef(false);
   const velocity = useRef<Velocity>(STILL);
+  // The eased zoom the camera shows; snapped to the stored level on the first frame.
+  const shownZoom = useRef(Number.NaN);
   const onNearbyRef = useRef(onNearby);
   onNearbyRef.current = onNearby;
 
@@ -75,6 +80,8 @@ export function PlayerController({
   useDragLook(gl.domElement, (dx, dy) => {
     look.current = settledLook(look.current, dx, dy);
   });
+  // CT6: wheel, pinch and double-click zoom on this canvas (Z and place changes reset in ZoomResetHandler).
+  useZoomInput(gl.domElement);
   // CT5: optional pointer lock (a local preference), camera boom pull-in and reduced motion.
   const settings = useControlSettings();
   const reducedMotion = useReducedMotion();
@@ -118,14 +125,17 @@ export function PlayerController({
         onMove(g.position.x, g.position.z);
       }
     }
-
     // Read-only player state for presence and the scene: the look yaw (forward = (-sin, -cos)).
     playerState.publish({ x: g.position.x, z: g.position.z, yaw: look.current.yaw, tMs: performance.now() });
 
+    // CT6 zoom: level 1 is exactly the judged camera; further out the boom lifts and, outdoors, goes aerial.
+    const zoomTarget = zoom.get().level;
+    shownZoom.current = snapped.current ? lerpZoom(shownZoom.current, zoomTarget, delta, undefined, reducedMotion) : zoomTarget;
+    const rig = zoomedRig(interior ? VIEW.interior : VIEW.exterior, look.current, cameraBlockers, shownZoom.current, interior);
     // Over the right shoulder so the avatar never covers the centre of the view; pulled in before a wall.
     const frame = pulledInCamera({
-      at: { x: g.position.x, z: g.position.z }, look: look.current, view: interior ? VIEW.interior : VIEW.exterior,
-      blockers: cameraBlockers, boom: boom.current, delta, reducedMotion,
+      at: { x: g.position.x, z: g.position.z }, look: rig.look, view: rig.view,
+      blockers: rig.blockers, boom: boom.current, delta, reducedMotion,
     });
     boom.current = frame.boom;
     const target = new THREE.Vector3(frame.camera.x, frame.camera.y, frame.camera.z);
@@ -144,6 +154,7 @@ export function PlayerController({
         x: +g.position.x.toFixed(2), z: +g.position.z.toFixed(2), yaw: +look.current.yaw.toFixed(3),
         cx: +camera.position.x.toFixed(2), cy: +camera.position.y.toFixed(2), cz: +camera.position.z.toFixed(2),
         lookY: +camera.getWorldDirection(new THREE.Vector3()).y.toFixed(3),
+        zoom: zoomTarget, shownZoom: +shownZoom.current.toFixed(3),
       };
     }
     const nowPos = performance.now();

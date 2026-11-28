@@ -27,6 +27,7 @@ import { arrivalRig } from "./arrivalLighting";
 import { sunDirection } from "./fountainWater";
 import type { Anchor, Place, PlazaLayout, PlazaLighting, SliceLayout } from "./slice";
 import { arrivalView, type ToneMappingName } from "./postFx";
+import { ZoomResetHandler } from "../ui/ZoomResetHandler";
 import { installAgxPunchy } from "./agxToneMapping";
 import type { RemotePlayer } from "../net/presence";
 
@@ -188,6 +189,9 @@ export default function SceneView(props: SceneProps) {
   const preset = useMyPreset(props.selfId);
 
   return (
+    <>
+    {/* CT6: R and every new place reset the camera zoom; outside the Canvas, which remounts per place. */}
+    <ZoomResetHandler placeKey={key} />
     <Canvas
       key={key}
       // CT4: a touch drag on the world looks around; the browser never scrolls or zooms the page.
@@ -239,5 +243,6 @@ export default function SceneView(props: SceneProps) {
       {import.meta.env.DEV && <DevRaycast />}
       </ContactShadowSun.Provider>
     </Canvas>
+    </>
   );
 }
