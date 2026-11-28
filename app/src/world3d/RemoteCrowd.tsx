@@ -18,7 +18,7 @@ import {
 } from "./RemoteCrowdParts";
 import { CrowdLabels } from "./RemoteCrowdLabels";
 import { CrowdContactShadows, placeContactShadows, type ShadowSlots } from "./RemoteCrowdShadows";
-import { createDrawCounter, type DrawCounts } from "../world/drawCounter";
+import { createDrawCounter, frameDrawCalls, type DrawCounts } from "../world/drawCounter";
 
 /** DEV hook refresh interval for E2E (ms). */
 const DEBUG_EVERY_MS = 500;
@@ -66,7 +66,7 @@ function useFrameDraws(root: RefObject<THREE.Group | null>): () => FrameDraws | 
     root.current?.traverse((o) => {
       if (isDrawable(o)) counter.attach(o);
     });
-    const draws = Object.freeze({ crowd: counter.take(), calls: gl.info.render.calls, triangles: gl.info.render.triangles });
+    const draws = Object.freeze({ crowd: counter.take(), calls: frameDrawCalls(gl.info.render), triangles: gl.info.render.triangles });
     gl.info.reset();
     return draws;
   };

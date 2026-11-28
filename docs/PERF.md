@@ -90,14 +90,22 @@ The runs above report `calls: 1, triangles: 1`, which is not a measurement. The 
 draws. `world/drawCounter.ts` wraps each crowd object's `onAfterRender`/`onAfterShadow`, and
 `renderer.info` accumulates over the whole frame in DEV (`autoReset` off, reset once per frame).
 
-Run `e2e-crowd-calls-green.log` (GPU, 100 bots, the full suite 67 passed / 3 skipped):
+Measured with 100 bots on the GPU on both backends. WebGPU is the default on a hardware GPU since #14
+(`render/backend.ts`); WebGL is the fallback and the pre-#14 path.
 
-| View | FPS | Crowd main-pass calls | Crowd shadow calls | Whole-frame calls | Whole-frame triangles |
-|---|---|---|---|---|---|
-| desktop 1280×800 | 60.3 | 96 | 12 | 2,920 | 717,440 |
-| mobile emulation 390×844 @2x | 60.3 | 90 | 12 | 2,524 | 666,188 |
+| Backend (log in `docs/evidence/slice/`) | View | FPS | Crowd main-pass calls | Crowd shadow calls | Whole-frame calls | Whole-frame triangles |
+|---|---|---|---|---|---|---|
+| WebGPU, three 0.187 (`e2e-crowd-calls-webgpu-green.log`, suite 69 passed / 3 skipped) | desktop 1280×800 | 60.3 | 54 | 6 | 1,479 | 346,271 |
+| WebGPU | mobile emulation 390×844 @2x | 60.2 | 51 | 6 | 1,279 | 320,985 |
+| WebGL, three 0.170 (`e2e-crowd-calls-green.log`, suite 67 passed / 3 skipped) | desktop | 60.3 | 96 | 12 | 2,920 | 717,440 |
+| WebGL | mobile emulation | 60.3 | 90 | 12 | 2,524 | 666,188 |
 
-Where the 96 desktop crowd calls come from (one-off per-object breakdown over two frames):
+On WebGPU the frame figure is `info.render.drawCalls`. Its `info.render.calls` counts `render()` calls
+since start and is never reset (`world/drawCounter.ts` `frameDrawCalls` picks the right field). WebGPU
+draws the scene once (its post pipeline needs no second scene pass) and uses one shadow map. The WebGL
+post chain draws the scene twice (scene pass + GTAO normal pass) and uses two shadow maps.
+
+Where the 96 WebGL desktop crowd calls come from (one-off per-object breakdown over two frames). On WebGPU the same objects are drawn in one pass: 13 + 30 + 11 labels = 54.
 
 | Objects | Count | Passes | Calls per frame |
 |---|---|---|---|
@@ -107,13 +115,16 @@ Where the 96 desktop crowd calls come from (one-off per-object breakdown over tw
 | Shadow maps: near parts | 6 meshes | 2 shadow maps | 12 (shadow) |
 
 How it compares with the design budget below:
-- **The crowd is bounded**, since none of these numbers grows with the room. `crowd.spec.ts` now asserts
-  `crowdCalls ≤ 2 × (13 + 30) + 12 = 98` and `crowdShadowCalls ≤ 2 × 6 = 12` with 100 bots.
+- **The crowd is bounded**, since none of these numbers grows with the room. `crowd.spec.ts` asserts
+  `crowdCalls ≤ 2 × (13 + 30) + 12 = 98` and `crowdShadowCalls ≤ 2 × 6 = 12` with 100 bots. That is the
+  two-pass WebGL bound, so it also holds for the one-pass WebGPU path.
 - **The original "at most 25" budget left out two costs.** Every mesh is drawn twice under the post
   chain, and the contact-shadow decals are one mesh each. The decals are 60 of the 96 calls. Instancing
-  them (one mesh, 30 instances) would bring the crowd to about 2 × 14 + 12 = 40.
-- **The crowd is 3% of the frame.** The frame itself is about 2,900 calls, roughly 1,460 per main pass.
-  The scene, not the crowd, is the draw-call cost to address in V4 (draw-call budget, instancing).
+  them (one mesh, 30 instances) would bring the crowd to about 2 × 14 + 12 = 40 on WebGL, or 14 + 12 = 26
+  on WebGPU.
+- **The crowd is 3–4% of the frame.** The frame itself is about 1,480 calls on WebGPU (2,920 on WebGL,
+  about 1,460 per pass). The scene, not the crowd, is the draw-call cost to address in V4 (draw-call
+  budget, instancing).
 
 The budget below is what the code was designed to hold. The measured numbers above take precedence.
 
