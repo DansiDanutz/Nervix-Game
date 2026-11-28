@@ -27,6 +27,9 @@ export const DEFAULT_API_URL = "http://127.0.0.1:28810";
 export const DEFAULT_DIST_DIR = fileURLToPath(new URL("../../app/dist", import.meta.url));
 /** Largest request body proxied to the API (the API reads JSON bodies whole). */
 export const MAX_BODY_BYTES = 256 * 1024;
+/** Whole-request and header deadlines (Node's defaults are minutes); upgrades are not affected. */
+export const REQUEST_TIMEOUT_MS = 30_000;
+export const HEADERS_TIMEOUT_MS = 15_000;
 const PRESENCE_PATH = "/presence";
 const API_PREFIX = "/api";
 const IMMUTABLE = "public, max-age=31536000, immutable";
@@ -107,11 +110,11 @@ export function forwardedFor(req) {
   return hop && net.isIP(hop) ? hop : socketAddress;
 }
 
-/** "/api/x?y" -> "/x?y"; "/api" -> "/"; null when the path is not under /api. */
+/** "/api/x?y" -> "/x?y"; "/api" -> "/"; "/api//x" -> "/x" (never a "//" authority-like path); null when not under /api. */
 export function stripApiPrefix(url) {
   if (url !== API_PREFIX && !url.startsWith(`${API_PREFIX}/`) && !url.startsWith(`${API_PREFIX}?`)) return null;
   const rest = url.slice(API_PREFIX.length);
-  return rest.startsWith("/") ? rest : `/${rest}`;
+  return rest.startsWith("/") ? rest.replace(/^\/+/, "/") : `/${rest}`;
 }
 
 const isPresencePath = (url) => url === PRESENCE_PATH || url.startsWith(`${PRESENCE_PATH}?`);
@@ -145,7 +148,7 @@ async function regularFile(root, path) {
     const real = await realpath(path);
     if (real !== root && !real.startsWith(root + sep)) return null;
     const info = await stat(real);
-    return info.isFile() ? { path: real, size: info.size } : null;
+    return info.isFile() ? { path: real, size: info.size, mtimeMs: info.mtimeMs } : null;
   } catch {
     return null;
   }
@@ -156,9 +159,26 @@ function sendText(res, status, text, headers) {
   res.end(text);
 }
 
+/** A weak validator from size and mtime: cheap, and it changes whenever a rebuild rewrites the file. */
+const etagFor = (file) => `W/"${file.size.toString(16)}-${Math.floor(file.mtimeMs).toString(16)}"`;
+
+/** Does the request's If-None-Match / If-Modified-Since still match this file? */
+function notModified(req, etag, mtimeMs) {
+  const tags = req.headers["if-none-match"];
+  if (tags) return tags.split(",").map((t) => t.trim()).some((t) => t === etag || t === "*");
+  const since = Date.parse(req.headers["if-modified-since"] ?? "");
+  return Number.isFinite(since) && Math.floor(mtimeMs / 1000) * 1000 <= since;
+}
+
 function sendFile(req, res, file, headers, cacheControl) {
   const type = CONTENT_TYPES[extname(file.path).toLowerCase()] ?? "application/octet-stream";
-  res.writeHead(200, { ...headers, "content-type": type, "content-length": file.size, "cache-control": cacheControl });
+  const etag = etagFor(file);
+  const validators = { etag, "last-modified": new Date(file.mtimeMs).toUTCString(), "cache-control": cacheControl };
+  if (notModified(req, etag, file.mtimeMs)) {
+    res.writeHead(304, { ...headers, ...validators });
+    return res.end();
+  }
+  res.writeHead(200, { ...headers, ...validators, "content-type": type, "content-length": file.size });
   if (req.method === "HEAD") return res.end();
   const stream = createReadStream(file.path);
   stream.on("error", () => res.destroy());
@@ -194,6 +214,10 @@ function proxyApi(req, res, { api, headers, path }) {
   upstream.on("error", () => {
     if (!res.headersSent) sendText(res, 502, "api unavailable", headers);
     else res.destroy();
+  });
+  // A client that goes away before the request is complete takes the upstream request with it.
+  req.on("close", () => {
+    if (!req.complete) upstream.destroy();
   });
   let received = 0;
   req.on("data", (chunk) => {
@@ -245,6 +269,8 @@ export async function createServeServer({ distDir = DEFAULT_DIST_DIR, apiUrl = D
       if (!res.headersSent) sendText(res, 500, "internal error", headers);
     });
   });
+  server.requestTimeout = REQUEST_TIMEOUT_MS;
+  server.headersTimeout = HEADERS_TIMEOUT_MS;
   server.on("upgrade", (req, socket, head) => proxyUpgrade(req, socket, head, api));
   server.on("clientError", (_error, socket) => socket.destroy());
   return server;

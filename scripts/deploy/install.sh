@@ -105,8 +105,9 @@ for file in "$CHECKOUT"/server/db/migrations/*.sql; do
   [[ "$name" =~ ^[0-9]{3}_[a-z0-9_]+\.sql$ ]] || die "unexpected migration file name: $name"
   [[ "$(psql_demo -Atc "SELECT 1 FROM nervix_deploy_migrations WHERE filename = '${name}'")" == "1" ]] && continue
   log "migration $name"
-  psql_demo -f "$file"
-  psql_demo -c "INSERT INTO nervix_deploy_migrations (filename) VALUES ('${name}')"
+  # One psql run: the ledger row is written right after the file's own COMMIT, and not at all if it fails.
+  # If an install is killed in between, the next run stops on "already exists"; see DEPLOY.md (Troubleshooting).
+  psql_demo -f "$file" -c "INSERT INTO nervix_deploy_migrations (filename) VALUES ('${name}')"
   APPLIED=$((APPLIED + 1))
 done
 log "migrations up to date ($APPLIED applied now)"
@@ -154,7 +155,9 @@ done
 
 # ---------- health check ----------
 stop_all() { for label in "${LABELS[@]}"; do launchctl bootout "$DOMAIN/$label" >/dev/null 2>&1 || true; done; }
-fail_health() { stop_all; die "$1 (agents stopped; see $LOG_DIR)"; }
+# A failed deploy must not come back at the next login (RunAtLoad/KeepAlive), so its plists go too.
+remove_agents() { stop_all; for label in "${LABELS[@]}"; do rm -f "$AGENTS_DIR/${label}.plist"; done; }
+fail_health() { remove_agents; die "$1 (agents stopped and their plists removed; see $LOG_DIR)"; }
 
 up=0
 for _ in $(seq "$HEALTH_TRIES"); do
