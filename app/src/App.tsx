@@ -23,6 +23,7 @@ import { HintStack } from "./shell/HintStack";
 import { A11yLayer } from "./ui/LiveRegion";
 import { useWorldDirectory } from "./world/useWorldDirectory";
 import { houseSnapshot } from "./world/useHouseSnapshot";
+import { useQuality } from "./render/qualityStore";
 
 const SceneView = lazy(() => import("./scene/SceneView"));
 
@@ -37,6 +38,7 @@ export function App() {
   const [markers, setMarkers] = useState<Marker[]>([]);
   const [nearby, setNearby] = useState<Marker | null>(null);
   const [fps, setFps] = useState(0);
+  const quality = useQuality();
   const params = new URLSearchParams(window.location.search);
   // FPS and presence diagnostics are for developers only: ?debug=1.
   const debug = params.get("debug") === "1";
@@ -183,7 +185,7 @@ export function App() {
         {debug ? (
           <div className="app__status" role="status" data-testid="debug-status">
             {status === "connected" ? "demo API connected" : status === "connecting" ? "connecting…" : "API offline — blockout only"}
-            {" · fps "}{fps || "—"}{" · presence "}
+            {" · fps "}{fps || "—"}{` · ${quality.backend ?? "…"} ${quality.tier}`}{" · presence "}
             {presence === "live" ? `live (${players.length})` : presence}
           </div>
         ) : (
