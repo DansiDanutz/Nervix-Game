@@ -91,6 +91,7 @@ test("refusalMessage maps server codes to plain words, else the server message",
   assert.match(refusalMessage(coded("nervixpay_not_found")), /No NervixPay account/);
   assert.match(refusalMessage(coded("nervixpay_in_use")), /another merchant/);
   assert.match(refusalMessage(coded("review_stale")), /changed since you opened the queue/);
+  assert.match(refusalMessage(coded("unchanged_since_rejection")), /Nothing changed since the rejection/);
   assert.equal(isStaleReview(coded("review_stale")), true);
   assert.equal(isStaleReview(coded("not_ready")), false);
   assert.match(refusalMessage(coded("invalid_origin")), /https:\/\//);

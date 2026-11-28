@@ -14,7 +14,7 @@ const COLUMNS = Object.freeze({
   nervixpayMerchantId: "nervixpay_merchant_id", nervixpayCheckedAt: "nervixpay_checked_at",
   websiteOrigin: "website_origin", websiteToken: "website_token", websiteMethod: "website_method",
   websiteVerifiedAt: "website_verified_at", offerListingId: "offer_listing_id", offerCheckedAt: "offer_checked_at",
-  status: "status", decidedBy: "decided_by", decidedAt: "decided_at", rejectReason: "reject_reason", lastCheckedAt: "last_checked_at",
+  status: "status", decidedBy: "decided_by", decidedAt: "decided_at", rejectReason: "reject_reason", rejectedVersion: "rejected_version", lastCheckedAt: "last_checked_at",
 });
 const SELECT = `SELECT merchant_id, owner_id, verified_by_passport, updated_at, ${Object.values(COLUMNS).join(", ")} FROM business_passports`;
 const UNIQUE_VIOLATION = "23505";

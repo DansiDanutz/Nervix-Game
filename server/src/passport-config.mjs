@@ -23,6 +23,7 @@ export const PASSPORT_DEFAULTS = Object.freeze({
   autoApprove: false, // admin approval is manual; true lets a passport that turns ready approve itself
   offerNeedsDescription: true, // the offer must have a description until approved photos exist (M7)
   allowResubmit: true, // a rejected passport returns to the queue when the owner's own check passes
+  resubmitCooldownHours: 24, // ...at once if a part input changed since the rejection, else only after this long
   checkIntervalSeconds: 60, // after a burst, one owner-triggered check per merchant per interval
   checkBurst: 3,
   nervixpayLookup: "off", // "live" uses the NervixPay merchant lookup; needs live payments configured too
@@ -42,11 +43,13 @@ const ENV = Object.freeze({
   offerNeedsDescription: "NERVIX_PASSPORT_OFFER_NEEDS_DESCRIPTION",
   allowResubmit: "NERVIX_PASSPORT_ALLOW_RESUBMIT",
   checkIntervalSeconds: "NERVIX_PASSPORT_CHECK_INTERVAL_SECONDS",
+  resubmitCooldownHours: "NERVIX_PASSPORT_RESUBMIT_COOLDOWN_HOURS",
   nervixpayLookup: "NERVIX_PASSPORT_NERVIXPAY_LOOKUP",
 });
 const BOUNDS = Object.freeze({
   recheckHours: Object.freeze({ min: 1, max: 720 }),
   checkIntervalSeconds: Object.freeze({ min: 10, max: 3600 }),
+  resubmitCooldownHours: Object.freeze({ min: 1, max: 720 }),
 });
 const FLAGS = Object.freeze(["autoApprove", "offerNeedsDescription", "allowResubmit"]);
 const LOOKUPS = Object.freeze(["off", "live"]);

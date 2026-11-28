@@ -10,7 +10,8 @@
  *        +------a part fails---------+                        |
  *   approved --a part fails (re-check) or suspension--> revoked
  *   revoked  --all parts pass again--> ready (back in the admin queue)
- *   rejected --the owner's own check with all parts passing--> ready
+ *   rejected --the owner's own check with all parts passing, once a part
+ *              input changed or the resubmit cooldown passed--> ready
  *
  * Nothing here reads a status, decider or verdict from a request: callers pass
  * part inputs (ids, origin, token) and the server's check results, and the
@@ -56,7 +57,7 @@ export function emptyPassport({ merchantId, ownerId, websiteToken }) {
     nervixpayMerchantId: null, nervixpayCheckedAt: null,
     websiteOrigin: null, websiteMethod: null, websiteVerifiedAt: null,
     offerListingId: null, offerCheckedAt: null,
-    status: "incomplete", decidedBy: null, decidedAt: null, rejectReason: null, lastCheckedAt: null,
+    status: "incomplete", decidedBy: null, decidedAt: null, rejectReason: null, rejectedVersion: null, lastCheckedAt: null,
   });
 }
 
@@ -98,7 +99,7 @@ export const statusAfterSuspension = (status) => (status === "approved" || statu
 /** A rejected passport that is resubmitted starts over: the old decision no longer applies. */
 function withStatus(current, next) {
   if (current.status === "rejected" && next !== "rejected") {
-    return { status: next, decidedBy: null, decidedAt: null, rejectReason: null };
+    return { status: next, decidedBy: null, decidedAt: null, rejectReason: null, rejectedVersion: null };
   }
   return { status: next };
 }
@@ -137,7 +138,7 @@ function verdict(kind, current, result) {
  * part inputs the checks ran against; if the stored ones changed meanwhile
  * the verdicts are stale and the run is refused.
  */
-export function applyChecks(current, { inputs, results = {}, now, resubmit = false, allowResubmit = true }) {
+export function applyChecks(current, { inputs, results = {}, now, resubmit = false, allowResubmit = true, cooldownMs = 0 }) {
   if (INPUT_FIELDS.some((k) => (inputs?.[k] ?? null) !== (current[k] ?? null))) {
     refuse("passport_changed", CONFLICT, "the passport changed while it was being checked; check again");
   }
@@ -150,7 +151,8 @@ export function applyChecks(current, { inputs, results = {}, now, resubmit = fal
     websiteMethod: website.ok ? website.method : null,
     offerCheckedAt: offer.ok ? at : null,
   };
-  const next = statusAfterParts(current.status, passportParts({ ...current, ...parts }), { resubmit, allowResubmit });
+  const held = !mayResubmit(current, { now, cooldownMs });
+  const next = statusAfterParts(current.status, passportParts({ ...current, ...parts }), { resubmit: resubmit && !held, allowResubmit });
   const patch = Object.freeze({ ...parts, lastCheckedAt: at, ...withStatus(current, next) });
   const checks = Object.freeze(verdicts.map((v) => Object.freeze({ kind: v.kind, result: v.ok ? "pass" : "fail", detail: v.detail })));
   return Object.freeze({ patch, checks });
@@ -165,6 +167,18 @@ export function applyChecks(current, { inputs, results = {}, now, resubmit = fal
 export function passportVersion(p) {
   const inputs = INPUT_FIELDS.map((k) => p?.[k] ?? null);
   return createHash("sha256").update(JSON.stringify(inputs)).digest("hex");
+}
+
+/**
+ * Whether a rejected passport may go back to the queue: only once a part
+ * input changed since the rejection or `cooldownMs` passed since it was
+ * decided. Anything not rejected is never held.
+ */
+export function mayResubmit(current, { now, cooldownMs = 0 }) {
+  if (current?.status !== "rejected") return true;
+  if (passportVersion(current) !== current.rejectedVersion) return true;
+  const decided = Date.parse(current.decidedAt ?? "");
+  return !Number.isFinite(decided) || now - decided >= cooldownMs;
 }
 
 function requireDecider(adminId) {
@@ -189,7 +203,9 @@ export function rejectPatch(current, { adminId, reason, now, version }) {
   requireDecider(adminId);
   if (current?.status !== "ready") refuse("not_ready", CONFLICT, "only a ready passport can be rejected");
   requireReviewed(current, version);
-  return Object.freeze({ status: "rejected", decidedBy: adminId, decidedAt: iso(now), rejectReason: cleanRejectReason(reason) });
+  return Object.freeze({
+    status: "rejected", decidedBy: adminId, decidedAt: iso(now), rejectReason: cleanRejectReason(reason), rejectedVersion: passportVersion(current),
+  });
 }
 
 export function cleanRejectReason(raw) {

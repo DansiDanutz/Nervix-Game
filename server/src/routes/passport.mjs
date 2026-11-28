@@ -15,7 +15,7 @@
 import { AccessError } from "../entitlement.mjs";
 import { authorizePassportEdit, authorizePassportRead } from "../house-authority.mjs";
 import {
-  PASSPORT_STATUSES, PassportError, approvePatch, cleanListingId, cleanNervixpayId, editPatch, emptyPassport,
+  PASSPORT_STATUSES, PassportError, approvePatch, cleanListingId, cleanNervixpayId, editPatch, emptyPassport, mayResubmit,
   newWebsiteToken, passportView, rejectPatch, websiteInstructions,
 } from "../passport.mjs";
 import { normalizeOrigin } from "../passport-address.mjs";
@@ -28,6 +28,7 @@ import { passportDepsOf } from "./passport-context.mjs";
 
 const UNPROCESSABLE = 422;
 const NOT_FOUND = 404;
+const HOUR_MS = 3_600_000;
 const iso = (ms) => new Date(ms).toISOString();
 
 /** A PassportError becomes its own status; anything else goes to the dispatcher's mapping. */
@@ -143,6 +144,12 @@ function ownerRoutes(ctx) {
 
     "POST /merchants/:merchantId/passport/check": guarded(async (_b, params) => {
       const owner = await ownerContext(ctx, params, { edit: true });
+      const current = await owner.deps.store.getPassport(owner.merchant.id);
+      const cooldownMs = owner.deps.config.resubmitCooldownHours * HOUR_MS;
+      if (current && !mayResubmit(current, { now: owner.deps.now(), cooldownMs })) {
+        throw new PassportError("unchanged_since_rejection", 409,
+          `nothing changed since the rejection; fix a part, or check again after ${new Date(Date.parse(current.decidedAt) + cooldownMs).toISOString()}`);
+      }
       owner.deps.limitNetwork(`passport:${owner.merchant.id}`);
       const saved = await checkPassport(owner.merchant.id, owner.deps, { resubmit: true, actorId: owner.user.id });
       if (!saved) throw new PassportError("not_found", 404, "set a part of the passport first");

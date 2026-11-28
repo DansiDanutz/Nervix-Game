@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import {
   PASSPORT_STATUSES, PassportError, passportParts, statusAfterParts, statusAfterSuspension,
   approvePatch, rejectPatch, editPatch, applyChecks, cleanRejectReason, cleanNervixpayId, cleanListingId,
-  passportView, websiteInstructions, newWebsiteToken, emptyPassport, passportVersion,
+  passportView, websiteInstructions, newWebsiteToken, emptyPassport, passportVersion, mayResubmit,
 } from "../src/passport.mjs";
 
 const NOW = Date.parse("2026-11-28T12:00:00Z");
@@ -79,7 +79,7 @@ test("only ready moves to approved, and approval needs every part and a decider"
 test("only ready can be rejected, with a plain-text reason", () => {
   const ready = complete({ status: "ready" });
   assert.deepEqual(rejectPatch(ready, review(ready, { reason: "  Website is a parked page " })),
-    { status: "rejected", decidedBy: "usr_admin", decidedAt: T, rejectReason: "Website is a parked page" });
+    { status: "rejected", decidedBy: "usr_admin", decidedAt: T, rejectReason: "Website is a parked page", rejectedVersion: passportVersion(ready) });
   throwsCode(() => rejectPatch(complete({ status: "approved" }), review(complete({ status: "approved" }), { reason: "x" })), "not_ready");
   throwsCode(() => rejectPatch(ready, review(ready, { reason: "" })), "invalid_reason");
   throwsCode(() => rejectPatch(ready, review(ready, { reason: "<b>no</b>" })), "invalid_reason");
@@ -129,6 +129,25 @@ test("leaving rejected for ready clears the old decision", () => {
   const rejected = complete({ status: "rejected", decidedBy: "usr_admin", decidedAt: T, rejectReason: "no" });
   const { patch } = applyChecks(rejected, { inputs: rejected, results: { nervixpay: { ok: true }, website: { ok: true, method: "meta_tag" }, offer: { ok: true } }, now: NOW, resubmit: true });
   assert.deepEqual([patch.status, patch.decidedBy, patch.decidedAt, patch.rejectReason], ["ready", null, null, null]);
+});
+
+const PASSING = Object.freeze({ nervixpay: { ok: true }, website: { ok: true, method: "meta_tag" }, offer: { ok: true } });
+const HOUR = 3_600_000;
+
+test("a rejection holds: the same inputs go back to the queue only after the cooldown; changed inputs at once", () => {
+  const ready = complete({ status: "ready" });
+  const rejected = { ...ready, ...rejectPatch(ready, review(ready, { reason: "Parked domain" })) };
+  const opts = { cooldownMs: 24 * HOUR };
+  assert.equal(mayResubmit(rejected, { ...opts, now: NOW + HOUR }), false);
+  assert.equal(mayResubmit(rejected, { ...opts, now: NOW + 24 * HOUR }), true, "after the cooldown");
+  const fixed = { ...rejected, websiteOrigin: "https://fixed.example.com", websiteToken: "b".repeat(32) };
+  assert.equal(mayResubmit(fixed, { ...opts, now: NOW + HOUR }), true, "a changed part input");
+  assert.equal(mayResubmit(ready, { ...opts, now: NOW }), true, "only a rejection is held");
+
+  const same = applyChecks(rejected, { inputs: rejected, results: PASSING, now: NOW + HOUR, resubmit: true, ...opts });
+  assert.deepEqual([same.patch.status, same.patch.rejectReason], ["rejected", undefined], "unchanged: stays rejected, reason kept");
+  const changed = applyChecks(fixed, { inputs: fixed, results: PASSING, now: NOW + HOUR, resubmit: true, ...opts });
+  assert.deepEqual([changed.patch.status, changed.patch.rejectReason, changed.patch.rejectedVersion], ["ready", null, null]);
 });
 
 test("applyChecks records each part's verdict, sets the timestamps and makes the passport ready", () => {

@@ -198,7 +198,7 @@ it("only an admin decides: owners and strangers cannot list, approve or reject; 
   assert.equal((await call("POST", "/admin/passports/mer_nope/approve", "admin")).status, 404);
 });
 
-it("reject needs a reason; the owner's own check resubmits a fixed passport to the queue", async () => {
+it("reject needs a reason; an unchanged resubmit is refused while the rejection holds", async () => {
   const m = await newMerchant("rejected");
   await completePassport(m);
   const noReason = await h.reject(m, undefined);
@@ -206,8 +206,32 @@ it("reject needs a reason; the owner's own check resubmits a fixed passport to t
   const rejected = await h.reject(m, "Parked domain");
   assert.deepEqual([rejected.body.passport.status, rejected.body.passport.rejectReason], ["rejected", "Parked domain"]);
   assert.equal((await call("GET", passportPath(m), m.key)).body.passport.rejectReason, "Parked domain");
+  const fetchedBefore = fetched.length;
+  const unchanged = await call("POST", passportPath(m, "check"), m.key);
+  assert.deepEqual([unchanged.status, unchanged.body.error], [409, "unchanged_since_rejection"]);
+  assert.equal(fetched.length, fetchedBefore, "a refused resubmit spends no network check");
+  const row = await h.passportRow(m);
+  assert.deepEqual([row.status, row.reject_reason], ["rejected", "Parked domain"]);
+});
+
+it("a rejected owner who fixes a part (a new website) goes back to the queue with the old decision cleared", async () => {
+  const m = await newMerchant("rejfix");
+  await completePassport(m);
+  await h.reject(m, "Parked domain");
+  const moved = await call("POST", passportPath(m, "website"), m.key, { origin: "https://rejfix-real.example.com" });
+  assert.equal(moved.body.passport.status, "rejected", "an edit alone does not resubmit");
+  sites.set("rejfix-real.example.com", { html: metaPage(moved.body.token) });
   const resubmitted = await call("POST", passportPath(m, "check"), m.key);
-  assert.deepEqual([resubmitted.body.passport.status, resubmitted.body.passport.rejectReason], ["ready", null]);
+  assert.deepEqual([resubmitted.status, resubmitted.body.passport.status, resubmitted.body.passport.rejectReason], [200, "ready", null]);
+});
+
+it("after the resubmit cooldown the same inputs may go back to the queue", async () => {
+  const m = await newMerchant("rejwait");
+  await completePassport(m);
+  await h.reject(m, "Site was down");
+  h.clock.now += 25 * HOUR_MS;
+  const resubmitted = await call("POST", passportPath(m, "check"), m.key);
+  assert.deepEqual([resubmitted.status, resubmitted.body.passport.status], [200, "ready"]);
 });
 
 it("the re-check job revokes an approved passport whose website proof is gone, and publish stops", async () => {

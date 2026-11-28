@@ -33,6 +33,7 @@ CREATE TABLE business_passports (
   decided_by            text,
   decided_at            timestamptz,
   reject_reason         text CHECK (reject_reason IS NULL OR length(reject_reason) BETWEEN 1 AND 500),
+  rejected_version      text,                        -- the part inputs' version that was rejected (passportVersion)
   last_checked_at       timestamptz,
   verified_by_passport  boolean NOT NULL DEFAULT false, -- approval set merchants.verified_at; revocation clears it
   created_at            timestamptz NOT NULL DEFAULT now(),

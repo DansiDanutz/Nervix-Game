@@ -46,7 +46,8 @@ export async function runPassportChecks(passport, { store, accounts, website, co
 
 /** applyChecks, plus self-approval when config.autoApprove is on (default off: approval is manual). */
 function decideChecks(current, run, { config, now, resubmit, actorId }) {
-  const { patch, checks } = applyChecks(current, { ...run, now, resubmit, allowResubmit: config.allowResubmit });
+  const cooldownMs = config.resubmitCooldownHours * HOUR_MS;
+  const { patch, checks } = applyChecks(current, { ...run, now, resubmit, allowResubmit: config.allowResubmit, cooldownMs });
   const after = { ...current, ...patch };
   const autoApprove = config.autoApprove && after.status === "ready";
   const finalPatch = autoApprove ? { ...patch, ...approvePatch(after, { adminId: SYSTEM, now, version: passportVersion(after) }) } : patch;

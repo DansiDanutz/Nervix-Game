@@ -148,6 +148,7 @@ const REFUSALS: Readonly<Record<string, string>> = Object.freeze({
   offer_not_eligible: "That listing cannot be the offer.",
   invalid_listing_id: "Choose one of your listings.",
   passport_changed: "The passport changed during the check. Run the check again.",
+  unchanged_since_rejection: "Nothing changed since the rejection. Fix what the reason names, or check again tomorrow.",
   cap_reached: "Too many checks. Try again in a minute.",
   not_ready: "Only a ready passport can be decided.",
   review_stale: "This passport changed since you opened the queue. The queue was reloaded: review it again.",
