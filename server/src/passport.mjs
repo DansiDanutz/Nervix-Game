@@ -1,0 +1,220 @@
+/**
+ * Business Passport state machine, pure (M14-lite, plan section 7A). No I/O.
+ *
+ * A passport has three parts, each recorded only by the server after its own
+ * check (passport-checks.mjs): a confirmed NervixPay account, a verified
+ * website and one real offer. The status follows the parts:
+ *
+ *   incomplete --all parts pass--> ready --admin approve--> approved
+ *        ^                           |  \--admin reject--> rejected
+ *        +------a part fails---------+                        |
+ *   approved --a part fails (re-check) or suspension--> revoked
+ *   revoked  --all parts pass again--> ready (back in the admin queue)
+ *   rejected --the owner's own check with all parts passing--> ready
+ *
+ * Nothing here reads a status, decider or verdict from a request: callers pass
+ * part inputs (ids, origin, token) and the server's check results, and the
+ * patch functions return the only fields a store may write.
+ */
+
+import { randomBytes } from "node:crypto";
+
+export const PASSPORT_STATUSES = Object.freeze(["incomplete", "ready", "approved", "rejected", "revoked"]);
+export const PART_KINDS = Object.freeze(["nervixpay", "website", "offer"]);
+export const WEBSITE_METHODS = Object.freeze(["dns_txt", "meta_tag"]);
+
+const TOKEN_BYTES = 16;
+const ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
+const REASON_MAX = 500;
+const MARKUP = /[<>]/;
+const CONFLICT = 409;
+const BAD_REQUEST = 400;
+
+/** A refused passport action: `code` is the API error, `status` its HTTP status. */
+export class PassportError extends Error {
+  constructor(code, status = CONFLICT, message = code) {
+    super(message);
+    this.name = "PassportError";
+    this.code = code;
+    this.status = status;
+  }
+}
+
+const refuse = (code, status = CONFLICT, message = code) => {
+  throw new PassportError(code, status, message);
+};
+
+const iso = (ms) => new Date(ms).toISOString();
+
+/** A new random per-passport website token (32 hex characters). */
+export const newWebsiteToken = () => randomBytes(TOKEN_BYTES).toString("hex");
+
+/** The passport a merchant has before any part is set. */
+export function emptyPassport({ merchantId, ownerId, websiteToken }) {
+  return Object.freeze({
+    merchantId, ownerId, websiteToken,
+    nervixpayMerchantId: null, nervixpayCheckedAt: null,
+    websiteOrigin: null, websiteMethod: null, websiteVerifiedAt: null,
+    offerListingId: null, offerCheckedAt: null,
+    status: "incomplete", decidedBy: null, decidedAt: null, rejectReason: null, lastCheckedAt: null,
+  });
+}
+
+/** Which parts the server has confirmed. */
+export function passportParts(p) {
+  return Object.freeze({
+    nervixpay: Boolean(p?.nervixpayMerchantId && p.nervixpayCheckedAt),
+    website: Boolean(p?.websiteOrigin && p.websiteVerifiedAt && WEBSITE_METHODS.includes(p.websiteMethod)),
+    offer: Boolean(p?.offerListingId && p.offerCheckedAt),
+  });
+}
+
+const allParts = (parts) => PART_KINDS.every((k) => parts[k] === true);
+
+/**
+ * The status after the parts changed. `resubmit` marks the owner's own check
+ * (the only way out of rejected); `allowResubmit` is the config switch for it.
+ */
+export function statusAfterParts(status, parts, { resubmit = false, allowResubmit = true } = {}) {
+  const complete = allParts(parts);
+  switch (status) {
+    case "incomplete":
+    case "ready":
+      return complete ? "ready" : "incomplete";
+    case "approved":
+      return complete ? "approved" : "revoked";
+    case "revoked":
+      return complete ? "ready" : "revoked";
+    case "rejected":
+      return complete && resubmit && allowResubmit ? "ready" : "rejected";
+    default:
+      throw new Error(`unknown passport status ${status}`);
+  }
+}
+
+/** Suspending the merchant pulls a passport out of the queue or off the street. */
+export const statusAfterSuspension = (status) => (status === "approved" || status === "ready" ? "revoked" : status);
+
+/** A rejected passport that is resubmitted starts over: the old decision no longer applies. */
+function withStatus(current, next) {
+  if (current.status === "rejected" && next !== "rejected") {
+    return { status: next, decidedBy: null, decidedAt: null, rejectReason: null };
+  }
+  return { status: next };
+}
+
+/** The part fields an edit may write. A status, decider or verdict outside these is dropped. */
+const EDITABLE = Object.freeze([
+  "nervixpayMerchantId", "nervixpayCheckedAt", "websiteOrigin", "websiteToken", "websiteMethod",
+  "websiteVerifiedAt", "offerListingId", "offerCheckedAt",
+]);
+
+/** The patch for an owner's part edit: the whitelisted fields plus the recomputed status. */
+export function editPatch(current, fields, options = {}) {
+  const picked = Object.fromEntries(EDITABLE.filter((k) => fields[k] !== undefined).map((k) => [k, fields[k]]));
+  const next = statusAfterParts(current.status, passportParts({ ...current, ...picked }), options);
+  return Object.freeze({ ...picked, ...withStatus(current, next) });
+}
+
+const INPUT_FIELDS = Object.freeze(["nervixpayMerchantId", "websiteOrigin", "websiteToken", "offerListingId"]);
+const INPUT_OF = Object.freeze({ nervixpay: "nervixpayMerchantId", website: "websiteOrigin", offer: "offerListingId" });
+
+function verdict(kind, current, result) {
+  if (!current[INPUT_OF[kind]]) return { kind, ok: false, detail: { reason: "missing" } };
+  if (!result) return { kind, ok: false, detail: { reason: "not_checked" } };
+  if (result.ok !== true) return { kind, ok: false, detail: result.detail ?? { reason: "failed" } };
+  if (kind === "website" && !WEBSITE_METHODS.includes(result.method)) return { kind, ok: false, detail: { reason: "unknown_method" } };
+  const detail = kind === "website" ? { method: result.method, ...(result.detail ?? {}) } : (result.detail ?? null);
+  return { kind, ok: true, method: result.method, detail };
+}
+
+/**
+ * The patch and check rows for one run of the three checks. `inputs` are the
+ * part inputs the checks ran against; if the stored ones changed meanwhile
+ * the verdicts are stale and the run is refused.
+ */
+export function applyChecks(current, { inputs, results = {}, now, resubmit = false, allowResubmit = true }) {
+  if (INPUT_FIELDS.some((k) => (inputs?.[k] ?? null) !== (current[k] ?? null))) {
+    refuse("passport_changed", CONFLICT, "the passport changed while it was being checked; check again");
+  }
+  const verdicts = PART_KINDS.map((kind) => verdict(kind, current, results[kind]));
+  const [nervixpay, website, offer] = verdicts;
+  const at = iso(now);
+  const parts = {
+    nervixpayCheckedAt: nervixpay.ok ? at : null,
+    websiteVerifiedAt: website.ok ? at : null,
+    websiteMethod: website.ok ? website.method : null,
+    offerCheckedAt: offer.ok ? at : null,
+  };
+  const next = statusAfterParts(current.status, passportParts({ ...current, ...parts }), { resubmit, allowResubmit });
+  const patch = Object.freeze({ ...parts, lastCheckedAt: at, ...withStatus(current, next) });
+  const checks = Object.freeze(verdicts.map((v) => Object.freeze({ kind: v.kind, result: v.ok ? "pass" : "fail", detail: v.detail })));
+  return Object.freeze({ patch, checks });
+}
+
+function requireDecider(adminId) {
+  if (typeof adminId !== "string" || adminId === "") throw new Error("a decider (admin id) is required");
+}
+
+/** Admin approval: only a ready passport with every part confirmed. */
+export function approvePatch(current, { adminId, now }) {
+  requireDecider(adminId);
+  if (current?.status !== "ready" || !allParts(passportParts(current))) refuse("not_ready", CONFLICT, "only a ready passport can be approved");
+  return Object.freeze({ status: "approved", decidedBy: adminId, decidedAt: iso(now), rejectReason: null });
+}
+
+/** Admin rejection of a ready passport, with a plain-text reason. */
+export function rejectPatch(current, { adminId, reason, now }) {
+  requireDecider(adminId);
+  if (current?.status !== "ready") refuse("not_ready", CONFLICT, "only a ready passport can be rejected");
+  return Object.freeze({ status: "rejected", decidedBy: adminId, decidedAt: iso(now), rejectReason: cleanRejectReason(reason) });
+}
+
+export function cleanRejectReason(raw) {
+  const text = typeof raw === "string" ? raw.trim() : "";
+  if (!text || text.length > REASON_MAX || MARKUP.test(text)) {
+    refuse("invalid_reason", BAD_REQUEST, `reason must be plain text, 1 to ${REASON_MAX} characters`);
+  }
+  return text;
+}
+
+function cleanId(raw, code, label) {
+  const text = typeof raw === "string" ? raw.trim() : "";
+  if (!ID_PATTERN.test(text)) refuse(code, BAD_REQUEST, `${label} must be 1 to 64 letters, digits, _ or -`);
+  return text;
+}
+
+export const cleanNervixpayId = (raw) => cleanId(raw, "invalid_nervixpay_id", "nervixpayMerchantId");
+export const cleanListingId = (raw) => cleanId(raw, "invalid_listing_id", "listingId");
+
+/** How the merchant proves the website: a DNS TXT record or a homepage meta tag. Null before an origin is set. */
+export function websiteInstructions(origin, token) {
+  if (!origin || !token) return null;
+  const host = new URL(origin).hostname;
+  return Object.freeze({
+    dnsTxt: Object.freeze({ name: `_nervix.${host}`, value: `nervix-verify=${token}` }),
+    metaTag: `<meta name="nervix-verify" content="${token}">`,
+  });
+}
+
+/** What a caller sees: the owner gets the token and instructions; an admin never sees the token. */
+export function passportView(p, { forOwner }) {
+  const view = {
+    merchantId: p.merchantId,
+    status: p.status,
+    parts: passportParts(p),
+    nervixpayMerchantId: p.nervixpayMerchantId,
+    nervixpayCheckedAt: p.nervixpayCheckedAt,
+    websiteOrigin: p.websiteOrigin,
+    websiteMethod: p.websiteMethod,
+    websiteVerifiedAt: p.websiteVerifiedAt,
+    offerListingId: p.offerListingId,
+    offerCheckedAt: p.offerCheckedAt,
+    decidedBy: p.decidedBy,
+    decidedAt: p.decidedAt,
+    rejectReason: p.rejectReason,
+    lastCheckedAt: p.lastCheckedAt,
+  };
+  if (!forOwner) return Object.freeze(view);
+  return Object.freeze({ ...view, websiteToken: p.websiteToken, instructions: websiteInstructions(p.websiteOrigin, p.websiteToken) });
+}
