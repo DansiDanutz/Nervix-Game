@@ -11,6 +11,9 @@ import { createSessionRoutes, NEUTRAL_DISPLAY_NAME } from "../src/routes/session
 import { validateDisplayName } from "../src/display-name.mjs";
 
 /** Routes over an in-memory store that records the names it was asked to store. */
+/** A request from this machine: a devCode run (no email provider) serves only loopback (H2). */
+const LOCAL = Object.freeze({ req: { socket: { remoteAddress: "127.0.0.1" }, headers: {} }, res: { setHeader() {} } });
+
 function routesWithStore(extra = {}) {
   const stored = [];
   const store = {
@@ -28,7 +31,7 @@ test("the neutral default name itself passes the display-name policy", () => {
 test("signup with a disallowed display name stores the neutral default", async () => {
   for (const bad of ["Sh1t Lord", "usr_dangg", "Admin", "x", "see https://evil.example"]) {
     const { stored, routes } = routesWithStore();
-    const res = await routes["POST /auth/signup"]({ email: "dan@example.invalid", displayName: bad });
+    const res = await routes["POST /auth/signup"]({ email: "dan@example.invalid", displayName: bad }, LOCAL);
     assert.equal(res.displayName, NEUTRAL_DISPLAY_NAME, bad);
     assert.deepEqual(stored, [NEUTRAL_DISPLAY_NAME], bad);
   }
@@ -36,14 +39,14 @@ test("signup with a disallowed display name stores the neutral default", async (
 
 test("signup without a display name never uses the email local part", async () => {
   const { stored, routes } = routesWithStore();
-  const res = await routes["POST /auth/signup"]({ email: "private.person@example.invalid" });
+  const res = await routes["POST /auth/signup"]({ email: "private.person@example.invalid" }, LOCAL);
   assert.equal(res.displayName, NEUTRAL_DISPLAY_NAME);
   assert.doesNotMatch(JSON.stringify(stored), /private\.person/);
 });
 
 test("signup with an allowed display name stores the cleaned name", async () => {
   const { stored, routes } = routesWithStore();
-  const res = await routes["POST /auth/signup"]({ email: "dan@example.invalid", displayName: "  Dan   GG " });
+  const res = await routes["POST /auth/signup"]({ email: "dan@example.invalid", displayName: "  Dan   GG " }, LOCAL);
   assert.equal(res.displayName, "Dan GG");
   assert.deepEqual(stored, ["Dan GG"]);
 });

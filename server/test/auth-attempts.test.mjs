@@ -32,8 +32,11 @@ function fakeStore() {
   };
 }
 
-const NO_EMAIL = Object.freeze({ available: false, send: async () => false });
-const routesFor = (store, extra = {}) => createSessionRoutes({ db: { store, email: NO_EMAIL }, clock: { now: () => 0 }, ...extra });
+// An email provider: these clients sit on other machines, which a devCode run refuses
+// outright (H2/R1). The code is read back from the store row instead of devCode.
+const EMAIL = Object.freeze({ available: true, send: async () => true });
+const routesFor = (store, extra = {}) => createSessionRoutes({ db: { store, email: EMAIL }, clock: { now: () => 0 }, ...extra });
+const issuedCode = (store) => store.codes.at(-1).code;
 const from = (remoteAddress) => ({ req: { socket: { remoteAddress }, headers: {} }, res: { setHeader() {} } });
 const isCap = (error) => error instanceof AccessError && error.code === "cap_reached";
 
@@ -61,7 +64,8 @@ test("outside the public demo verify is rate limited per email across clients", 
 test("a code is burnt after MAX_CODE_ATTEMPTS wrong tries; the right code then fails", async () => {
   const store = fakeStore();
   // A fresh routes object per guess, so the per-email limiter never hides the code rule.
-  const { devCode } = await routesFor(store)["POST /auth/login"]({ email: "admin@example.com" }, from("198.51.100.1"));
+  await routesFor(store)["POST /auth/login"]({ email: "admin@example.com" }, from("198.51.100.1"));
+  const devCode = issuedCode(store);
   const wrong = devCode === "000000" ? "111111" : "000000";
   for (let i = 0; i < MAX_CODE_ATTEMPTS; i += 1) {
     assert.deepEqual(await routesFor(store)["POST /auth/verify"]({ email: "admin@example.com", code: wrong }, from("198.51.100.2")), { error: "mismatch" }, `try ${i + 1}`);
@@ -75,7 +79,8 @@ test("a code is burnt after MAX_CODE_ATTEMPTS wrong tries; the right code then f
 
 test("fewer wrong tries leave the code usable", async () => {
   const store = fakeStore();
-  const { devCode } = await routesFor(store)["POST /auth/login"]({ email: "admin@example.com" }, from("198.51.100.1"));
+  await routesFor(store)["POST /auth/login"]({ email: "admin@example.com" }, from("198.51.100.1"));
+  const devCode = issuedCode(store);
   const wrong = devCode === "000000" ? "111111" : "000000";
   for (let i = 0; i < MAX_CODE_ATTEMPTS - 1; i += 1) await routesFor(store)["POST /auth/verify"]({ email: "admin@example.com", code: wrong }, from("198.51.100.2"));
   const ok = await routesFor(store)["POST /auth/verify"]({ email: "admin@example.com", code: devCode }, from("198.51.100.3"));

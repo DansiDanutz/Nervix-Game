@@ -32,7 +32,7 @@ import { validateDisplayName } from "../display-name.mjs";
 import { AccessError } from "../entitlement.mjs";
 import { clientKey, createClientLimiter, isLoopbackAddress } from "../client-limiter.mjs";
 import { PUBLIC_USER_PREFIX, isPublicAccount, isReservedEmail } from "../public-demo.mjs";
-import { isLoopbackHost } from "../startup-guard.mjs";
+import { notFromThisMachine } from "../local-only.mjs";
 
 const SESSION_DAYS = 7;
 const DAY_MS = 86400000;
@@ -78,18 +78,6 @@ function createAuthLimits(now) {
     verify: createClientLimiter(AUTH_RATES.verify, now, message),
     verifyEmail: createClientLimiter(AUTH_RATES.verifyPerEmail, now, message),
   });
-}
-
-/** True when a request came through a proxy or from a non-loopback page: never this machine's own client. */
-function notFromThisMachine(req) {
-  const headers = req?.headers ?? {};
-  if (headers["x-forwarded-for"] !== undefined || headers.forwarded !== undefined) return true;
-  if (headers.origin === undefined) return false;
-  try {
-    return !isLoopbackHost(new URL(headers.origin).hostname);
-  } catch {
-    return true; // "null" (sandboxed frames) and malformed origins are not this machine
-  }
 }
 
 /** Creates a fresh public explorer account, or reports why not. Never touches an existing row. */

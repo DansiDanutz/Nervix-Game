@@ -60,6 +60,31 @@ test("a devCode run still serves this machine: no Origin, or a loopback page (th
   }
 });
 
+/** Headers the Vite dev proxy (changeOrigin + xfwd) writes, for a client it saw at `seen` on `host`. */
+const viteProxied = (seen, host) => ({ host: "127.0.0.1:28797", "x-forwarded-for": seen, "x-forwarded-host": host, "x-forwarded-proto": "http", "x-forwarded-port": "5173" });
+
+test("a devCode run refuses a remote client that came through the Vite dev proxy, even without an Origin", async () => {
+  const remote = {
+    "LAN client": viteProxied("192.168.1.20", "studio.local:5173"),
+    "forged loopback hop before the proxy's own": viteProxied("127.0.0.1,192.168.1.20", "studio.local:5173"),
+    "Funnel in front of Vite (tailscaled hop is loopback)": viteProxied("100.64.0.7,127.0.0.1", "studio.tail1234.ts.net"),
+    "loopback hop but a public forwarded host": viteProxied("127.0.0.1", "studio.tail1234.ts.net"),
+  };
+  for (const [label, headers] of Object.entries(remote)) {
+    const store = fakeStore();
+    await assert.rejects(routesFor(store)["POST /auth/login"]({ email: "a@example.com" }, withHeaders(headers)), isLocalOnly, label);
+    assert.equal(store.codes.length, 0, label);
+  }
+});
+
+test("a devCode run still serves this machine through the Vite dev proxy (its X-Forwarded-For is loopback)", async () => {
+  for (const [seen, host] of [["127.0.0.1", "localhost:5173"], ["::1", "[::1]:5173"], ["::ffff:127.0.0.1", "127.0.0.1:5173"]]) {
+    const headers = { ...viteProxied(seen, host), origin: `http://${host}` };
+    const out = await routesFor(fakeStore())["POST /auth/login"]({ email: "a@example.com" }, withHeaders(headers));
+    assert.match(out.devCode, /^\d{6}$/, seen);
+  }
+});
+
 test("with an email provider, proxied sign-in is served and no code is returned", async () => {
   const out = await routesFor(fakeStore(), { email: EMAIL })["POST /auth/login"]({ email: "a@example.com" }, withHeaders(PROXIED["x-forwarded-for"]));
   assert.equal(out.devCode, null);

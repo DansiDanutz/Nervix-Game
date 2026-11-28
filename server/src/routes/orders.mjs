@@ -28,6 +28,8 @@ import { createOrder, applyPaymentEvent, fulfil, refund, priceLines, orderFulfil
 import { createCheckout as demoCheckout, verifyWebhook as demoVerify } from "../nervixpay.demo.mjs";
 import { livePaymentsAllowed } from "../payments-config.mjs";
 import { demoPaymentsAllowed } from "../startup-guard.mjs";
+import { publicDemoEnabled } from "../public-demo.mjs";
+import { notFromThisMachine } from "../local-only.mjs";
 import { resolveUser } from "./guards.mjs";
 import { rawBodyRoute } from "./write-guard.mjs";
 
@@ -67,12 +69,18 @@ export function createOrderRoutes(ctx) {
   // Fail closed: a live adapter in the context is ignored unless live mode is allowed.
   const payments = livePaymentsAllowed(env) ? db.payments : null;
   const demoPayments = !payments && demoPaymentsAllowed(env);
+  // A loopback devCode/test server settles demo payments for this machine only (R1): a
+  // client a reachable dev proxy forwarded from elsewhere must not settle orders.
+  const localDemoOnly = demoPayments && !publicDemoEnabled(env);
   let orderSeq = 0;
 
-  /** C1: refuses the demo settle routes unless this server may hand out demo payments. */
-  function requireDemoPayments(liveMessage) {
+  /** C1: refuses the demo settle routes unless this server may hand out demo payments to this caller. */
+  function requireDemoPayments(liveMessage, params) {
     if (payments) throw new AccessError(liveMessage, "demo_only");
     if (!demoPayments) throw new AccessError("demo payments are disabled on this server", "demo_only");
+    if (localDemoOnly && notFromThisMachine(params?.req)) {
+      throw new AccessError("demo payments are settled only for this machine", "demo_only");
+    }
   }
 
   /** A participant's order for a demo settle route; a membership order is paid and refunded by the provider only. */
@@ -188,7 +196,7 @@ export function createOrderRoutes(ctx) {
     },
 
     "POST /orders/:id/events": async (body, params) => {
-      requireDemoPayments("payment events come only from the provider in live mode");
+      requireDemoPayments("payment events come only from the provider in live mode", params);
       const order = await demoOrder(params);
       if (!order) return NOT_FOUND;
       const event = demoVerify(body);
@@ -202,14 +210,14 @@ export function createOrderRoutes(ctx) {
     },
 
     "POST /orders/:id/fulfil": async (_body, params) => {
-      requireDemoPayments("demo fulfilment is disabled in live mode");
+      requireDemoPayments("demo fulfilment is disabled in live mode", params);
       const order = await demoOrder(params, MERCHANT_ONLY);
       if (!order) return NOT_FOUND;
       return transitionAndSave(order, fulfil);
     },
 
     "POST /orders/:id/refund": async (body, params) => {
-      requireDemoPayments("demo refunds are disabled in live mode");
+      requireDemoPayments("demo refunds are disabled in live mode", params);
       const order = await demoOrder(params);
       if (!order) return NOT_FOUND;
       return transitionAndSave(order, (o) => refund(o, { reason: body.reason }));

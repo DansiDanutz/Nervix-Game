@@ -57,7 +57,11 @@ function setup({ env = DEMO_ENV, payments = null } = {}) {
   return { db, store, routes: createOrderRoutes({ db, registry: null, env }) };
 }
 
-const as = (token, extra = {}) => ({ req: { headers: token ? { authorization: `Bearer ${token}` } : {} }, ...extra });
+const LOCAL_SOCKET = Object.freeze({ remoteAddress: "127.0.0.1" });
+const as = (token, extra = {}, headers = {}) => ({
+  req: { socket: LOCAL_SOCKET, headers: { ...(token ? { authorization: `Bearer ${token}` } : {}), ...headers } },
+  ...extra,
+});
 const raw = (value) => ({ raw: Buffer.from(typeof value === "string" ? value : JSON.stringify(value)), headers: {} });
 
 async function newOrder(routes, body = {}) {
@@ -193,6 +197,26 @@ test("a buyer cannot mark their own order paid on a server that may not hand out
 test("a loopback server with no email provider still runs the demo payment flow", async () => {
   const { routes } = setup({ env: { NODE_ENV: "production" } });
   await paidOrder(routes);
+});
+
+test("a devCode server refuses the demo settle routes to a client the dev proxy saw on another machine", async () => {
+  const lan = { "x-forwarded-for": "192.168.1.20", "x-forwarded-host": "studio.local:5173" };
+  for (const env of [{ NODE_ENV: "production" }, DEMO_ENV]) {
+    const { routes, store } = setup({ env });
+    const order = await newOrder(routes);
+    await assert.rejects(routes["POST /orders/:id/events"]({ eventId: "e1", type: "payment_succeeded" }, as("tok_buyer", { id: order.id }, lan)), isDemoOnly, env.NODE_ENV);
+    await assert.rejects(routes["POST /orders/:id/fulfil"]({}, as("tok_owner", { id: order.id }, lan)), isDemoOnly, env.NODE_ENV);
+    await assert.rejects(routes["POST /orders/:id/refund"]({ reason: "x" }, as("tok_buyer", { id: order.id }, lan)), isDemoOnly, env.NODE_ENV);
+    assert.equal(store.rows.get(order.id).state, "created", env.NODE_ENV);
+  }
+});
+
+test("a devCode server keeps the demo settle routes for this machine through the dev proxy", async () => {
+  const { routes } = setup({ env: { NODE_ENV: "production" } });
+  const order = await newOrder(routes);
+  const local = { "x-forwarded-for": "127.0.0.1", "x-forwarded-host": "localhost:5173" };
+  const r = await routes["POST /orders/:id/events"]({ eventId: `pay_${order.id}`, type: "payment_succeeded" }, as("tok_buyer", { id: order.id }, local));
+  assert.equal(r.order.state, "paid");
 });
 
 test("a membership order never goes through the demo event, fulfil or refund path", async () => {
