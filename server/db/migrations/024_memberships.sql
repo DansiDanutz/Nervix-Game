@@ -80,7 +80,9 @@ ALTER TABLE entitlements
     OR (starts_at IS NOT NULL AND ends_at > starts_at AND source IS NOT NULL));
 -- One trial per user, kind and test flag: a demo or test trial (ignored in live mode, T8) never uses up the real one.
 CREATE UNIQUE INDEX entitlements_one_trial ON entitlements (user_id, kind, is_test) WHERE source = 'trial';
-CREATE INDEX entitlements_active ON entitlements (user_id, kind, ends_at) WHERE revoked_at IS NULL;
+-- The session preload (membershipRows, every authenticated request) reads revoked rows too, to report
+-- 'revoked', so this index is not partial: a WHERE revoked_at IS NULL index could not serve it.
+CREATE INDEX entitlements_user_kind_ends ON entitlements (user_id, kind, ends_at DESC);
 
 -- Additions beyond the section 4.1 DDL (documented there):
 -- POST /memberships/cancel ends a membership at its period end: the rows stay

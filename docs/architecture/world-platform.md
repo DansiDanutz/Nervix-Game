@@ -250,7 +250,7 @@ ALTER TABLE entitlements
     kind NOT IN ('creator_membership','merchant_membership')
     OR (starts_at IS NOT NULL AND ends_at > starts_at AND source IS NOT NULL));
 CREATE UNIQUE INDEX entitlements_one_trial ON entitlements (user_id, kind, is_test) WHERE source = 'trial';
-CREATE INDEX entitlements_active ON entitlements (user_id, kind, ends_at) WHERE revoked_at IS NULL;
+CREATE INDEX entitlements_user_kind_ends ON entitlements (user_id, kind, ends_at DESC);
 
 COMMIT;
 ```
@@ -259,6 +259,7 @@ COMMIT;
 - `entitlements.cancelled_at` for cancel at period end (section 2.3);
 - `entitlements_one_public_demo`: a unique index on `(user_id, kind)` for `source='demo'` rows without an order (public demo memberships; the route also allows one grant per user);
 - `entitlements_demo_is_test`: a `demo` row is always `is_test`.
+- `entitlements_user_kind_ends` is not partial (the first draft had `WHERE revoked_at IS NULL`): the session preload reads revoked rows to report `revoked`, so a partial index could not serve it and every authenticated request scanned `entitlements`. A test checks the preload's plan.
 - `membership_orders.paid_transaction_id`: the NervixPay transaction that granted the order, written by the `pending → paid` CAS. Only a refund of that transaction revokes (table below); a refunded double payment does not.
 - The pre-M3 `link-registry.mjs` writes a different `world_payment_links` table in the separate registry database (`WORLD_REGISTRY_URL`, goods); the table above lives in the game database. The goods links move here when goods are wired to this dispatcher.
 - 024 lands before M2's 023: see the out-of-order note in the migrations README.

@@ -419,6 +419,28 @@ it("cancel ends at the period end: still active, marked, and a pending order is 
   assert.equal((await call("POST", "/memberships/cancel", null, {})).status, 401);
 });
 
+// ---------- the session preload ----------
+
+it("the membership preload (every authenticated request) is an index scan, revoked rows included", async () => {
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    await client.query("SET LOCAL enable_seqscan = off");
+    // The exact query of membershipRows in store/memberships.mjs.
+    const { rows } = await client.query(
+      `EXPLAIN SELECT kind, ref, membership_order_id, starts_at, ends_at, revoked_at, cancelled_at, source, is_test
+         FROM entitlements WHERE user_id = $1 AND kind = ANY($2::text[])
+        ORDER BY ends_at DESC LIMIT $3`,
+      ["usr_m3_merchant", ["creator_membership", "merchant_membership"], 200]);
+    const plan = rows.map((r) => r["QUERY PLAN"]).join("\n");
+    assert.doesNotMatch(plan, /Seq Scan on entitlements/, plan);
+    assert.match(plan, /entitlements_user_kind_ends/, plan);
+  } finally {
+    await client.query("ROLLBACK");
+    client.release();
+  }
+});
+
 // ---------- T8 ----------
 
 it("T8: with NERVIXPAY_MODE=live, demo and test rows grant nothing", async () => {
