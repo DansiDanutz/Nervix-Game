@@ -88,6 +88,8 @@ Copy `.env.example` to `.env` and fill in. **No key is committed.** The NervixPa
 | `NERVIXPAY_SIGNING_KEY` | live only, server-side |
 | `NERVIXPAY_WEBHOOK_SECRET` | live only, server-side (a test run may pass a secret it generated; other demo runs sign with a random per-process secret) |
 | `NERVIX_MEMBERSHIP_PRICE_{CREATOR,MERCHANT,BOTH}_MINOR`, `NERVIX_MEMBERSHIP_{CURRENCY,NETWORK,PERIOD_DAYS,TRIAL_DAYS,GRACE_DAYS,CHECKOUT_TTL_MINUTES}` | membership config overrides (defaults: 299 / 799 / 999 USDC cents, polygon, 30, 30, 14, 60); validated at startup |
+| `NERVIX_PASSPORT_{RECHECK_HOURS,AUTO_APPROVE,OFFER_NEEDS_DESCRIPTION,ALLOW_RESUBMIT,CHECK_INTERVAL_SECONDS}` | Business Passport config overrides (defaults: 24 h, `0` manual approval, `1`, `1`, 60 s); validated at startup |
+| `NERVIX_PASSPORT_NERVIXPAY_LOOKUP` | `off` (default) or `live`: confirm passport NervixPay ids through the NervixPay API (live payments only; the endpoint must be confirmed first). Demo and test runs use the deterministic demo adapter |
 | `NERVIX_PUBLIC_DEMO_MEMBERSHIPS`, `NERVIX_PUBLIC_DEMO_MEMBERSHIP_DAYS` | public demo only: `1` lets each player take one demo membership (default off; 7 days) |
 | `AGENT_MODEL_BASE_URL`, `AGENT_MODEL_KEY` | merchant AI employee provider |
 | `SPEECH_BASE_URL`, `SPEECH_KEY` | optional voice |

@@ -158,6 +158,11 @@ Add `--drop-db` to also drop `nervix_world_demo`. Logs are kept.
   (checkout, trial, cancel, the demo adapter) answers `403 demo_disabled`
   (`server/src/routes/public-demo-policy.mjs`), including the simulated demo
   payment events.
+- **No Business Passport.** Every passport route (`/merchants/:id/passport`
+  and its parts, the admin queue, approve and reject) answers
+  `403 demo_disabled`, reads included (`PUBLIC_DEMO_DISABLED` and
+  `PUBLIC_DEMO_DISABLED_READS`), so no merchant is verified and no outbound
+  website check starts from the internet.
 - **Demo memberships (off by default).** With `NERVIX_PUBLIC_DEMO_MEMBERSHIPS=1`
   a signed-up, verified, profile-completed player can take one demo
   membership (`POST /memberships/demo`): no money, no order, no payment link,
@@ -237,6 +242,8 @@ and any self-hosted run that is not the public demo.
 | `RESEND_API_KEY` | unset | Email provider. Unset means sign-in returns the code in the response (`devCode`). |
 | `NERVIXPAY_AGENT_TOKEN` + `NERVIXPAY_BASE_URL` (+ `NERVIXPAY_WEBHOOK_SECRET`, `NERVIXPAY_MODE=live`) | unset | Live payments (`payments-config.mjs`). Unset means the demo adapter, whose order events a participant can send. Live membership checkout stays refused (`live_checkout_disabled`) until the NervixPay test-mode round trip. |
 | `NERVIX_MEMBERSHIP_*`, `NERVIX_PUBLIC_DEMO_MEMBERSHIP_DAYS` | plan defaults | Membership prices and windows (`server/src/membership-config.mjs`; listed in `world-platform.md` 2.1). An invalid value stops the server at startup. |
+| `NERVIX_PASSPORT_RECHECK_HOURS`, `NERVIX_PASSPORT_AUTO_APPROVE`, `NERVIX_PASSPORT_OFFER_NEEDS_DESCRIPTION`, `NERVIX_PASSPORT_ALLOW_RESUBMIT`, `NERVIX_PASSPORT_CHECK_INTERVAL_SECONDS` | 24, `0`, `1`, `1`, 60 | Business Passport defaults (`server/src/passport-config.mjs`, `world-platform.md` 7A): re-check interval, manual admin approval, offer needs a description, a rejected passport may be resubmitted, owner check budget. An invalid value stops the server at startup. The re-check itself is `node server/scripts/passport-recheck.mjs` (no scheduler is installed). |
+| `NERVIX_PASSPORT_NERVIXPAY_LOOKUP` | `off` | `live` lets the passport confirm a NervixPay merchant id through the NervixPay API (needs live payments too). With live payments and `off`, every NervixPay part fails closed; without live payments the deterministic demo adapter is used (ids starting `demo_` exist). |
 
 - **Boot guard (`startupRefusal`).** A non-loopback `HOST` is refused unless
   **both** an email provider and live payments are configured; otherwise
