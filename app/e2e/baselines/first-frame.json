@@ -2,20 +2,13 @@
   "gl": "metal",
   "tolerance": 0.004,
   "recorded": "2026-11-28",
-  "size": [
-    1672,
-    941
-  ],
+  "size": [1672, 941],
   "dpr": 1,
   "backends": {
     "webgpu": {
       "score": 0.2338,
       "tier": "ultra",
-      "runs": [
-        0.2327,
-        0.2338,
-        0.2339
-      ],
+      "runs": [0.2327, 0.2338, 0.2339],
       "spread": 0.0012,
       "medianFps": 59.9,
       "renderer": "WebGPURenderer, three 0.187, Ultra: GTAO full-res, SSR, bloom at the lighting-derived threshold, SMAA, AgX Punchy",
@@ -24,11 +17,7 @@
     "webgl": {
       "score": 0.2371,
       "tier": "high",
-      "runs": [
-        0.2371,
-        0.2371,
-        0.2371
-      ],
+      "runs": [0.2371, 0.2371, 0.2371],
       "spread": 0.0,
       "medianFps": 59.9,
       "renderer": "WebGLRenderer, three 0.187, High: EffectComposer GTAO + UnrealBloom, MSAA",
@@ -38,77 +27,103 @@
   "history": "Pre-Q1 shared baseline 0.2339 (WebGLRenderer, three 0.170, origin/main 12aaa77, frame docs/evidence/q1/before-first-frame.png). WebGPU once scored 0.249 with its bloom threshold capped at 1: that bloomed sunlit paving into a haze the histogram term rewarded; with the threshold fixed it is 0.2338 (the capped variant re-measured at 0.2496 with SMAA).",
   "note": "Score = 0.5 * SSIM(luma) + 0.5 * (1 - RGB histogram distance) vs assets/references/A01-plaza.png; see app/src/quality/a01Score.ts. One floor per backend (score - tolerance); raise only after an accepted improvement, never lower to pass.",
   "clarity": {
-    "margin": 0.1,
-    "method": "app/src/quality/clarityMetrics.ts on the full-resolution 1672x941 first frame: per region, Laplacian variance and Tenengrad must stay above floor * (1 - margin); whole-frame mean luma must stay inside the band. Negative control: the frame box-blurred by 1 px must fail.",
-    "recorded": "2026-11-28",
+    "margin": 0.05,
+    "method": "app/src/quality/clarityMetrics.ts on the full-resolution 1672x941 first frame: per region, Laplacian variance and Tenengrad must stay above floor * (1 - margin); whole-frame mean luma must stay inside the band. Negative controls: the frame box-blurred by 1 px must fail (E2E, every run), and the recorded regression frames in controls must fail (e2e/firstFrameBaseline.test.ts).",
+    "recorded": "2026-11-29",
     "backends": {
       "webgpu": {
         "floors": {
-          "whole": {
-            "lapVar": 835.1,
-            "tenengrad": 11652
-          },
-          "hillFar": {
-            "lapVar": 750.4,
-            "tenengrad": 12513
-          },
-          "buildings": {
-            "lapVar": 503,
-            "tenengrad": 8772
-          },
-          "groundFar": {
-            "lapVar": 1441.2,
-            "tenengrad": 25082
-          },
-          "groundNear": {
-            "lapVar": 423.1,
-            "tenengrad": 11899
+          "whole": { "lapVar": 1091.8, "tenengrad": 14395 },
+          "hillFar": { "lapVar": 897.9, "tenengrad": 14673 },
+          "buildings": { "lapVar": 548.1, "tenengrad": 9446 },
+          "groundFar": { "lapVar": 2465.3, "tenengrad": 32385 },
+          "groundNear": { "lapVar": 671, "tenengrad": 16555 }
+        },
+        "luma": { "min": 85.7, "max": 97.7 },
+        "source": "floors = min over 4 runs of the accepted A1 + A2 frame (anisotropy 16, view exposure 1.6; two suite runs, PW_GL=metal); run-to-run spread under 1.5% on every region. Superseded floors from origin/main daf4c45 at exposure 1.2311: whole 835.1/11652, groundFar 1441.2/25082",
+        "lumaSource": "band = mean luma 91.69 of the shipped view exposure 1.6 (clarity A2) +/- 6; origin/main at exposure 1.2311 measured [81.4, 81.48]",
+        "accepted": {
+          "whole": { "lapVar": 1092.3, "tenengrad": 14405, "meanLuma": 91.65, "lumaVar": 2852.8 },
+          "regions": {
+            "hillFar": { "lapVar": 897.9, "tenengrad": 14674, "meanLuma": 68.53, "lumaVar": 1650 },
+            "buildings": { "lapVar": 548.1, "tenengrad": 9446, "meanLuma": 107.79, "lumaVar": 2281.1 },
+            "groundFar": { "lapVar": 2469.5, "tenengrad": 32405, "meanLuma": 123.62, "lumaVar": 2877.8 },
+            "groundNear": { "lapVar": 671, "tenengrad": 16556, "meanLuma": 111.66, "lumaVar": 2658.2 }
           }
         },
-        "luma": {
-          "min": 85.7,
-          "max": 97.7
-        },
-        "source": "floors = min over 6 runs of origin/main daf4c45 (two suite runs, PW_GL=metal); spread under 3% on every region",
-        "mainMeanLuma": [
-          81.4,
-          81.48
-        ],
-        "lumaSource": "band = mean luma 91.69 of the shipped view exposure 1.6 (clarity A2) +/- 6; origin/main at exposure 1.2311 measured [81.4, 81.48]"
+        "controls": {
+          "anisotropy1": {
+            "why": "A2 without A1: TEXTURE_ANISOTROPY 1 at view exposure 1.6 (median of 3 runs)",
+            "metrics": {
+              "whole": { "lapVar": 891.7, "tenengrad": 12524, "meanLuma": 92.25, "lumaVar": 2820.2 },
+              "regions": {
+                "hillFar": { "lapVar": 893.9, "tenengrad": 14668, "meanLuma": 68.56, "lumaVar": 1651 },
+                "buildings": { "lapVar": 539.2, "tenengrad": 9404, "meanLuma": 107.82, "lumaVar": 2280.7 },
+                "groundFar": { "lapVar": 1581.3, "tenengrad": 27498, "meanLuma": 126.32, "lumaVar": 2773.2 },
+                "groundNear": { "lapVar": 468.8, "tenengrad": 12931, "meanLuma": 112.96, "lumaVar": 2516.5 }
+              }
+            }
+          },
+          "exposure12311": {
+            "why": "A1 without A2: anisotropy 16 at view exposure 1.2311 (median of 3 runs)",
+            "metrics": {
+              "whole": { "lapVar": 1018.4, "tenengrad": 13347, "meanLuma": 80.85, "lumaVar": 2655.1 },
+              "regions": {
+                "hillFar": { "lapVar": 753.9, "tenengrad": 12521, "meanLuma": 58.21, "lumaVar": 1402.6 },
+                "buildings": { "lapVar": 511.9, "tenengrad": 8811, "meanLuma": 95.77, "lumaVar": 2126.8 },
+                "groundFar": { "lapVar": 2392.7, "tenengrad": 31077, "meanLuma": 112.23, "lumaVar": 2682.6 },
+                "groundNear": { "lapVar": 598.6, "tenengrad": 15026, "meanLuma": 99.85, "lumaVar": 2496.2 }
+              }
+            }
+          }
+        }
       },
       "webgl": {
         "floors": {
-          "whole": {
-            "lapVar": 860.7,
-            "tenengrad": 11286
-          },
-          "hillFar": {
-            "lapVar": 847.1,
-            "tenengrad": 12830
-          },
-          "buildings": {
-            "lapVar": 475.4,
-            "tenengrad": 7734
-          },
-          "groundFar": {
-            "lapVar": 1369.6,
-            "tenengrad": 23491
-          },
-          "groundNear": {
-            "lapVar": 508.3,
-            "tenengrad": 12092
+          "whole": { "lapVar": 1166.1, "tenengrad": 14070 },
+          "hillFar": { "lapVar": 1013.3, "tenengrad": 15001 },
+          "buildings": { "lapVar": 513.6, "tenengrad": 8174 },
+          "groundFar": { "lapVar": 2645.5, "tenengrad": 31401 },
+          "groundNear": { "lapVar": 816.9, "tenengrad": 16992 }
+        },
+        "luma": { "min": 90, "max": 102 },
+        "source": "floors = min over 4 runs of the accepted A1 + A2 frame (anisotropy 16, view exposure 1.6; two suite runs, PW_GL=metal); run-to-run spread under 1.5% on every region. Superseded floors from origin/main daf4c45 at exposure 1.2311: whole 860.7/11286, groundFar 1369.6/23491",
+        "lumaSource": "band = mean luma 96.01 of the shipped view exposure 1.6 (clarity A2) +/- 6; origin/main at exposure 1.2311 measured [85.35, 85.52]",
+        "accepted": {
+          "whole": { "lapVar": 1166.6, "tenengrad": 14075, "meanLuma": 96.07, "lumaVar": 2777.6 },
+          "regions": {
+            "hillFar": { "lapVar": 1013.7, "tenengrad": 15002, "meanLuma": 70.06, "lumaVar": 1662.9 },
+            "buildings": { "lapVar": 514, "tenengrad": 8181, "meanLuma": 114.05, "lumaVar": 2166.3 },
+            "groundFar": { "lapVar": 2683.9, "tenengrad": 31889, "meanLuma": 126.25, "lumaVar": 2692.5 },
+            "groundNear": { "lapVar": 817, "tenengrad": 16993, "meanLuma": 112.62, "lumaVar": 2649.4 }
           }
         },
-        "luma": {
-          "min": 90.0,
-          "max": 102.0
-        },
-        "source": "floors = min over 5 runs of origin/main daf4c45 (two suite runs, PW_GL=metal); spread under 3% on every region",
-        "mainMeanLuma": [
-          85.35,
-          85.52
-        ],
-        "lumaSource": "band = mean luma 96.01 of the shipped view exposure 1.6 (clarity A2) +/- 6; origin/main at exposure 1.2311 measured [85.35, 85.52]"
+        "controls": {
+          "anisotropy1": {
+            "why": "A2 without A1: TEXTURE_ANISOTROPY 1 at view exposure 1.6 (median of 3 runs)",
+            "metrics": {
+              "whole": { "lapVar": 924.4, "tenengrad": 12058, "meanLuma": 96.65, "lumaVar": 2733.7 },
+              "regions": {
+                "hillFar": { "lapVar": 1008, "tenengrad": 14995, "meanLuma": 70.08, "lumaVar": 1663.8 },
+                "buildings": { "lapVar": 506.2, "tenengrad": 8144, "meanLuma": 114.07, "lumaVar": 2166.3 },
+                "groundFar": { "lapVar": 1501.6, "tenengrad": 25015, "meanLuma": 128.36, "lumaVar": 2598.8 },
+                "groundNear": { "lapVar": 572.2, "tenengrad": 13141, "meanLuma": 113.75, "lumaVar": 2510 }
+              }
+            }
+          },
+          "exposure12311": {
+            "why": "A1 without A2: anisotropy 16 at view exposure 1.2311 (median of 3 runs)",
+            "metrics": {
+              "whole": { "lapVar": 1084.1, "tenengrad": 13123, "meanLuma": 84.97, "lumaVar": 2610.9 },
+              "regions": {
+                "hillFar": { "lapVar": 851.7, "tenengrad": 12842, "meanLuma": 59.54, "lumaVar": 1420.3 },
+                "buildings": { "lapVar": 484, "tenengrad": 7776, "meanLuma": 101.76, "lumaVar": 2067.1 },
+                "groundFar": { "lapVar": 2584.8, "tenengrad": 30170, "meanLuma": 114.25, "lumaVar": 2554.1 },
+                "groundNear": { "lapVar": 719.7, "tenengrad": 15417, "meanLuma": 100.74, "lumaVar": 2491.9 }
+              }
+            }
+          }
+        }
       }
     }
   }
