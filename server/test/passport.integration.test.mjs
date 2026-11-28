@@ -12,135 +12,14 @@
  * suspension revokes, and authorizePublish (requirePublish) needs an approved
  * passport plus an active merchant membership plus a verified merchant.
  */
-import test from "node:test";
 import assert from "node:assert/strict";
-import http from "node:http";
-import pg from "pg";
 
-import { pgAvailable, createThrowawayDb } from "./helpers/db.mjs";
-import { createContext } from "../src/routes/context.mjs";
-import { createRoutes } from "../src/routes/index.mjs";
-import { createRequestHandler } from "../src/routes/dispatch.mjs";
-import { requirePublish } from "../src/routes/guards.mjs";
 import { passportDepsOf } from "../src/routes/passport-context.mjs";
 import { recheckDuePassports } from "../src/passport-checks.mjs";
-import { loadPassportConfig } from "../src/passport-config.mjs";
+import { HOUR_MS, PUBLIC, metaPage, passportHarness, passportPath, userOf } from "./helpers/passport-harness.mjs";
 
-const available = pgAvailable();
-const HOUR_MS = 3_600_000;
-const FAST = Object.freeze({ fetchTimeoutMs: 500, dnsTimeoutMs: 300, bodyCapBytes: 4096, maxRedirects: 2 });
-const PUBLIC = "93.184.216.34";
-
-let db;
-let pool;
-let server;
-let base;
-let ctx;
-let clock = Date.now();
-
-/** The fake internet: host -> { address, txt, html, status }. */
-const sites = new Map();
-const fetched = [];
-const website = Object.freeze({
-  limits: FAST,
-  lookup: async (host) => [{ address: sites.get(host)?.address ?? PUBLIC, family: 4 }],
-  resolveTxt: async (name) => {
-    const txt = sites.get(name.replace(/^_nervix\./, ""))?.txt;
-    if (!txt) throw Object.assign(new Error("queryTxt ENODATA"), { code: "ENODATA" });
-    return txt;
-  },
-  transport: async ({ url, address }) => {
-    fetched.push({ host: url.hostname, address });
-    const site = sites.get(url.hostname) ?? {};
-    async function* body() {
-      yield Buffer.from(site.html ?? "<html></html>");
-    }
-    return { status: site.status ?? 200, headers: {}, body: body(), remoteAddress: address };
-  },
-});
-const metaPage = (token) => `<html><head><meta name="nervix-verify" content="${token}"></head></html>`;
-
-const sql = async (text, values) => (await pool.query(text, values)).rows;
-const sessionOf = (key) => `sess_m14_${key}`;
-const userOf = (key) => `usr_m14_${key}`;
-
-async function newUser(key, { role = "player", member = true } = {}) {
-  const id = userOf(key);
-  await pool.query(`INSERT INTO users (id, email, display_name, role, email_verified, profile_completed) VALUES ($1, $2, $1, $3, true, true)`,
-    [id, `${id}@fixture.nervix.invalid`, role]);
-  await pool.query("INSERT INTO sessions (id, user_id, expires_at) VALUES ($1, $2, now() + interval '1 day')", [sessionOf(key), id]);
-  if (member) {
-    await pool.query(`INSERT INTO entitlements (user_id, kind, starts_at, ends_at, source, is_test)
-      VALUES ($1, 'merchant_membership', now() - interval '1 day', now() + interval '30 days', 'trial', true)`, [id]);
-  }
-  return id;
-}
-
-let plotIndex = 0;
-/** A member with an unverified merchant, a house on a free plot, a catalogue and listings. */
-async function newMerchant(key, listings = [{ id: `off_${key}_1`, price: 500, description: "A real thing" }]) {
-  const owner = await newUser(key);
-  const merchantId = `mer_m14_${key}`;
-  await pool.query("INSERT INTO merchants (id, owner_id, business_type, name) VALUES ($1, $2, 'merchant', $1)", [merchantId, owner]);
-  plotIndex += 1;
-  const plot = `m14-plot-${plotIndex}`;
-  await pool.query("INSERT INTO plots (id, district, template, sort_order) VALUES ($1, 'merchant-quarter', 'merchant_house', $2)", [plot, 5000 + plotIndex]);
-  await pool.query(`INSERT INTO properties (id, owner_id, merchant_id, plot_id, slot_id, district, template, address, published)
-    VALUES ($1, $2, $3, $4, $4, 'merchant-quarter', 'merchant_house', $5, false)`, [`prop_m14_${key}`, owner, merchantId, plot, `merchant-quarter/${plot}`]);
-  await pool.query("INSERT INTO builders (id, owner_id, name, merchant_id) VALUES ($1, $2, $1, $3)", [`bld_m14_${key}`, owner, merchantId]);
-  for (const l of listings) {
-    await pool.query(`INSERT INTO builder_offerings (id, builder_id, name, description, price_minor, currency, active) VALUES ($1, $2, $1, $3, $4, 'USDC', $5)`,
-      [l.id, `bld_m14_${key}`, l.description ?? null, l.price, l.active ?? true]);
-  }
-  return { key, owner, merchantId, propertyId: `prop_m14_${key}`, host: `${key}.shop.example.com` };
-}
-
-async function call(method, path, who, body) {
-  const headers = { "content-type": "application/json" };
-  if (who) headers.authorization = `Bearer ${sessionOf(who)}`;
-  const res = await fetch(`${base}${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
-  return { status: res.status, body: await res.json() };
-}
-
-const passportPath = (m, part = "") => `/merchants/${m.merchantId}/passport${part ? `/${part}` : ""}`;
-
-/** Sets all three parts and runs the owner's check; the site proves itself with the meta tag. */
-async function completePassport(m, { nervixpay = `demo_${m.key}` } = {}) {
-  assert.equal((await call("POST", passportPath(m, "nervixpay"), m.key, { nervixpayMerchantId: nervixpay })).status, 200);
-  const site = await call("POST", passportPath(m, "website"), m.key, { origin: `https://${m.host}` });
-  assert.equal(site.status, 200, JSON.stringify(site.body));
-  sites.set(m.host, { html: metaPage(site.body.token) });
-  assert.equal((await call("POST", passportPath(m, "offer"), m.key, { listingId: `off_${m.key}_1` })).status, 200);
-  const checked = await call("POST", passportPath(m, "check"), m.key);
-  assert.equal(checked.status, 200, JSON.stringify(checked.body));
-  return { token: site.body.token, checked };
-}
-
-const publishAs = (m, propertyId = m.propertyId) => requirePublish(ctx, { req: { headers: { authorization: `Bearer ${sessionOf(m.key)}` } } }, propertyId);
-const publishDenied = (m, code) => assert.rejects(publishAs(m), (e) => e.code === code, code);
-const merchantVerified = async (m) => (await sql("SELECT verified_at FROM merchants WHERE id = $1", [m.merchantId]))[0].verified_at !== null;
-
-test.before(async () => {
-  if (!available) return;
-  db = createThrowawayDb({ prefix: "nervix_world_m14" });
-  pool = new pg.Pool({ connectionString: db.url });
-  const env = { DATABASE_URL: db.url, NODE_ENV: "test" };
-  ctx = { ...createContext({ env }), env, passport: { website, now: () => clock, config: loadPassportConfig({}) } };
-  server = http.createServer(createRequestHandler(createRoutes(ctx)));
-  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
-  base = `http://127.0.0.1:${server.address().port}`;
-  await newUser("admin", { role: "admin", member: false });
-  await newUser("stranger");
-});
-
-test.after(async () => {
-  server?.close();
-  await ctx?.db.store?.close();
-  await pool?.end();
-  db?.drop();
-});
-
-const it = (name, fn) => test(name, { skip: available ? false : "Postgres not reachable at PGHOST" }, fn);
+const h = passportHarness();
+const { it, sql, call, newMerchant, completePassport, publishAs, publishDenied, merchantVerified, sites, fetched } = h;
 
 it("full passport: three server-checked parts make it ready; only the admin approves, which verifies the merchant and lets the owner publish", async () => {
   const m = await newMerchant("alpha");
@@ -173,13 +52,13 @@ it("publish needs an active merchant membership on top of the approved passport 
   await completePassport(m);
   assert.equal((await call("POST", `/admin/passports/${m.merchantId}/approve`, "admin")).status, 200);
   await publishAs(m);
-  await pool.query("UPDATE entitlements SET ends_at = now() - interval '1 hour', starts_at = now() - interval '31 days' WHERE user_id = $1", [m.owner]);
+  await h.pool.query("UPDATE entitlements SET ends_at = now() - interval '1 hour', starts_at = now() - interval '31 days' WHERE user_id = $1", [m.owner]);
   await publishDenied(m, "insufficient_level");
 });
 
 it("publish 403 without an approved passport, even for a verified merchant", async () => {
   const m = await newMerchant("noapprove");
-  await pool.query("UPDATE merchants SET verified_at = now() WHERE id = $1", [m.merchantId]);
+  await h.pool.query("UPDATE merchants SET verified_at = now() WHERE id = $1", [m.merchantId]);
   await publishDenied(m, "passport_required");
   await completePassport(m);
   await publishDenied(m, "passport_required");
@@ -259,7 +138,7 @@ it("the offer must be this merchant's own active, priced, described listing", as
   await expect("off_nope", "not_found");
   assert.equal((await call("POST", passportPath(m, "offer"), m.key, { listingId: "off_offers_1" })).status, 200);
   // A listing that later goes free fails the next check.
-  await pool.query("UPDATE builder_offerings SET price_minor = 0 WHERE id = 'off_offers_1'");
+  await h.pool.query("UPDATE builder_offerings SET price_minor = 0 WHERE id = 'off_offers_1'");
   const r = await call("POST", passportPath(m, "check"), m.key);
   assert.deepEqual(r.body.checks.find((c) => c.kind === "offer").detail, { reason: "no_price" });
 });
@@ -322,9 +201,9 @@ it("the re-check job revokes an approved passport whose website proof is gone, a
   await completePassport(m);
   await call("POST", `/admin/passports/${m.merchantId}/approve`, "admin");
   await publishAs(m);
-  const deps = passportDepsOf(ctx);
+  const deps = passportDepsOf(h.ctx);
   assert.deepEqual((await recheckDuePassports(deps)).find((o) => o.merchantId === m.merchantId), undefined, "checked recently: not due");
-  clock += 25 * HOUR_MS;
+  h.clock.now += 25 * HOUR_MS;
   sites.set(m.host, { html: "<html>the token was removed</html>" });
   const outcomes = await recheckDuePassports(deps);
   assert.deepEqual(outcomes.find((o) => o.merchantId === m.merchantId), { merchantId: m.merchantId, status: "revoked" });
