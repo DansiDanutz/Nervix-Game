@@ -23,6 +23,9 @@ import { HintStack } from "./shell/HintStack";
 import { A11yLayer } from "./ui/LiveRegion";
 import { useWorldDirectory } from "./world/useWorldDirectory";
 import { houseSnapshot } from "./world/useHouseSnapshot";
+import { ProfileCard } from "./ui/ProfileCard";
+import { useProfilePrompt } from "./profile/useProfilePrompt";
+import { canEnterBusinesses, needsProfile } from "./profile/access";
 import { ArrivalLoader } from "./loading/ArrivalLoader";
 import { arrivalGlbUrl, downloadSettled, markArrivalFailed, markArrivalPrepared, startArrivalLoad, useArrivalLoad } from "./loading/arrivalStore";
 
@@ -32,12 +35,13 @@ const ArrivalPreload = lazy(() => import("./loading/ArrivalPreload"));
 
 /** Walking this far from the arrival spawn ends the arrival shot (quest card opens). */
 const EXPLORE_DISTANCE = 1.0;
-const PROFILE_REQUIRED = "A completed profile is required to enter a business.";
+const SIGN_IN_REQUIRED = "Sign in to step inside businesses.";
 const NO_SESSION: Session = { userId: "", displayName: "", role: "player", demo: true };
 
 export function App() {
   const [entered, setEntered] = useState(false);
   const { session, setSession, propertyId, status, quest, setQuest } = useWorldSession(() => setEntered(true));
+  const profile = useProfilePrompt();
   const arrivalLoad = useArrivalLoad();
   const [markers, setMarkers] = useState<Marker[]>([]);
   const [nearby, setNearby] = useState<Marker | null>(null);
@@ -94,8 +98,10 @@ export function App() {
       if (next.kind !== "plaza") {
         // Entering any business needs a completed profile; the server re-checks every read.
         const me = await api.me().catch(() => null);
-        if (!me || (me.level !== "browse" && me.level !== "build")) {
-          setAuthError(PROFILE_REQUIRED);
+        if (!canEnterBusinesses(me?.level)) {
+          // An explorer finishes the profile on the spot; the card then continues through this door.
+          if (needsProfile(me?.level)) profile.askForDoor(next, me?.displayName ?? null);
+          else setAuthError(SIGN_IN_REQUIRED);
           return;
         }
       }
@@ -107,8 +113,14 @@ export function App() {
       setNearby(null);
       placeStore.set(next);
     },
-    [layout, place],
+    [layout, place, profile.askForDoor],
   );
+  const { prompt: profilePrompt, close: closeProfile } = profile;
+  const onProfileDone = useCallback((displayName: string) => {
+    closeProfile();
+    setSession((s) => (s ? { ...s, displayName } : s));
+    if (profilePrompt?.next) void go(profilePrompt.next);
+  }, [closeProfile, setSession, profilePrompt, go]);
 
   const activate = useCallback((t: Target | null) => {
     if (t) void go(destinationOf(t, place));
@@ -133,16 +145,17 @@ export function App() {
     openGuide: () => setShowGuide(true),
     onSignedIn: (s) => {
       setSession(s);
+      void profile.askAfterSignIn();
       void api.progress(s.userId).then((r) => setQuest(r.progress));
     },
-  }), [session, propertyId, entered, showGuide, setSession, setQuest]);
+  }), [session, propertyId, entered, showGuide, setSession, setQuest, profile.askAfterSignIn]);
   const arrivalExpected = !!layout?.plaza;
 
   return (
     <div className="app">
       {/* CT5: always mounted, so the live region exists before the first announcement ("Enter OpenPoker"). */}
       <A11yLayer place={place} target={target} />
-      {!entered && <AccessGate onEnter={() => setEntered(true)} />}
+      {!entered && <AccessGate onEnter={() => { setEntered(true); void profile.askAfterSignIn(); }} />}
       {/* Parses the downloaded square into the loader cache the scene reads, even behind the gate. */}
       {layout?.plaza && arrivalLoad.phase === "preparing" && <Suspense fallback={null}>
         <ArrivalPreload url={arrivalGlbUrl(layout.plaza)} onReady={markArrivalPrepared} onError={markArrivalFailed} />
@@ -171,6 +184,10 @@ export function App() {
       </Suspense>}
 
       <ArrivalLoader active={entered && arrivalExpected && place.kind === "plaza"} />
+      {entered && profilePrompt && (
+        <ProfileCard key={`${profilePrompt.reason}:${placeKey(profilePrompt.next ?? PLAZA)}`} reason={profilePrompt.reason}
+          initialName={profilePrompt.initialName} onDone={onProfileDone} onDismiss={closeProfile} />
+      )}
       {interior && <InteriorCatalog door={interior} onHouse={houseSnapshot.set} />}
       {entered && <InteriorPanelHost ctx={shellCtx} />}
       {entered && <PlayerChat enterFocuses={target === null} />}

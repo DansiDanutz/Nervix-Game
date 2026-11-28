@@ -1,0 +1,97 @@
+/* "Finish your profile" card: a friendly, non-blocking card over the world. */
+.profile-card {
+  position: absolute;
+  left: 50%;
+  bottom: max(96px, calc(env(safe-area-inset-bottom) + 96px));
+  transform: translateX(-50%);
+  width: min(400px, calc(100vw - 32px));
+  z-index: 40;
+  padding: 20px;
+  border-radius: 18px;
+  background: #fffdf8;
+  color: var(--ink);
+  box-shadow: 0 12px 40px rgba(43, 33, 24, 0.24);
+}
+
+.profile-card__form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.profile-card__title {
+  margin: 0;
+  font-size: 20px;
+  color: var(--plum);
+}
+
+.profile-card__lead,
+.profile-card__hint,
+.profile-card__optional {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.profile-card__hint,
+.profile-card__optional {
+  opacity: 0.7;
+}
+
+.profile-card__label {
+  margin-top: 4px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.profile-card input {
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid rgba(43, 33, 24, 0.25);
+  border-radius: 10px;
+  font: inherit;
+}
+
+.profile-card input[aria-invalid="true"] {
+  border-color: #a33;
+}
+
+.profile-card__error {
+  margin: 0;
+  color: #a33;
+  font-size: 13px;
+}
+
+.profile-card__actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.profile-card button {
+  min-height: 44px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--teal);
+  color: #fff;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.profile-card button:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+
+.profile-card .profile-card__later {
+  background: transparent;
+  color: var(--teal);
+}
+
+.profile-card button:focus-visible,
+.profile-card input:focus-visible {
+  outline: 2px solid var(--plum);
+  outline-offset: 2px;
+}
