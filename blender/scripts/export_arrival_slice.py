@@ -43,6 +43,12 @@ from openpoker_common import APP_SLICE_DIR, DISTRICT_BLEND, EXPORT_DIR, ROOT  # 
 CONTRACT = os.path.join(ROOT, "shared", "contracts", "house-plots.json")
 
 GLB = "nervix_arrival_square.glb"
+# Game view lift over the Blender grade (clarity plan A2): the bake is graded at EXPOSURE stops, but
+# the game frame read dark and hazy against A01. +0.378 stops (x1.3, view exposure 1.2311 -> 1.6)
+# was chosen by measurement with 16x anisotropy: the A01 first-frame score rose on both backends
+# (WebGPU 0.2338 -> 0.2436, WebGL 0.2371 -> 0.2476) with no clipped lamp or dome pixels. Evidence:
+# docs/evidence/clarity-a/README.md. Kept here so a re-export does not silently drop it.
+GAME_EXPOSURE_LIFT = 0.378
 MAX_BYTES = 20 * 1024 * 1024     # fidelity r1 budget: GLB incl. the embedded lightmap atlas
 MAX_TRIS = 350_000
 SPAWN_YAW = math.pi / 2           # facing -x (runtime), toward the fountain
@@ -225,8 +231,9 @@ def lighting():
                        "intensity": round(SKY_LIGHT_STRENGTH * HEMI_RUNTIME_SCALE, 2)},
         "sky_gradient": dict(SKY_GRADIENT),
         "fill": dict(FILL),
-        # The bake and the Blender renders are graded under AgX with this exposure (stops -> linear).
-        "view": {"tone_mapping": "agx", "exposure": round(2.0 ** EXPOSURE, 4)},
+        # The bake and the Blender renders are graded under AgX at EXPOSURE stops; the game view adds
+        # GAME_EXPOSURE_LIFT on top (stops -> linear).
+        "view": {"tone_mapping": "agx", "exposure": round(2.0 ** (EXPOSURE + GAME_EXPOSURE_LIFT), 2)},
     }
 
 
