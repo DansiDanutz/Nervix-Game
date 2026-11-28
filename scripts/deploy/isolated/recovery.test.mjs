@@ -6,7 +6,7 @@
 
 import { after, before, describe, test } from "node:test";
 import assert from "node:assert/strict";
-import { cpSync, readFileSync, readlinkSync, rmSync } from "node:fs";
+import { cpSync, readdirSync, readFileSync, readlinkSync, rmSync } from "node:fs";
 import http from "node:http";
 import { join } from "node:path";
 import { PG_BIN } from "./helpers.mjs";
@@ -14,6 +14,9 @@ import { LABELS, makeHarness } from "./harness.mjs";
 
 const skip = PG_BIN ? false : "postgresql@16 is not installed";
 const INSTALL = "install-isolated.sh";
+
+// The backup/env-<stamp>/ directories a first-install recovery moved this run's env files into.
+const envBackups = (hx) => readdirSync(hx.file("prefix/backup")).filter((n) => n.startsWith("env-"));
 
 describe("install-isolated.sh recovery before the old services are stopped", { skip }, () => {
   test("upgrade, demo Postgres not ready: env files and the demo-pg plist come back, demo-pg is restarted on it, api/web are never stopped", async () => {
@@ -90,6 +93,11 @@ describe("install-isolated.sh recovery before the old services are stopped", { s
         assert.ok(hx.exists(`home/Library/LaunchAgents/${label}.plist`));
         assert.ok(hx.loaded(`gui/${hx.uid}/${label}`));
       }
+      assert.equal(hx.exists("prefix/env/api.env") || hx.exists("prefix/env/web.env"), false, "the env files this run wrote are not left in env/");
+      const [stash, ...more] = envBackups(hx);
+      assert.equal(more.length, 0);
+      assert.match(hx.read(`prefix/backup/${stash}/api.env`), /^PORT=/m, "they are in backup/env-<stamp>/");
+      assert.match(hx.read(`prefix/backup/${stash}/web.env`), /^SERVE_PORT=/m);
     } finally {
       hx.remove();
     }
@@ -118,7 +126,7 @@ describe("install-isolated.sh recovery before the old services are stopped", { s
 });
 
 describe("install-isolated.sh first-install recovery after the LaunchAgents are stopped", { skip }, () => {
-  test("demo ports still taken at step 6: the LaunchAgents are restored and bootstrapped before the rollback fails", async () => {
+  test("demo ports still taken at step 6: the LaunchAgents are restored and bootstrapped before the rollback fails, and this run's env files go to backup/", async () => {
     const hx = await makeHarness();
     try {
       hx.set("pg_ready");
@@ -139,6 +147,11 @@ describe("install-isolated.sh first-install recovery after the LaunchAgents are 
         assert.equal(hx.read(`home/Library/LaunchAgents/${label}.plist`), hx.read(`prefix/backup/launchagents/${label}.plist`), `${label}.plist is back`);
         assert.ok(hx.loaded(`gui/${hx.uid}/${label}`), `${label} is loaded`);
       }
+      assert.equal(hx.exists("prefix/env/api.env") || hx.exists("prefix/env/web.env"), false, "the env files this run wrote are not left in env/");
+      const [stash, ...more] = envBackups(hx);
+      assert.equal(more.length, 0);
+      assert.match(hx.read(`prefix/backup/${stash}/api.env`), /^PORT=/m);
+      assert.match(hx.read(`prefix/backup/${stash}/web.env`), /^SERVE_PORT=/m);
     } finally {
       hx.remove();
     }
