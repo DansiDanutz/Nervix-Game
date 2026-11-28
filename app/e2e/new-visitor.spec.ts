@@ -1,5 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import { layout, placeOf, player, walkToTestBuilderDoor } from "./helpers/walk";
+import { holdRequests, level, signUpThroughGate } from "./helpers/newVisitor";
 
 /**
  * A brand-new visitor's first minutes, through the UI only: sign up, verify,
@@ -13,37 +14,6 @@ import { layout, placeOf, player, walkToTestBuilderDoor } from "./helpers/walk";
 const EVIDENCE = "../docs/evidence/first-visit";
 const ARRIVAL_GLB = "**/slice/nervix_arrival_square.glb";
 const PROFILE_NAME = "Mara Fountain";
-
-/**
- * Holds the first download of the arrival GLB until `release` is called, the
- * way a slow connection would, so the overlay is on screen long enough to check.
- */
-async function holdArrivalDownload(page: Page) {
-  let release = () => {};
-  const held = new Promise<void>((done) => { release = done; });
-  let first = true;
-  await page.route(ARRIVAL_GLB, async (route) => {
-    if (first) {
-      first = false;
-      await held;
-    }
-    await route.continue();
-  });
-  return () => release();
-}
-
-async function signUpThroughGate(page: Page, tag: string) {
-  await page.goto("/");
-  await page.getByRole("button", { name: /new here/i }).click();
-  await page.getByLabel("Email").fill(`${tag}_${Date.now()}@fixture.nervix.invalid`);
-  await page.getByRole("button", { name: "Create account", exact: true }).click();
-  const code = (await page.locator(".gate__hint strong").textContent())?.trim() ?? "";
-  expect(code).toMatch(/^\d{6}$/);
-  await page.getByPlaceholder("6-digit code").fill(code);
-  await page.getByRole("button", { name: "Verify" }).click();
-}
-
-const level = (page: Page) => page.evaluate(async () => ((await (await fetch("/api/me")).json()) as { level: string }).level);
 
 async function expectLoadingOverlayCycle(page: Page, release: () => void) {
   const overlay = page.getByTestId("arrival-loading");
@@ -64,6 +34,8 @@ async function finishProfile(page: Page, reason: "welcome" | "door") {
   await expect(card).toHaveAttribute("data-reason", reason);
   const name = card.getByLabel("Display name");
   await expect(name).toBeFocused();
+  // Never prefilled: the name stored at sign-up is the email's local part (C9).
+  await expect(name).toHaveValue("");
   await name.fill("Guest");
   await name.press("Enter");
   await expect(card.getByRole("alert")).toContainText("reserved");
@@ -89,7 +61,7 @@ async function expectMerchantCard(page: Page) {
 
 test("a new visitor signs up, sees the arrival load, finishes the profile and enters a shop", async ({ page }) => {
   test.setTimeout(240_000);
-  const release = await holdArrivalDownload(page);
+  const release = await holdRequests(page, ARRIVAL_GLB, false);
   await signUpThroughGate(page, "newvisitor");
   await expectLoadingOverlayCycle(page, release);
 
