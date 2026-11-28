@@ -49,3 +49,20 @@ test("an invalid manifest rejects with the validation message and is retried lat
   await assert.rejects(load(), /k1 manifest/);
   assert.equal((await load()).glb, "k1_pedestrian.glb");
 });
+
+test("peek: null until the kit has loaded, then the same kit synchronously (no loading flash on a later mount)", async () => {
+  const fetch = fakeFetch([ok(MANIFEST)]);
+  const load = createK1KitLoader("/kits/k1", fetch.impl, parseK1Kit);
+  assert.equal(load.peek(), null);
+  const pending = load();
+  assert.equal(load.peek(), null, "still loading");
+  const kit = await pending;
+  assert.equal(load.peek(), kit);
+});
+
+test("peek stays null after a failure", async () => {
+  const fetch = fakeFetch([() => Promise.resolve({ ok: false, status: 503, json: () => Promise.resolve(null) })]);
+  const load = createK1KitLoader("/kits/k1", fetch.impl, parseK1Kit);
+  await assert.rejects(load(), /HTTP 503/);
+  assert.equal(load.peek(), null);
+});

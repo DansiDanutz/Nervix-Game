@@ -26,8 +26,12 @@ const LOADING: K1KitState = Object.freeze({ kit: null, status: "loading" });
 
 /** The K1 kit and its load status ("failed", with a warning, when it is unavailable). */
 export function useK1Kit(): K1KitState {
-  const [state, setState] = useState<K1KitState>(LOADING);
+  const [state, setState] = useState<K1KitState>(() => {
+    const kit = loadK1Kit.peek();
+    return kit ? Object.freeze({ kit, status: "ready" }) : LOADING;
+  });
   useEffect(() => {
+    if (loadK1Kit.peek()) return undefined; // started dressed from the cache
     let live = true;
     loadK1Kit()
       .then((kit) => live && setState(Object.freeze({ kit, status: "ready" })))
