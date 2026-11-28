@@ -1,0 +1,59 @@
+;; Nervix World public demo: sandbox for the demo's own Postgres cluster.
+;;
+;;   sandbox-exec -f nervix-demo-pg.sb \
+;;     -D STATE=/usr/local/nervix-demo/state \
+;;     -D PG_BIN=/opt/homebrew/Cellar/postgresql@16/<v>/bin/postgres -D BREW=/opt/homebrew \
+;;     <PG_BIN> -D <STATE>/pgdata
+;;
+;; No TCP at all (listen_addresses=''), one unix socket in STATE/pgsock (mode
+;; 700), files only under STATE. The postmaster forks its backends (no exec).
+;; Paths must be real paths (no symlinks).
+(version 1)
+(deny default)
+(import "system.sb")
+
+;; ---------- process ----------
+(allow process-exec (literal (param "PG_BIN")))
+(allow process-fork)
+(allow process-info* (target same-sandbox))
+(allow signal (target same-sandbox))
+(allow sysctl-read)
+;; Shared memory and semaphores between the postmaster and its backends.
+(allow ipc-posix-shm* ipc-posix-sem ipc-sysv-shm ipc-sysv-sem)
+
+;; ---------- files ----------
+(allow file-read-metadata)
+(allow file-read*
+  ;; postgres, its share/ (timezones, catalogs) and lib/, and its Homebrew dylibs.
+  (subpath (string-append (param "BREW") "/Cellar"))
+  (subpath (string-append (param "BREW") "/opt"))
+  (literal "/dev/null")
+  (literal "/dev/random")
+  (literal "/dev/urandom")
+  (literal "/private/etc/localtime")
+  (subpath "/private/var/db/timezone")
+  (subpath "/usr/share/zoneinfo")
+  (subpath "/usr/share/locale")
+  (literal "/private/etc/passwd")
+  (literal "/private/etc/group"))
+(allow file-read* file-write* (subpath (param "STATE")))
+(allow file-write-data (literal "/dev/null"))
+(allow mach-lookup
+  (global-name "com.apple.system.opendirectoryd.libinfo")
+  (global-name "com.apple.system.notification_center"))
+
+;; ---------- network: its own unix socket only ----------
+(allow network-bind network-inbound
+  (local unix-socket (subpath (string-append (param "STATE") "/pgsock"))))
+
+;; ---------- explicit denies (they win: last match) ----------
+(deny file-read* file-write*
+  (subpath "/Users")
+  (subpath "/Volumes")
+  (subpath (string-append (param "BREW") "/var"))
+  (literal "/private/tmp/.s.PGSQL.5432")
+  (literal "/private/tmp/.s.PGSQL.5432.lock"))
+(deny network-outbound
+  (remote ip "*:*")
+  (remote unix-socket (path-literal "/private/tmp/.s.PGSQL.5432")))
+(deny network-bind (local ip "*:*"))
