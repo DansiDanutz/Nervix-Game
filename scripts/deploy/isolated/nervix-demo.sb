@@ -73,6 +73,12 @@
   (subpath "/Users")
   (subpath "/Volumes")
   (subpath (string-append (param "BREW") "/var")))
+;; file-read* does not override the unfiltered file-read-metadata allow above:
+;; without this, stat() and existsSync() still see sizes, owners and mtimes there.
+(deny file-read-metadata file-test-existence
+  (subpath "/Users")
+  (subpath "/Volumes")
+  (subpath (string-append (param "BREW") "/var")))
 ;; The shared Homebrew Postgres cluster (trust auth): neither its socket nor its port.
 (deny network-outbound
   (remote ip "localhost:5432")

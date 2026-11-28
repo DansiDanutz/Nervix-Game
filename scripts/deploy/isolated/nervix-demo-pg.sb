@@ -53,6 +53,11 @@
   (subpath (string-append (param "BREW") "/var"))
   (literal "/private/tmp/.s.PGSQL.5432")
   (literal "/private/tmp/.s.PGSQL.5432.lock"))
+;; file-read* does not override the unfiltered file-read-metadata allow above.
+(deny file-read-metadata file-test-existence
+  (subpath "/Users")
+  (subpath "/Volumes")
+  (subpath (string-append (param "BREW") "/var")))
 (deny network-outbound
   (remote ip "*:*")
   (remote unix-socket (path-literal "/private/tmp/.s.PGSQL.5432")))

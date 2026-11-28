@@ -67,6 +67,25 @@ describe("nervix-demo.sb (node services)", { skip }, () => {
     assert.deepEqual(answer, { zshrc: "EPERM", usersDir: "EPERM", homeDir: "EPERM", sharedFile: "EPERM", checkout: "EPERM" });
   });
 
+  test("(a) cannot stat or test for the existence of anything under /Users, /Volumes or /opt/homebrew/var", () => {
+    const answer = probe(layout, ports, `
+      const fs = require("node:fs");
+      const stat = (p) => { try { fs.statSync(p); return "allowed"; } catch (e) { return e.code; } };
+      return {
+        statZshrc: stat(${JSON.stringify(HOME_FILE)}),
+        statShared: stat("/Users/Shared"),
+        statBrewVar: stat("/opt/homebrew/var"),
+        existsZshrc: fs.existsSync(${JSON.stringify(HOME_FILE)}),
+        existsShared: fs.existsSync("/Users/Shared"),
+        existsVolumes: fs.existsSync("/Volumes"),
+        existsBrewVar: fs.existsSync("/opt/homebrew/var/postgresql@16"),
+      };`);
+    assert.deepEqual(answer, {
+      statZshrc: "EPERM", statShared: "EPERM", statBrewVar: "EPERM",
+      existsZshrc: false, existsShared: false, existsVolumes: false, existsBrewVar: false,
+    });
+  });
+
   test("(a) cannot read or write files outside the release, env and state", () => {
     const answer = probe(layout, ports, `
       const fs = require("node:fs");
@@ -181,6 +200,9 @@ describe("nervix-demo.sb (node services)", { skip }, () => {
     const file = psql(layout, ["-d", "postgres", "-c", `SELECT pg_read_file('${HOME_FILE}')`]);
     assert.notEqual(file.status, 0);
     assert.match(file.stderr, /Operation not permitted|permission denied/i);
+    const stat = psql(layout, ["-d", "postgres", "-c", `SELECT (pg_stat_file('${HOME_FILE}')).size`]);
+    assert.notEqual(stat.status, 0, "pg_stat_file must not see the size of a file under /Users");
+    assert.match(stat.stderr, /Operation not permitted|permission denied/i);
     const own = psql(layout, ["-d", "postgres", "-c", "SELECT length(pg_read_file('PG_VERSION')) > 0"]);
     assert.equal(own.stdout.trim(), "t", own.stderr);
   });
