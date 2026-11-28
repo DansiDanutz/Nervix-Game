@@ -18,9 +18,15 @@
   outline-offset: 2px;
 }
 
-/* Phones: the side column sits at the bottom; the chip stays above the Menu button. */
+/*
+ * Phones: the side column drops to the bottom, where the touch pad's turn and Run buttons
+ * sit over it, so the chip moves to the top right, under the Seals pill and below the
+ * collapsed quest card (wordmark row + quest row, about 108px), clear of both and of the pad.
+ */
 @media (max-width: 900px) {
   .name-chip {
-    order: -1;
+    position: fixed;
+    top: calc(env(safe-area-inset-top, 0px) + 120px);
+    right: max(16px, env(safe-area-inset-right));
   }
 }

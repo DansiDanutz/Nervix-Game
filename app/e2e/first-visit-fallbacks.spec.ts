@@ -1,6 +1,7 @@
-import { test, expect } from "@playwright/test";
+import { test, expect, devices, type Page } from "@playwright/test";
 import { layout, placeOf, player, walkToTestBuilderDoor } from "./helpers/walk";
 import { holdRequests, level, openCardFromChip, signUpThroughGate } from "./helpers/newVisitor";
+import { holdPad } from "./helpers/touchWalk";
 
 /**
  * The first visit's escape hatches: a hung arrival download (the stall deadline
@@ -81,4 +82,41 @@ test("on phones the card fits the screen and stays clear of the touch pad", asyn
     else expect(x).toBeGreaterThanOrEqual(PAD_TOP_FROM_BOTTOM);
     await page.screenshot({ path: `${EVIDENCE}/05-profile-card-${width}x${height}.png` });
   }
+});
+
+/** What the player sees at the chip's centre, and every on-screen control box it overlaps. */
+const chipClearance = (page: Page) =>
+  page.evaluate(() => {
+    const chip = document.querySelector('[data-testid="name-chip"]')!.getBoundingClientRect();
+    const hit = document.elementFromPoint(chip.x + chip.width / 2, chip.y + chip.height / 2);
+    const overlaps = (r: DOMRect) => r.width > 0 && r.x < chip.right && chip.x < r.right && r.y < chip.bottom && chip.y < r.bottom;
+    const others = [...document.querySelectorAll('[data-testid="touch-controls"] button, .hud__wordmark, .hud__seals, .hud__quest, .app__menu')];
+    return {
+      onTop: hit?.getAttribute("data-testid") === "name-chip",
+      inView: chip.x >= 0 && chip.y >= 0 && chip.right <= window.innerWidth && chip.bottom <= window.innerHeight,
+      covers: others.filter((e) => overlaps(e.getBoundingClientRect())).map((e) => e.getAttribute("aria-label") ?? e.className),
+    };
+  });
+
+test.describe("on a phone", () => {
+  const { defaultBrowserType: _browser, ...pixel } = devices["Pixel 7"];
+  test.use({ ...pixel, viewport: { width: 390, height: 844 } });
+
+  test("the name chip stays clear of the touch pad and the HUD, and a tap opens the card", async ({ page }) => {
+    test.setTimeout(180_000);
+    await signUpThroughGate(page, "chipphone");
+    await expect(page.getByTestId("arrival-loading")).toHaveCount(0, { timeout: 60_000 });
+    await expect.poll(() => player(page), { timeout: 30_000 }).not.toBeNull();
+    const chip = page.getByTestId("name-chip");
+    await expect(chip).toHaveCount(0);
+    await holdPad(page, "Forward", 900);
+    await expect(chip).toBeVisible({ timeout: 10_000 });
+    for (const [width, height] of [[390, 844], [844, 390]]) {
+      await page.setViewportSize({ width, height });
+      await expect.poll(() => chipClearance(page), { message: `${width}x${height}` }).toEqual({ onTop: true, inView: true, covers: [] });
+      await page.screenshot({ path: `${EVIDENCE}/06-name-chip-${width}x${height}.png` });
+    }
+    await chip.tap();
+    await expect(page.getByRole("dialog", { name: "Finish your profile" })).toBeVisible();
+  });
 });
