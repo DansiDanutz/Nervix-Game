@@ -1,28 +1,40 @@
 /**
  * Shared geometry, materials and instance writers for the remote crowd (C6).
  *
- * Full detail is the stylised Avatar.tsx figure rebuilt as one InstancedMesh per body part,
- * coloured per instance from the player's preset, so 30 full-detail players cost 6 draw calls
- * (12 with the shadow-casting near set split out). Everyone else is one instanced impostor.
- * Nothing here allocates per frame: scratch objects are reused inside the render loop.
+ * Full detail is a CrowdFigure: one InstancedMesh per part, coloured per instance from the
+ * player's preset. The figure is the K1 kit baked in its idle pose, one part per material slot
+ * (crowdFigure.ts, 8 draw calls per set), or, until the kit loads or if it fails, the stylised
+ * Avatar.tsx pawn rebuilt from 6 parts. Both stand FIGURE_HEIGHT_M tall, like every other figure.
+ * Everyone else is one instanced impostor. Nothing here allocates per frame: scratch objects are
+ * reused inside the render loop.
  */
 import * as THREE from "three";
-import { AVATAR_BUILD as B, AVATAR_HEIGHT, AVATAR_RADIUS, AVATAR_SCALE } from "../player/avatarShape";
+import { AVATAR_BUILD as B, AVATAR_HEIGHT, AVATAR_SCALE, FIGURE_HEIGHT_M, FIGURE_RADIUS_M } from "../player/avatarShape";
 import { AVATAR_PRESETS, type AvatarPalette } from "../net/api/avatar";
 import { CROWD_LIMITS, type CrowdPlan, type CrowdEntry } from "../world/remoteCrowd";
 
 /** Presence room capacity (server PRESENCE_ROOM_CAPACITY default): the impostor buffer size. */
 export const CROWD_CAPACITY = 200;
 
-type Slot = keyof Pick<AvatarPalette, "tunic" | "trim" | "legs" | "skin" | "hair" | "eyes">;
+type Slot = keyof AvatarPalette;
 
 export interface CrowdPart {
   readonly key: string;
-  readonly slot: Slot;
+  readonly slot: string;
   readonly geometry: THREE.BufferGeometry;
   readonly material: THREE.MeshStandardMaterial;
-  /** Part transforms in the unscaled avatar frame; one instance per entry per player. */
+  /** Part transforms in the unscaled figure frame; one instance per entry per player. */
   readonly locals: readonly THREE.Matrix4[];
+}
+
+/** What a full-detail remote player looks like. */
+export interface CrowdFigure {
+  readonly kind: "k1" | "pawn";
+  readonly parts: readonly CrowdPart[];
+  /** Uniform scale from the parts' frame to the world. */
+  readonly scale: number;
+  /** Standing height in the world (m). */
+  readonly heightM: number;
 }
 
 const at = (x: number, y: number, z: number, rotX = 0) =>
@@ -42,11 +54,16 @@ export function createCrowdParts(): readonly CrowdPart[] {
   ] satisfies CrowdPart[]);
 }
 
-/** One capsule the height and width of the scaled avatar, tinted with the tunic colour. */
+/** The pawn scaled to FIGURE_HEIGHT_M: the crowd figure until the K1 kit has loaded. */
+export function createPawnFigure(): CrowdFigure {
+  return Object.freeze({ kind: "pawn", parts: createCrowdParts(), scale: AVATAR_SCALE, heightM: AVATAR_HEIGHT });
+}
+
+/** One capsule the height and width of a figure, tinted with the tunic colour. */
 export function createImpostor() {
-  const length = Math.max(0.01, AVATAR_HEIGHT - 2 * AVATAR_RADIUS);
-  const geometry = new THREE.CapsuleGeometry(AVATAR_RADIUS, length, 2, 6);
-  geometry.translate(0, AVATAR_HEIGHT / 2, 0);
+  const length = Math.max(0.01, FIGURE_HEIGHT_M - 2 * FIGURE_RADIUS_M);
+  const geometry = new THREE.CapsuleGeometry(FIGURE_RADIUS_M, length, 2, 6);
+  geometry.translate(0, FIGURE_HEIGHT_M / 2, 0);
   return { geometry, material: material(0.85) };
 }
 
@@ -55,10 +72,7 @@ export type PresetColours = ReadonlyMap<string, Readonly<Record<Slot, THREE.Colo
 /** THREE colours per preset id, built once. Unknown presets fall back to the remote (terracotta) look. */
 export function createPresetColours(): PresetColours {
   const entries = AVATAR_PRESETS.map((p) => {
-    const slots: Record<Slot, THREE.Color> = {
-      tunic: new THREE.Color(p.palette.tunic), trim: new THREE.Color(p.palette.trim), legs: new THREE.Color(p.palette.legs),
-      skin: new THREE.Color(p.palette.skin), hair: new THREE.Color(p.palette.hair), eyes: new THREE.Color(p.palette.eyes),
-    };
+    const slots = Object.fromEntries(Object.entries(p.palette).map(([slot, hex]) => [slot, new THREE.Color(hex)])) as Record<Slot, THREE.Color>;
     return [p.id, Object.freeze(slots)] as const;
   });
   return new Map(entries);
@@ -66,6 +80,8 @@ export function createPresetColours(): PresetColours {
 
 const FALLBACK_PRESET = "terracotta";
 const coloursOf = (colours: PresetColours, preset: string) => colours.get(preset) ?? colours.get(FALLBACK_PRESET)!;
+const WHITE = new THREE.Color(0xffffff);
+const slotColour = (colours: Readonly<Record<Slot, THREE.Color>>, slot: string) => colours[slot as Slot] ?? WHITE;
 
 // Render-loop scratch (reused every frame, never shared outside this module).
 const scratch = { base: new THREE.Matrix4(), part: new THREE.Matrix4(), pos: new THREE.Vector3(), quat: new THREE.Quaternion(), scale: new THREE.Vector3(), up: new THREE.Vector3(0, 1, 0) };
@@ -84,14 +100,14 @@ function finish(mesh: THREE.InstancedMesh, count: number): void {
 }
 
 /** Writes one full-detail set (near or mid) of part meshes. `meshes[i]` belongs to `parts[i]`. */
-function writeFullSet(parts: readonly CrowdPart[], meshes: readonly (THREE.InstancedMesh | null)[], entries: readonly CrowdEntry[], colours: PresetColours): void {
-  parts.forEach((part, p) => {
+function writeFullSet(figure: CrowdFigure, meshes: readonly (THREE.InstancedMesh | null)[], entries: readonly CrowdEntry[], colours: PresetColours): void {
+  figure.parts.forEach((part, p) => {
     const mesh = meshes[p];
     if (!mesh) return;
     const n = part.locals.length;
     entries.forEach((e, i) => {
-      const base = baseMatrix(e, AVATAR_SCALE);
-      const colour = coloursOf(colours, e.preset)[part.slot];
+      const base = baseMatrix(e, figure.scale);
+      const colour = slotColour(coloursOf(colours, e.preset), part.slot);
       part.locals.forEach((local, k) => {
         mesh.setMatrixAt(i * n + k, scratch.part.multiplyMatrices(base, local));
         mesh.setColorAt(i * n + k, colour);
@@ -108,10 +124,10 @@ export interface CrowdMeshes {
 }
 
 /** Draws a frame plan: near full detail (shadows), mid full detail (no shadows), impostors. */
-export function writeCrowd(plan: CrowdPlan, parts: readonly CrowdPart[], meshes: CrowdMeshes, colours: PresetColours): void {
+export function writeCrowd(plan: CrowdPlan, figure: CrowdFigure, meshes: CrowdMeshes, colours: PresetColours): void {
   const full = plan.filter((e) => e.tier === "full").slice(0, CROWD_LIMITS.fullCap);
-  writeFullSet(parts, meshes.near, full.filter((e) => e.shadow), colours);
-  writeFullSet(parts, meshes.mid, full.filter((e) => !e.shadow), colours);
+  writeFullSet(figure, meshes.near, full.filter((e) => e.shadow), colours);
+  writeFullSet(figure, meshes.mid, full.filter((e) => !e.shadow), colours);
   const impostor = meshes.impostor;
   if (!impostor) return;
   const far = plan.filter((e) => e.tier === "impostor").slice(0, CROWD_CAPACITY);
