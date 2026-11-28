@@ -22,12 +22,11 @@ export function AdsPanel({ merchantId }: { merchantId: string }) {
   async function create() {
     setError(null);
     try {
+      // No price: the server prices the campaign from the placement.
       await api.createCampaign({
         id: `cmp_${Date.now().toString(36)}`,
         merchantId,
         placementId,
-        priceMinor: placements.find((p) => p.id === placementId)?.priceMinor ?? 1000,
-        currency: "EUR",
         startsAt: iso(days(1)),
         endsAt: iso(days(8)),
         creative: { text, colour },
@@ -39,13 +38,14 @@ export function AdsPanel({ merchantId }: { merchantId: string }) {
     }
   }
 
+  // Only the merchant's owner may act; payment is confirmed by the payment provider, never here.
   async function act(c: Campaign, action: string) {
-    await api.campaignAction(c.id, action);
-    if (action === "request-payment") {
-      await api.campaignAction(c.id, "pay");
-      await api.campaignAction(c.id, "tick");
+    setError(null);
+    try {
+      await api.campaignAction(c.id, action);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "failed");
     }
-    if (action === "tick") await api.campaignAction(c.id, "tick");
     refresh();
   }
 
@@ -80,7 +80,7 @@ export function AdsPanel({ merchantId }: { merchantId: string }) {
             <em>{c.state}</em>
             {c.state === "draft" && (
               <button type="button" onClick={() => act(c, "request-payment")}>
-                Pay (demo)
+                Request payment
               </button>
             )}
             {c.state === "scheduled" && (
