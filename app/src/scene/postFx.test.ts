@@ -1,7 +1,7 @@
 // Run from app/: node --test src/scene/postFx.test.ts
 import test from "node:test";
 import assert from "node:assert/strict";
-import { ARRIVAL_VIEW_DEFAULT, FPS_GUARD_START, FX_LEVELS, LOW_HOLD_S, WARMUP_S, arrivalView, bloomThreshold, fxPlan, stepFpsGuard, type FpsGuard } from "./postFx.ts";
+import { ARRIVAL_VIEW_DEFAULT, FPS_GUARD_START, FX_LEVELS, LOW_HOLD_S, WARMUP_S, arrivalView, BLOOM, WEBGPU_BLOOM, bloomThreshold, capPlan, webgpuBloomThreshold, fxPlan, stepFpsGuard, type FpsGuard } from "./postFx.ts";
 
 test("arrival view defaults to ACES and honours manifest overrides", () => {
   assert.deepEqual(arrivalView(), { ...ARRIVAL_VIEW_DEFAULT });
@@ -68,4 +68,19 @@ test("bloom threshold sits above sunlit diffuse stone", () => {
   const lantern = (0.2126 + 0.7152 * 0.4 + 0.0722 * 0.07) * 4;
   assert.ok(lantern > t, `${lantern} > ${t}`);
   assert.equal(bloomThreshold(0, 0), 1);
+});
+
+test("the quality tier caps the guard's plan: never more AO samples, AO or bloom than the tier allows", () => {
+  const full = fxPlan("gpu", 0);
+  assert.deepEqual(capPlan(full, { ao: true, aoSamples: 16, bloom: true }), full);
+  assert.deepEqual(capPlan(full, { ao: true, aoSamples: 8, bloom: true }), { ao: true, aoSamples: 8, bloom: true });
+  assert.deepEqual(capPlan(full, { ao: false, aoSamples: 0, bloom: true }), { ao: false, aoSamples: 0, bloom: true });
+  assert.deepEqual(capPlan(fxPlan("gpu", 2), { ao: true, aoSamples: 16, bloom: false }), { ao: false, aoSamples: 0, bloom: false });
+});
+
+test("WebGPU bloom is stronger and wider than the WebGL pass but never thresholds below 1 (no washed-out haze)", () => {
+  assert.ok(WEBGPU_BLOOM.strength > BLOOM.strength && WEBGPU_BLOOM.radius > BLOOM.radius);
+  assert.ok(WEBGPU_BLOOM.threshold >= 1);
+  assert.equal(webgpuBloomThreshold(5), WEBGPU_BLOOM.threshold);
+  assert.equal(webgpuBloomThreshold(1), 1);
 });
