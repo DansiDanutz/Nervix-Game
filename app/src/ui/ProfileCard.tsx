@@ -33,17 +33,18 @@ async function saveProfile(name: string): Promise<{ refusal: NameRefusal | null;
  * Focus starts in the name field and returns to where it was on close; Esc
  * closes it like the other panels.
  */
-export function ProfileCard({ reason, initialName, onDone, onDismiss }: {
+export function ProfileCard({ reason, onDone, onDismiss }: {
   reason: ProfileReason;
-  initialName: string;
   onDone: (displayName: string) => void;
   onDismiss: () => void;
 }) {
-  const [name, setName] = useState(initialName);
+  const [name, setName] = useState("");
   const [refusal, setRefusal] = useState<NameRefusal | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const input = useRef<HTMLInputElement>(null);
+  // False once the card is closed: a save still in flight then neither moves the player nor sets state.
+  const open = useRef(true);
   const titleId = useId();
   const nameId = useId();
   const hintId = useId();
@@ -52,8 +53,12 @@ export function ProfileCard({ reason, initialName, onDone, onDismiss }: {
 
   useEffect(() => {
     const opener = document.activeElement as HTMLElement | null;
+    open.current = true;
     input.current?.focus();
-    return () => opener?.focus?.();
+    return () => {
+      open.current = false;
+      opener?.focus?.();
+    };
   }, []);
 
   async function submit(e: FormEvent) {
@@ -67,6 +72,8 @@ export function ProfileCard({ reason, initialName, onDone, onDismiss }: {
     }
     setBusy(true);
     const saved = await saveProfile(check.name);
+    // Dismissed while saving ("Not now" or Esc): the name is saved, but the player stays where they chose to be.
+    if (!open.current) return;
     setBusy(false);
     setRefusal(saved.refusal);
     setError(saved.error);
@@ -88,7 +95,7 @@ export function ProfileCard({ reason, initialName, onDone, onDismiss }: {
         <p className="profile-card__lead">{LEAD[reason]}</p>
         <label htmlFor={nameId} className="profile-card__label">Display name</label>
         <input
-          id={nameId} ref={input} value={name} autoComplete="nickname" maxLength={60}
+          id={nameId} ref={input} value={name} autoComplete="nickname" maxLength={60} placeholder="For example, Mara Fountain"
           aria-invalid={problem ? true : undefined}
           aria-describedby={problem ? `${hintId} ${errorId}` : hintId}
           onChange={(e) => { setName(e.target.value); setRefusal(null); setError(null); }}

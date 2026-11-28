@@ -17,8 +17,6 @@ const RESERVED: ReadonlySet<string> = new Set([
   "guest", "anonymous", "anon", "you", "admin", "administrator", "moderator", "mod", "staff", "support", "system",
 ]);
 const RESERVED_PREFIX = "nervix";
-/** The name the server stores when none was given (routes/session.mjs). */
-const NEUTRAL_NAME = "traveler";
 const REFUSALS: readonly NameRefusal[] = Object.freeze(["length", "characters", "reserved", "moderated"]);
 
 const compact = (name: string) => name.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase().replace(/[^a-z0-9]/g, "");
@@ -55,11 +53,4 @@ export function refusalFromError(error: unknown): NameRefusal | null {
   if (!e || e.status !== 400 || e.code !== "invalid_display_name") return null;
   const reason = String(e.message ?? "").split(":").pop()?.trim() as NameRefusal;
   return REFUSALS.includes(reason) ? reason : "characters";
-}
-
-/** The current name to prefill, when it would pass and is not the neutral default. */
-export function suggestedName(current: string | null | undefined): string {
-  if (!current) return "";
-  const check = checkDisplayName(current);
-  return check.ok && compact(check.name) !== NEUTRAL_NAME ? check.name : "";
 }

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { DISPLAY_NAME_MAX, DISPLAY_NAME_MIN, checkDisplayName, nameMessage, refusalFromError, suggestedName } from "./displayName.ts";
+import { DISPLAY_NAME_MAX, DISPLAY_NAME_MIN, checkDisplayName, nameMessage, refusalFromError } from "./displayName.ts";
 
 test("a printable name of 2 to 40 characters is accepted and cleaned", () => {
   assert.deepEqual(checkDisplayName("  Ana   Maria "), { ok: true, name: "Ana Maria" });
@@ -37,13 +37,6 @@ test("the server's 400 refusal reason is read from its message", () => {
   assert.equal(refusalFromError({ status: 400, code: "invalid_display_name", message: "odd" }), "characters");
   assert.equal(refusalFromError({ status: 500, code: "error", message: "boom" }), null);
   assert.equal(refusalFromError(new Error("network")), null);
-});
-
-test("the suggestion is the current name only when it would pass and is not the neutral default", () => {
-  assert.equal(suggestedName("Ana"), "Ana");
-  assert.equal(suggestedName("Traveler"), "");
-  assert.equal(suggestedName("usr_pub_1"), "");
-  assert.equal(suggestedName(null), "");
 });
 
 test("the client check agrees with the server policy on every structural case", async () => {

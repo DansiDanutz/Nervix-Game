@@ -72,6 +72,8 @@ export function App() {
   const directory = useWorldDirectory(layout);
 
   useEffect(() => {
+    // Lets the arrival overlay wait until every scene asset is in (loading/sceneAssets.ts).
+    void import("./loading/watchLoadingManager").then((m) => m.watchLoadingManager()).catch(() => undefined);
     loadSliceLayout()
       .then((l) => {
         setLayout(l);
@@ -100,7 +102,7 @@ export function App() {
         const me = await api.me().catch(() => null);
         if (!canEnterBusinesses(me?.level)) {
           // An explorer finishes the profile on the spot; the card then continues through this door.
-          if (needsProfile(me?.level)) profile.askForDoor(next, me?.displayName ?? null);
+          if (needsProfile(me?.level)) profile.askForDoor(next);
           else setAuthError(SIGN_IN_REQUIRED);
           return;
         }
@@ -186,7 +188,7 @@ export function App() {
       <ArrivalLoader active={entered && arrivalExpected && place.kind === "plaza"} />
       {entered && profilePrompt && (
         <ProfileCard key={`${profilePrompt.reason}:${placeKey(profilePrompt.next ?? PLAZA)}`} reason={profilePrompt.reason}
-          initialName={profilePrompt.initialName} onDone={onProfileDone} onDismiss={closeProfile} />
+          onDone={onProfileDone} onDismiss={closeProfile} />
       )}
       {interior && <InteriorCatalog door={interior} onHouse={houseSnapshot.set} />}
       {entered && <InteriorPanelHost ctx={shellCtx} />}
