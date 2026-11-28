@@ -59,19 +59,13 @@
 (allow network-outbound
   (remote ip (string-append "localhost:" (param "API_PORT")))
   (remote unix-socket (subpath (string-append (param "STATE") "/pgsock"))))
-;; Email (Resend) and NervixPay are HTTPS APIs; both are off in the public
-;; demo today, outbound 443 stays open for them. DNS for those lookups.
-(allow network-outbound
-  (remote tcp "*:443")
-  (remote udp "*:53")
-  (remote tcp "*:53")
-  (remote unix-socket (path-literal "/private/var/run/mDNSResponder")))
+;; No other outbound network: no 443, no DNS. "*:443" would also match this
+;; host's own tailnet and LAN addresses, where Tailscale serve proxies to
+;; loopback services, and tailnet peers. Email (Resend) and NervixPay are off
+;; in the public demo; enabling them needs an egress proxy on a unix socket in
+;; STATE that allowlists their hostnames (SBPL cannot filter by address range).
 (allow mach-lookup
   (global-name "com.apple.system.opendirectoryd.libinfo")
-  (global-name "com.apple.dnssd.service")
-  (global-name "com.apple.trustd")
-  (global-name "com.apple.trustd.agent")
-  (global-name "com.apple.SecurityServer")
   (global-name "com.apple.system.notification_center"))
 
 ;; ---------- explicit denies (they win: last match) ----------

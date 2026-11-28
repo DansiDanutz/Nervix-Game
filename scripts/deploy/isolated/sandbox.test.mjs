@@ -9,7 +9,7 @@
 import { after, before, describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
+import { homedir, networkInterfaces } from "node:os";
 import { join } from "node:path";
 import { freePort, makeRoot, PG_BIN, psql, removeRoot, runSandboxedNode, SHARED_PG_SOCKET, startCluster } from "./helpers.mjs";
 
@@ -92,6 +92,22 @@ describe("nervix-demo.sb (node services)", { skip }, () => {
   test("(b) cannot reach other loopback ports (only the API port is allowed outbound)", () => {
     assert.deepEqual(probe(layout, ports, connectCode({ host: "127.0.0.1", port: 8787 })), { error: "EPERM" });
     assert.deepEqual(probe(layout, ports, connectCode({ host: "127.0.0.1", port: 18787 })), { error: "EPERM" });
+  });
+
+  test("(b) no outbound 443 or DNS: this host's own addresses (tailnet, LAN), the internet, UDP 53", () => {
+    // Tailscale serve listens on the tailnet address and proxies to loopback services.
+    const own = Object.values(networkInterfaces()).flat().filter((a) => !a.internal && a.family === "IPv4").map((a) => a.address);
+    for (const host of [...own, "1.1.1.1"]) {
+      assert.deepEqual(probe(layout, ports, connectCode({ host, port: 443 })), { error: "EPERM" }, `${host}:443`);
+    }
+    const udp = probe(layout, ports, `
+      const s = require("node:dgram").createSocket("udp4");
+      return await new Promise((done) => {
+        s.once("error", (e) => done({ error: e.code })); // the implicit bind is what the profile refuses
+        s.send(Buffer.from("x"), 53, "1.1.1.1", (e) => { if (!e) { s.close(); done({ sent: true }); } });
+      });`);
+    assert.deepEqual(udp, { error: "EPERM" });
+    assert.deepEqual(probe(layout, ports, connectCode({ host: "1.1.1.1", port: 53 })), { error: "EPERM" });
   });
 
   test("(c) cannot spawn /bin/sh, or any process (no fork, no exec)", () => {
