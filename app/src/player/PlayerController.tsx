@@ -6,12 +6,13 @@ import { touch, touchPad, withTouch } from "../net/input";
 import { useDragLook } from "../input/useDragLook";
 import { useHeldKeys } from "../input/useHeldKeys";
 import { bindPointerLockLook } from "../input/pointerLockLook";
-import { driveFrom, frameDelta, groundSpeed, turnYaw } from "../input/movement";
+import { driveFrom, blendVelocity, frameDelta, turnYaw, groundSpeed, ACCELERATION } from "../input/movement";
 import { scaleLook } from "../ui/controlSettingsModel";
 import { controlSettingsStore, useControlSettings, useReducedMotion } from "../ui/useControlSettings";
 import { LocalAvatar } from "./LocalAvatar";
-import { applyLook, moveVector, pulledInCamera, resolveMove, VIEW, type Box, type Look } from "./cameraRig";
+import { applyLook, moveVector, pulledInCamera, resolveMove, PITCH_LIMITS, VIEW, type Box, type Look, type ViewRig } from "./cameraRig";
 import { playerState } from "./playerState";
+import { bindZoom, lerpZoom, DEFAULT_ZOOM } from "../input/zoom";
 
 const INTERACT_DISTANCE = 2.6;
 const PLAYER_RADIUS = 0.35;
@@ -55,16 +56,23 @@ export function PlayerController({
 }: PlayerControllerProps) {
   const group = useRef<THREE.Group>(null);
   const look = useRef<Look>({ yaw: spawn.yaw ?? 0, pitch: interior ? VIEW.interior.pitch : VIEW.exterior.pitch });
-  // Exposed for tests: the arrival view must be pedestrian height and level.
-  if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).__nervixView = { exterior: VIEW.exterior, interior: VIEW.interior };
-  const { camera, gl } = useThree();
   const [nearbyId, setNearbyId] = useState<string | null>(null);
   const lastSent = useRef(0);
   const appliedTeleport = useRef(0);
   const lastPos = useRef(0);
   const snapped = useRef(false);
+  const velocity = useRef({ x: 0, z: 0 });
+  const requestedZoom = useRef(DEFAULT_ZOOM);
+  const smoothZoom = useRef(DEFAULT_ZOOM);
   const onNearbyRef = useRef(onNearby);
   onNearbyRef.current = onNearby;
+
+  // Exposed for tests: the arrival view must be pedestrian height and level.
+  if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).__nervixView = { exterior: VIEW.exterior, interior: VIEW.interior };
+
+  const { camera, gl } = useThree();
+
+  useEffect(() => bindZoom(gl.domElement, window, (level) => { requestedZoom.current = level; }), [gl]);
 
   // A nearby prompt belongs to this place only: clear it when the place (canvas) goes away.
   useEffect(() => () => onNearbyRef.current(null), []);
@@ -74,10 +82,12 @@ export function PlayerController({
   useDragLook(gl.domElement, (dx, dy) => {
     look.current = settledLook(look.current, dx, dy);
   });
+
   // CT5: optional pointer lock (a local preference), camera boom pull-in and reduced motion.
   const settings = useControlSettings();
   const reducedMotion = useReducedMotion();
   const boom = useRef(Number.NaN);
+
   useEffect(() => {
     if (!settings.pointerLock) return undefined;
     return bindPointerLockLook(gl.domElement, document, (dx, dy) => {
@@ -88,23 +98,40 @@ export function PlayerController({
   useFrame((_, rawDelta) => {
     const g = group.current;
     if (!g) return;
+
     const delta = frameDelta(rawDelta);
     if (teleportTo && teleportTo.key !== appliedTeleport.current) {
       appliedTeleport.current = teleportTo.key;
+      // A doorway or fast-travel arrival starts a new movement and camera frame.
+      velocity.current = { x: 0, z: 0 };
+      boom.current = Number.NaN;
+      snapped.current = false;
       g.position.set(teleportTo.x, 0, teleportTo.z);
       if (teleportTo.yaw !== undefined) look.current = { ...look.current, yaw: teleportTo.yaw };
     }
+
+    // --- Smooth acceleration-based movement ---
     const drive = withTouch(driveFrom(keys.current, touch), touchPad.get());
     if (drive.turn !== 0) look.current = { ...look.current, yaw: turnYaw(look.current.yaw, drive.turn, delta) };
-    const dir = moveVector(drive.forward, drive.strafe, look.current.yaw);
 
-    if (dir.x !== 0 || dir.z !== 0) {
-      const step = groundSpeed(drive.run) * delta;
+    const dir = moveVector(drive.forward, drive.strafe, look.current.yaw);
+    const desiredSpeed = groundSpeed(drive.run);
+    const targetVel = { x: dir.x * desiredSpeed, z: dir.z * desiredSpeed };
+    const newVel = blendVelocity(velocity.current, targetVel, ACCELERATION, delta);
+    velocity.current = newVel;
+
+    // Only move if there's actual velocity (avoids micro-jitter)
+    const speed = Math.hypot(newVel.x, newVel.z);
+    if (speed > 0.001) {
       const from = { x: g.position.x, z: g.position.z };
-      const next = resolveMove(from, { x: from.x + dir.x * step, z: from.z + dir.z * step }, obstacles, PLAYER_RADIUS, bounds);
+      const next = resolveMove(
+        from,
+        { x: from.x + newVel.x * delta, z: from.z + newVel.z * delta },
+        obstacles, PLAYER_RADIUS, bounds
+      );
       g.position.x = next.x;
       g.position.z = next.z;
-      // No g.rotation.y here: the skinned avatar turns itself toward travel (LocalAvatar).
+
       const now = performance.now();
       if (onMove && now - lastSent.current > 150) {
         lastSent.current = now;
@@ -115,21 +142,37 @@ export function PlayerController({
     // Read-only player state for presence and the scene: the look yaw (forward = (-sin, -cos)).
     playerState.publish({ x: g.position.x, z: g.position.z, yaw: look.current.yaw, tMs: performance.now() });
 
-    // Over the right shoulder so the avatar never covers the centre of the view; pulled in before a wall.
+    // --- Camera with zoom + aerial mode ---
+    const zoomLevel = requestedZoom.current;
+    smoothZoom.current = reducedMotion ? zoomLevel : lerpZoom(smoothZoom.current, zoomLevel, delta);
+
+    const baseView: ViewRig = interior ? VIEW.interior : VIEW.exterior;
+    const zoomLift = Math.max(0, smoothZoom.current - 1) * 0.25;
+    const effectiveView: ViewRig = {
+      ...baseView,
+      distance: baseView.distance * smoothZoom.current,
+    };
+
+    // Zoom alone does not prove the camera cleared a wall or a rooftop.
+
     const frame = pulledInCamera({
-      at: { x: g.position.x, z: g.position.z }, look: look.current, view: interior ? VIEW.interior : VIEW.exterior,
-      blockers: cameraBlockers, boom: boom.current, delta, reducedMotion,
+      at: { x: g.position.x, z: g.position.z },
+      look: { ...look.current, pitch: Math.min(PITCH_LIMITS.max, look.current.pitch + zoomLift) },
+      view: effectiveView,
+      blockers: cameraBlockers,
+      boom: boom.current,
+      delta,
+      reducedMotion,
     });
     boom.current = frame.boom;
+
     const target = new THREE.Vector3(frame.camera.x, frame.camera.y, frame.camera.z);
-    // The first frame is already the settled arrival view: no swoop from a default camera.
     if (!snapped.current) {
       camera.position.copy(target);
       snapped.current = true;
     } else {
       camera.position.lerp(target, frame.alpha);
     }
-    // Look past the player's shoulder toward where they face, at eye height.
     camera.lookAt(frame.target.x, frame.target.y, frame.target.z);
 
     if (import.meta.env.DEV) {
@@ -137,8 +180,10 @@ export function PlayerController({
         x: +g.position.x.toFixed(2), z: +g.position.z.toFixed(2), yaw: +look.current.yaw.toFixed(3),
         cx: +camera.position.x.toFixed(2), cy: +camera.position.y.toFixed(2), cz: +camera.position.z.toFixed(2),
         lookY: +camera.getWorldDirection(new THREE.Vector3()).y.toFixed(3),
+        zoom: +smoothZoom.current.toFixed(2),
       };
     }
+
     const nowPos = performance.now();
     if (onPosition && nowPos - lastPos.current > 120) {
       lastPos.current = nowPos;
