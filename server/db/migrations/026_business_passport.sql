@@ -12,7 +12,9 @@
 --
 -- Beyond the plan's DDL: offer_checked_at (the offer part's verdict, so a
 -- listing that later goes inactive or free shows as failed), last_checked_at
--- (drives the re-check job) and consistency checks on decided rows.
+-- (drives the re-check job), verified_by_passport (approval verified the
+-- merchant, so revocation unverifies it; a merchant an admin verified before
+-- keeps that) and consistency checks on decided rows.
 BEGIN;
 
 CREATE TABLE business_passports (
@@ -32,6 +34,7 @@ CREATE TABLE business_passports (
   decided_at            timestamptz,
   reject_reason         text CHECK (reject_reason IS NULL OR length(reject_reason) BETWEEN 1 AND 500),
   last_checked_at       timestamptz,
+  verified_by_passport  boolean NOT NULL DEFAULT false, -- approval set merchants.verified_at; revocation clears it
   created_at            timestamptz NOT NULL DEFAULT now(),
   updated_at            timestamptz NOT NULL DEFAULT now(),
   FOREIGN KEY (merchant_id, owner_id) REFERENCES merchants (id, owner_id) ON UPDATE CASCADE ON DELETE CASCADE,

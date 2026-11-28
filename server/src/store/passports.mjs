@@ -5,7 +5,7 @@
  * passport row, hands the current passport to a pure `decide` function
  * (passport.mjs builds the patch; network checks run before, never inside the
  * lock), writes only whitelisted columns, records the check rows and the
- * audit event, and verifies the merchant on approval.
+ * audit event, and verifies the merchant on approval (unverifies on revocation).
  */
 
 import { PassportError } from "../passport.mjs";
@@ -16,7 +16,7 @@ const COLUMNS = Object.freeze({
   websiteVerifiedAt: "website_verified_at", offerListingId: "offer_listing_id", offerCheckedAt: "offer_checked_at",
   status: "status", decidedBy: "decided_by", decidedAt: "decided_at", rejectReason: "reject_reason", lastCheckedAt: "last_checked_at",
 });
-const SELECT = `SELECT merchant_id, owner_id, ${Object.values(COLUMNS).join(", ")} FROM business_passports`;
+const SELECT = `SELECT merchant_id, owner_id, verified_by_passport, ${Object.values(COLUMNS).join(", ")} FROM business_passports`;
 const UNIQUE_VIOLATION = "23505";
 const NERVIXPAY_UNIQUE = "business_passports_nervixpay_merchant_id_key";
 const LIST_MAX = 200;
@@ -27,7 +27,7 @@ const iso = (v) => (v instanceof Date ? v.toISOString() : v ?? null);
 function passportOf(r) {
   if (!r) return null;
   return Object.freeze({
-    merchantId: r.merchant_id, ownerId: r.owner_id,
+    merchantId: r.merchant_id, ownerId: r.owner_id, verifiedByPassport: r.verified_by_passport === true,
     ...Object.fromEntries(Object.entries(COLUMNS).map(([key, col]) => [key, iso(r[col])])),
   });
 }
@@ -59,6 +59,25 @@ async function writeChecks(client, merchantId, checks) {
   for (const c of checks) {
     await client.query("INSERT INTO passport_checks (merchant_id, kind, result, detail) VALUES ($1, $2, $3, $4)",
       [merchantId, c.kind, c.result, c.detail === null || c.detail === undefined ? null : JSON.stringify(c.detail)]);
+  }
+}
+
+/**
+ * Approval verifies an unverified merchant and records that it did; leaving
+ * `approved` (any revocation) removes exactly that verification, so a revoked
+ * merchant loses what approval granted (products, orders, the public listing).
+ * A merchant verified some other way before its passport keeps it.
+ */
+async function syncVerification(client, current, decision) {
+  const next = decision.patch?.status ?? current.status;
+  if (decision.verifyMerchant && next === "approved") {
+    const { rowCount } = await client.query("UPDATE merchants SET verified_at = now() WHERE id = $1 AND verified_at IS NULL", [current.merchantId]);
+    if (rowCount > 0) await client.query("UPDATE business_passports SET verified_by_passport = true WHERE merchant_id = $1", [current.merchantId]);
+    return;
+  }
+  if (current.status === "approved" && next !== "approved" && current.verifiedByPassport) {
+    await client.query("UPDATE merchants SET verified_at = NULL WHERE id = $1", [current.merchantId]);
+    await client.query("UPDATE business_passports SET verified_by_passport = false WHERE merchant_id = $1", [current.merchantId]);
   }
 }
 
@@ -94,9 +113,7 @@ export const passportMethods = Object.freeze({
         if (!decision) return current;
         await writePatch(client, merchantId, decision.patch ?? {});
         await writeChecks(client, merchantId, decision.checks ?? []);
-        if (decision.verifyMerchant) {
-          await client.query("UPDATE merchants SET verified_at = COALESCE(verified_at, now()) WHERE id = $1", [merchantId]);
-        }
+        await syncVerification(client, current, decision);
         if (decision.audit) {
           await client.query("INSERT INTO audit_events (actor_id, action, subject, detail) VALUES ($1, $2, $3, $4)",
             [decision.audit.actorId ?? null, decision.audit.action, merchantId, JSON.stringify(decision.audit.detail ?? {})]);

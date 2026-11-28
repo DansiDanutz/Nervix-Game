@@ -207,7 +207,7 @@ it("the re-check job revokes an approved passport whose website proof is gone, a
   sites.set(m.host, { html: "<html>the token was removed</html>" });
   const outcomes = await recheckDuePassports(deps);
   assert.deepEqual(outcomes.find((o) => o.merchantId === m.merchantId), { merchantId: m.merchantId, status: "revoked" });
-  await publishDenied(m, "passport_required");
+  await publishDenied(m, "unverified_merchant"); // the verification approval gave is gone too
   const failed = await sql("SELECT result FROM passport_checks WHERE merchant_id = $1 AND kind = 'website' ORDER BY id DESC LIMIT 1", [m.merchantId]);
   assert.equal(failed[0].result, "fail");
   assert.ok((await sql("SELECT 1 FROM audit_events WHERE subject = $1 AND action = 'passport.revoke'", [m.merchantId])).length === 1);
@@ -223,7 +223,7 @@ it("suspending the merchant revokes its approved passport", async () => {
   const r = await call("POST", `/admin/merchants/${m.merchantId}/suspend`, "admin");
   assert.deepEqual([r.status, r.body.passportStatus], [200, "revoked"]);
   await call("POST", `/admin/merchants/${m.merchantId}/reinstate`, "admin");
-  await publishDenied(m, "passport_required");
+  await publishDenied(m, "unverified_merchant");
 });
 
 it("owner checks that reach the network are rate limited per merchant", async () => {
