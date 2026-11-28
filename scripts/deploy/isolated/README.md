@@ -34,6 +34,15 @@ read of Homebrew `Cellar/` and `opt/`, read and write of `state/`, a unix socket
 No network at all, and no `/Users` (no read, no `stat`). `COPY ... TO PROGRAM` fails (its `/bin/sh`
 cannot run) and `pg_read_file` and `pg_stat_file` cannot reach `/Users`, even for the cluster's superuser.
 
+`nervix-demo-pginit.sb` (`pg-init.sh`, run by the installer as `_nervixdemo`): `initdb` starts `postgres`
+(bootstrap and single-user) on `state/pgdata`, whose `postgresql.conf` the demo can write, so a module it
+names there (`shared_preload_libraries`) would run with whatever rights `initdb` has. The profile gives it
+no network at all, no `/Users`, `/Volumes` or `/opt/homebrew/var`, writes only under `state/`, and exec of
+only `/bin/bash`, `/bin/sh`, `mkdir`, `chmod`, `grep`, `id`, `locale` and the postgres `bin/` directory. On
+an upgrade the installer runs it with `--no-initdb`: a missing `PG_VERSION` (the demo can delete it) stops
+the install before anything is stopped instead of creating a new cluster. On a first install, leftover demo
+daemons are booted out before `initdb`.
+
 Resend and NervixPay are HTTPS APIs and are off in the public demo, so the node profile allows no
 outbound 443 and no DNS. Enabling either needs an egress proxy on a unix socket in `state/` that
 allowlists their hostnames and refuses 100.64.0.0/10, fd7a:115c:a1e0::/48, RFC 1918, link-local and
@@ -62,7 +71,7 @@ process environment: node loads OpenSSL before it reads `--env-file`.
 /usr/local/nervix-demo/              root:wheel 755
   releases/<rev>/                    root:wheel, read-only for _nervixdemo
     app/dist/  server/{src,db,seed,node_modules,package.json}  shared/  scripts/deploy/serve.mjs
-    nervix-demo.sb  nervix-demo-pg.sb  openssl.cnf  launcher.mjs  pg-init.sh
+    nervix-demo.sb  nervix-demo-pg.sb  nervix-demo-pginit.sb  openssl.cnf  launcher.mjs  pg-init.sh
     nervix-demo.pf.conf  pf-anchor.sh  RELEASE
   current -> releases/<rev>
   state/                             _nervixdemo 700: pgdata/ pgsock/ logs/ runtime/
@@ -87,11 +96,11 @@ refuses to start with any payment, model or email key (`server/src/public-demo.m
 | File | Runs as | Purpose |
 | --- | --- | --- |
 | `install-isolated.sh` | root (sudo) | The whole move and later upgrades, idempotent; see its header for the 9 steps and the recovery |
-| `rollback-isolated.sh` | root (sudo) | Back to the LaunchAgents; `--restore-data` brings back the demo's data (not its schema) |
+| `rollback-isolated.sh` | root (sudo) | Back to the LaunchAgents; `--restore-data` brings back the demo's data (not its schema); `--no-migrate` writes nothing to the shared cluster |
 | `create-user.sh` | root | `_nervixdemo` via `sysadminctl -roleAccount`, dscl fallback; deletes `AuthenticationAuthority`; checks for no authority, `Password` `*`, hidden, and not in admin/staff/wheel/access_ssh/access_screensharing; never changes an existing account |
 | `layout.sh` | root | The directory tree above (owners and modes) |
 | `stage-release.sh` | root | Copies a built checkout into a release; refuses symlinks that leave it |
-| `pg-init.sh` | `_nervixdemo` | initdb once, then (re)writes the managed settings and `pg_hba.conf` |
+| `pg-init.sh` | `_nervixdemo`, under `nervix-demo-pginit.sb` | initdb once (never with `--no-initdb`), then (re)writes the managed settings and `pg_hba.conf` |
 | `migrate-db.sh` | root (sudo -u each side) | Forward only (shared cluster to demo cluster): pg_dump (read-only session) and pg_restore, then per-table row counts. Refuses port 5432 as the destination |
 | `restore-data.sh` | root (sudo -u each side) | Reverse (demo to shared), treating the demo as untrusted; see "Rollback" |
 | `pf-anchor.sh`, `nervix-demo.pf.conf` | root | The pf anchor (load, check, unload) and its rules |
@@ -124,7 +133,8 @@ and remove everything afterwards. They never connect to the shared cluster or th
 | --- | --- |
 | `sandbox.test.mjs` | (a) no read of `~/.zshrc`, `/Users`, `/Users/Shared`, the checkout, outside files, `/opt/homebrew/var`, and no `stat`/`existsSync` there; (b) no connect to `/tmp/.s.PGSQL.5432`, `127.0.0.1:5432`, `::1:5432`, 8787, 18787, nor to port 443 on any of this host's own addresses or 1.1.1.1, nor DNS (TCP and UDP 53); (c) no `/bin/sh`, no shell, no child node; (d) reads the release (also via `current`) and `env/`, writes `state/`, binds the two ports, web reaches API, connects to its own socket; the sandboxed Postgres has no TCP, peer-only hba, and cannot `COPY TO PROGRAM` or read `/Users` |
 | `e2e.test.mjs` | `GET /`, `/health`, `/api/health`, signup through the proxy, and the installers' full health check |
-| `db.test.mjs` | pg-init idempotence and settings; migrate-db copy, locale, row-count check, read-only source, refusal, forward only |
+| `db.test.mjs` | pg-init idempotence and settings; pg-init as the installer runs it (sandboxed): a working cluster, and a module the demo injects into `postgresql.conf` during `initdb` (a racer appends `shared_preload_libraries`). A control shows that unsandboxed it lists `/Users` and connects to a unix socket and a TCP port outside `state/`; sandboxed it still loads but gets none of them. `--no-initdb` refuses a missing cluster; migrate-db copy, locale, row-count check, read-only source, refusal, forward only |
+| `recovery.test.mjs` (`harness.mjs`) | The real `install-isolated.sh` and `rollback-isolated.sh` on a temp prefix, with shims for `launchctl`, `sudo`, `id -u`, `dscl`, `lsof`, `chown`, `install`, `pfctl` and `psql` (only paths, ports, user and retries in a copy of `config.sh` are rewritten). Upgrade failing at `wait_pg` or at the pf check: env files, demo-pg and demo-pf plists come back, demo-pg restarts on its old plist, api/web are never stopped. Upgrade without `PG_VERSION`: stops, no initdb, nothing stopped. First install failing at the pf check: demo-pg and demo-pf removed, anchor flushed, `current` removed, the agents untouched. Leftover daemons booted out before initdb. Rollback: a failing shared migration still brings the agents back (warning); `--no-migrate` runs no `psql` |
 | `restore-data.test.mjs` | The reverse copy against an unsandboxed trust-auth stand-in for the shared cluster. A control shows that a plain `pg_dump \| pg_restore` runs the demo's `CHECK (f())` program as superuser. restore-data runs nothing, brings back only data into the trusted schema (sequences included), keeps the old copy, and leaves the restore role owning nothing. It rejects a full dump (FUNCTION/CONSTRAINT entries), a superuser restore role and a ledger mismatch |
 | `pf.test.mjs` | The rules parse with the real `pfctl -n` and match the config ports; load/check/unload against a fake pfctl |
 | `plists.test.mjs` | `plutil -lint`, UserName/GroupName, KeepAlive, sandbox-exec wrapper and its parameters, ports, env file, launcher waits, logs in `state/logs`, no `/Users` or 5432 |
@@ -179,9 +189,15 @@ better that they do not happen halfway.
 The installer decides with a completion flag, set once the listeners and the anchor have been checked,
 not with the exit status. Any failure or signal before that recovers:
 
-- before the old services are stopped (steps 1 to 5): `current` goes back to the previous release;
-  nothing else changed for the running demo;
-- first install, from step 6: `rollback-isolated.sh` (the LaunchAgents come back);
+- before the old services are stopped (steps 1 to 5): `current` goes back to the previous release.
+  Upgrade: the env files and the demo-pg and demo-pf plists saved in `backup/upgrade-<stamp>/` are put
+  back; a daemon whose plist this run replaced is booted out and started again on the saved one, and the
+  installer waits for demo-pg. The API and web daemons were never stopped. First install: the demo-pg and
+  demo-pf daemons are booted out and their plists removed, the pf anchor is flushed and `current` is
+  removed, so no root job is left behind; the LaunchAgents kept serving. pf itself stays enabled if
+  `pf-anchor.sh load` turned it on (`pfctl -E`), which with the stock `/etc/pf.conf` blocks nothing else;
+- first install, from step 6: `rollback-isolated.sh --no-migrate` (the LaunchAgents come back; nothing is
+  written to the shared cluster, since the checkout's migrations may be what failed);
 - upgrade, from step 6: the previous ISOLATED release comes back. Its daemon plists and env files
   (saved to `backup/upgrade-<stamp>/`) are restored, `current` points at it again, and the daemons
   are restarted and health-checked. It never falls back to the unsandboxed LaunchAgents. Migrations
@@ -198,7 +214,11 @@ sudo "$D/scripts/deploy/isolated/rollback-isolated.sh" --restore-data   # also b
 ```
 
 Both boot out the four daemons, flush the pf anchor (pf stays enabled; nothing else uses the anchor)
-and move the daemon plists to `backup/daemons-<stamp>/`.
+and move the daemon plists to `backup/daemons-<stamp>/`. They bootstrap the LaunchAgents first, then
+apply the deploy checkout's pending migrations to the SHARED `nervix_world_demo` as `davidai` (the agents
+run that checkout's code, as `install.sh` would): unlike the install, a plain rollback writes to the shared
+cluster. A failing migration is a warning and never keeps the agents down; fix it and re-run the rollback.
+`--no-migrate` skips that (the installer's own recovery passes it).
 
 Data written after the migration (signups, sessions, chat) lives only in the demo cluster. A plain
 rollback leaves it in `/usr/local/nervix-demo/state/pgdata`, and the agents see the shared database as
@@ -226,9 +246,10 @@ Neither rollback drops a database, deletes the account or removes `/usr/local/ne
 ## Open items
 
 - **Not run as root here.** `create-user.sh`, `layout.sh`, `install-isolated.sh`,
-  `rollback-isolated.sh` and `pf-anchor.sh` are tested through their seams, fakes and guards only. The
-  upgrade recovery (`rollback_upgrade`) needs `launchctl` as root and is covered by static ordering
-  tests only. The first real run is the runbook above.
+  `rollback-isolated.sh` and `pf-anchor.sh` are tested through their seams, fakes and guards only.
+  `recovery.test.mjs` runs the real installer up to step 5 and the real rollback against shims; the
+  recovery from step 6 on (`rollback_upgrade`, `rollback_first_install`) is covered by static ordering
+  tests and the rollback test only. The first real run is the runbook above.
 - **pf not exercised for real.** The rules are parsed by the real `pfctl -n`, but loading the anchor,
   enabling pf and the LAN/tailnet refusal need root and another machine (step 4). If something else
   on this Mac reloads pf with a ruleset that lacks `anchor "com.apple/*"`, the demo-pf job's next
