@@ -68,6 +68,9 @@ export function App() {
     loadSliceLayout()
       .then((l) => {
         setLayout(l);
+        // Fetch the arrival square while the visitor is still at the gate (preloadArrival.ts).
+        const plaza = l.plaza;
+        if (plaza) void import("./scene/preloadArrival").then((m) => m.preloadArrival(plaza)).catch(() => undefined);
         // Arrive where the Blender camera study put the street spawn, when exported.
         setSpawn(streetSpawn(l));
       })

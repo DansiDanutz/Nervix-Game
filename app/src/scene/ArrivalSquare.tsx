@@ -13,6 +13,7 @@ import { gpuTierOf } from "../render/gpuTier";
 import { isNodeRenderer, nodeKit } from "../render/nodeKit";
 import { useQuality } from "../render/qualityStore";
 import { cameraReach, skyDomeRadius, type Footprint } from "./skyDome";
+import { arrivalDrawn } from "./arrivalReady";
 
 export const ARRIVAL_ROOT = "arrival_square";
 export const arrivalUrl = (plaza: PlazaLayout) => `/slice/${plaza.glb}`;
@@ -111,6 +112,14 @@ export function ArrivalSquare({ plaza }: { plaza: PlazaLayout }) {
     sunColor: sun.color,
     detail,
   });
+  // Walking waits until the square has been drawn once (arrivalReady.ts): the first frame callback
+  // runs before that render, the second after it (and after any shader-compile stall it caused).
+  const framesSeen = useRef(0);
+  useFrame(() => {
+    framesSeen.current += 1;
+    if (framesSeen.current === 2) arrivalDrawn.set(true);
+  });
+  useEffect(() => () => arrivalDrawn.set(false), []);
   return (
     <group name={ARRIVAL_ROOT}>
       <primitive object={root} />

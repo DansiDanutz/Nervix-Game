@@ -256,6 +256,7 @@ export default function SceneView(props: SceneProps) {
         spawn={props.spawn}
         preset={preset}
         cameraBlockers={cameraBlockers}
+        waitForWorld={!!arrival}
       />
       {/* DEV only, after the rig: ?cam=a01 pins the judged A01 pose (blender/scripts/arrival_camera.py). */}
       {import.meta.env.DEV && <DevCamera />}

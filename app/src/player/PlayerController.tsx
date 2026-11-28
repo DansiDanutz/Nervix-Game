@@ -15,6 +15,7 @@ import { LocalAvatar } from "./LocalAvatar";
 import { applyLook, moveVector, PITCH_LIMITS, pulledInCamera, resolveMove, VIEW, type Box, type Look } from "./cameraRig";
 import { followPivot, type Pivot } from "./cameraFollow";
 import { playerState } from "./playerState";
+import { arrivalDrawn, holdsMovement } from "../scene/arrivalReady";
 import { zoomedRig } from "./zoomRig";
 
 const INTERACT_DISTANCE = 2.6;
@@ -36,6 +37,8 @@ export interface PlayerControllerProps {
   preset?: string | null;
   /** Boxes the camera boom must not pass through (collision boxes, room walls); the scene supplies them. */
   cameraBlockers?: readonly Box[];
+  /** Hold walking until the place's world has been drawn (the arrival square, arrivalReady.ts). */
+  waitForWorld?: boolean;
 }
 
 /** Look delta (px) after the player's sensitivity and invert-Y settings. */
@@ -57,6 +60,7 @@ export function PlayerController({
   spawn = { x: 3.2, z: 7.5 },
   preset = null,
   cameraBlockers = obstacles,
+  waitForWorld = false,
 }: PlayerControllerProps) {
   const group = useRef<THREE.Group>(null);
   const look = useRef<Look>({ yaw: spawn.yaw ?? 0, pitch: interior ? VIEW.interior.pitch : VIEW.exterior.pitch });
@@ -136,7 +140,13 @@ export function PlayerController({
     // Advanced to the presented frame's time, not to whenever this callback runs: each frame then
     // moves the player by exactly the interval it is on screen for (no judder at a steady 60 fps).
     const startX = g.position.x, startZ = g.position.z;
+    // Until the world is drawn time passes but nobody walks (no empty-world walk, no banked motion).
+    const held = holdsMovement(waitForWorld, arrivalDrawn.get());
     clock.current?.advance(now, (drive, dt) => {
+      if (held) {
+        velocity.current = STILL;
+        return;
+      }
       if (drive.turn !== 0) look.current = { ...look.current, yaw: turnYaw(look.current.yaw, drive.turn, dt) };
       const dir = moveVector(drive.forward, drive.strafe, look.current.yaw);
       const speed = targetSpeed(drive);
