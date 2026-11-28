@@ -7,7 +7,9 @@
  *   launchctl  print/bootout/bootstrap against a state dir (never the real launchd)
  *   sudo       drops "-u <user> -H --" and runs the command as the test user
  *   id -u      prints 0 (the scripts' root check); everything else is the real id
- *   dscl, lsof, chown, install   a fixed home, no listeners, no-op, plain copy
+ *   dscl, chown, install   a fixed home, no-op, plain copy
+ *   lsof       no listeners, unless ctl/lsof_listener exists: then it prints that
+ *              file (a pid) for every query, as if another process held the port
  *   pfctl      (via PFCTL) the anchor in the state dir; "-s info" reports Enabled
  *              for the first <ctl/pf_info_limit> calls only
  *   pgbin/     the real initdb and postgres; pg_isready answers ctl/pg_ready;
@@ -62,7 +64,10 @@ if [[ "$*" == "-u" ]]; then echo 0; else exec /usr/bin/id "$@"; fi
   exe(join(bin, "dscl"), `#!/bin/bash
 echo "NFSHomeDirectory: ${h}/home"
 `);
-  exe(join(bin, "lsof"), "#!/bin/bash\nexit 0\n");
+  exe(join(bin, "lsof"), `#!/bin/bash
+if [[ -e "${h}/ctl/lsof_listener" ]]; then cat "${h}/ctl/lsof_listener"; fi
+exit 0
+`);
   exe(join(bin, "chown"), "#!/bin/bash\nexit 0\n");
   exe(join(bin, "install"), `#!/bin/bash
 mode=644

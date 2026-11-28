@@ -18,8 +18,11 @@
 #    (pf itself stays as it is) and moves the four daemon plists out of
 #    /Library/LaunchDaemons into backup/daemons-<stamp>/ (nothing starts at boot).
 # 4. Puts the LaunchAgent plists from backup/launchagents/ back into the
-#    owner's ~/Library/LaunchAgents and bootstraps them into gui/<uid>. Then,
-#    unless --no-migrate, applies any pending migrations of the deploy
+#    owner's ~/Library/LaunchAgents and bootstraps them into gui/<uid>, even
+#    when another process still holds port 28810 or 28811 (checked at the end
+#    of step 3): the script then fails right after the bootstrap, naming the
+#    pid, without migrations or a health check. Otherwise, unless
+#    --no-migrate, it applies any pending migrations of the deploy
 #    checkout (the agents run its current code, as install.sh would) to the
 #    SHARED demo database as the owner: a write to the shared cluster. A
 #    failing migration is reported as a warning and never keeps the agents
@@ -94,7 +97,10 @@ for label in "$ISO_WEB_LABEL" "$ISO_API_LABEL" "$ISO_PG_LABEL" "$ISO_PF_LABEL"; 
     iso_log "moved $label.plist to $DAEMON_BACKUP"
   fi
 done
-iso_wait_ports_free "$ISO_API_PORT" "$ISO_WEB_PORT" || iso_die "the demo ports are still taken"
+# Checked before the agents start (afterwards they hold the ports themselves). A
+# busy port is reported only after step 4: the agents always come back first.
+PORTS_FREE=1
+iso_wait_ports_free "$ISO_API_PORT" "$ISO_WEB_PORT" || PORTS_FREE=0
 
 # ---------- 4. LaunchAgents back ----------
 mkdir -p "$AGENTS_DIR"
@@ -112,6 +118,9 @@ for label in "${ISO_AGENT_LABELS[@]}"; do
     iso_log "could not bootstrap $label into $OWNER_DOMAIN (is $OWNER logged in?); it starts at the next login"
   fi
 done
+if (( PORTS_FREE == 0 )); then
+  iso_die "LaunchAgents restored and bootstrapped, but the demo ports were still taken by another process before they started (pid above); no migrations, no health check; stop that process, then re-run this script"
+fi
 # The agents run the deploy checkout (the api agent's WorkingDirectory is <checkout>/server).
 migrate_shared() {
   local checkout

@@ -117,6 +117,34 @@ describe("install-isolated.sh recovery before the old services are stopped", { s
   });
 });
 
+describe("install-isolated.sh first-install recovery after the LaunchAgents are stopped", { skip }, () => {
+  test("demo ports still taken at step 6: the LaunchAgents are restored and bootstrapped before the rollback fails", async () => {
+    const hx = await makeHarness();
+    try {
+      hx.set("pg_ready");
+      hx.set("lsof_listener", "4242\n");
+      const result = await hx.run(INSTALL, [hx.checkout, "--skip-build"]);
+      assert.equal(result.status, 1, result.stdout + result.stderr);
+      assert.match(result.stderr, /install-isolated: error: the demo ports are still taken by another process/);
+      assert.match(result.stdout, /rollback-isolated: port \d+ is still in use \(pid 4242/);
+      assert.match(result.stderr, /rollback-isolated: error: LaunchAgents restored and bootstrapped, but the demo ports were still taken/);
+      assert.doesNotMatch(result.stdout, /rollback-isolated: done/);
+      const calls = hx.lines("launchctl.log");
+      for (const label of [LABELS.api, LABELS.web]) {
+        const plist = hx.file(`home/Library/LaunchAgents/${label}.plist`);
+        const stoppedAt = calls.indexOf(`bootout gui/${hx.uid}/${label}`);
+        const bootstrappedAt = calls.lastIndexOf(`bootstrap gui/${hx.uid} ${plist}`);
+        assert.ok(stoppedAt >= 0, `step 6 booted ${label} out`);
+        assert.ok(bootstrappedAt > stoppedAt, `the recovery bootstrapped ${label} again`);
+        assert.equal(hx.read(`home/Library/LaunchAgents/${label}.plist`), hx.read(`prefix/backup/launchagents/${label}.plist`), `${label}.plist is back`);
+        assert.ok(hx.loaded(`gui/${hx.uid}/${label}`), `${label} is loaded`);
+      }
+    } finally {
+      hx.remove();
+    }
+  });
+});
+
 // Answers deploy_health_check like a healthy public demo.
 function fakeDemo(port) {
   const routes = {
