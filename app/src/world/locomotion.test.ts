@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   IDLE_ENTER_SPEED, IDLE_EXIT_SPEED, MAX_GROUND_SPEED, MAX_PLAYBACK_RATE, MIN_PLAYBACK_RATE, RUN_ENTER_SPEED, RUN_EXIT_SPEED,
-  RUN_CLIP_SPEED, RUN_SPEED, TURN_MAX_RATE, WALK_CLIP_SPEED, WALK_MAX_PLAYBACK_RATE, WALK_SPEED, advanceGaitPhase, clipRates, gaitCycleRate, clipWeights, createLocomotion, nextState, stepLocomotion, turnToward,
+  MAX_SMOOTH_STEP_S, RUN_CLIP_SPEED, RUN_SPEED, TURN_MAX_RATE, WALK_CLIP_SPEED, WALK_MAX_PLAYBACK_RATE, WALK_SPEED, advanceGaitPhase, clipRates, gaitCycleRate, clipWeights, createLocomotion, nextState, stepLocomotion, turnToward,
   type Locomotion, type LocomotionSample,
 } from "./locomotion.ts";
 import { RUN_MULTIPLIER, WALK_SPEED as CT1_WALK_SPEED, groundSpeed } from "../input/movement.ts";
@@ -141,6 +141,31 @@ test("a teleport (door transition) reads as idle, never a one-frame run burst", 
   assert.equal(jumped.speed, 0);
   assert.equal(jumped.state, "idle");
   assert.equal(jumped.heading, walking.heading, "a teleport does not spin the avatar");
+});
+
+test("a sample after a long gap re-syncs: the spawn after a stale first sample never walks or turns the avatar", () => {
+  // The local player mounts on playerState's initial sample (0, 0, tMs 0) and the next one is the
+  // street spawn seconds later: 19 m over ~5 s once read as a 3.8 m/s walk that turned the avatar
+  // toward +x, to face the camera on arrival.
+  const spawnHeading = -Math.PI / 2;
+  const mounted = stepLocomotion(createLocomotion(spawnHeading), { x: 0, z: 0, tMs: 0 });
+  const arrived = stepLocomotion(mounted, { x: 19, z: 0.6, tMs: 5000 });
+  assert.equal(arrived.speed, 0);
+  assert.equal(arrived.state, "idle");
+  assert.equal(arrived.heading, spawnHeading, "the spawn heading holds");
+  assert.equal(arrived.targetHeading, spawnHeading);
+  assert.deepEqual(arrived.last, { x: 19, z: 0.6, tMs: 5000 }, "later steps are measured from the new sample");
+  const walking = drive(arrived, WALK_SPEED, 30, { x: -1, z: 0 });
+  assert.equal(walking.state, "walk", "walking afterwards works as before");
+});
+
+test("a stalled tab (gap beyond MAX_SMOOTH_STEP_S) also re-syncs instead of reading the gap as one step", () => {
+  const walking = drive(started(), WALK_SPEED, 30);
+  const last = walking.last as LocomotionSample;
+  const resumed = stepLocomotion(walking, { x: last.x + 0.5, z: last.z + 3, tMs: last.tMs + (MAX_SMOOTH_STEP_S * 1000 + 50) });
+  assert.equal(resumed.speed, walking.speed, "speed carries over the gap unchanged");
+  assert.equal(resumed.heading, walking.heading);
+  assert.equal(resumed.state, walking.state);
 });
 
 test("ignores stale or invalid samples and never mutates its input", () => {

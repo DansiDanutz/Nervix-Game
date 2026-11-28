@@ -42,7 +42,7 @@ export const TURN_SMOOTHING_RATE = 12;
 export const TURN_MAX_RATE = 9;
 /** Smallest step (m) that defines a travel direction; below it the heading holds. */
 export const HEADING_MIN_STEP = 0.002;
-/** Longest step (s) the smoothing integrates, so a stalled tab never overshoots. */
+/** Longest step (s) the smoothing integrates; a longer gap between samples re-syncs instead. */
 export const MAX_SMOOTH_STEP_S = 0.25;
 
 /** Ground speed the K1 clips were authored at (kits/k1/manifest.json clips[].speed_mps). */
@@ -183,6 +183,9 @@ export function stepLocomotion(prev: Locomotion, sample: LocomotionSample): Loco
   if (!last) return build(prev.state, prev.speed, prev.heading, prev.targetHeading, frozen);
   const dtS = (sample.tMs - last.tMs) / MS_PER_S;
   if (dtS <= 0) return prev;
+  // A long gap (the first sample after mount, a stalled tab) says nothing about the motion between
+  // its ends: re-sync from the new sample, keeping the current speed and facing.
+  if (dtS > MAX_SMOOTH_STEP_S) return build(prev.state, prev.speed, prev.heading, prev.targetHeading, frozen);
   const dx = sample.x - last.x;
   const dz = sample.z - last.z;
   const moved = Math.hypot(dx, dz);
