@@ -42,7 +42,12 @@ function fakeStore(rows = []) {
     async ensureUser(id) { users.set(id, { id, email: `${id}@demo.nervix.invalid`, role: "player" }); },
     async createCode(record) { codes.push({ id: codes.length + 1, ...record, consumedAt: null }); },
     async latestCode(email) { return [...codes].reverse().find((c) => c.email === email) ?? null; },
-    async consumeCode(id) { codes[id - 1].consumedAt = new Date().toISOString(); },
+    async consumeCode(id, { codeHash, maxAttempts }) {
+      const code = codes[id - 1];
+      if (code.consumedAt || (code.failedAttempts ?? 0) >= maxAttempts || code.codeHash !== codeHash) return false;
+      code.consumedAt = new Date().toISOString();
+      return true;
+    },
     async recordFailedCode(id, maxAttempts) {
       const code = codes[id - 1];
       code.failedAttempts = (code.failedAttempts ?? 0) + 1;

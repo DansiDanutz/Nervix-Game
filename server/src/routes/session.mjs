@@ -25,7 +25,7 @@
 
 import { createHash, randomBytes } from "node:crypto";
 import { verificationEmail } from "../email.mjs";
-import { newCodeRecord, verifyCode, normalizeEmail, isValidEmail, MAX_CODE_ATTEMPTS } from "../auth.mjs";
+import { newCodeRecord, verifyCode, normalizeEmail, isValidEmail, hashCode, MAX_CODE_ATTEMPTS } from "../auth.mjs";
 import { cookie } from "./http.mjs";
 import { resolveUser } from "./guards.mjs";
 import { validateDisplayName } from "../display-name.mjs";
@@ -181,11 +181,19 @@ export function createSessionRoutes(ctx) {
       if (!db.store) return { error: "identity_requires_database" };
       if (publicDemo && !isPublicAccount(await db.store.findUserByEmail(email))) return { error: "no_such_user" };
       const record = await db.store.latestCode(email);
-      const check = verifyCode({ record, code: String(body.code ?? "") });
-      // Counted in the code's row, so restarts and parallel guesses share one budget.
+      const code = String(body.code ?? "");
+      const check = verifyCode({ record, code });
+      // Counted in the code's row, so restarts share one budget.
       if (check.reason === "mismatch") await db.store.recordFailedCode(record.id, MAX_CODE_ATTEMPTS);
       if (!check.ok) return { error: check.reason };
-      await db.store.consumeCode(record.id);
+      // The check above read the row before any parallel guess counted; the
+      // consume re-checks budget, use and hash atomically (R2), so a correct
+      // guess that lost the race to the last allowed miss fails here.
+      const consumed = await db.store.consumeCode(record.id, { codeHash: hashCode(code), maxAttempts: MAX_CODE_ATTEMPTS });
+      if (!consumed) {
+        const attempts = await db.store.recordFailedCode(record.id, MAX_CODE_ATTEMPTS);
+        return { error: attempts >= MAX_CODE_ATTEMPTS ? "too_many_attempts" : "already_used" };
+      }
       const user = await db.store.findUserByEmail(email);
       if (!user) return { error: "no_such_user" };
       await db.store.markVerified(user.id);

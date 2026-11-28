@@ -35,8 +35,19 @@ export const sessionMethods = Object.freeze({
     return rows[0]?.failed_attempts ?? maxAttempts;
   },
 
-  async consumeCode(id) {
-    await this.pool.query("UPDATE verification_codes SET consumed_at = now() WHERE id = $1", [id]);
+  /**
+   * Consumes the code only if it is still unused, under the attempt budget and
+   * matches, in one statement (R2): a guess that read a stale failed_attempts
+   * cannot sign in after the budget was spent. Returns whether it was consumed.
+   */
+  async consumeCode(id, { codeHash, maxAttempts }) {
+    const { rowCount } = await this.pool.query(
+      `UPDATE verification_codes SET consumed_at = now()
+        WHERE id = $1 AND consumed_at IS NULL AND failed_attempts < $2 AND code_hash = $3
+        RETURNING id`,
+      [id, maxAttempts, codeHash],
+    );
+    return rowCount === 1;
   },
 
   async createSession(userId, expiresAt) {
