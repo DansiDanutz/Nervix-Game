@@ -1,0 +1,90 @@
+;; Nervix World public demo: sandbox for the two node services (API and web).
+;;
+;;   sandbox-exec -f nervix-demo.sb \
+;;     -D RELEASES=/usr/local/nervix-demo/releases -D CURRENT=/usr/local/nervix-demo/current \
+;;     -D STATE=/usr/local/nervix-demo/state -D ENV_DIR=/usr/local/nervix-demo/env \
+;;     -D NODE_BIN=/opt/homebrew/Cellar/node/<v>/bin/node -D BREW=/opt/homebrew \
+;;     -D API_PORT=28810 -D WEB_PORT=28811 \
+;;     <NODE_BIN> ...
+;;
+;; Every path parameter must be a real path (no symlinks): the kernel checks
+;; resolved paths. Deny by default; the explicit denies at the end win over
+;; every allow above them (last matching rule wins).
+(version 1)
+(deny default)
+(import "system.sb")
+
+;; ---------- process ----------
+(allow process-exec (literal (param "NODE_BIN")))
+(allow process-info* (target self))
+(allow signal (target self))
+(allow sysctl-read)
+
+;; ---------- files: read ----------
+;; Path traversal (stat of parents) everywhere; contents only where listed.
+(allow file-read-metadata)
+(allow file-read*
+  (subpath (param "RELEASES"))
+  (literal (param "CURRENT"))
+  (subpath (param "ENV_DIR"))
+  ;; node and its Homebrew dylibs (opt/ links resolve into Cellar/).
+  (subpath (string-append (param "BREW") "/Cellar"))
+  (subpath (string-append (param "BREW") "/opt"))
+  ;; The CA bundle (SSL_CERT_FILE). Homebrew's etc/openssl@N is private to its
+  ;; owner, so the services get OPENSSL_CONF from the release; nothing else in etc/.
+  (subpath (string-append (param "BREW") "/etc/ca-certificates"))
+  (literal "/dev/null")
+  (literal "/dev/random")
+  (literal "/dev/urandom")
+  (literal "/private/etc/hosts")
+  (literal "/private/etc/resolv.conf")
+  (literal "/private/var/run/resolv.conf")
+  (literal "/private/etc/services")
+  (literal "/private/etc/protocols")
+  (subpath "/private/etc/ssl")
+  (literal "/private/etc/localtime")
+  (subpath "/private/var/db/timezone")
+  (subpath "/usr/share/zoneinfo"))
+
+;; ---------- files: write (own state only) ----------
+(allow file-read* file-write* (subpath (param "STATE")))
+(allow file-write-data (literal "/dev/null"))
+
+;; ---------- network ----------
+;; Listen on loopback, on the demo ports only.
+(allow network-bind network-inbound
+  (local ip (string-append "localhost:" (param "API_PORT")))
+  (local ip (string-append "localhost:" (param "WEB_PORT"))))
+;; The web server proxies to the API; the API talks to its own Postgres socket.
+(allow network-outbound
+  (remote ip (string-append "localhost:" (param "API_PORT")))
+  (remote unix-socket (subpath (string-append (param "STATE") "/pgsock"))))
+;; No other outbound network: no 443, no DNS. "*:443" would also match this
+;; host's own tailnet and LAN addresses, where Tailscale serve proxies to
+;; loopback services, and tailnet peers. Email (Resend) and NervixPay are off
+;; in the public demo; enabling them needs an egress proxy on a unix socket in
+;; STATE that allowlists their hostnames (SBPL cannot filter by address range).
+(allow mach-lookup
+  (global-name "com.apple.system.opendirectoryd.libinfo")
+  (global-name "com.apple.system.notification_center"))
+
+;; ---------- explicit denies (they win: last match) ----------
+(deny file-read* file-write*
+  (subpath "/Users")
+  (subpath "/Volumes")
+  (subpath (string-append (param "BREW") "/var")))
+;; file-read* does not override the unfiltered file-read-metadata allow above:
+;; without this, stat() and existsSync() still see sizes, owners and mtimes there.
+(deny file-read-metadata file-test-existence
+  (subpath "/Users")
+  (subpath "/Volumes")
+  (subpath (string-append (param "BREW") "/var")))
+;; The shared Homebrew Postgres cluster (trust auth): neither its socket nor its port.
+(deny network-outbound
+  (remote ip "localhost:5432")
+  (remote unix-socket (path-literal "/private/tmp/.s.PGSQL.5432"))
+  (remote unix-socket (path-literal "/tmp/.s.PGSQL.5432")))
+(deny file-read* file-write*
+  (literal "/private/tmp/.s.PGSQL.5432")
+  (literal "/private/tmp/.s.PGSQL.5432.lock"))
+(deny process-fork)

@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Nervix World isolated demo Postgres (own cluster: no TCP, unix socket in @STATE@/pgsock; sandboxed, user @DEMO_USER@). Rendered by scripts/deploy/isolated/install-isolated.sh into /Library/LaunchDaemons; no secrets belong here. -->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.nervix.world.demo-pg</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/usr/bin/sandbox-exec</string>
+    <string>-f</string>
+    <string>@CURRENT@/nervix-demo-pg.sb</string>
+    <string>-D</string>
+    <string>STATE=@STATE@</string>
+    <string>-D</string>
+    <string>PG_BIN=@PG_BIN@</string>
+    <string>-D</string>
+    <string>BREW=@BREW@</string>
+    <string>@PG_BIN@</string>
+    <string>-D</string>
+    <string>@STATE@/pgdata</string>
+  </array>
+  <key>WorkingDirectory</key>
+  <string>@STATE@</string>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>LC_ALL</key>
+    <string>en_US.UTF-8</string>
+    <key>LANG</key>
+    <string>en_US.UTF-8</string>
+  </dict>
+  <key>ExitTimeOut</key>
+  <integer>60</integer>
+  <key>UserName</key>
+  <string>@DEMO_USER@</string>
+  <key>GroupName</key>
+  <string>@DEMO_GROUP@</string>
+  <key>Umask</key>
+  <integer>63</integer>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>KeepAlive</key>
+  <true/>
+  <key>ThrottleInterval</key>
+  <integer>10</integer>
+  <key>StandardOutPath</key>
+  <string>@STATE@/logs/pg.log</string>
+  <key>StandardErrorPath</key>
+  <string>@STATE@/logs/pg.err.log</string>
+</dict>
+</plist>
