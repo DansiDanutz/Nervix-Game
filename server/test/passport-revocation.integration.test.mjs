@@ -77,3 +77,16 @@ it("a merchant an admin verified before its passport keeps that verification whe
   assert.equal(await merchantVerified(m), true, "only the verification the passport gave is removed");
   await publishDenied(m, "passport_required");
 });
+
+it("choosing another eligible offer through the route revokes an approved passport and publishing stops", async () => {
+  const m = await newMerchant("revoffer", [
+    { id: "off_revoffer_1", price: 500, description: "Real" },
+    { id: "off_revoffer_2", price: 900, description: "Also real" },
+  ]);
+  await completePassport(m);
+  assert.equal((await approve(m)).status, 200);
+  await h.publishAs(m);
+  const swapped = await call("POST", passportPath(m, "offer"), m.key, { listingId: "off_revoffer_2" });
+  assert.deepEqual([swapped.status, swapped.body.passport.status, swapped.body.passport.parts.offer], [200, "revoked", true]);
+  await assertNoLongerVerified(m, "owner_edit");
+});

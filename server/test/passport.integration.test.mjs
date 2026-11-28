@@ -54,6 +54,13 @@ it("publish needs an active merchant membership on top of the approved passport 
   await publishAs(m);
   await h.pool.query("UPDATE entitlements SET ends_at = now() - interval '1 hour', starts_at = now() - interval '31 days' WHERE user_id = $1", [m.owner]);
   await publishDenied(m, "insufficient_level");
+  // A lapse keeps the passport: renewing reopens publishing with no new approval.
+  assert.equal((await h.passportRow(m)).status, "approved");
+  assert.equal(await merchantVerified(m), true);
+  await h.pool.query(`INSERT INTO entitlements (user_id, kind, starts_at, ends_at, source, is_test)
+    VALUES ($1, 'merchant_membership', now(), now() + interval '30 days', 'admin_grant', true)`, [m.owner]);
+  const renewed = await publishAs(m);
+  assert.equal(renewed.passport.status, "approved");
 });
 
 it("publish 403 without an approved passport, even for a verified merchant", async () => {
