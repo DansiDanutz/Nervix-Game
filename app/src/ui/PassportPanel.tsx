@@ -3,7 +3,8 @@ import { call } from "../net/api/http";
 import { passportEndpoints, type OwnerPassport, type PartKind } from "../net/api/passport";
 import { useEscapeLayer } from "../input/useEscapeLayer";
 import {
-  EDIT_AFTER_APPROVAL_WARNING, STEPS, canRunCheck, editNeedsConfirm, offerPriceLabel, offerReasonText, overallView, refusalMessage, stepView,
+  EDIT_AFTER_APPROVAL_WARNING, STEPS, canRunCheck, editNeedsConfirm, loadErrorView, offerPriceLabel, offerReasonText, overallView, refusalMessage,
+  stepView, type LoadErrorView,
 } from "./passportModel";
 import { WebsiteProof } from "./WebsiteProof";
 import "./PassportPanel.css";
@@ -11,7 +12,7 @@ import "./PassportPanel.css";
 const passports = passportEndpoints(call);
 const TITLE_ID = "passport-title";
 
-type Load = { state: "loading" } | { state: "ready"; owner: OwnerPassport } | { state: "error"; error: string };
+type Load = { state: "loading" } | { state: "ready"; owner: OwnerPassport } | { state: "error"; error: LoadErrorView };
 type Action = (merchantId: string) => Promise<OwnerPassport>;
 
 /** Asked before a part edit that would revoke an approved passport. */
@@ -114,7 +115,7 @@ function OfferForm({ owner, busy, onChoose }: { owner: OwnerPassport; busy: bool
  * lookup, the website proof, the offer) and decides the overall status. A
  * labelled dialog: focus moves in on open, Esc closes.
  */
-export function PassportPanel({ onClose }: { onClose: () => void }) {
+export function PassportPanel({ onClose, onOpenMembership }: { onClose: () => void; onOpenMembership: () => void }) {
   const [load, setLoad] = useState<Load>({ state: "loading" });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -129,7 +130,7 @@ export function PassportPanel({ onClose }: { onClose: () => void }) {
     let live = true;
     passports.myPassport()
       .then((owner) => live && setLoad({ state: "ready", owner }))
-      .catch((e) => live && setLoad({ state: "error", error: refusalMessage(e) }));
+      .catch((e) => live && setLoad({ state: "error", error: loadErrorView(e) }));
     return () => { live = false; };
   }, [load.state]);
 
@@ -164,8 +165,9 @@ export function PassportPanel({ onClose }: { onClose: () => void }) {
       {load.state === "loading" && <p className="panel__hint">Loading your passport…</p>}
       {load.state === "error" && (
         <>
-          <p className="panel__error" role="alert" data-testid="passport-load-error">{load.error}</p>
-          <button type="button" onClick={() => setLoad({ state: "loading" })}>Retry</button>
+          <p className="panel__error" role="alert" data-testid="passport-load-error">{load.error.message}</p>
+          {load.error.retry && <button type="button" onClick={() => setLoad({ state: "loading" })}>Retry</button>}
+          {load.error.membership && <button type="button" onClick={onOpenMembership}>Open Membership</button>}
         </>
       )}
       {owner && overall && (

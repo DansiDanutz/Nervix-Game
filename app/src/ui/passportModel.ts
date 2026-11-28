@@ -164,7 +164,7 @@ export const canRunCheck = (p: Passport) =>
 
 const REFUSALS: Readonly<Record<string, string>> = Object.freeze({
   unauthorized: "Sign in first.",
-  insufficient_level: "A merchant membership is needed to build a passport.",
+  insufficient_level: "Your account cannot build yet: a merchant membership and a finished profile are needed to start a passport.",
   not_merchant: "You have no merchant record yet.",
   cross_owner: "That merchant record is not yours.",
   suspended: "Your merchant record is suspended.",
@@ -193,6 +193,26 @@ export function refusalMessage(error: unknown): string {
   const code = codeOf(error);
   if (code && REFUSALS[code]) return REFUSALS[code];
   return error instanceof Error ? error.message : "Something went wrong.";
+}
+
+export interface LoadErrorView {
+  readonly message: string;
+  /** Retrying can help (a network or server error), unlike a refusal that stays true. */
+  readonly retry: boolean;
+  /** Point the player to the membership panel. */
+  readonly membership: boolean;
+}
+
+const NEEDS_MEMBERSHIP = Object.freeze(["not_merchant", "insufficient_level"]);
+
+/** What the panel shows when the passport cannot load: a next step for a player who is no merchant yet. */
+export function loadErrorView(error: unknown): LoadErrorView {
+  const code = codeOf(error);
+  if (code === "not_merchant") {
+    return Object.freeze({ message: "Become a merchant member to start a passport. Your merchant record is made when you set up your house.", retry: false, membership: true });
+  }
+  if (code && NEEDS_MEMBERSHIP.includes(code)) return Object.freeze({ message: refusalMessage(error), retry: false, membership: true });
+  return Object.freeze({ message: refusalMessage(error), retry: true, membership: false });
 }
 
 /** The admin's reject reason, checked before sending (the server checks it again). */

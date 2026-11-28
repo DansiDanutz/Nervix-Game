@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import type { OwnerPassport, Passport, PassportCheck } from "../net/api/passport.ts";
 import {
-  DNS_DELAY_HINT, EDIT_AFTER_APPROVAL_WARNING, STEPS, dnsHostShort, canRunCheck, editNeedsConfirm, isStaleReview, offerPriceLabel, overallView, refusalMessage, rejectReasonError, stepView, websiteFailureText,
+  DNS_DELAY_HINT, loadErrorView, EDIT_AFTER_APPROVAL_WARNING, STEPS, dnsHostShort, canRunCheck, editNeedsConfirm, isStaleReview, offerPriceLabel, overallView, refusalMessage, rejectReasonError, stepView, websiteFailureText,
 } from "./passportModel.ts";
 
 const BASE: Passport = Object.freeze({
@@ -132,4 +132,15 @@ test("the DNS host as most providers want it: the part before the domain, which 
   assert.equal(dnsHostShort("_nervix.a.b.example.com"), "_nervix.a.b");
   assert.equal(dnsHostShort("weird"), "weird");
   assert.match(DNS_DELAY_HINT, /up to an hour/);
+});
+
+test("a load that cannot succeed by retrying offers the next step instead of Retry", () => {
+  const none = loadErrorView(coded("not_merchant"));
+  assert.deepEqual([none.retry, none.membership], [false, true]);
+  assert.match(none.message, /Become a merchant member to start a passport/);
+  const level = loadErrorView(coded("insufficient_level"));
+  assert.deepEqual([level.retry, level.membership], [false, true]);
+  assert.match(level.message, /merchant membership and a finished profile/);
+  const flaky = loadErrorView(new Error("network down"));
+  assert.deepEqual([flaky.retry, flaky.membership, flaky.message], [true, false, "network down"]);
 });

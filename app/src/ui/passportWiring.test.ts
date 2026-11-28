@@ -13,7 +13,9 @@ test("the passport panel and the admin queue are registered side panels that nev
   assert.match(side, /import \{ passportPanel, passportQueuePanel \} from "\.\/passportPanel"/);
   assert.match(side, /membershipPanel, passportPanel, passportQueuePanel\]/);
   const feature = read("features", "passportPanel.tsx");
-  assert.match(feature, /isOpen\(PASSPORT_PANEL_ID\) && <PassportPanel/);
+  assert.match(feature, /isOpen\(PASSPORT_PANEL_ID\) && \(?\s*<PassportPanel/);
+  assert.match(feature, /onOpenMembership=\{\(\) => \{ setOpen\(PASSPORT_PANEL_ID, false\); setOpen\(MEMBERSHIP_PANEL_ID, true\); \}\}/,
+    "a player with no merchant record is pointed to Membership, only on a click");
   assert.match(feature, /isOpen\(PASSPORT_QUEUE_ID\) && <PassportQueue/);
   assert.match(feature, /session\?\.role === "admin"/, "the queue button is shown to admins only (the server still checks)");
   assert.doesNotMatch(feature, /useEffect\([^)]*setOpen\(PASSPORT/, "no effect opens a panel");

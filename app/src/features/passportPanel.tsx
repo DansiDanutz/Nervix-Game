@@ -3,6 +3,7 @@ import { useEffect, useRef } from "react";
 import { PassportPanel } from "../ui/PassportPanel";
 import { PassportQueue } from "../ui/PassportQueue";
 import type { PanelFeature } from "./panelContext";
+import { MEMBERSHIP_PANEL_ID } from "./membershipPanel";
 
 export const PASSPORT_PANEL_ID = "passport";
 export const PASSPORT_QUEUE_ID = "passport-queue";
@@ -25,7 +26,10 @@ export const passportPanel: PanelFeature = {
   render: ({ isOpen, setOpen, session }) => session && (
     <>
       <OpenButton open={isOpen(PASSPORT_PANEL_ID)} label="Business passport" onOpen={() => setOpen(PASSPORT_PANEL_ID, true)} />
-      {isOpen(PASSPORT_PANEL_ID) && <PassportPanel onClose={() => setOpen(PASSPORT_PANEL_ID, false)} />}
+      {isOpen(PASSPORT_PANEL_ID) && (
+        <PassportPanel onClose={() => setOpen(PASSPORT_PANEL_ID, false)}
+          onOpenMembership={() => { setOpen(PASSPORT_PANEL_ID, false); setOpen(MEMBERSHIP_PANEL_ID, true); }} />
+      )}
     </>
   ),
 };
