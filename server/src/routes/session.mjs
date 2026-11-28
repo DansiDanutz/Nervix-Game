@@ -8,6 +8,10 @@
  * all three auth routes are rate limited per client and, for verify, per email
  * (valid emails only). A request the proxy did not attribute to a client fails
  * closed (503 client_unattributed).
+ *
+ * Outside the public demo, POST /session takes a body userId only in a test
+ * run (ctx.testMode, NODE_ENV=test); otherwise it is refused (400
+ * user_id_not_allowed) before any user row is written (M1, T3).
  */
 
 import { createHash, randomBytes } from "node:crypto";
@@ -36,6 +40,14 @@ export const AUTH_RATES = Object.freeze({
   verify: Object.freeze({ burst: 10, perSecond: 2 * PER_MINUTE }),
   verifyPerEmail: Object.freeze({ burst: 5, perSecond: PER_MINUTE / 2 }),
 });
+
+/** A client tried to choose its own user id outside a test run; the dispatcher answers 400. */
+export class UserIdNotAllowedError extends Error {
+  constructor() {
+    super("a session's user id is chosen by the server");
+    this.name = "user_id_not_allowed";
+  }
+}
 
 /** The name stored when none is given or the given one fails the policy (C9); never the email's local part. */
 export const NEUTRAL_DISPLAY_NAME = "Traveler";
@@ -76,7 +88,7 @@ async function createPublicAccount(store, email, displayName) {
 }
 
 export function createSessionRoutes(ctx) {
-  const { db, publicDemo = false } = ctx;
+  const { db, publicDemo = false, testMode = false } = ctx;
   const limits = publicDemo ? createAuthLimits(ctx.clock?.now ?? Date.now) : null;
 
   /**
@@ -107,6 +119,7 @@ export function createSessionRoutes(ctx) {
         if (user) return { userId: user.id, displayName: user.displayName, role: "player", demo: true };
         return { userId: `guest_${randomBytes(GUEST_ID_BYTES).toString("hex")}`, displayName: storableName(body.displayName), role: "player", demo: true };
       }
+      if (body.userId !== undefined && !testMode) throw new UserIdNotAllowedError();
       const session = {
         userId: body.userId ?? `demo_${Math.random().toString(36).slice(2, 10)}`,
         displayName: storableName(body.displayName),
