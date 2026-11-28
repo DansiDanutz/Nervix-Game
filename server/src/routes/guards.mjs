@@ -4,6 +4,8 @@ import { resolveLevel, AccessError } from "../entitlement.mjs";
 import { authorizeMerchantEdit, authorizePublish } from "../house-authority.mjs";
 import { resolveMembership, ignoresTestRows } from "../membership.mjs";
 import { isFixtureSessionId } from "../public-demo.mjs";
+import { offerQualifies } from "../passport-checks.mjs";
+import { passportDepsOf } from "./passport-context.mjs";
 import { cookie } from "./http.mjs";
 
 /**
@@ -67,8 +69,8 @@ export async function requireAdmin(ctx, params) {
 /**
  * Everything authorizePublish decides on, from trusted records only: the
  * session user and level, the house, the caller's merchant bound to it, the
- * user's membership (preloaded rows; demo and test rows ignored in live mode)
- * and that merchant's Business Passport.
+ * user's membership (preloaded rows; demo and test rows ignored in live mode),
+ * that merchant's Business Passport and its offer listing's verdict now.
  */
 export async function publishContext(ctx, params, propertyId) {
   const edit = await houseEditContext(ctx, params, propertyId);
@@ -76,7 +78,11 @@ export async function publishContext(ctx, params, propertyId) {
   const now = ctx.clock?.now ?? Date.now;
   const membership = resolveMembership(edit.user?.memberships ?? [], { now: now(), ignoreTest: ignoresTestRows(env) });
   const passport = edit.merchant ? await ctx.db.store.getPassport(edit.merchant.id) : null;
-  return { ...edit, membership, passport };
+  // The offer is re-validated from the listing row now: the stored part may predate an edit or a removal.
+  const offer = passport?.offerListingId
+    ? offerQualifies(await ctx.db.store.getMerchantOffer(edit.merchant.id, passport.offerListingId), passportDepsOf(ctx).config)
+    : null;
+  return { ...edit, membership, passport, offer };
 }
 
 /**

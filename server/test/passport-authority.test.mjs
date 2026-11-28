@@ -18,7 +18,8 @@ const member = Object.freeze({ build: true, status: "active" });
 const approved = Object.freeze({ merchantId: "mer_a", status: "approved" });
 
 const denial = (fn, code) => assert.throws(fn, (e) => e.code === code, `expected ${code}`);
-const publish = (over = {}) => authorizePublish({ user: owner, level: LEVELS.BUILD, merchant, house, membership: member, passport: approved, ...over });
+const liveOffer = Object.freeze({ ok: true });
+const publish = (over = {}) => authorizePublish({ user: owner, level: LEVELS.BUILD, merchant, house, membership: member, passport: approved, offer: liveOffer, ...over });
 
 test("the owner reads their passport whatever their standing; nobody else does", () => {
   assert.equal(authorizePassportRead({ user: owner, merchant: { ...merchant, suspended: true, verified: false } }), true);
@@ -47,6 +48,12 @@ test("publish 403 without an approved passport (T22)", () => {
   denial(() => publish({ passport: null }), "passport_required");
   for (const status of ["incomplete", "ready", "rejected", "revoked"]) denial(() => publish({ passport: { ...approved, status } }), "passport_required");
   denial(() => publish({ passport: { ...approved, merchantId: "mer_other" } }), "passport_required");
+});
+
+test("publish re-validates the approved passport's offer live: a withdrawn or unknown offer verdict denies", () => {
+  denial(() => publish({ offer: { ok: false, detail: { reason: "inactive" } } }), "passport_required");
+  denial(() => publish({ offer: null }), "passport_required");
+  denial(() => publish({ offer: undefined }), "passport_required");
 });
 
 test("payment without verification or passport cannot publish (T7)", () => {

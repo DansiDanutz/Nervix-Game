@@ -143,6 +143,12 @@ export const passportMethods = Object.freeze({
     return rows.map((r) => Object.freeze({ kind: r.kind, result: r.result, detail: r.detail, at: iso(r.at) }));
   },
 
+  /** The merchants whose passport names this listing as its offer. */
+  async listPassportsByOffer(listingId) {
+    const { rows } = await this.pool.query("SELECT merchant_id FROM business_passports WHERE offer_listing_id = $1 ORDER BY merchant_id", [listingId]);
+    return rows.map((r) => r.merchant_id);
+  },
+
   /** Approved passports not checked since `before` (the re-check job). */
   async listPassportsDue(before, limit = LIST_MAX) {
     const { rows } = await this.pool.query(

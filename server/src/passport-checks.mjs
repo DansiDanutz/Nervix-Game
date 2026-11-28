@@ -14,7 +14,7 @@
  * `deps`: { store, accounts, website, config, now }.
  */
 
-import { applyChecks, approvePatch, statusAfterSuspension } from "./passport.mjs";
+import { applyChecks, approvePatch, editPatch, statusAfterSuspension } from "./passport.mjs";
 import { verifyWebsite } from "./passport-fetch.mjs";
 
 const HOUR_MS = 3_600_000;
@@ -97,4 +97,27 @@ export async function revokeForSuspension(merchantId, { store }, actorId) {
     if (status === current.status) return null;
     return { patch: { status }, audit: { actorId, action: "passport.revoke", detail: { from: current.status, to: status, cause: "suspension" } } };
   });
+}
+
+/**
+ * A listing edit: if this listing is a passport's offer and no longer
+ * qualifies, the offer part fails at once (approved -> revoked, ready ->
+ * incomplete) instead of waiting for the re-check. Returns the passports changed.
+ */
+export async function recheckOfferListing(listingId, { store, config }, actorId) {
+  const changed = [];
+  for (const merchantId of await store.listPassportsByOffer(listingId)) {
+    const verdict = offerQualifies(await store.getMerchantOffer(merchantId, listingId), config);
+    if (verdict.ok) continue;
+    changed.push(await store.savePassport(merchantId, (current) => {
+      if (current.offerListingId !== listingId || !current.offerCheckedAt) return null;
+      const patch = editPatch(current, { offerCheckedAt: null });
+      return {
+        patch,
+        checks: [{ kind: "offer", result: "fail", detail: verdict.detail }],
+        audit: { actorId, action: patch.status === "revoked" ? "passport.revoke" : "passport.check", detail: { from: current.status, to: patch.status, cause: "offer_withdrawn" } },
+      };
+    }));
+  }
+  return changed;
 }
