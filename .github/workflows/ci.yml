@@ -1,0 +1,109 @@
+# CI: app typecheck + unit tests, and the server suite against a real Postgres.
+#
+# The GPU E2E (app/e2e/*.spec.ts, Playwright) is NOT run here: it renders the
+# district with WebGL/WebGPU on a real GPU (PW_GL=metal on the Mac Studio) and
+# the hosted runners have none. Run it locally per AGENTS.md before merging.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    # An explicit shell makes GitHub run bash with -eo pipefail, so `| tee` keeps the test exit code.
+    shell: bash
+
+env:
+  # The versions SETUP.md records as verified.
+  NODE_VERSION: "26.13.0"
+  PNPM_VERSION: "10.32.1"
+
+jobs:
+  app:
+    name: App typecheck and unit tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: ${{ env.PNPM_VERSION }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+          cache-dependency-path: app/pnpm-lock.yaml
+      - name: Install
+        run: pnpm install --frozen-lockfile
+      - name: Typecheck
+        run: pnpm exec tsc --noEmit
+      - name: Unit tests
+        run: node --test --test-reporter=spec $(find src -name '*.test.ts') e2e/ports.test.ts e2e/helpers/*.test.mjs
+
+  server:
+    name: Server suite (Postgres 16)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: server
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          # Throwaway CI database server on the runner's loopback only: no password needed.
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      # test/helpers/db.mjs and the integration tests reach Postgres through
+      # PGHOST (default /tmp, the local socket); CI uses TCP to the service.
+      PGHOST: localhost
+      PGPORT: "5432"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: ${{ env.PNPM_VERSION }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+          cache-dependency-path: server/pnpm-lock.yaml
+      - name: Install
+        run: pnpm install --frozen-lockfile
+      - name: Postgres role for the runner user
+        # The tests connect as the OS user: psql/createdb by libpq's default and
+        # node-postgres by $USER (public-demo.integration passes only PATH, USER
+        # and HOME to its children). Make that a superuser role, as on a dev Mac.
+        run: |
+          runner_user="$(id -un)"
+          echo "USER=${runner_user}" >> "$GITHUB_ENV"
+          psql -U postgres -d postgres -v ON_ERROR_STOP=1 -c "CREATE ROLE \"${runner_user}\" LOGIN SUPERUSER"
+      - name: Postgres is reachable the way the tests check it
+        # Every integration test skips when pgAvailable() is false; fail here instead.
+        run: node --input-type=module -e 'import { pgAvailable, PG_HOST } from "./test/helpers/db.mjs"; if (!pgAvailable()) { console.error(`Postgres not reachable at PGHOST=${PG_HOST}`); process.exit(1); }'
+      - name: Server tests
+        env:
+          NO_COLOR: "1"
+        run: node --test --test-reporter=spec test/ | tee "$RUNNER_TEMP/server-tests.log"
+      - name: No test was skipped
+        # The integration tests skip silently without Postgres; in CI they must all run.
+        run: grep -qx 'ℹ skipped 0' "$RUNNER_TEMP/server-tests.log" || { echo "::error::server tests were skipped"; grep -E '^ℹ ' "$RUNNER_TEMP/server-tests.log"; exit 1; }
