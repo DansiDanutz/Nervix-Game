@@ -158,7 +158,7 @@ Add `--drop-db` to also drop `nervix_world_demo`. Logs are kept.
   (checkout, trial, cancel, the demo adapter) answers `403 demo_disabled`
   (`server/src/routes/public-demo-policy.mjs`), including the simulated demo
   payment events.
-- **No Business Passport.** Every passport route (`/merchants/:id/passport`
+- **No Business Passport.** Every passport route (`/me/passport`, `/merchants/:id/passport`
   and its parts, the admin queue, approve and reject) answers
   `403 demo_disabled`, reads included (`PUBLIC_DEMO_DISABLED` and
   `PUBLIC_DEMO_DISABLED_READS`), so no merchant is verified and no outbound
