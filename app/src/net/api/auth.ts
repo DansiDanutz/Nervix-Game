@@ -17,5 +17,6 @@ export const authEndpoints = (call: Call) => ({
     call<{ userId: string; devCode: string; verified: boolean }>("/auth/signup", { email, displayName }),
   authLogin: (email: string) => call<{ userId: string; devCode: string }>("/auth/login", { email }),
   authVerify: (email: string, code: string) => call<Session & { verified: boolean }>("/auth/verify", { email, code }),
-  session: (userId?: string) => call<Session>("/session", { userId }),
+  // The server chooses the session's user id (M1): a body userId is refused outside test runs.
+  session: () => call<Session>("/session", {}),
 });

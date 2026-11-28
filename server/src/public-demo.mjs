@@ -21,11 +21,12 @@ export const PUBLIC_DEMO_HOST = "127.0.0.1";
 export const PUBLIC_DEMO_PRESENCE = Object.freeze({ maxPerAddress: 8, joinDeadlineMs: 10_000 });
 
 const ON_VALUES = Object.freeze(["1", "true", "on"]);
-/** Variables that must be unset (or empty): paid providers, live payments and the test subscriber override. */
+/** Variables that must be unset (or empty): paid providers, live payments (incl. the payment endpoint) and the test subscriber override. */
 export const FORBIDDEN_ENV = Object.freeze([
   "NERVIX_WORLD_TEST_SUBSCRIBER",
   "NERVIXPAY_AGENT_TOKEN",
   "NERVIXPAY_WEBHOOK_SECRET",
+  "NERVIXPAY_BASE_URL",
   "AGENT_MODEL_KEY",
   "SPEECH_KEY",
   "RESEND_API_KEY",

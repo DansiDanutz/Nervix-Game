@@ -263,6 +263,16 @@ test("an upgrade from a disallowed Origin is refused", withPresence({ allowedOri
   assert.equal(await rejected(url, {}), "opened", "non-browser clients send no Origin and carry no ambient cookie");
 }));
 
+test("L3: an upgrade for an untrusted Host is refused (DNS rebinding), a trusted one opens", withPresence({ trustedHosts: ["127.0.0.1", "localhost"] }, async (url) => {
+  assert.equal(await rejected(url, { host: "rebind.attacker.test" }), 421);
+  assert.equal(await rejected(url, { host: "rebind.attacker.test", origin: "http://rebind.attacker.test" }), 421);
+  assert.equal(await rejected(url, {}), "opened");
+}));
+
+test("without a trusted-host list any Host may upgrade", withPresence({}, async (url) => {
+  assert.equal(await rejected(url, { host: "world.example" }), "opened");
+}));
+
 test("by default only same-host and loopback origins may open a socket", async () => {
   const { originAllowed } = await import("../src/presence.mjs");
   const req = (origin, host = "127.0.0.1:28797") => ({ headers: { origin, host } });

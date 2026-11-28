@@ -57,6 +57,15 @@ test("vite proxies /presence as a WebSocket to the same target as /api", () => {
   assert.equal(proxy["/presence"].target, proxy["/api"].target);
 });
 
+test("both vite proxies forward the client address (xfwd), so the API can refuse remote devCode sign-in", () => {
+  process.env.VITE_API_TARGET = "http://127.0.0.1:28797";
+  const resolved = typeof config === "function" ? config({ command: "serve", mode: "test" }) : config;
+  const proxy = (resolved as { server: { proxy: Record<string, { xfwd?: boolean; changeOrigin?: boolean }> } }).server.proxy;
+  for (const path of ["/api", "/presence"]) {
+    assert.equal(proxy[path].xfwd, true, path);
+  }
+});
+
 test("the dev server refuses to start without VITE_API_TARGET instead of using port 8787", () => {
   assert.throws(() => apiTarget({}, "serve"), /VITE_API_TARGET/);
   assert.equal(apiTarget({ VITE_API_TARGET: "http://127.0.0.1:28797" }, "serve"), "http://127.0.0.1:28797");

@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
 import { api, type QuestProgress, type Session } from "../net/api";
-import { loadSession } from "../net/session";
 
 export type ApiStatus = "connecting" | "connected" | "offline";
 
@@ -25,7 +24,7 @@ export function useWorldSession(onResume: () => void) {
     let alive = true;
     (async () => {
       try {
-        const s = await api.session(loadSession().userId);
+        const s = await api.session();
         if (!alive) return;
         setSession(s);
         // Only eligible builders reserve a property; visitors just explore.

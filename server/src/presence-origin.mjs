@@ -4,15 +4,40 @@
  */
 
 const LOOPBACK = new Set(["localhost", "127.0.0.1", "[::1]", "::1"]);
+const LOOPBACK_SOCKETS = new Set(["127.0.0.1", "::1", "::ffff:127.0.0.1"]);
+const HTTPS = "https";
 
 export const parseOrigins = (value) => (value ?? "").split(",").map((o) => o.trim()).filter(Boolean);
-const hostnameOf = (host) => (host ?? "").replace(/:\d+$/, "").toLowerCase();
+/** The lower-cased hostname of a Host header value, port removed ("[::1]:80" -> "[::1]"). */
+export const hostnameOf = (host) => (host ?? "").replace(/:\d+$/, "").toLowerCase();
 
 /**
- * May a page at `req.headers.origin` open a presence socket? No Origin means a
- * non-browser client, which carries no ambient cookie. Otherwise the origin
- * must be allowlisted, on the request's own host, or loopback talking to a
- * loopback host (the Vite dev proxy).
+ * The scheme the client used: the proxy's X-Forwarded-Proto, trusted only from
+ * a loopback socket (scripts/deploy/serve.mjs sets it), else plain http (this
+ * server speaks only http).
+ */
+function requestScheme(req) {
+  const fromProxy = LOOPBACK_SOCKETS.has(req.socket?.remoteAddress) && String(req.headers["x-forwarded-proto"] ?? "").toLowerCase() === HTTPS;
+  return fromProxy ? HTTPS : "http";
+}
+
+/** The request's own origin (scheme, Host and port, default ports normalized), or null when the Host is unusable. */
+function requestOrigin(req) {
+  const host = String(req.headers.host ?? "").trim();
+  if (!host || /[/?#@\\]/.test(host)) return null;
+  try {
+    return new URL(`${requestScheme(req)}://${host}`).origin;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * May a page at `req.headers.origin` open a presence socket (or send a cookie
+ * write)? No Origin means a non-browser client, which carries no ambient
+ * cookie. Otherwise the origin must be allowlisted, exactly the request's own
+ * origin (scheme, host and port: M4), or loopback talking to a loopback host
+ * on any port (the Vite dev proxy, which rewrites Host but not Origin).
  */
 export function originAllowed(req, allowedOrigins) {
   const origin = req.headers.origin;
@@ -26,6 +51,6 @@ export function originAllowed(req, allowedOrigins) {
   }
   const originHost = parsed.hostname.toLowerCase();
   const requestHost = hostnameOf(req.headers.host);
-  if (originHost === requestHost) return true;
-  return LOOPBACK.has(originHost) && LOOPBACK.has(requestHost);
+  if (LOOPBACK.has(originHost) && LOOPBACK.has(requestHost)) return true;
+  return parsed.origin === requestOrigin(req);
 }
