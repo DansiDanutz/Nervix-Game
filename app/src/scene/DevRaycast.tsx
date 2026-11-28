@@ -11,6 +11,9 @@ export function DevRaycast() {
     const dir = target.clone().sub(camera.position);
     const dist = dir.length();
     ray.set(camera.position, dir.normalize());
+    // Sprites (name chips, labels) throw from Sprite.raycast without a camera,
+    // and a throw here aborts every useFrame subscriber registered after this one.
+    ray.camera = camera;
     const hits = ray.intersectObjects(scene.children, true).filter((h) => h.object.visible);
     const first = hits[0];
     const project = (name: string) => {

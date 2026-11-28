@@ -224,6 +224,7 @@ export function ArrivalProbe({ fountain }: { fountain: PlazaLayout["fountain"] }
     const aim = v.set(fountain.x, fountain.topY * SIGHTLINE_AIM, fountain.z);
     const dir = aim.clone().sub(camera.position).normalize();
     ray.set(camera.position, dir);
+    ray.camera = camera; // Sprite.raycast throws without it
     const first = ray.intersectObjects(scene.children, true).find(seen);
 
     const state: ArrivalProbeState = {
