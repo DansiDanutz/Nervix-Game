@@ -1,0 +1,252 @@
+/**
+ * The root-only scripts, tested without root: create-user.sh against a fake
+ * directory service, layout.sh on a temp prefix owned by the test user,
+ * stage-release.sh on a fake checkout, root refusals, and shellcheck.
+ */
+
+import { after, before, describe, test } from "node:test";
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { userInfo } from "node:os";
+import { join } from "node:path";
+import { DEPLOY_DIR, ISO_DIR, RUNTIME_FILES } from "./helpers.mjs";
+
+const bash = (script, args = [], env = {}) => spawnSync("bash", [join(ISO_DIR, script), ...args], { encoding: "utf8", env: { ...process.env, ...env } });
+const mode = (path) => (statSync(path).mode & 0o777).toString(8);
+
+describe("create-user.sh (fake directory service)", () => {
+  let dir;
+  let tools;
+  let ds;
+
+  const writeState = (state) => {
+    writeFileSync(ds, JSON.stringify(state));
+    rmSync(`${ds}.log`, { force: true });
+  };
+  const log = () => (existsSync(`${ds}.log`) ? readFileSync(`${ds}.log`, "utf8").trim().split("\n").filter(Boolean) : []);
+  const run = (env = {}) => bash("create-user.sh", [], { NERVIX_ISO_FAKE_ROOT: "1", FAKE_DS: ds, ...tools, ...env });
+  const baseState = () => ({
+    users: { root: { UniqueID: "0" }, _taken: { UniqueID: "200" }, davidai: { UniqueID: "501" } },
+    groups: { wheel: { PrimaryGroupID: "0" }, _grp201: { PrimaryGroupID: "201" }, staff: { PrimaryGroupID: "20" } },
+    members: { staff: ["davidai"] },
+  });
+
+  before(() => {
+    dir = mkdtempSync("/private/tmp/nxiso-ds-");
+    ds = join(dir, "ds.json");
+    tools = {};
+    for (const tool of ["dscl", "sysadminctl", "dseditgroup"]) {
+      const path = join(dir, tool);
+      writeFileSync(path, `#!/bin/sh\nexec "${process.execPath}" "${join(ISO_DIR, "fake-dscl.mjs")}" ${tool} "$@"\n`);
+      chmodSync(path, 0o755);
+      tools[tool.toUpperCase()] = path;
+    }
+  });
+
+  after(() => rmSync(dir, { recursive: true, force: true }));
+
+  test("picks the first id in 200-400 free among users AND groups; dscl fallback when sysadminctl refuses", () => {
+    writeState(baseState());
+    const result = run({ FAKE_SYSADMINCTL: "refuse" });
+    assert.equal(result.status, 0, result.stderr);
+    const state = JSON.parse(readFileSync(ds, "utf8"));
+    assert.deepEqual(state.groups._nervixdemo, { PrimaryGroupID: "202", RealName: "Nervix World demo", Password: "*" });
+    assert.deepEqual(state.users._nervixdemo, {
+      UniqueID: "202", PrimaryGroupID: "202", UserShell: "/usr/bin/false", NFSHomeDirectory: "/var/empty",
+      RealName: "Nervix World demo", Password: "*", IsHidden: "1",
+    });
+    assert.match(result.stdout, /sysadminctl refused; creating with dscl/);
+    assert.ok(log().some((l) => l.startsWith("sysadminctl -addUser _nervixdemo") && l.includes("-roleAccount") && l.includes("-UID 202")));
+  });
+
+  test("a re-run changes nothing", () => {
+    rmSync(`${ds}.log`, { force: true });
+    const result = run();
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stdout, /_nervixdemo ok \(uid 202, gid 202, shell \/usr\/bin\/false, home \/var\/empty\)/);
+    assert.deepEqual(log(), []);
+  });
+
+  test("with sysadminctl -roleAccount: fixes its defaults and removes it from staff", () => {
+    writeState(baseState());
+    const result = run({ FAKE_SYSADMINCTL: "create" });
+    assert.equal(result.status, 0, result.stderr);
+    const state = JSON.parse(readFileSync(ds, "utf8"));
+    assert.equal(state.users._nervixdemo.UserShell, "/usr/bin/false");
+    assert.equal(state.users._nervixdemo.NFSHomeDirectory, "/var/empty");
+    assert.equal(state.users._nervixdemo.PrimaryGroupID, "202");
+    assert.deepEqual(state.members.staff, ["davidai"]);
+    assert.match(result.stdout, /created with sysadminctl -roleAccount/);
+  });
+
+  test("an existing but different account is reported, never modified", () => {
+    const state = baseState();
+    state.groups._nervixdemo = { PrimaryGroupID: "300" };
+    state.users._nervixdemo = { UniqueID: "300", PrimaryGroupID: "300", UserShell: "/bin/zsh", NFSHomeDirectory: "/var/empty" };
+    writeState(state);
+    const result = run();
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /UserShell is \/bin\/zsh/);
+    assert.deepEqual(log(), []);
+  });
+
+  test("no free id: fails without creating anything", () => {
+    const state = baseState();
+    for (let id = 200; id <= 400; id += 1) state.users[`_u${id}`] = { UniqueID: String(id) };
+    writeState(state);
+    const result = run();
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /no free id in 200-400/);
+    assert.deepEqual(log(), []);
+  });
+
+  test("refuses to run without root", () => {
+    const result = bash("create-user.sh", [], { ...tools, FAKE_DS: ds });
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /run as root/);
+  });
+});
+
+describe("layout.sh", () => {
+  let prefix;
+  const me = userInfo().username;
+  const group = spawnSync("id", ["-gn"], { encoding: "utf8" }).stdout.trim();
+  const env = () => ({ NERVIX_ISO_FAKE_ROOT: "1", NERVIX_DEMO_PREFIX: prefix, NERVIX_DEMO_USER: me, NERVIX_DEMO_GROUP: group, NERVIX_ROOT_USER: me, NERVIX_ROOT_GROUP: group });
+
+  before(() => {
+    prefix = join(mkdtempSync("/private/tmp/nxiso-layout-"), "nervix-demo");
+  });
+  after(() => rmSync(join(prefix, ".."), { recursive: true, force: true }));
+
+  test("creates the tree with the documented modes, idempotently", () => {
+    for (let run = 0; run < 2; run += 1) {
+      const result = bash("layout.sh", [], env());
+      assert.equal(result.status, 0, result.stderr);
+    }
+    assert.deepEqual(
+      Object.fromEntries(["", "releases", "backup", "env", "state", "state/pgsock", "state/logs", "state/runtime"].map((d) => [d || ".", mode(join(prefix, d))])),
+      { ".": "755", releases: "755", backup: "700", env: "750", state: "700", "state/pgsock": "700", "state/logs": "700", "state/runtime": "700" },
+    );
+  });
+
+  test("resets a loosened mode on re-run, and refuses a symlinked prefix", () => {
+    chmodSync(join(prefix, "state"), 0o755);
+    assert.equal(bash("layout.sh", [], env()).status, 0);
+    assert.equal(mode(join(prefix, "state")), "700");
+    const link = join(prefix, "..", "linked");
+    symlinkSync(prefix, link);
+    const result = bash("layout.sh", [], { ...env(), NERVIX_DEMO_PREFIX: link });
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /is a symlink; refusing/);
+  });
+
+  test("refuses to run without root, and without the demo user", () => {
+    assert.match(bash("layout.sh", [], { NERVIX_DEMO_PREFIX: prefix }).stderr, /run as root/);
+    assert.match(bash("layout.sh", [], { NERVIX_ISO_FAKE_ROOT: "1", NERVIX_DEMO_PREFIX: prefix, NERVIX_DEMO_USER: "_nobody_here_x" }).stderr, /does not exist/);
+  });
+});
+
+describe("stage-release.sh", () => {
+  let dir;
+  let checkout;
+
+  before(() => {
+    dir = mkdtempSync("/private/tmp/nxiso-stage-");
+    checkout = join(dir, "checkout");
+    const files = {
+      "app/dist/index.html": '<div id="root"></div>',
+      "app/dist/assets/a.js": "1",
+      "app/src/secret-source.ts": "not shipped",
+      "server/package.json": "{}",
+      "server/src/index.mjs": "",
+      "server/db/migrations/001_init.sql": "",
+      "server/seed/public-demo.mjs": "",
+      "server/test/x.test.mjs": "not shipped",
+      "server/node_modules/.pnpm/pg@8/node_modules/pg/package.json": "{}",
+      "shared/contracts/c.json": "{}",
+      "scripts/deploy/serve.mjs": "",
+      ...Object.fromEntries(RUNTIME_FILES.map((f) => [`scripts/deploy/isolated/${f}`, readFileSync(join(ISO_DIR, f), "utf8")])),
+    };
+    for (const [path, text] of Object.entries(files)) {
+      mkdirSync(join(checkout, path, ".."), { recursive: true });
+      writeFileSync(join(checkout, path), text);
+    }
+    symlinkSync(".pnpm/pg@8/node_modules/pg", join(checkout, "server/node_modules/pg"));
+  });
+  after(() => rmSync(dir, { recursive: true, force: true }));
+
+  test("copies only what the services run, runtime files at the release root, relative links kept", () => {
+    const dest = join(dir, "r1");
+    const result = bash("stage-release.sh", [checkout, dest]);
+    assert.equal(result.status, 0, result.stderr);
+    assert.deepEqual(readdirSync(dest).sort(), ["RELEASE", "app", ...RUNTIME_FILES, "scripts", "server", "shared"].sort());
+    assert.deepEqual(readdirSync(join(dest, "server")).sort(), ["db", "node_modules", "package.json", "seed", "src"]);
+    assert.deepEqual(readdirSync(join(dest, "app")), ["dist"]);
+    assert.ok(existsSync(join(dest, "server/node_modules/pg/package.json")));
+    assert.match(readFileSync(join(dest, "RELEASE"), "utf8"), /^revision=/);
+  });
+
+  test("refuses a symlink that leaves the release, and an existing destination", () => {
+    const evil = join(checkout, "server/node_modules/evil");
+    symlinkSync("/Users", evil);
+    try {
+      const result = bash("stage-release.sh", [checkout, join(dir, "r2")]);
+      assert.equal(result.status, 1);
+      assert.match(result.stderr, /symlink leaves the release: server\/node_modules\/evil/);
+    } finally {
+      rmSync(evil);
+    }
+    assert.match(bash("stage-release.sh", [checkout, join(dir, "r1")]).stderr, /already exists/);
+  });
+
+  test("refuses an unbuilt checkout", () => {
+    rmSync(join(checkout, "app/dist/index.html"));
+    assert.match(bash("stage-release.sh", [checkout, join(dir, "r3")]).stderr, /checkout lacks app\/dist\/index.html/);
+  });
+});
+
+describe("install-isolated.sh / rollback-isolated.sh guards", () => {
+  test("both refuse to run without root before touching anything", () => {
+    const install = bash("install-isolated.sh", ["/nonexistent"]);
+    assert.equal(install.status, 1);
+    assert.match(install.stderr, /run as root/);
+    const rollback = bash("rollback-isolated.sh");
+    assert.equal(rollback.status, 1);
+    assert.match(rollback.stderr, /run as root/);
+  });
+
+  test("install.sh still loads lib.sh and parses its arguments (refactor smoke check)", () => {
+    const result = spawnSync("bash", [join(DEPLOY_DIR, "install.sh")], { encoding: "utf8" });
+    assert.equal(result.status, 1);
+    assert.equal(result.stderr.trim(), "install: error: usage: install.sh <checkout> [--funnel]");
+    const lib = spawnSync("bash", ["-c", 'source "$1"; declare -F deploy_build deploy_apply_migrations deploy_health_check', "_", join(DEPLOY_DIR, "lib.sh")], { encoding: "utf8" });
+    assert.equal(lib.stdout.trim().split("\n").length, 3, lib.stderr);
+  });
+
+  test("install-isolated.sh keeps the Funnel and the shared cluster's config out of its commands", () => {
+    for (const script of ["install-isolated.sh", "rollback-isolated.sh", "migrate-db.sh"]) {
+      const code = readFileSync(join(ISO_DIR, script), "utf8").split("\n").filter((l) => !l.trim().startsWith("#")).join("\n");
+      assert.doesNotMatch(code, /tailscale|\bfunnel\s+(--|on|off|reset)/i, `${script} must not touch the Funnel`);
+      assert.doesNotMatch(code, /pg_ctl|postgresql\.conf|pg_hba|brew services|ALTER SYSTEM/i, `${script} must not touch the shared cluster's config`);
+    }
+  });
+});
+
+describe("shellcheck", { skip: spawnSync("sh", ["-c", "command -v shellcheck"]).status === 0 ? false : "shellcheck not installed" }, () => {
+  test("every deploy shell script is clean", () => {
+    const scripts = [
+      ...readdirSync(ISO_DIR).filter((f) => f.endsWith(".sh")).map((f) => join("scripts/deploy/isolated", f)),
+      "scripts/deploy/install.sh", "scripts/deploy/rollback.sh", "scripts/deploy/lib.sh",
+    ];
+    const result = spawnSync("shellcheck", ["-x", ...scripts], { cwd: join(DEPLOY_DIR, "..", ".."), encoding: "utf8" });
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+  });
+
+  test("every script parses with macOS /bin/bash 3.2 (what sudo runs)", () => {
+    for (const f of readdirSync(ISO_DIR).filter((n) => n.endsWith(".sh"))) {
+      const result = spawnSync("/bin/bash", ["-n", join(ISO_DIR, f)], { encoding: "utf8" });
+      assert.equal(result.status, 0, `${f}: ${result.stderr}`);
+    }
+  });
+});

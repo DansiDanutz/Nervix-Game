@@ -1,0 +1,113 @@
+#!/usr/bin/env bash
+# Nervix World public demo, isolated: go back to the user LaunchAgents. Root.
+#
+#   sudo scripts/deploy/isolated/rollback-isolated.sh [--restore-data]
+#
+# 1. Boots out com.nervix.world.demo-web and demo-api (system domain).
+# 2. --restore-data only: copies nervix_world_demo from the demo cluster back
+#    into the shared cluster (migrate-db.sh --replace: the shared copy from
+#    before is KEPT, renamed nervix_world_demo_before_<stamp>), with the same
+#    row-count check. Without it, everything written since the migration stays
+#    in /usr/local/nervix-demo/state/pgdata, and the LaunchAgents see the
+#    shared database as it was at migration time.
+# 3. Boots out com.nervix.world.demo-pg and moves the three daemon plists out
+#    of /Library/LaunchDaemons into backup/daemons-<stamp>/ (nothing starts at boot).
+# 4. Puts the LaunchAgent plists from backup/launchagents/ back into the
+#    owner's ~/Library/LaunchAgents, applies any pending migrations to the
+#    shared demo database (the agents run the deploy checkout's current code,
+#    as install.sh would), bootstraps them into gui/<uid> and health-checks
+#    the same ports. Funnel is not touched.
+# Leaves /usr/local/nervix-demo and the _nervixdemo account in place (a later
+# install-isolated.sh reuses them). Idempotent.
+set -euo pipefail
+
+export ISO_SCRIPT=rollback-isolated
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
+readonly SCRIPT_DIR
+# shellcheck source=scripts/deploy/isolated/config.sh
+source "$SCRIPT_DIR/config.sh"
+deploy_log() { iso_log "$@"; }
+deploy_fail() { iso_die "$@"; }
+# shellcheck source=scripts/deploy/lib.sh
+source "$SCRIPT_DIR/../lib.sh"
+
+RESTORE_DATA=0
+for arg in "$@"; do
+  case "$arg" in
+    --restore-data) RESTORE_DATA=1 ;;
+    *) iso_die "usage: rollback-isolated.sh [--restore-data]" ;;
+  esac
+done
+[[ "$(id -u)" -eq 0 ]] || iso_die "run as root (sudo)"
+[[ -d "$ISO_AGENT_BACKUP" ]] || iso_die "no LaunchAgent backup in $ISO_AGENT_BACKUP; nothing to roll back to"
+cd /
+
+# The owner of the LaunchAgents: the user who owns the backed-up plists.
+OWNER="$(stat -f %Su "$ISO_AGENT_BACKUP/$ISO_API_LABEL.plist")"
+OWNER_UID="$(id -u "$OWNER")"
+OWNER_HOME="$(dscl . -read "/Users/$OWNER" NFSHomeDirectory | awk '{print $2}')"
+readonly OWNER OWNER_UID OWNER_HOME
+readonly OWNER_DOMAIN="gui/$OWNER_UID"
+readonly AGENTS_DIR="$OWNER_HOME/Library/LaunchAgents"
+STAMP="$(date +%Y%m%d%H%M%S)"
+readonly STAMP
+as_owner() { sudo -u "$OWNER" -H -- env -i PATH="$ISO_SAFE_PATH" HOME="$OWNER_HOME" USER="$OWNER" "$@"; }
+shared_psql() { as_owner "$ISO_PG_BINDIR/psql" -h "$ISO_SHARED_PG_HOST" -p "$ISO_SHARED_PG_PORT" "$@"; }
+
+# ---------- 1. stop the isolated services ----------
+iso_bootout "system/$ISO_WEB_LABEL"
+iso_bootout "system/$ISO_API_LABEL"
+
+# ---------- 2. optional reverse copy ----------
+if (( RESTORE_DATA == 1 )); then
+  iso_loaded "system/$ISO_PG_LABEL" || iso_die "--restore-data needs $ISO_PG_LABEL running (it is not); start it with: launchctl bootstrap system $ISO_DAEMON_DIR/$ISO_PG_LABEL.plist"
+  iso_log "copying $ISO_DB_NAME from the demo cluster back to the shared cluster"
+  "$SCRIPT_DIR/migrate-db.sh" --pg-bindir "$ISO_PG_BINDIR" --replace \
+    --src-host "$ISO_PG_SOCKET_DIR" --src-port "$ISO_PG_PORT" --src-db "$ISO_DB_NAME" --src-user "$ISO_DEMO_USER" \
+    --dst-host "$ISO_SHARED_PG_HOST" --dst-port "$ISO_SHARED_PG_PORT" --dst-db "$ISO_DB_NAME" --dst-user "$OWNER"
+fi
+
+# ---------- 3. demo cluster off, daemons removed ----------
+iso_bootout "system/$ISO_PG_LABEL"
+DAEMON_BACKUP="$ISO_BACKUP/daemons-$STAMP"
+for label in "$ISO_WEB_LABEL" "$ISO_API_LABEL" "$ISO_PG_LABEL"; do
+  if [[ -f "$ISO_DAEMON_DIR/$label.plist" ]]; then
+    mkdir -p "$DAEMON_BACKUP"
+    mv "$ISO_DAEMON_DIR/$label.plist" "$DAEMON_BACKUP/"
+    iso_log "moved $label.plist to $DAEMON_BACKUP"
+  fi
+done
+iso_wait_ports_free "$ISO_API_PORT" "$ISO_WEB_PORT" || iso_die "the demo ports are still taken"
+
+# ---------- 4. LaunchAgents back ----------
+mkdir -p "$AGENTS_DIR"
+for label in "${ISO_AGENT_LABELS[@]}"; do
+  [[ -f "$ISO_AGENT_BACKUP/$label.plist" ]] || iso_die "backup lacks $label.plist"
+  install -o "$OWNER" -g staff -m 644 "$ISO_AGENT_BACKUP/$label.plist" "$AGENTS_DIR/$label.plist"
+done
+# The agents run the deploy checkout (the api agent's WorkingDirectory is <checkout>/server).
+CHECKOUT="$(dirname "$(plutil -extract WorkingDirectory raw -o - "$AGENTS_DIR/$ISO_API_LABEL.plist")")"
+if [[ -d "$CHECKOUT/server/db/migrations" ]]; then
+  deploy_apply_migrations "$CHECKOUT" shared_psql -d "$ISO_DB_NAME"
+else
+  iso_log "warning: $CHECKOUT/server/db/migrations not found; shared schema not checked"
+fi
+BOOTED=1
+for label in "${ISO_AGENT_LABELS[@]}"; do
+  iso_bootout "$OWNER_DOMAIN/$label"
+  if launchctl bootstrap "$OWNER_DOMAIN" "$AGENTS_DIR/$label.plist"; then
+    iso_log "started $label in $OWNER_DOMAIN"
+  else
+    BOOTED=0
+    iso_log "could not bootstrap $label into $OWNER_DOMAIN (is $OWNER logged in?); it starts at the next login"
+  fi
+done
+if (( BOOTED == 1 )); then
+  deploy_health_check "$ISO_API_PORT" "$ISO_WEB_PORT" "$ISO_HEALTH_TRIES" || iso_die "LaunchAgents restored but unhealthy; see $OWNER_HOME/Library/Logs/nervix-world-demo"
+fi
+cat <<EOF
+rollback-isolated: done
+  services  LaunchAgents $ISO_API_LABEL, $ISO_WEB_LABEL in $OWNER_DOMAIN (user $OWNER)
+  database  shared cluster $ISO_SHARED_PG_HOST:$ISO_SHARED_PG_PORT/$ISO_DB_NAME$( ((RESTORE_DATA == 1)) && printf ' (restored from the demo cluster)')
+  kept      $ISO_STATE/pgdata (demo cluster data), ${DAEMON_BACKUP} (daemon plists), account $ISO_DEMO_USER
+EOF

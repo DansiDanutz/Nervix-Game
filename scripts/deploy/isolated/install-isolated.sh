@@ -1,0 +1,256 @@
+#!/usr/bin/env bash
+# Nervix World public demo, isolated: move the demo from davidai's
+# LaunchAgents to sandboxed LaunchDaemons running as _nervixdemo, with its own
+# Postgres cluster. Root, idempotent (a re-run deploys the checkout's current build).
+#
+#   sudo scripts/deploy/isolated/install-isolated.sh <deploy-checkout> [--skip-build]
+#
+# 1. create-user.sh and layout.sh (account _nervixdemo, /usr/local/nervix-demo).
+# 2. Builds <deploy-checkout> as the invoking user (SUDO_USER), with the same
+#    steps as install.sh (lib.sh deploy_build); --skip-build uses it as built.
+# 3. Copies the build into releases/<rev>/ (root-owned, read-only) and points current at it.
+# 4. Writes env/api.env and env/web.env from the old LaunchAgents' environment
+#    (values are copied, never printed), pointing the API at the demo cluster.
+# 5. Initialises the demo cluster (pg-init.sh as _nervixdemo) and starts
+#    com.nervix.world.demo-pg.
+# 6. Backs up the old LaunchAgent plists to backup/launchagents/, boots them out
+#    of gui/<uid> and removes them from ~/Library/LaunchAgents (so a login
+#    cannot start them again next to the daemons).
+# 7. First run only: migrate-db.sh copies nervix_world_demo from the shared
+#    cluster (read-only) and verifies every table's row count.
+# 8. Applies pending migrations and the public demo seed (sandboxed) to the demo cluster.
+# 9. Starts com.nervix.world.demo-api and demo-web, health-checks the same
+#    ports (28810/28811: Tailscale Funnel needs no change), checks that both
+#    listeners belong to _nervixdemo, and prints a summary. If anything after
+#    step 6 fails, it runs rollback-isolated.sh, which restores the LaunchAgents.
+#
+# Never touches: the shared cluster's config or service (only pg_dump/SELECT on
+# first run), Tailscale Funnel, ports other than 28810/28811.
+set -euo pipefail
+
+export ISO_SCRIPT=install-isolated
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
+readonly SCRIPT_DIR
+# shellcheck source=scripts/deploy/isolated/config.sh
+source "$SCRIPT_DIR/config.sh"
+deploy_log() { iso_log "$@"; }
+deploy_fail() { iso_die "$@"; }
+# shellcheck source=scripts/deploy/lib.sh
+source "$SCRIPT_DIR/../lib.sh"
+
+readonly MIN_FREE_KB=$((2 * 1024 * 1024))
+readonly MIN_NODE_MAJOR=20
+
+usage() { iso_die "usage: install-isolated.sh <deploy-checkout> [--skip-build]"; }
+CHECKOUT_ARG=""
+SKIP_BUILD=0
+for arg in "$@"; do
+  case "$arg" in
+    --skip-build) SKIP_BUILD=1 ;;
+    -*) usage ;;
+    *) [[ -z "$CHECKOUT_ARG" ]] || usage; CHECKOUT_ARG="$arg" ;;
+  esac
+done
+[[ -n "$CHECKOUT_ARG" ]] || usage
+[[ "$(id -u)" -eq 0 ]] || iso_die "run as root: sudo $0 $*"
+OWNER="${SUDO_USER:-}"
+[[ -n "$OWNER" && "$OWNER" != root ]] || iso_die "run through sudo from the account that owns the checkout (SUDO_USER is unset)"
+OWNER_UID="$(id -u "$OWNER")"
+OWNER_HOME="$(dscl . -read "/Users/$OWNER" NFSHomeDirectory | awk '{print $2}')"
+readonly OWNER OWNER_UID OWNER_HOME
+readonly OWNER_DOMAIN="gui/$OWNER_UID"
+readonly AGENTS_DIR="$OWNER_HOME/Library/LaunchAgents"
+[[ -d "$CHECKOUT_ARG" ]] || iso_die "checkout not found: $CHECKOUT_ARG"
+CHECKOUT="$(cd "$CHECKOUT_ARG" && pwd -P)"
+readonly CHECKOUT
+[[ -d "$CHECKOUT/scripts/deploy/isolated" ]] || iso_die "$CHECKOUT has no scripts/deploy/isolated (update it to a revision with the isolated deploy)"
+cd /
+
+as_owner() { sudo -u "$OWNER" -H -- env -i PATH="$ISO_SAFE_PATH" HOME="$OWNER_HOME" USER="$OWNER" "$@"; }
+as_demo() { sudo -u "$ISO_DEMO_USER" -H -- env -i PATH="$ISO_SAFE_PATH" HOME="$ISO_STATE/runtime" USER="$ISO_DEMO_USER" LC_ALL=en_US.UTF-8 "$@"; }
+demo_psql() { as_demo "$ISO_PG_BINDIR/psql" -h "$ISO_PG_SOCKET_DIR" -p "$ISO_PG_PORT" "$@"; }
+
+# ---------- preflight ----------
+for tool in curl plutil launchctl lsof sandbox-exec realpath git; do command -v "$tool" >/dev/null || iso_die "$tool not found"; done
+[[ -x "$ISO_PG_BINDIR/postgres" ]] || iso_die "postgresql@16 not found at $ISO_PG_BINDIR"
+NODE_BIN="$(realpath "$ISO_BREW/opt/node/bin/node")"
+PG_BIN="$(realpath "$ISO_PG_BINDIR/postgres")"
+readonly NODE_BIN PG_BIN
+iso_set_node_sandbox "$NODE_BIN"
+NODE_MAJOR="$("$NODE_BIN" -p 'process.versions.node.split(".")[0]')"
+(( NODE_MAJOR >= MIN_NODE_MAJOR )) || iso_die "node $MIN_NODE_MAJOR+ required (found $NODE_MAJOR)"
+FREE_KB="$(df -Pk /usr/local | awk 'NR==2 {print $4}')"
+(( FREE_KB >= MIN_FREE_KB )) || iso_die "less than 2 GiB free on /usr/local"
+iso_log "checkout $CHECKOUT, build user $OWNER, node $NODE_BIN, postgres $PG_BIN"
+
+# ---------- 1. account and layout ----------
+"$SCRIPT_DIR/create-user.sh"
+"$SCRIPT_DIR/layout.sh"
+
+# ---------- 2. build (as the checkout owner) ----------
+if (( SKIP_BUILD == 0 )); then
+  # shellcheck disable=SC2016  # expanded by the inner bash
+  as_owner bash -c 'set -euo pipefail; source "$1/../lib.sh"; deploy_build "$2"' _ "$SCRIPT_DIR" "$CHECKOUT"
+fi
+
+# ---------- 3. release ----------
+REV="$(as_owner git -C "$CHECKOUT" rev-parse --short=12 HEAD)"
+[[ -z "$(as_owner git -C "$CHECKOUT" status --porcelain --untracked-files=no)" ]] || REV="${REV}-dirty$(date +%Y%m%d%H%M%S)"
+readonly RELEASE="$ISO_RELEASES/$REV"
+PREVIOUS="$(readlink "$ISO_CURRENT" 2>/dev/null || true)"
+readonly PREVIOUS
+STAGING="$ISO_RELEASES/.staging-$REV-$$"
+rm -rf "$STAGING"
+"$SCRIPT_DIR/stage-release.sh" "$CHECKOUT" "$STAGING"
+chown -R root:wheel "$STAGING"
+chmod -R u=rwX,go=rX "$STAGING"
+if [[ -e "$RELEASE" ]]; then
+  OLD_COPY="$ISO_RELEASES/.replaced-$REV-$$"
+  mv "$RELEASE" "$OLD_COPY"
+fi
+mv "$STAGING" "$RELEASE"
+ln -sfh "releases/$REV" "$ISO_CURRENT"
+iso_log "release $RELEASE is current (previous: ${PREVIOUS:-none})"
+
+# The account, the sandbox and node work together before anything is stopped.
+SMOKE="$(as_demo "${ISO_NODE_PROCESS_ENV[@]}" /usr/bin/sandbox-exec "${ISO_NODE_SANDBOX[@]}" \
+  "$NODE_BIN" -e 'require("fs").readFileSync(process.argv[1]); try { require("fs").readdirSync("/Users"); console.log("OPEN") } catch { console.log("ok") }' \
+  "$ISO_CURRENT/server/src/index.mjs" 2>&1)" || SMOKE="failed: $SMOKE"
+if [[ "$SMOKE" != "ok" ]]; then
+  # Nothing is stopped yet; leave current where it was.
+  if [[ -n "$PREVIOUS" ]]; then ln -sfh "$PREVIOUS" "$ISO_CURRENT"; else rm -f "$ISO_CURRENT"; fi
+  iso_die "node does not run sandboxed as $ISO_DEMO_USER, or the sandbox does not hide /Users: $SMOKE"
+fi
+
+# ---------- 4. environment files ----------
+mkdir -p "$ISO_AGENT_BACKUP"
+chmod 700 "$ISO_AGENT_BACKUP"
+STAMPED="$ISO_BACKUP/launchagents-$(date +%Y%m%d%H%M%S)"
+for label in "${ISO_AGENT_LABELS[@]}"; do
+  if [[ -f "$AGENTS_DIR/$label.plist" ]]; then
+    # backup/launchagents/ is what rollback restores; the stamped copy is never overwritten.
+    cp -p "$AGENTS_DIR/$label.plist" "$ISO_AGENT_BACKUP/$label.plist"
+    mkdir -p "$STAMPED" && cp -p "$AGENTS_DIR/$label.plist" "$STAMPED/"
+    iso_log "backed up $label.plist to $ISO_AGENT_BACKUP"
+  fi
+done
+old_env() {
+  local plist="$ISO_AGENT_BACKUP/$1.plist"
+  if [[ -f "$plist" ]] && plutil -extract EnvironmentVariables json -o - "$plist" 2>/dev/null; then return 0; fi
+  echo '{}'
+}
+DATABASE_URL="postgres:///${ISO_DB_NAME}?host=${ISO_PG_SOCKET_DIR//\//%2F}&port=${ISO_PG_PORT}"
+# OPENSSL_CONF/SSL_CERT_FILE are not here: node needs them before it reads an env file (the plists set them).
+COMMON_ENV=(--set NODE_ENV=production --set "HOME=$ISO_STATE/runtime" --set "USER=$ISO_DEMO_USER"
+  --unset OPENSSL_CONF --unset SSL_CERT_FILE)
+write_env() {
+  local name="$1" label="$2"; shift 2
+  local tmp="$ISO_ENV_DIR/.$name.env.$$"
+  (umask 077 && old_env "$label" | "$NODE_BIN" "$SCRIPT_DIR/env-file.mjs" "${COMMON_ENV[@]}" "$@" > "$tmp")
+  chown "root:$ISO_DEMO_GROUP" "$tmp"
+  chmod 640 "$tmp"
+  mv "$tmp" "$ISO_ENV_DIR/$name.env"
+  iso_log "wrote $ISO_ENV_DIR/$name.env (variables: $(cut -d= -f1 "$ISO_ENV_DIR/$name.env" | tr '\n' ' '))"
+}
+write_env api "$ISO_API_LABEL" --set NERVIX_WORLD_PUBLIC_DEMO=1 --set "PORT=$ISO_API_PORT" \
+  --set "DATABASE_URL=$DATABASE_URL" --set "PRESENCE_ALLOWED_ORIGINS=$ISO_PUBLIC_ORIGIN"
+write_env web "$ISO_WEB_LABEL" --set "SERVE_PORT=$ISO_WEB_PORT" --set "API_URL=http://127.0.0.1:$ISO_API_PORT" \
+  --set "DIST_DIR=$ISO_CURRENT/app/dist" --set "PUBLIC_ORIGIN=$ISO_PUBLIC_ORIGIN"
+
+# ---------- 5. demo cluster ----------
+as_demo bash "$ISO_CURRENT/pg-init.sh" "$ISO_STATE" "$ISO_PG_BINDIR"
+RENDERED="$(mktemp -d)"
+trap 'rm -rf "$RENDERED"' EXIT
+"$NODE_BIN" "$SCRIPT_DIR/render-plists.mjs" "$SCRIPT_DIR/launchd" "$RENDERED" \
+  "CURRENT=$ISO_CURRENT" "RELEASES=$ISO_RELEASES" "STATE=$ISO_STATE" "ENV_DIR=$ISO_ENV_DIR" \
+  "NODE_BIN=$NODE_BIN" "PG_BIN=$PG_BIN" "BREW=$ISO_BREW" "API_PORT=$ISO_API_PORT" "WEB_PORT=$ISO_WEB_PORT" \
+  "DEMO_USER=$ISO_DEMO_USER" "DEMO_GROUP=$ISO_DEMO_GROUP" "PG_SOCKET=$ISO_PG_SOCKET" >/dev/null
+for f in "$RENDERED"/*.plist; do plutil -lint -s "$f" || iso_die "invalid plist $f"; done
+
+# install_daemon <label>: (re)installs and (re)starts one daemon from the rendered plists.
+install_daemon() {
+  local label="$1" dest="$ISO_DAEMON_DIR/$1.plist"
+  if iso_loaded "system/$label" && cmp -s "$RENDERED/$label.plist" "$dest" && [[ "$label" == "$ISO_PG_LABEL" ]]; then
+    iso_log "$label unchanged and running"
+    return 0
+  fi
+  iso_bootout "system/$label"
+  install -o root -g wheel -m 644 "$RENDERED/$label.plist" "$dest"
+  launchctl bootstrap system "$dest"
+  iso_log "started $label"
+}
+install_daemon "$ISO_PG_LABEL"
+for _ in $(seq "$ISO_PG_WAIT_TRIES"); do
+  as_demo "$ISO_PG_BINDIR/pg_isready" -q -h "$ISO_PG_SOCKET_DIR" -p "$ISO_PG_PORT" && break
+  sleep 1
+done
+as_demo "$ISO_PG_BINDIR/pg_isready" -q -h "$ISO_PG_SOCKET_DIR" -p "$ISO_PG_PORT" || iso_die "demo Postgres did not start; see $ISO_STATE/logs/pg.err.log"
+
+# ---------- 6. stop the old services ----------
+restore_on_failure() {
+  local status="$1"
+  (( status == 0 )) && return 0
+  iso_log "install failed (exit $status); rolling back to the LaunchAgents"
+  "$SCRIPT_DIR/rollback-isolated.sh" || iso_log "rollback failed too; see $ISO_BACKUP and the README"
+  exit "$status"
+}
+trap 'status=$?; rm -rf "$RENDERED"; restore_on_failure "$status"' EXIT
+iso_bootout "system/$ISO_WEB_LABEL"
+iso_bootout "system/$ISO_API_LABEL"
+for label in "${ISO_AGENT_LABELS[@]}"; do
+  iso_bootout "$OWNER_DOMAIN/$label"
+  rm -f "$AGENTS_DIR/$label.plist"
+done
+iso_wait_ports_free "$ISO_API_PORT" "$ISO_WEB_PORT" || iso_die "the demo ports are still taken by another process"
+
+# ---------- 7. data (first run) ----------
+# First run: the demo cluster has no populated demo database yet (a failed
+# copy leaves at most an empty one, which migrate-db.sh replaces).
+demo_db_populated() {
+  [[ "$(demo_psql -d postgres -XAtc "SELECT 1 FROM pg_database WHERE datname = '${ISO_DB_NAME}'")" == "1" ]] \
+    && [[ "$(demo_psql -d "$ISO_DB_NAME" -XAtc "SELECT to_regclass('public.users') IS NOT NULL")" == "t" ]]
+}
+if ! demo_db_populated; then
+  if [[ "$(as_owner "$ISO_PG_BINDIR/psql" -h "$ISO_SHARED_PG_HOST" -p "$ISO_SHARED_PG_PORT" -d postgres -XAtc "SELECT 1 FROM pg_database WHERE datname = '${ISO_DB_NAME}'")" == "1" ]]; then
+    iso_log "first run: copying $ISO_DB_NAME from the shared cluster"
+    "$SCRIPT_DIR/migrate-db.sh" --pg-bindir "$ISO_PG_BINDIR" \
+      --src-host "$ISO_SHARED_PG_HOST" --src-port "$ISO_SHARED_PG_PORT" --src-db "$ISO_DB_NAME" --src-user "$OWNER" \
+      --dst-host "$ISO_PG_SOCKET_DIR" --dst-port "$ISO_PG_PORT" --dst-db "$ISO_DB_NAME" --dst-user "$ISO_DEMO_USER"
+  elif [[ "$(demo_psql -d postgres -XAtc "SELECT 1 FROM pg_database WHERE datname = '${ISO_DB_NAME}'")" != "1" ]]; then
+    iso_log "first run: no shared $ISO_DB_NAME to copy; creating an empty one"
+    demo_psql -d postgres -XAtqc "CREATE DATABASE ${ISO_DB_NAME} TEMPLATE template0 ENCODING 'UTF8' LC_COLLATE 'en_US.UTF-8' LC_CTYPE 'en_US.UTF-8'"
+  fi
+fi
+
+# ---------- 8. schema and seed ----------
+deploy_apply_migrations "$RELEASE" demo_psql -d "$ISO_DB_NAME"
+(cd "$RELEASE/server" && as_demo "${ISO_NODE_PROCESS_ENV[@]}" /usr/bin/sandbox-exec "${ISO_NODE_SANDBOX[@]}" \
+  "$NODE_BIN" "--env-file=$ISO_ENV_DIR/api.env" "$RELEASE/server/seed/public-demo.mjs")
+
+# ---------- 9. services ----------
+install_daemon "$ISO_API_LABEL"
+install_daemon "$ISO_WEB_LABEL"
+deploy_health_check "$ISO_API_PORT" "$ISO_WEB_PORT" "$ISO_HEALTH_TRIES" || iso_die "health check failed; see $ISO_STATE/logs"
+for port in "$ISO_API_PORT" "$ISO_WEB_PORT"; do
+  owner_of_listener="$(lsof -nP -iTCP:"$port" -sTCP:LISTEN -Fu 2>/dev/null | awk '/^u/ {print substr($0, 2); exit}')"
+  [[ "$owner_of_listener" == "$(id -u "$ISO_DEMO_USER")" ]] || iso_die "port $port is not served by $ISO_DEMO_USER (uid $owner_of_listener)"
+done
+trap 'rm -rf "$RENDERED"' EXIT
+
+# ---------- cleanup and summary ----------
+[[ -z "${OLD_COPY:-}" ]] || rm -rf "$OLD_COPY"
+KEEP="$(basename "$RELEASE")|$(basename "${PREVIOUS:-none}")"
+# shellcheck disable=SC2012  # release names are plain [0-9a-z-]
+ls -1t "$ISO_RELEASES" | { grep -vE "^(${KEEP})$" || true; } | tail -n +"$ISO_KEEP_RELEASES" | while IFS= read -r old; do
+  rm -rf "${ISO_RELEASES:?}/$old" && iso_log "pruned release $old"
+done
+cat <<EOF
+install-isolated: done
+  release   $RELEASE (rev $REV; previous ${PREVIOUS:-none})
+  daemons   system/$ISO_PG_LABEL, system/$ISO_API_LABEL, system/$ISO_WEB_LABEL (user $ISO_DEMO_USER, sandboxed)
+  database  $ISO_DB_NAME on $ISO_PG_SOCKET (no TCP)
+  ports     API 127.0.0.1:$ISO_API_PORT, web 127.0.0.1:$ISO_WEB_PORT (Funnel unchanged)
+  logs      $ISO_STATE/logs
+  backup    $ISO_AGENT_BACKUP (old LaunchAgents; removed from $AGENTS_DIR)
+  rollback  sudo $SCRIPT_DIR/rollback-isolated.sh [--restore-data]
+EOF
