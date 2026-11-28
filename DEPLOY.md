@@ -1,10 +1,20 @@
 # Deploying the Nervix World public demo
 
-The public demo runs on the Mac Studio and is published through Tailscale
+The public demo runs on the host machine and is published through Tailscale
 Funnel. It is a **demo**: no payments, no paid providers, no fixture
 identities, its own database.
 
-Public URL: **https://dans-mac-studio.tailc56ca0.ts.net:10000**
+Public URL: **https://<public-host>:10000**
+
+Placeholders: `<public-host>` is the machine's Funnel hostname
+(`<machine>.<tailnet>.ts.net`), `<repo>` is a checkout of this repository that
+tracks `origin`, and `<deploy-checkout>` is the stable deploy worktree (for
+example a sibling directory `nervix-world-demo-deploy`).
+
+The architecture and threat model are in
+[`docs/architecture/world-platform.md`](docs/architecture/world-platform.md);
+contributor rules are in [`AGENTS.md`](AGENTS.md). The one rule for both: the
+client is open source and untrusted, and the server enforces every rule.
 
 ## What runs where
 
@@ -28,7 +38,7 @@ internet ──HTTPS──> Tailscale Funnel :10000 (tailscaled, TLS)
 | API | launchd user agent `com.nervix.world.demo-api`, `127.0.0.1:28810` | `server/src/index.mjs` in public demo mode |
 | Database | `postgres:///nervix_world_demo?host=%2Ftmp` | separate from every dev/test database |
 | Funnel | `tailscale funnel --https=10000` → `http://127.0.0.1:28811` | other Funnel/Serve routes are separate |
-| Checkout | a stable checkout, e.g. `/Users/davidai/Sandbox/deepseek-harness-workspace/nervix-world-demo-deploy` (detached git worktree of `origin/main`) | never the dev worktree |
+| Checkout | `<deploy-checkout>`, a detached git worktree of `origin/main` | never the dev worktree |
 | Logs | `~/Library/Logs/nervix-world-demo/{api,api.err,web,web.err}.log` | |
 
 Both services bind 127.0.0.1 only; Funnel is the only public entry. Ports
@@ -38,11 +48,14 @@ Both services bind 127.0.0.1 only; Funnel is the only public entry. Ports
 
 API: `NODE_ENV=production`, `NERVIX_WORLD_PUBLIC_DEMO=1`, `PORT=28810`,
 `DATABASE_URL=postgres:///nervix_world_demo?host=%2Ftmp`,
-`PRESENCE_ALLOWED_ORIGINS=https://dans-mac-studio.tailc56ca0.ts.net:10000`,
+`PRESENCE_ALLOWED_ORIGINS=https://<public-host>:10000`,
 `USER`, `HOME` (libpq needs the user name).
 
 Web: `SERVE_PORT=28811`, `API_URL=http://127.0.0.1:28810`,
-`DIST_DIR=<checkout>/app/dist`, `PUBLIC_ORIGIN=https://dans-mac-studio.tailc56ca0.ts.net:10000`.
+`DIST_DIR=<checkout>/app/dist`, `PUBLIC_ORIGIN=https://<public-host>:10000`.
+
+`HOST` is not used in public demo mode: the API always binds `127.0.0.1`
+(`PUBLIC_DEMO_HOST`), and Funnel plus `serve.mjs` are the only way in.
 
 The client is built with `VITE_WS_URL` unset, so it connects to
 same-origin `wss://<host>:10000/presence` (`app/src/net/presenceCore.ts`).
@@ -56,13 +69,13 @@ deploy checkout is a **detached** worktree of `origin/main`.
 
 ```sh
 # one-time: a stable, detached checkout of origin/main
-git -C /Users/davidai/Sandbox/deepseek-harness-workspace/nervix-world-city-slice fetch origin
-git -C /Users/davidai/Sandbox/deepseek-harness-workspace/nervix-world-city-slice worktree add --detach \
-  /Users/davidai/Sandbox/deepseek-harness-workspace/nervix-world-demo-deploy origin/main
+git -C <repo> fetch origin
+git -C <repo> worktree add --detach \
+  <deploy-checkout> origin/main
 
 # deploy (idempotent); --funnel also publishes port 10000
-/Users/davidai/Sandbox/deepseek-harness-workspace/nervix-world-demo-deploy/scripts/deploy/install.sh \
-  /Users/davidai/Sandbox/deepseek-harness-workspace/nervix-world-demo-deploy --funnel
+<deploy-checkout>/scripts/deploy/install.sh \
+  <deploy-checkout> --funnel
 ```
 
 `install.sh <checkout> [--funnel]`:
@@ -88,10 +101,10 @@ git -C /Users/davidai/Sandbox/deepseek-harness-workspace/nervix-world-city-slice
 ### Update
 
 ```sh
-git -C /Users/davidai/Sandbox/deepseek-harness-workspace/nervix-world-demo-deploy fetch origin
-git -C /Users/davidai/Sandbox/deepseek-harness-workspace/nervix-world-demo-deploy checkout --detach origin/main
-/Users/davidai/Sandbox/deepseek-harness-workspace/nervix-world-demo-deploy/scripts/deploy/install.sh \
-  /Users/davidai/Sandbox/deepseek-harness-workspace/nervix-world-demo-deploy
+git -C <deploy-checkout> fetch origin
+git -C <deploy-checkout> checkout --detach origin/main
+<deploy-checkout>/scripts/deploy/install.sh \
+  <deploy-checkout>
 ```
 
 The same script rebuilds, migrates, reseeds (keeping visitor accounts) and
@@ -104,7 +117,7 @@ into `X-Forwarded-For`. This cannot be tested without Funnel, so check it
 right after `--funnel`, **before announcing the URL**, from a device that is
 not on the tailnet (e.g. a phone on cellular):
 
-1. **Attribution.** `curl -s -X POST -H 'content-type: application/json' -d '{"email":"probe1@example.com"}' https://dans-mac-studio.tailc56ca0.ts.net:10000/api/auth/signup`
+1. **Attribution.** `curl -s -X POST -H 'content-type: application/json' -d '{"email":"probe1@example.com"}' https://<public-host>:10000/api/auth/signup`
    must answer with a `devCode`. A `503` with `client_unattributed` means
    tailscaled sent no address: sign-in is closed for everyone (fail closed,
    by design). **No-go**: run `rollback.sh`.
@@ -122,7 +135,7 @@ Delete the probe accounts afterwards if you like (`psql -h /tmp -d nervix_world_
 ## Rollback (one command)
 
 ```sh
-/Users/davidai/Sandbox/deepseek-harness-workspace/nervix-world-demo-deploy/scripts/deploy/rollback.sh
+<deploy-checkout>/scripts/deploy/rollback.sh
 ```
 
 Turns off Funnel on port 10000 only (`tailscale funnel --https=10000 off`;
@@ -136,8 +149,10 @@ Add `--drop-db` to also drop `nervix_world_demo`. Logs are kept.
 - **Boot guard.** The API exits non-zero with a clear message if
   `NODE_ENV=test`, if payments would be live (`NERVIXPAY_MODE=live`), if any of
   `NERVIX_WORLD_TEST_SUBSCRIBER`, `NERVIXPAY_AGENT_TOKEN`,
-  `NERVIXPAY_WEBHOOK_SECRET`, `AGENT_MODEL_KEY`, `SPEECH_KEY`, `RESEND_API_KEY`
-  is set, or if `DATABASE_URL` is missing or names a database without `demo`.
+  `NERVIXPAY_WEBHOOK_SECRET`, `NERVIXPAY_BASE_URL`, `AGENT_MODEL_KEY`,
+  `SPEECH_KEY`, `RESEND_API_KEY` is set (`FORBIDDEN_ENV` in
+  `server/src/public-demo.mjs`; `NERVIXPAY_BASE_URL` is listed because it,
+  with the agent token, switches the live payment adapter on), or if `DATABASE_URL` is missing or names a database without `demo`.
 - **No payments.** Live payments cannot be built, and every order, payment,
   webhook, agent-checkout-confirm and campaign write route answers
   `403 demo_disabled` (`server/src/routes/public-demo-policy.mjs`), including
@@ -151,8 +166,9 @@ Add `--drop-db` to also drop `nervix_world_demo`. Logs are kept.
   for HTTP and presence, so the ids published in this repository are dead.
   The fixture admin is not seeded and any admin role is demoted to player.
 - **Seeded accounts cannot be taken over.** A public-demo account is one whose
-  id starts with `usr_pub_`. Only public signup creates such ids (derived on
-  the server from the email hash, always role `player`). Login codes, the
+  id starts with `usr_pub_`. Only public signup creates such ids (random,
+  generated on the server, always role `player`; see "Public account ids"
+  below). Login codes, the
   on-screen `devCode` and sessions are issued **only** to `usr_pub_` accounts
   with role player, so seeded, fixture, merchant and admin accounts get nothing.
   Signup refuses an email that already exists (`email_taken`) and any reserved
@@ -161,9 +177,12 @@ Add `--drop-db` to also drop `nervix_world_demo`. Logs are kept.
   address is secret, and it is a free explorer account that owns nothing.
 - **`POST /session`** writes nothing and ignores any client-chosen `userId`:
   it returns the cookie's user or a throwaway `guest_*` id.
-- **Rate limits** (per client): signup 5 then 1/min, login 5 then 1/min,
+- **Rate limits** (per client; built in every mode, not only the demo):
+  signup 5 then 1/min, login 5 then 1/min,
   verify 10 then 2/min, and verify per email 5 then 1 per 2 min, so a 6-digit
-  code cannot be brute-forced from many addresses. Only valid emails of at
+  code cannot be brute-forced from many addresses. Independently, a code is
+  burned after five wrong tries (`verification_codes.failed_attempts`), so
+  even the right code then fails. Only valid emails of at
   most 254 characters become per-email keys; full limiter tables evict their
   least recently used key. The merchant assistant is limited per client as
   well. Anyone can still spend a known email's verify budget (griefing, not
@@ -184,7 +203,7 @@ Add `--drop-db` to also drop `nervix_world_demo`. Logs are kept.
   right-most entry written by tailscaled), so a client cannot spoof its key.
 - **Separate database** `nervix_world_demo`; the session cookie is `Secure`.
   Browsers do not separate cookies by port, so every service on
-  `dans-mac-studio.tailc56ca0.ts.net` (any Funnel or Serve port) can read and
+  `<public-host>` (any Funnel or Serve port) can read and
   overwrite `nervix_session`; a `__Host-` prefix would not change that. Do not
   publish other apps on this host name while the demo is up.
 - **Web headers.** CSP (`script-src 'self' 'wasm-unsafe-eval'`, blob:/data:
@@ -199,6 +218,36 @@ Add `--drop-db` to also drop `nervix_world_demo`. Logs are kept.
 Fixture walkers do not walk in the demo (they need fixture sessions, which are
 refused); their characters and avatars are seeded.
 
+## Running the API outside the public demo (`HOST`, Host guard, payments)
+
+These rules come from `server/src/startup-guard.mjs` and apply to dev, staging
+and any self-hosted run that is not the public demo.
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `HOST` | `127.0.0.1` (`DEFAULT_LISTEN_HOST`) | Interface the API listens on (`listenHost`). Loopback names are `127.0.0.1`, `localhost`, `::1`. |
+| `RESEND_API_KEY` | unset | Email provider. Unset means sign-in returns the code in the response (`devCode`). |
+| `NERVIXPAY_AGENT_TOKEN` + `NERVIXPAY_BASE_URL` (+ `NERVIXPAY_WEBHOOK_SECRET`, `NERVIXPAY_MODE=live`) | unset | Live payments (`payments-config.mjs`). Unset means the demo adapter, whose order events a participant can send. |
+
+- **Boot guard (`startupRefusal`).** A non-loopback `HOST` is refused unless
+  **both** an email provider and live payments are configured; otherwise
+  sign-in would hand out `devCode` to the network, or a buyer could mark their
+  own order paid. `NODE_ENV=test` is not an exemption off loopback. The
+  process exits with `server refused to start: <reason>`.
+- **Demo payment routes.** `POST /orders/:id/events`, `/fulfil` and `/refund`
+  settle demo payments only in a test run or a loopback devCode run; the
+  public demo disables them outright.
+- **Host guard (DNS rebinding).** In a run that hands out `devCode` (no email
+  provider, not the public demo), the API answers only for its trusted Host
+  names (`trustedHosts`, loopback). Any other `Host` header gets
+  `421 {"error":"untrusted_host"}` (`hostRefusal` in
+  `server/src/routes/write-guard.mjs`). This stops a hostile web page whose
+  name resolves to `127.0.0.1` from using the API as same-origin. If you see
+  421 locally, open the app via `localhost` or `127.0.0.1`, not a LAN name.
+- **Writes.** Every write must be `Content-Type: application/json` (415
+  otherwise), and a write carrying the session cookie must come from an
+  allowed origin (403 `cross_origin`).
+
 ## Troubleshooting
 
 | Symptom | Check |
@@ -208,6 +257,7 @@ refused); their characters and avatars are seeded.
 | `migration NNN_... : ERROR: ... already exists` | an earlier install was killed after that migration committed but before its ledger row; record it: `psql -h /tmp -d nervix_world_demo -c "INSERT INTO nervix_deploy_migrations (filename) VALUES ('NNN_....sql')"`, then install again |
 | `has a schema but no deploy ledger` | the database was created by hand; `rollback.sh --drop-db`, then install again |
 | Page loads, no other players / presence fails | `PRESENCE_ALLOWED_ORIGINS` must equal the public origin; check `web.err.log` and that Funnel forwards WebSockets |
+| API answers `421 untrusted_host` | a devCode run only serves loopback Host names; use `localhost`/`127.0.0.1`, or configure email (see the `HOST` section) |
 | Sign-in answers `503 client_unattributed` | tailscaled is not sending `X-Forwarded-For`; see Go/no-go above |
 | Agent status | `launchctl print gui/$(id -u)/com.nervix.world.demo-api` |
 | Funnel status | `tailscale funnel status` |
