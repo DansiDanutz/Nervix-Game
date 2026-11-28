@@ -5,10 +5,12 @@
  * - fountain water (fountainWater.ts): pool, jet and splash meshes get the animated shaders;
  * - surface detail (bakedDetail.ts, GPU tier): lightmapped stone, paving, roofs, cloth and pots keep
  *   their exported normal maps as relief over the bake, plus macro variation and a ceramic glaze.
+ * On WebGPU (`nodes`), water and surface detail use their TSL twins (render/webgpu/*Nodes.ts): the
+ * GLSL ShaderMaterial and onBeforeCompile paths only exist on WebGL.
  * Source materials are never mutated: replacements are new materials owned by the caller.
  */
 import { useEffect, useMemo } from "react";
-import { useFrame } from "@react-three/fiber";
+import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import {
   LIGHTMAP_METAL_THRESHOLD, LIGHTMAP_SLOTS, bakeMode, bakedFraction, brokenLightmap, emissionColor, isSkyCard, lightmapEncoding, lightmapIntensity, pickLightmapSlot,
@@ -19,6 +21,7 @@ import { waterKind } from "./fountainWater";
 import { waterMaterial, type WaterContext } from "./waterMaterials";
 import { surfaceDetail } from "./bakedDetail";
 import { detailShared, withBakedDetail, type DetailShared } from "./bakedDetailShader";
+import { isNodeRenderer, nodeKit } from "../render/nodeKit";
 
 /**
  * three's MeshBasic and MeshStandard both scale lightmap texels by 1/PI (physically based
@@ -61,7 +64,7 @@ function decodedAs(tex: THREE.Texture, encoding: LightmapEncoding): THREE.Textur
 }
 
 /** A lightmapped copy of `src`; the slot that carried the lightmap is cleared on the copy. */
-function lightmapped(src: THREE.MeshStandardMaterial, slot: LightmapSlot, intensity: number, encoding: LightmapEncoding, detail: DetailShared | null): THREE.Material {
+function lightmapped(src: THREE.MeshStandardMaterial, slot: LightmapSlot, intensity: number, encoding: LightmapEncoding, detail: DetailShared | null, nodes: boolean): THREE.Material {
   const map = decodedAs(slotsOf(src)[slot]!, encoding);
   const lightMapIntensity = intensity * LIGHTMAP_TO_IRRADIANCE;
   if (src.metalness >= LIGHTMAP_METAL_THRESHOLD) {
@@ -89,7 +92,11 @@ function lightmapped(src: THREE.MeshStandardMaterial, slot: LightmapSlot, intens
     vertexColors: src.vertexColors,
   });
   const look = detail && surfaceDetail(src.name);
-  return look ? withBakedDetail(basic, look, detail, src.normalMap, src.normalScale) : basic;
+  if (!look) return basic;
+  if (!nodes) return withBakedDetail(basic, look, detail, src.normalMap, src.normalScale);
+  const detailed = nodeKit().bakedDetailNodeMaterial(basic, look, detail, src.normalMap, src.normalScale);
+  if (detailed !== basic) basic.dispose();
+  return detailed;
 }
 
 /** A cloud card drawn as its Blender emission: unlit, unfogged, no shadows. */
@@ -123,7 +130,10 @@ interface Pass {
   created: THREE.Material[];
 }
 
-function applyPass(root: THREE.Object3D, ctx: WaterContext, detail: DetailShared | null): Pass {
+/** Whether a material from this pass carries surface detail (GLSL defines or the node twin). */
+const isDetailed = (m: THREE.Material) => m.userData.bakedDetail === true || (!!m.defines && Object.keys(m.defines).some((d) => d.startsWith("DETAIL_")));
+
+function applyPass(root: THREE.Object3D, ctx: WaterContext, detail: DetailShared | null, nodes: boolean): Pass {
   const created: THREE.Material[] = [];
   const cache = new Map<string, THREE.Material>();
   const stats: ArrivalMaterialStats = { meshes: 0, sky: 0, baked: { unlit: 0, lightmap: 0, lit: 0 }, water: 0, detailed: 0, broken: [], bakedFraction: 0 };
@@ -138,7 +148,7 @@ function applyPass(root: THREE.Object3D, ctx: WaterContext, detail: DetailShared
     const kind = waterKind(chain.map((c) => c.name), src.name);
     if (kind) {
       const key = `water:${kind}:${src.uuid}`;
-      const water = cache.get(key) ?? waterMaterial(kind, ctx, src.name);
+      const water = cache.get(key) ?? (nodes ? nodeKit().waterNodeMaterial(kind, ctx, src.name) : waterMaterial(kind, ctx, src.name));
       if (!cache.has(key)) {
         cache.set(key, water);
         created.push(water);
@@ -185,11 +195,11 @@ function applyPass(root: THREE.Object3D, ctx: WaterContext, detail: DetailShared
     const std = src as THREE.MeshStandardMaterial;
     if (!std.isMeshStandardMaterial) return;
     const key = `lightmap:${src.uuid}:${slot}`;
-    const baked = cache.get(key) ?? lightmapped(std, slot, lightmapIntensity(...userData), lightmapEncoding(slot, ...userData), detail);
+    const baked = cache.get(key) ?? lightmapped(std, slot, lightmapIntensity(...userData), lightmapEncoding(slot, ...userData), detail, nodes);
     if (!cache.has(key)) {
       cache.set(key, baked);
       created.push(baked);
-      if (baked.defines && Object.keys(baked.defines).some((d) => d.startsWith("DETAIL_"))) stats.detailed += 1;
+      if (isDetailed(baked)) stats.detailed += 1;
     }
     mesh.material = baked;
     // Unlit lightmapped surfaces already hold Cycles shadows; metals keep runtime shadowed glints.
@@ -207,6 +217,7 @@ function applyPass(root: THREE.Object3D, ctx: WaterContext, detail: DetailShared
  */
 export function useArrivalMaterials(root: THREE.Object3D, ctx: Omit<WaterContext, "time"> & { detail?: boolean }) {
   const time = useMemo(() => ({ value: 0 }), []);
+  const nodes = isNodeRenderer(useThree((s) => s.gl));
   const [cx, cz] = ctx.center;
   const [sx, sy, sz] = ctx.sunDirection;
   const withDetail = ctx.detail ?? false;
@@ -216,8 +227,9 @@ export function useArrivalMaterials(root: THREE.Object3D, ctx: Omit<WaterContext
         root,
         { time, center: [cx, cz], sky: ctx.sky, sunDirection: [sx, sy, sz], sunColor: ctx.sunColor },
         withDetail ? detailShared([sx, sy, sz], ctx.sunColor, ctx.sky) : null,
+        nodes,
       ),
-    [root, time, cx, cz, ctx.sky, sx, sy, sz, ctx.sunColor, withDetail],
+    [root, time, cx, cz, ctx.sky, sx, sy, sz, ctx.sunColor, withDetail, nodes],
   );
   useEffect(() => {
     root.userData = { ...root.userData, arrivalMaterials: pass.stats };

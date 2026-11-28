@@ -28,6 +28,7 @@ import { useProfilePrompt } from "./profile/useProfilePrompt";
 import { canEnterBusinesses, needsProfile } from "./profile/access";
 import { ArrivalLoader } from "./loading/ArrivalLoader";
 import { arrivalGlbUrl, downloadSettled, markArrivalFailed, markArrivalPrepared, startArrivalLoad, useArrivalLoad } from "./loading/arrivalStore";
+import { useQuality } from "./render/qualityStore";
 
 const loadSceneView = () => import("./scene/SceneView");
 const SceneView = lazy(loadSceneView);
@@ -46,6 +47,7 @@ export function App() {
   const [markers, setMarkers] = useState<Marker[]>([]);
   const [nearby, setNearby] = useState<Marker | null>(null);
   const [fps, setFps] = useState(0);
+  const quality = useQuality();
   const params = new URLSearchParams(window.location.search);
   // FPS and presence diagnostics are for developers only: ?debug=1.
   const debug = params.get("debug") === "1";
@@ -216,7 +218,7 @@ export function App() {
         {debug ? (
           <div className="app__status" role="status" data-testid="debug-status">
             {status === "connected" ? "demo API connected" : status === "connecting" ? "connecting…" : "API offline — blockout only"}
-            {" · fps "}{fps || "—"}{" · presence "}
+            {" · fps "}{fps || "—"}{` · ${quality.backend ?? "…"} ${quality.tier}`}{" · presence "}
             {presence === "live" ? `live (${players.length})` : presence}
           </div>
         ) : (

@@ -47,3 +47,14 @@
   width: 100%;
   min-height: 44px;
 }
+
+.control-settings__row select {
+  grid-column: 1 / -1;
+  min-height: 44px;
+  font: inherit;
+}
+
+.control-settings__row .control-settings__hint {
+  grid-column: 1 / -1;
+  padding-left: 0;
+}

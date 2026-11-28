@@ -1,6 +1,10 @@
 import { Suspense, useCallback, useLayoutEffect, useMemo, useState } from "react";
 import { Canvas, useThree } from "@react-three/fiber";
 import { ACESFilmicToneMapping, AgXToneMapping, CustomToneMapping, NeutralToneMapping, SRGBColorSpace, type ToneMapping } from "three";
+import { createRenderer } from "../render/createRenderer";
+import { isNodeRenderer } from "../render/nodeKit";
+import { QualityGovernor } from "../render/QualityGovernor";
+import { useQuality } from "../render/qualityStore";
 import { CityScene, type Marker, type SceneMode } from "./CityScene";
 import { PlayerController } from "../player/PlayerController";
 import { roomWalls } from "../player/cameraRig";
@@ -60,7 +64,7 @@ const LEGACY_FAR = 220;
 /** The casino chunk is superseded by the Blender OpenPoker facade whenever the slice layout exists. */
 const FACADE_REPLACES = ["nervix_casino"];
 /** Blender renders the slice with the AgX view transform; matching it keeps saturated paints from going orange. */
-const BLENDER_VIEW = { toneMapping: AgXToneMapping, toneMappingExposure: 1.15 } as const;
+const BLENDER_VIEW = { toneMapping: AgXToneMapping, toneMappingExposure: 1.15, outputColorSpace: SRGBColorSpace } as const;
 /** three constants for the manifest/postFx view names. */
 const TONE_MAPPING: Record<ToneMappingName, ToneMapping> = { aces: ACESFilmicToneMapping, agx: AgXToneMapping, neutral: NeutralToneMapping };
 
@@ -76,15 +80,19 @@ function arrivalGl(lighting: PlazaLighting) {
   return { toneMapping, toneMappingExposure: view.exposure, outputColorSpace: SRGBColorSpace } as const;
 }
 
+type GlView = ReturnType<typeof arrivalGl> | typeof BLENDER_VIEW;
+
 /**
- * Re-asserts the arrival view on the live renderer before any effect (the AO composer reads it), so
- * the Blender view holds whatever order R3F applies its own tone-mapping default and the gl props.
+ * Applies the place's view transform on the live renderer before any effect (the AO composer reads
+ * it). The renderer comes from an async factory (createRenderer.ts), so R3F never applies gl props
+ * itself; this is the one place that does. WebGPU has no CustomToneMapping hook: its arrival post
+ * pipeline applies AgX - Punchy itself, and plain AgX stands in for anything drawn outside it.
  * DEV: window.__nervixView reports what is actually in use, for the capture step.
  */
-function ArrivalView({ view }: { view: ReturnType<typeof arrivalGl> }) {
+function RendererView({ view }: { view: GlView }) {
   const gl = useThree((s) => s.gl);
   useLayoutEffect(() => {
-    gl.toneMapping = view.toneMapping;
+    gl.toneMapping = view.toneMapping === CustomToneMapping && isNodeRenderer(gl) ? AgXToneMapping : view.toneMapping;
     gl.toneMappingExposure = view.toneMappingExposure;
     gl.outputColorSpace = view.outputColorSpace;
     if (import.meta.env.DEV) {
@@ -122,13 +130,13 @@ function StreetHouses({ directory }: { directory: WorldDirectory }) {
   );
 }
 
-function PlazaWorld({ props, plaza, onArrivalFailed }: { props: SceneProps; plaza: PlazaLayout | null; onArrivalFailed: (message: string) => void }) {
+function PlazaWorld({ props, plaza, far, onArrivalFailed }: { props: SceneProps; plaza: PlazaLayout | null; far: number; onArrivalFailed: (message: string) => void }) {
   const { layout } = props;
   // The arrival square supersedes these district chunks and both runtime dressings; never draw both.
   const hide = plaza ? [...plaza.replacesChunks, ...FACADE_REPLACES] : layout ? FACADE_REPLACES : [];
   return (
     <>
-      {plaza ? <ArrivalLighting lighting={plaza.lighting} /> : <LegacyPlazaLighting />}
+      {plaza ? <ArrivalLighting lighting={plaza.lighting} far={far} /> : <LegacyPlazaLighting />}
       {plaza && <ArrivalAmbientOcclusion lighting={plaza.lighting} />}
       <Suspense fallback={null}>
         <CityScene onMarkers={props.onMarkers} mode={props.mode} hide={hide} blockout={!plaza} />
@@ -154,6 +162,17 @@ function PlazaWorld({ props, plaza, onArrivalFailed }: { props: SceneProps; plaz
       {import.meta.env.DEV && <ArrivalProbe fountain={plaza?.fountain ?? { x: 0, z: 0, radius: 2.4, topY: 1.2 }} />}
     </>
   );
+}
+
+/** Applies the tier's draw distance to the place's far plane. */
+function CameraFar({ far }: { far: number }) {
+  const camera = useThree((s) => s.camera);
+  useLayoutEffect(() => {
+    const perspective = camera as typeof camera & { far: number };
+    perspective.far = far;
+    camera.updateProjectionMatrix();
+  }, [camera, far]);
+  return null;
 }
 
 /** The 3D view is loaded lazily so the interface paints before three.js. */
@@ -186,25 +205,30 @@ export default function SceneView(props: SceneProps) {
   // Figures on the baked square lay their own cast shadows (ContactShadow); other places use shadow maps.
   const shadowSun = useMemo(() => (arrivalLighting ? sunDirection(arrivalRig(arrivalLighting).sun.position) : null), [arrivalLighting]);
   const preset = useMyPreset(props.selfId);
+  const quality = useQuality();
+  const cameraFar = far * quality.settings.drawDistance;
 
   return (
     <Canvas
       key={key}
       // CT4: a touch drag on the world looks around; the browser never scrolls or zooms the page.
       style={{ touchAction: "none" }}
-      // PCF soft shadow maps (filtered edges) for every place.
-      shadows="soft"
-      dpr={[1, 1.5]}
-      gl={glView}
-      onCreated={({ gl }) => {
-        if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).__nervix = gl;
+      // PCF shadow maps for every place (three r180+ removed PCFSoftShadowMap; PCF is filtered).
+      shadows="percentage"
+      dpr={[1, quality.settings.maxDpr]}
+      // WebGPU when the browser has a hardware adapter, else WebGL (createRenderer.ts).
+      gl={createRenderer}
+      onCreated={({ gl, scene, camera }) => {
+        if (import.meta.env.DEV) Object.assign(window, { __nervix: gl, __nervixScene: { scene, camera } });
       }}
       camera={{ position: [props.spawn.x, 3, props.spawn.z + 4], fov: 55, near: 0.1, far }}>
       <ContactShadowSun.Provider value={shadowSun}>
       {!plaza && <color attach="background" args={["#2a1d1a"]} />}
       {!plaza && <hemisphereLight intensity={0.45} color="#ffe9c9" groundColor="#b98f63" />}
-      {arrivalLighting && glView && <ArrivalView view={glView as ReturnType<typeof arrivalGl>} />}
-      {plaza && <PlazaWorld props={props} plaza={arrival} onArrivalFailed={onArrivalFailed} />}
+      {glView && <RendererView view={glView} />}
+      <CameraFar far={cameraFar} />
+      <QualityGovernor />
+      {plaza && <PlazaWorld props={props} plaza={arrival} far={cameraFar} onArrivalFailed={onArrivalFailed} />}
       {venue && (
         <Suspense fallback={null}>
           <SalonScene exit={layout.salon.exit} danggDoor={layout.salon.danggDoor} houseLabel={props.directory.salonDoors[0]?.label ?? null} />

@@ -4,6 +4,7 @@ import {
   MOTION_PREFERENCES, SENSITIVITY_RANGE, withSetting, type ControlSettings as Settings, type MotionPreference,
 } from "./controlSettingsModel";
 import { controlSettingsStore, useControlSettings } from "./useControlSettings";
+import { GraphicsQuality } from "./GraphicsQuality";
 import "./ControlSettings.css";
 
 const MOTION_LABEL: Readonly<Record<MotionPreference, string>> = Object.freeze({
@@ -89,6 +90,7 @@ export function ControlSettings({ onClose, returnFocus }: { onClose: () => void;
           checked={settings.pointerLock} onChange={(v) => update("pointerLock", v)} testId="control-pointer-lock"
         />
       </fieldset>
+      <GraphicsQuality />
       <div className="panel__row">
         <button type="button" className="panel__link" onClick={onClose}>Close</button>
       </div>

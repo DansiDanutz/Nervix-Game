@@ -3,19 +3,21 @@
 Maintained after every meaningful milestone. Read this first when resuming.
 Omit secrets. Record evidence, not intentions.
 
-## Environment (verified 2026-11-27)
+## Environment (verified 2026-11-28)
 
 | Capability | State | Evidence |
 |---|---|---|
-| Repo workspace | ready | `~/Sandbox/deepseek-harness-workspace/nervix-world` |
-| Remote | `origin` → github.com/DansiDanutz/Nervix-Game | pushed `4bce72a`, GitHub reports AGPL-3.0, 35 files |
+| Repo workspace | ready | `~/Sandbox/deepseek-harness-workspace/nervix-world` (main checkout); feature work in sibling worktrees |
+| Remote | `origin` → github.com/DansiDanutz/Nervix-Game | `main` at `daa3700`; PRs #1–#3, #5, #7–#11 merged; no CI or branch protection, so checks run locally |
 | Licence | AGPL-3.0-only | `LICENSE` (GNU AFFERO GPL v3, 34523 bytes) |
 | Node.js | v26.13.0 | `node --version` |
 | pnpm | 10.32.1 | `pnpm --version` (needs `--store-dir` inside the workspace; the global store is outside the sandbox) |
-| Blender | **5.3.0 installed** | `blender --version` → 5.3.0; `bpy` 5.3.0; glTF export available |
-| Reference images (4) | **present** | `docs/references/` — 4 PNG, 1672×941, SHA-256 recorded; mapped to ref1–ref4 |
-| Postgres | **16.15 at /tmp:5432** | `nervix_world` created; migrations 001–004 applied; seed 3/3/3/3 |
-| NervixPay | demo only | no documented endpoints or credentials |
+| Blender | 5.3.0 installed | `blender --version` → 5.3.0; `bpy` 5.3.0; glTF export available |
+| Reference images | present | the canonical 23-PNG set in `assets/references/` (A01–A18, an alternate A18 sheet and the original ref1–ref4), hashes in `SHA256SUMS` |
+| Postgres | 16.15 at /tmp:5432 | dev `nervix_world`, demo `nervix_world_demo`; migrations 001–019 |
+| NervixPay | live adapter verified; demo by default | `09ef5b9`: live link created, signed `payment.paid` verified end to end; credentials live in `~/.config/nervixpay/`, not git |
+| Email | Resend, from nervix.space | sends when `RESEND_API_KEY` is set, otherwise a labelled `devCode` |
+| Public demo | live | https://dans-mac-studio.tailc56ca0.ts.net:10000, launchd + Tailscale Funnel, deployed from `12aaa77`; see `DEPLOY.md` |
 
 ## Issue 4 — camera recovery
 
@@ -25,7 +27,13 @@ Verified in the recovery worktree with frozen app dependencies via `xs1000 run`:
 
 ## Current milestone
 
-**Milestone 1 — COMPLETE** (district built and validated). **Milestone 0 — COMPLETE.** `nervix_city_district_01.blend` built, validated 7/7, exported to GLB and loaded by the runtime (blockout retired).
+**Build plan to DONE ([docs/BUILD_PLAN.md](docs/BUILD_PLAN.md)): V2–V5 and B5 remain.** Status on `main` `daa3700`, 2026-11-28:
+
+- **Done:** F0, F1, S1–S4, V1, B1–B4, K1–K3, P1, P3–P5, C3–C9, CT1–CT5 (feature branch `feat/merchant-city-slice`, PR #3). After that: camera recovery (#5), the input clock fix (#8), camera zoom and smooth walking (#9), public demo mode and deploy (#7, #10).
+- **Checks:** server 627 tests with 0 failures; app 638/638; `tsc --noEmit` clean. The last browser E2E run had 66 passed and 3 skipped (`docs/evidence/slice/e2e-zoom-green.log`).
+- **Visual:** the A01 rubric and camera harness have a baseline of 34.4%. Fidelity round 1 was judged 49.0%. Round 2 is unjudged because its capture was blocked by the disk guard.
+
+Milestones 0 and 1 (Blender pipeline and first district) are complete. The history below records them.
 
 ## Done (with evidence)
 
@@ -111,26 +119,29 @@ Verified in the recovery worktree with frozen app dependencies via `xs1000 run`:
 
 ## Blockers
 
-1. **Blender is not installed** — blocks Milestone 0 and every visual deliverable.
-2. **No Postgres** — schema and seed are authored but unapplied.
-3. **NervixPay live docs/credentials missing** — demo adapter only.
+None external. The 2026-11-27 blockers are resolved: Blender 5.3.0 is installed, Postgres is migrated through 019, and live NervixPay is verified. Two items are decisions rather than blockers:
+
+- an agent model provider for `AGENT_MODEL_BASE_URL` / `AGENT_MODEL_KEY` (the offline `localProvider` answers until then);
+- a mobile frame-rate floor (D14: touch works but is outside the DONE gate).
 
 ## Next actions
 
-1. Milestone 2: wire live NervixPay + real merchant catalogs; voice when a provider exists.
-2. Compare Blender and runtime previews against the written visual direction (concept images still uninspected).
-3. Measure FPS on the desktop and mobile profiles now that the district loads.
-4. Apply the schema to Postgres and seed demo merchants.
-5. Point `AGENT_MODEL_BASE_URL` / `AGENT_MODEL_KEY` at a provider to replace the offline `localProvider`; add voice when configured.
-6. Measure frame time on the desktop and mobile profiles; code-split the three.js bundle.
-7. Add indexes/backups and move the remaining demo-only bits (session) behind real identity.
+1. **V2 lighting:** Cycles-baked lightmaps and AO, HDRI/sky, ACES, light SSAO and bloom.
+2. **Judge fidelity round 2** on A01 once the disk guard allows the capture.
+3. **V3 materials:** PBR with bevels, texture atlases, KTX2.
+4. **V4 density:** stalls, awnings, bunting and a draw-call budget, plus an E2E frame-time check (no hitch over 100 ms).
+5. **B5:** a second street or district (migration 020, chunk load/unload per district, an E2E walk to a new door and back).
+6. **V5:** final judged A01 sign-off with the city populated.
+7. **Measure crowd draw calls.** The crowd E2E results (100 bots at about 60 FPS, every LOD tier at its cap) are in `docs/PERF.md`. Its `calls`/`triangles` read the post-processing output pass (always 1), so read `renderer.info` before post-processing to confirm the 25-call budget.
 
-## Two walk-in houses (in progress)
+## Two walk-in houses (done)
+
+Superseded by B2–B4 and P3–P5. Each house's listings now render as product objects in its own room, and owner edits are visible to visitors while cross-owner edits are denied. Both are covered by `app/e2e/products.spec.ts`, `route.spec.ts` and `house-catalogue.spec.ts`, which passed in the last E2E run. The notes below are the original record.
 
 - Authoritative bindings (Postgres): `prop_dangg` → `usr_dangg` → **DanGG Studio** → `https://dangg.live/` (2 listings); `prop_test` → `usr_test` → **Test Builder** → `http://localhost:8790/app` (2 listings).
 - Server route `GET /houses/:propertyId` resolves owner, app and listings; rejects `listing_mismatch` / `app_mismatch` (verified by curl).
 - Walking verified: plaza → OpenPoker door (9, -8.4) → interior (owner name shown) → exit (9, -5.6); plaza → Test Builder door (6, 4) → interior → exit (6, 6.8).
-- **Open:** browser catalogue still shows “Loading…” (page fetch of `/api/houses/...` unresolved); app link therefore not yet rendered. No transaction requests observed (only a Vite `.tsx` source URL, not an API call).
+- **Was open (since resolved, see above):** browser catalogue still showed “Loading…” (page fetch of `/api/houses/...` unresolved); app link therefore not yet rendered. No transaction requests observed (only a Vite `.tsx` source URL, not an API call).
 - Blender scene and exports untouched.
 
 ## Issue 6 — player input
