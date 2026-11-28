@@ -9,6 +9,7 @@
  */
 import { Component, Suspense, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useGLTF } from "@react-three/drei";
+import { useAnisotropy, useSharpTextures } from "../render/useTextureAnisotropy";
 import * as THREE from "three";
 import type { WorldHouse } from "../net/api/world";
 import type { SlicePlot } from "../world/houseDirectory";
@@ -35,13 +36,13 @@ export function useK2Kit(): K2Kit | null {
   return kit;
 }
 
-function signTexture(house: WorldHouse, variant: K2Variant): THREE.CanvasTexture | null {
+function signTexture(house: WorldHouse, variant: K2Variant, anisotropy: number): THREE.CanvasTexture | null {
   const canvas = document.createElement("canvas");
   const spec = signboardSpec(house, { size: variant.sign.size });
   if (!paintSignboard(canvas, spec)) return null;
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
-  texture.anisotropy = 4;
+  texture.anisotropy = anisotropy;
   return texture;
 }
 
@@ -101,7 +102,9 @@ interface HouseProps {
 function HouseModel({ house, plot, kit }: HouseProps) {
   const variant = useMemo(() => selectVariant(kit, house.propertyId, plot.sizeClass), [kit, house.propertyId, plot.sizeClass]);
   const { scene } = useGLTF(`${K2_DIR}/${variant.file}`);
-  const texture = useMemo(() => signTexture(house, variant), [house, variant]);
+  useSharpTextures(scene);
+  const anisotropy = useAnisotropy();
+  const texture = useMemo(() => signTexture(house, variant, anisotropy), [house, variant, anisotropy]);
   const dressed = useMemo(() => dressHouse(scene, variant, texture), [scene, variant, texture]);
   const pose = useMemo(() => placeHouse(plot, variant), [plot, variant]);
 
