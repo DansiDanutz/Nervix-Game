@@ -14,8 +14,9 @@
 #    everything written since the migration stays in
 #    /usr/local/nervix-demo/state/pgdata, and the LaunchAgents see the shared
 #    database as it was at migration time.
-# 3. Boots out com.nervix.world.demo-pg and moves the three daemon plists out
-#    of /Library/LaunchDaemons into backup/daemons-<stamp>/ (nothing starts at boot).
+# 3. Boots out com.nervix.world.demo-pg and demo-pf, flushes the pf anchor
+#    (pf itself stays as it is) and moves the four daemon plists out of
+#    /Library/LaunchDaemons into backup/daemons-<stamp>/ (nothing starts at boot).
 # 4. Puts the LaunchAgent plists from backup/launchagents/ back into the
 #    owner's ~/Library/LaunchAgents, applies any pending migrations to the
 #    shared demo database (the agents run the deploy checkout's current code,
@@ -77,8 +78,10 @@ fi
 
 # ---------- 3. demo cluster off, daemons removed ----------
 iso_bootout "system/$ISO_PG_LABEL"
+iso_bootout "system/$ISO_PF_LABEL"
+"$SCRIPT_DIR/pf-anchor.sh" unload || iso_log "warning: could not flush the pf anchor (harmless: it only blocks the demo ports off lo0)"
 DAEMON_BACKUP="$ISO_BACKUP/daemons-$STAMP"
-for label in "$ISO_WEB_LABEL" "$ISO_API_LABEL" "$ISO_PG_LABEL"; do
+for label in "$ISO_WEB_LABEL" "$ISO_API_LABEL" "$ISO_PG_LABEL" "$ISO_PF_LABEL"; do
   if [[ -f "$ISO_DAEMON_DIR/$label.plist" ]]; then
     mkdir -p "$DAEMON_BACKUP"
     mv "$ISO_DAEMON_DIR/$label.plist" "$DAEMON_BACKUP/"

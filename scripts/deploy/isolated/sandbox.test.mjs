@@ -150,9 +150,9 @@ describe("nervix-demo.sb (node services)", { skip }, () => {
     assert.equal(answer, `pong ${ports.apiPort}`);
   });
 
-  // Known limit (README, open items): SBPL's "localhost:<port>" also matches
-  // 0.0.0.0:<port>, so the two demo ports themselves could be bound on every
-  // interface by a compromised process; only a pf rule closes that.
+  // SBPL's "localhost:<port>" also matches 0.0.0.0:<port> (and LAN/tailnet
+  // addresses), so the two demo ports themselves can be bound on every
+  // interface; the pf anchor (nervix-demo.pf.conf, pf.test.mjs) drops that traffic.
   test("(d) cannot bind any port other than the two demo ports", async () => {
     const other = await freePort();
     const answer = probe(layout, ports, `

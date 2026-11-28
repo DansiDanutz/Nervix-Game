@@ -388,6 +388,17 @@ esac
     assert.match(code, /cp -p "\$ISO_DAEMON_DIR\/\$label\.plist" "\$UPGRADE_BACKUP\/"/, "previous daemon plists are saved before install_daemon overwrites them");
   });
 
+  test("install-isolated.sh refuses to stop the old services unless the pf anchor is loaded; rollback removes it", () => {
+    const code = readFileSync(join(ISO_DIR, "install-isolated.sh"), "utf8");
+    const check = code.indexOf('/bin/bash "$RELEASE/pf-anchor.sh" check');
+    assert.ok(check > 0 && check > code.indexOf('install_daemon "$ISO_PF_LABEL"'), "the anchor is checked after its daemon starts");
+    assert.ok(check < code.indexOf("# ---------- 6. stop the old services"), "and before anything is stopped");
+    assert.match(code, /is not served by \$ISO_DEMO_USER[\s\S]*pf-anchor\.sh" check[\s\S]*^iso_mark_completed$/m, "and again before completion");
+    const rollback = readFileSync(join(ISO_DIR, "rollback-isolated.sh"), "utf8");
+    assert.match(rollback, /"\$SCRIPT_DIR\/pf-anchor\.sh" unload/);
+    assert.match(rollback, /for label in "\$ISO_WEB_LABEL" "\$ISO_API_LABEL" "\$ISO_PG_LABEL" "\$ISO_PF_LABEL"; do/);
+  });
+
   test("on an upgrade, current moves to the new release only after migrations and seed", () => {
     const code = readFileSync(join(ISO_DIR, "install-isolated.sh"), "utf8");
     const switchAt = code.indexOf('if (( IS_UPGRADE == 1 )); then ln -sfh "releases/$REV" "$ISO_CURRENT"');

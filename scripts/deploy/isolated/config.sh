@@ -33,6 +33,8 @@ readonly ISO_DAEMON_DIR=/Library/LaunchDaemons
 readonly ISO_PG_LABEL=com.nervix.world.demo-pg
 readonly ISO_API_LABEL=com.nervix.world.demo-api
 readonly ISO_WEB_LABEL=com.nervix.world.demo-web
+# Root job: pf anchor that drops non-lo0 traffic to the two demo ports.
+readonly ISO_PF_LABEL=com.nervix.world.demo-pf
 # The old per-user LaunchAgents (same labels as the api/web daemons, other domain).
 readonly ISO_AGENT_LABELS=("$ISO_API_LABEL" "$ISO_WEB_LABEL")
 readonly ISO_HEALTH_TRIES=60

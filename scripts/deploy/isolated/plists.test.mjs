@@ -105,6 +105,20 @@ describe("LaunchDaemon plists", () => {
     assert.ok(data.ExitTimeOut >= 30);
   });
 
+  test("pf: a root job (no sandbox, no UserName) that (re)loads the anchor at boot and every few minutes, logging outside state/", () => {
+    const file = join(out, "com.nervix.world.demo-pf.plist");
+    assert.equal(spawnSync("plutil", ["-lint", file]).status, 0);
+    const data = JSON.parse(execFileSync("plutil", ["-convert", "json", "-o", "-", file], { encoding: "utf8" }));
+    assert.equal(data.Label, "com.nervix.world.demo-pf");
+    assert.deepEqual(data.ProgramArguments, ["/bin/bash", `${PREFIX}/current/pf-anchor.sh`, "load"]);
+    assert.equal(data.UserName, undefined);
+    assert.equal(data.RunAtLoad, true);
+    assert.ok(data.StartInterval >= 60 && data.StartInterval <= 900);
+    assert.equal(data.KeepAlive, undefined);
+    // Root never writes into the demo-owned state/ (a planted symlink would redirect it).
+    for (const path of [data.StandardOutPath, data.StandardErrorPath]) assert.ok(path.startsWith("/var/log/"), path);
+  });
+
   test("no plist names the shared cluster's socket or port", () => {
     for (const { file } of Object.values(plists)) assert.doesNotMatch(readFileSync(file, "utf8"), /5432|\/tmp\/\.s\.PGSQL/);
   });

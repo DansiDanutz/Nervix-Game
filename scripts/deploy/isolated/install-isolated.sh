@@ -15,7 +15,11 @@
 # 4. Writes env/api.env and env/web.env from the old LaunchAgents' environment
 #    (values are copied, never printed), pointing the API at the demo cluster.
 # 5. Initialises the demo cluster (pg-init.sh as _nervixdemo) and starts
-#    com.nervix.world.demo-pg.
+#    com.nervix.world.demo-pg. Loads the pf anchor (pf-anchor.sh: the demo
+#    ports only on lo0, since the sandbox cannot stop a 0.0.0.0 bind) and
+#    installs com.nervix.world.demo-pf, which re-asserts it at boot and every
+#    5 minutes. Without that anchor the isolation goal is not met, so the
+#    install stops here, before anything is stopped, if it is not in place.
 # 6. Backs up the old LaunchAgent plists to backup/launchagents/, boots them out
 #    of gui/<uid> and removes them from ~/Library/LaunchAgents (so a login
 #    cannot start them again next to the daemons).
@@ -240,6 +244,10 @@ wait_pg() {
   return 1
 }
 wait_pg || iso_die "demo Postgres did not start; see $ISO_STATE/logs/pg.err.log"
+# From the new release: on an upgrade, current may still be a release without pf-anchor.sh.
+/bin/bash "$RELEASE/pf-anchor.sh" load || iso_die "the pf anchor could not be loaded; not stopping anything (see the README, pf)"
+install_daemon "$ISO_PF_LABEL"
+/bin/bash "$RELEASE/pf-anchor.sh" check || iso_die "the pf anchor is not in place; not stopping anything (see the README, pf)"
 
 # ---------- 6. stop the old services ----------
 # First install: back to the LaunchAgents the demo ran as before.
@@ -320,6 +328,7 @@ for port in "$ISO_API_PORT" "$ISO_WEB_PORT"; do
   owner_of_listener="$(lsof -nP -iTCP:"$port" -sTCP:LISTEN -Fu 2>/dev/null | awk '/^u/ {print substr($0, 2); exit}')"
   [[ "$owner_of_listener" == "$(id -u "$ISO_DEMO_USER")" ]] || iso_die "port $port is not served by $ISO_DEMO_USER (uid $owner_of_listener)"
 done
+/bin/bash "$RELEASE/pf-anchor.sh" check || iso_die "the pf anchor is gone; the demo ports may be reachable off lo0"
 iso_mark_completed
 
 # ---------- cleanup and summary ----------
@@ -333,6 +342,7 @@ cat <<EOF
 install-isolated: done
   release   $RELEASE (rev $REV; previous ${PREVIOUS:-none})
   daemons   system/$ISO_PG_LABEL, system/$ISO_API_LABEL, system/$ISO_WEB_LABEL (user $ISO_DEMO_USER, sandboxed)
+  pf        anchor com.apple/nervix-world-demo (ports $ISO_API_PORT/$ISO_WEB_PORT only on lo0), kept by system/$ISO_PF_LABEL
   database  $ISO_DB_NAME on $ISO_PG_SOCKET (no TCP)
   ports     API 127.0.0.1:$ISO_API_PORT, web 127.0.0.1:$ISO_WEB_PORT (Funnel unchanged)
   logs      $ISO_STATE/logs

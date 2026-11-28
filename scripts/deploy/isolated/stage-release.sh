@@ -6,7 +6,7 @@
 # The release holds only what the services run: app/dist, server/ (src, db,
 # seed, prod node_modules, package.json), shared/ (contracts the server reads),
 # scripts/deploy/serve.mjs and, at its root, the isolated runtime files
-# (sandbox profiles, launcher, openssl.cnf, pg-init.sh). Every symlink in it must resolve
+# (sandbox profiles, launcher, openssl.cnf, pg-init.sh, pf rules and pf-anchor.sh). Every symlink in it must resolve
 # inside it: the sandbox lets the services read nothing else. Ownership and
 # modes are the caller's job (install-isolated.sh makes it root-owned, read-only).
 set -euo pipefail
@@ -20,7 +20,7 @@ DEST="$2"
 [[ "$DEST" == /* ]] || die "release dir must be absolute: $DEST"
 [[ ! -e "$DEST" ]] || die "release dir already exists: $DEST"
 
-readonly RUNTIME_FILES=(nervix-demo.sb nervix-demo-pg.sb openssl.cnf launcher.mjs pg-init.sh)
+readonly RUNTIME_FILES=(nervix-demo.sb nervix-demo-pg.sb openssl.cnf launcher.mjs pg-init.sh nervix-demo.pf.conf pf-anchor.sh)
 readonly SERVER_DIRS=(src db seed node_modules)
 for f in app/dist/index.html server/package.json server/src/index.mjs server/node_modules/pg/package.json \
   server/seed/public-demo.mjs shared/contracts scripts/deploy/serve.mjs; do
