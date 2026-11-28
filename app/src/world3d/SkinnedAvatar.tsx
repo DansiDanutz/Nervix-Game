@@ -20,6 +20,7 @@ import {
 } from "../world/locomotion";
 import { K1_KIT_DIR, dressK1, useK1Kit } from "./k1Dress";
 import { bindClipActions, type BoundActions } from "./avatarMixer";
+import { avatarDebugView, avatarLook, dominantClip, type AvatarDebugView } from "../world/avatarLook";
 const CLIPS = ["idle", "walk", "run"] as const;
 type ClipName = (typeof CLIPS)[number];
 /** Longest mixer step (s): a stalled tab resumes mid-stride instead of skipping cycles. */
@@ -36,15 +37,25 @@ interface LocoRef {
   current: Locomotion;
 }
 
-function Dressed({ kit, preset, loco }: { kit: K1Kit; preset: string; loco: LocoRef }) {
+interface BoundRef {
+  current: BoundActions<ClipName> | null;
+}
+
+interface DressedProps {
+  kit: K1Kit;
+  preset: string;
+  loco: LocoRef;
+  bound: BoundRef;
+}
+
+function Dressed({ kit, preset, loco, bound }: DressedProps) {
   const { scene, animations } = useGLTF(`${K1_KIT_DIR}/${kit.glb}`);
   const presetId = resolvePreset(kit, preset);
   const dressed = useMemo(() => dressK1(scene, kit, presetId), [scene, kit, presetId]);
   const mixer = useMemo(() => new THREE.AnimationMixer(dressed.root), [dressed]);
   // Actions live only between an effect mount and its cleanup (see avatarMixer.ts): a StrictMode
-  // remount after uncacheRoot() gets fresh ones instead of replaying stale bindings.
-  const bound = useRef<BoundActions<ClipName> | null>(null);
-
+  // remount after uncacheRoot() gets fresh ones instead of replaying stale bindings. `bound` is
+  // owned by SkinnedAvatar, so its DEV hook can tell a mounted skinned figure from the fallback.
   useEffect(() => {
     const next = bindClipActions(mixer, dressed.root, animations, CLIPS);
     bound.current = next;
@@ -82,7 +93,7 @@ function Dressed({ kit, preset, loco }: { kit: K1Kit; preset: string; loco: Loco
 }
 
 /** A broken kit GLB falls back to `fallback`, never an empty player. */
-class KitBoundary extends Component<{ fallback: ReactNode; children: ReactNode }, { failed: boolean }> {
+class KitBoundary extends Component<{ fallback: ReactNode; children: ReactNode; onFail: () => void }, { failed: boolean }> {
   state = { failed: false };
 
   static getDerivedStateFromError() {
@@ -91,6 +102,7 @@ class KitBoundary extends Component<{ fallback: ReactNode; children: ReactNode }
 
   componentDidCatch(error: Error) {
     console.warn(`[avatar] skinned avatar disabled: ${error.message}`);
+    this.props.onFail();
   }
 
   render() {
@@ -98,15 +110,26 @@ class KitBoundary extends Component<{ fallback: ReactNode; children: ReactNode }
   }
 }
 
-/** DEV-only test hook (future E2E): the local player's locomotion state. */
-function publishDebug(loco: Locomotion): void {
+/**
+ * DEV-only test hooks (local player): window.__nervixLocomotion (state machine) and
+ * window.__nervixAvatar (skinned or fallback figure, preset, leading clip in the mixer).
+ */
+function publishDebug(loco: Locomotion, avatar: AvatarDebugView): void {
   if (!import.meta.env?.DEV) return;
   const { state, speed, weights } = loco;
-  (window as unknown as Record<string, unknown>).__nervixLocomotion = Object.freeze({
-    state,
-    speed: +speed.toFixed(2),
-    weights: Object.freeze({ idle: +weights.idle.toFixed(2), walk: +weights.walk.toFixed(2), run: +weights.run.toFixed(2) }),
+  Object.assign(window, {
+    __nervixLocomotion: Object.freeze({
+      state,
+      speed: +speed.toFixed(2),
+      weights: Object.freeze({ idle: +weights.idle.toFixed(2), walk: +weights.walk.toFixed(2), run: +weights.run.toFixed(2) }),
+    }),
+    __nervixAvatar: avatar,
   });
+}
+
+function leadingClip(bound: BoundActions<ClipName> | null): string | null {
+  if (!bound) return null;
+  return dominantClip(bound.actions.map(({ name, action }) => ({ name, weight: action.isRunning() ? action.getEffectiveWeight() : 0 })));
 }
 
 export interface SkinnedAvatarProps {
@@ -115,33 +138,40 @@ export interface SkinnedAvatarProps {
   readonly source: LocomotionSource;
   /** Initial rotation.y before the first movement (0 faces +z). */
   readonly initialHeading?: number;
-  /** Publish window.__nervixLocomotion (local player only). */
+  /** Publish window.__nervixLocomotion and window.__nervixAvatar (local player only, DEV). */
   readonly debug?: boolean;
   readonly fallback?: ReactNode;
 }
 
 export function SkinnedAvatar({ preset, source, initialHeading = 0, debug = false, fallback = null }: SkinnedAvatarProps) {
-  const { kit } = useK1Kit();
+  const { kit, status } = useK1Kit();
   const loco = useRef<Locomotion>(createLocomotion(initialHeading));
   const facing = useRef<THREE.Group | null>(null);
   const lastDebug = useRef(0);
+  const bound = useRef<BoundActions<ClipName> | null>(null);
+  const failed = useRef(false);
+  const presetId = kit ? resolvePreset(kit, preset) : preset;
 
   useFrame(() => {
     loco.current = stepLocomotion(loco.current, source.current);
-    if (facing.current) facing.current.rotation.y = loco.current.heading;
+    const group = facing.current;
+    if (group) group.rotation.y = loco.current.heading;
     const now = performance.now();
-    if (debug && now - lastDebug.current > DEBUG_EVERY_MS) {
-      lastDebug.current = now;
-      publishDebug(loco.current);
-    }
+    if (now - lastDebug.current <= DEBUG_EVERY_MS) return;
+    lastDebug.current = now;
+    const look = avatarLook({ kit: status, boundaryFailed: failed.current, mounted: bound.current !== null });
+    const view = avatarDebugView(look, presetId, look === "skinned" ? leadingClip(bound.current) : null);
+    // Scene-graph readout for every skinned figure (E2E reads it through the DEV scene hook).
+    if (group) group.userData.avatar = view;
+    if (debug) publishDebug(loco.current, view);
   });
 
   return (
     <group ref={facing} name="skinned_avatar">
       {kit ? (
-        <KitBoundary fallback={fallback}>
+        <KitBoundary fallback={fallback} onFail={() => (failed.current = true)}>
           <Suspense fallback={fallback}>
-            <Dressed kit={kit} preset={preset} loco={loco} />
+            <Dressed kit={kit} preset={preset} loco={loco} bound={bound} />
           </Suspense>
         </KitBoundary>
       ) : (
