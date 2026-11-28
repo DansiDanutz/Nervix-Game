@@ -9,13 +9,19 @@ import { cookie } from "./http.mjs";
  * The session user (HTTP and presence upgrades both come through here). In
  * public demo mode a fixture session id (sess_fixture*) is never looked up,
  * even if such a row exists: those ids are published in the repository.
+ *
+ * The user's membership entitlement rows are preloaded (one indexed query,
+ * M3) onto a new user object as `memberships`, so resolveLevel stays
+ * synchronous (plan section 2.2).
  */
 export async function resolveUser({ db, publicDemo = false }, params) {
   const token = (params.req.headers.authorization ?? "").replace(/^Bearer /i, "").trim()
     || cookie(params.req, "nervix_session");
   if (!token || !db.store) return null;
   if (publicDemo && isFixtureSessionId(token)) return null;
-  return db.store.getSession(token);
+  const user = await db.store.getSession(token);
+  if (!user || typeof db.store.listMembershipRows !== "function") return user;
+  return { ...user, memberships: await db.store.listMembershipRows(user.id) };
 }
 
 /** The authenticated caller and their eligibility level, from the session only. */

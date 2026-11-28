@@ -1,6 +1,6 @@
 /** The caller's own identity and profile. */
 
-import { resolveLevel, AccessError } from "../entitlement.mjs";
+import { resolveLevel, subscriptionState, AccessError } from "../entitlement.mjs";
 import { parseAvatarInput, avatarView } from "../avatar.mjs";
 import { resolveUser } from "./guards.mjs";
 import { createWriteLimiter } from "../write-limiter.mjs";
@@ -17,14 +17,17 @@ export const PRIVACY_WRITE_WINDOW_MS = 60_000;
 /** The GET /me payload; other routes use it to read the caller's level. */
 export async function readMe(ctx, params) {
   const user = await resolveUser(ctx, params);
-  const level = resolveLevel({ user });
+  const subscription = subscriptionState(user);
+  const level = resolveLevel({ user, subscription });
+  // Display only: the membership's source when a membership grants BUILD, else "unavailable" as before M3.
+  const source = subscription.source === "membership" ? subscription.membership.source : "unavailable";
   return {
     userId: user?.id ?? null,
     displayName: user?.displayName ?? null,
     emailVerified: user?.emailVerified ?? false,
     profileCompleted: user?.profileCompleted ?? false,
     level,
-    subscription: { active: level === "build", source: "unavailable" },
+    subscription: { active: level === "build", source },
   };
 }
 
