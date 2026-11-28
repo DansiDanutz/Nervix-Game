@@ -122,11 +122,11 @@ export function cancel(campaign) {
   return Object.freeze({ ...campaign, state: CAMPAIGN_STATES.CANCELLED });
 }
 
-/** A placement is servable only when a paid campaign covers `now`. */
+/** A placement is servable only when an active (paid, unpaused) campaign covers `now`. */
 export function servableCampaign(campaigns, placementId, now = new Date().toISOString()) {
   const t = Date.parse(now);
   return campaigns.find((c) =>
     c.placementId === placementId &&
-    [CAMPAIGN_STATES.ACTIVE, CAMPAIGN_STATES.PAUSED].includes(c.state) &&
+    c.state === CAMPAIGN_STATES.ACTIVE &&
     Date.parse(c.startsAt) <= t && t < Date.parse(c.endsAt)) ?? null;
 }

@@ -5,8 +5,9 @@
  * merchant (from the session; anonymous 401, anyone else 403). The price is
  * the placement's, read from ad_placements; body prices are ignored. A
  * campaign is never marked paid from a request body: POST /campaigns/:id/pay
- * answers 403 until the payment webhook path lands (M3). Pause and cancel
- * stop an ad, so they need only ownership: a suspended or lapsed owner can
+ * answers 403 until the payment webhook path lands (M3). `tick` runs on the
+ * server clock. Pause and cancel stop an ad (a paused campaign is not
+ * servable), so they need only ownership: a suspended or lapsed owner can
  * still take their campaign down, but not create, resume or pay for one.
  */
 
@@ -97,7 +98,8 @@ export function createCampaignRoutes(ctx) {
 
     "POST /campaigns/:id/request-payment": transition(ctx, (c) => requestPayment(c)),
     "POST /campaigns/:id/pay": refusePayment,
-    "POST /campaigns/:id/tick": transition(ctx, (c, body) => tick(c, body.now)),
+    // Server clock only: a body `now` would let an owner start a paid slot early (M2).
+    "POST /campaigns/:id/tick": transition(ctx, (c) => tick(c)),
     "POST /campaigns/:id/pause": transition(ctx, (c) => pause(c), { stopsAd: true }),
     "POST /campaigns/:id/resume": transition(ctx, (c) => resume(c)),
     "POST /campaigns/:id/cancel": transition(ctx, (c) => cancel(c), { stopsAd: true }),

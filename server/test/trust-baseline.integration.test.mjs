@@ -27,6 +27,7 @@ const EXTRA = Object.freeze([
 ]);
 const SUSPENDED_PLACEMENT = "m1-board-susp";
 const SUSPENDED_CAMPAIGNS = Object.freeze(["cmp_m1_susp_pause", "cmp_m1_susp_cancel"]);
+const SCHEDULED_CAMPAIGN = "cmp_m1_sched";
 const sessionOf = (key) => SESSIONS[key] ?? `sess_m1_${key}`;
 
 let db;
@@ -52,6 +53,10 @@ async function seedExtras() {
     await q(`INSERT INTO products (merchant_id, sku, name, unit_amount_minor, currency, fulfillment) VALUES ($1, $2, 'M1 item', 100, 'EUR', 'digital')`,
       [merchant, `m1-${merchant}`]);
   }
+  // A paid campaign scheduled far ahead: only the server clock may activate it (M2).
+  await q(`INSERT INTO campaigns (id, merchant_id, owner_id, placement_id, creative, state, starts_at, ends_at, paid_at)
+           VALUES ($1, 'mer_dangg', 'usr_dangg', $2, $3, 'scheduled', '2040-01-01T00:00:00Z', '2040-01-08T00:00:00Z', now())`,
+    [SCHEDULED_CAMPAIGN, PLACEMENT.id, JSON.stringify({ priceMinor: PLACEMENT.priceMinor, currency: PLACEMENT.currency })]);
   // Live campaigns of the merchant that gets suspended: its owner must still be able to stop them.
   for (const id of SUSPENDED_CAMPAIGNS) {
     await q(`INSERT INTO campaigns (id, merchant_id, owner_id, placement_id, creative, state, starts_at, ends_at, paid_at)
@@ -172,6 +177,14 @@ it("a suspended merchant's owner can still pause and cancel, but not resume, the
   const cancelled = await call("POST", `/campaigns/${cancelId}/cancel`, "susp", {});
   assert.equal(cancelled.status, 200, JSON.stringify(cancelled.body));
   assert.equal((await campaignRow(cancelId)).state, "cancelled");
+  assert.equal((await call("GET", `/placements/${SUSPENDED_PLACEMENT}/servable`)).body.servable, false, "M1: the paused ad no longer serves");
+});
+
+it("M2: tick runs on the server clock; a body `now` cannot activate a campaign before its slot", async () => {
+  const res = await call("POST", `/campaigns/${SCHEDULED_CAMPAIGN}/tick`, "dangg", { now: "2040-01-02T00:00:00Z" });
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  assert.equal(res.body.campaign.state, "scheduled");
+  assert.equal((await campaignRow(SCHEDULED_CAMPAIGN)).state, "scheduled");
 });
 
 // ---------- T4: devCode is never handed to a rebound Host ----------
