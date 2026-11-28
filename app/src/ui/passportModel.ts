@@ -1,0 +1,172 @@
+/**
+ * Pure rules for the Business Passport panel (M14-lite). No React, no DOM.
+ *
+ * Everything shown comes from the server: the status, which parts are
+ * confirmed, the check rows and the offer verdicts. These functions only turn
+ * that into words; they never decide that a part passed.
+ */
+import type { OwnerPassport, PartKind, Passport, PassportCheck, PassportOffer } from "../net/api/passport";
+
+export const STEPS: readonly PartKind[] = Object.freeze(["nervixpay", "website", "offer"]);
+
+const CENTS = 100;
+const REASON_MAX = 500;
+const MARKUP = /[<>]/;
+
+const DAY_FORMAT = new Intl.DateTimeFormat("en-US", { year: "numeric", month: "short", day: "numeric", timeZone: "UTC" });
+const formatDay = (iso: string | null) => {
+  const ms = iso ? Date.parse(iso) : NaN;
+  return Number.isNaN(ms) ? "" : DAY_FORMAT.format(ms);
+};
+
+/** The server's machine-readable refusal code (ApiError.code), read structurally so node tests need no bundler. */
+const codeOf = (error: unknown): string | null => {
+  const code = (error as { code?: unknown } | null)?.code;
+  return error instanceof Error && typeof code === "string" ? code : null;
+};
+
+export type OverallTone = "todo" | "waiting" | "done" | "ended";
+
+export interface OverallView {
+  readonly label: string;
+  readonly detail: string;
+  readonly tone: OverallTone;
+}
+
+/** What the panel says about the server's passport status. */
+export function overallView(p: Passport): OverallView {
+  const view = (label: string, detail: string, tone: OverallTone) => Object.freeze({ label, detail, tone });
+  switch (p.status) {
+    case "ready":
+      return view("Ready · waiting for approval", "Every part passed the server's check. An admin reviews each passport before a house opens.", "waiting");
+    case "approved":
+      return view("Approved", `Approved on ${formatDay(p.decidedAt)}. Your merchant record is verified.`, "done");
+    case "rejected":
+      return view("Rejected", `Reason: ${p.rejectReason ?? "none given"}. Fix it and run the check to send it back for review.`, "ended");
+    case "revoked":
+      return view("Revoked", "A part no longer passes its check. Fix it and run the check to send it back for review.", "ended");
+    default:
+      return view("Incomplete", "Finish the three steps below. The server checks each one.", "todo");
+  }
+}
+
+export type StepState = "todo" | "done" | "failed";
+
+export interface StepView {
+  readonly state: StepState;
+  readonly detail: string;
+}
+
+const INPUT_OF: Readonly<Record<PartKind, keyof Passport>> = Object.freeze({
+  nervixpay: "nervixpayMerchantId", website: "websiteOrigin", offer: "offerListingId",
+});
+
+const latestCheck = (checks: readonly PassportCheck[], kind: PartKind) => checks.find((c) => c.kind === kind) ?? null;
+
+const WEBSITE_REASONS: Readonly<Record<string, string>> = Object.freeze({
+  dns_txt_not_found: "No DNS TXT record was found.",
+  token_mismatch: "The record or tag holds a different token.",
+  private_address: "The site resolves to a private address, which is never fetched.",
+  dns_failed: "The site's name did not resolve.",
+  timeout: "The check timed out.",
+  fetch_failed: "The homepage could not be fetched.",
+  http_status: "The homepage did not answer 200 OK.",
+  connect_mismatch: "The site's address changed during the check.",
+  bad_redirect: "The homepage sent a broken redirect.",
+  redirect_cross_origin: "The homepage redirects to another site.",
+  too_many_redirects: "The homepage redirects too many times.",
+  invalid_origin: "The address is not a public https:// site.",
+});
+
+const reasonWords = (reason: unknown) => (typeof reason === "string" && WEBSITE_REASONS[reason]) || null;
+
+/** Why the website proof failed, from the server's check detail. */
+export function websiteFailureText(detail: Readonly<Record<string, unknown>> | null): string {
+  if (!detail) return "The website check failed.";
+  const words = [...new Set([reasonWords(detail.dnsTxt), reasonWords(detail.metaTag), reasonWords(detail.reason)].filter(Boolean))];
+  return words.length > 0 ? words.join(" ") : "The website check failed.";
+}
+
+const OFFER_REASONS: Readonly<Record<string, string>> = Object.freeze({
+  not_found: "That listing is not one of yours.",
+  inactive: "That listing is hidden.",
+  no_price: "The listing needs a price above zero.",
+  no_description: "The listing needs a description.",
+});
+
+export const offerReasonText = (reason: string | null) => (reason && OFFER_REASONS[reason]) || "That listing cannot be the offer.";
+
+export const offerPriceLabel = (o: Pick<PassportOffer, "priceMinor" | "currency">) => `${(o.priceMinor / CENTS).toFixed(2)} ${o.currency}`;
+
+function doneDetail(owner: OwnerPassport, kind: PartKind): string {
+  const p = owner.passport;
+  if (kind === "nervixpay") return `Connected: ${p.nervixpayMerchantId}`;
+  if (kind === "website") {
+    const how = p.websiteMethod === "meta_tag" ? "the homepage meta tag" : "a DNS TXT record";
+    return `Verified by ${how}: ${p.websiteOrigin}`;
+  }
+  const offer = owner.offers.find((o) => o.id === p.offerListingId);
+  return offer ? `${offer.name} · ${offerPriceLabel(offer)}` : `Listing ${p.offerListingId}`;
+}
+
+function failedDetail(kind: PartKind, c: PassportCheck): string {
+  if (kind === "website") return websiteFailureText(c.detail);
+  if (kind === "offer") return offerReasonText(typeof c.detail?.reason === "string" ? c.detail.reason : null);
+  return "The NervixPay account could not be confirmed.";
+}
+
+const TODO: Readonly<Record<PartKind, string>> = Object.freeze({
+  nervixpay: "Enter your NervixPay merchant id.",
+  website: "Enter your website, add the token, then run the check.",
+  offer: "Choose one of your listings as your first offer.",
+});
+
+/** One step's state: done only when the server's parts say so. */
+export function stepView(owner: OwnerPassport, kind: PartKind): StepView {
+  const p = owner.passport;
+  if (p.parts[kind]) return Object.freeze({ state: "done", detail: doneDetail(owner, kind) });
+  const last = latestCheck(owner.checks, kind);
+  if (p[INPUT_OF[kind]] && last?.result === "fail") return Object.freeze({ state: "failed", detail: failedDetail(kind, last) });
+  if (kind === "website" && p.websiteOrigin) return Object.freeze({ state: "todo", detail: "Add the token below, then run the check." });
+  return Object.freeze({ state: "todo", detail: TODO[kind] });
+}
+
+/** The check needs a part to check; an approved passport is re-checked by the nightly job, not by the owner. */
+export const canRunCheck = (p: Passport) =>
+  p.status !== "approved" && Boolean(p.nervixpayMerchantId || p.websiteOrigin || p.offerListingId);
+
+const REFUSALS: Readonly<Record<string, string>> = Object.freeze({
+  unauthorized: "Sign in first.",
+  insufficient_level: "A merchant membership is needed to build a passport.",
+  not_merchant: "You have no merchant record yet.",
+  cross_owner: "That merchant record is not yours.",
+  suspended: "Your merchant record is suspended.",
+  nervixpay_not_found: "No NervixPay account has that id.",
+  nervixpay_in_use: "That NervixPay account is linked to another merchant.",
+  invalid_nervixpay_id: "A NervixPay id is 1 to 64 letters, digits, _ or -.",
+  invalid_origin: "Enter a public website starting with https://, such as https://example.com.",
+  offer_not_eligible: "That listing cannot be the offer.",
+  invalid_listing_id: "Choose one of your listings.",
+  passport_changed: "The passport changed during the check. Run the check again.",
+  cap_reached: "Too many checks. Try again in a minute.",
+  not_ready: "Only a ready passport can be decided.",
+  invalid_reason: "Give a plain-text reason of up to 500 characters.",
+  forbidden: "Admins only.",
+  demo_disabled: "The Business Passport is not available on the public demo.",
+});
+
+/** A user-facing explanation of a refused request. */
+export function refusalMessage(error: unknown): string {
+  const code = codeOf(error);
+  if (code && REFUSALS[code]) return REFUSALS[code];
+  return error instanceof Error ? error.message : "Something went wrong.";
+}
+
+/** The admin's reject reason, checked before sending (the server checks it again). */
+export function rejectReasonError(reason: string): string | null {
+  const t = reason.trim();
+  if (t === "") return "Give a reason for the merchant.";
+  if (t.length > REASON_MAX) return `Keep the reason to ${REASON_MAX} characters.`;
+  if (MARKUP.test(t)) return "Use plain text, without < or >.";
+  return null;
+}
