@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import {
   PASSPORT_STATUSES, PassportError, passportParts, statusAfterParts, statusAfterSuspension,
   approvePatch, rejectPatch, editPatch, applyChecks, cleanRejectReason, cleanNervixpayId, cleanListingId,
-  passportView, websiteInstructions, newWebsiteToken, emptyPassport,
+  passportView, websiteInstructions, newWebsiteToken, emptyPassport, passportVersion,
 } from "../src/passport.mjs";
 
 const NOW = Date.parse("2026-11-28T12:00:00Z");
@@ -65,22 +65,42 @@ test("an unknown status fails closed", () => {
   assert.throws(() => statusAfterParts("approved_by_me", ALL), /unknown passport status/);
 });
 
+const review = (p, extra = {}) => ({ adminId: "usr_admin", now: NOW, version: passportVersion(p), ...extra });
+
 test("only ready moves to approved, and approval needs every part and a decider", () => {
   const ready = complete({ status: "ready" });
-  assert.deepEqual(approvePatch(ready, { adminId: "usr_admin", now: NOW }), { status: "approved", decidedBy: "usr_admin", decidedAt: T, rejectReason: null });
-  for (const status of ["incomplete", "approved", "rejected", "revoked"]) throwsCode(() => approvePatch(complete({ status }), { adminId: "usr_admin", now: NOW }), "not_ready");
-  throwsCode(() => approvePatch(complete({ status: "ready", websiteVerifiedAt: null }), { adminId: "usr_admin", now: NOW }), "not_ready");
-  assert.throws(() => approvePatch(ready, { adminId: "", now: NOW }), /decider/);
+  assert.deepEqual(approvePatch(ready, review(ready)), { status: "approved", decidedBy: "usr_admin", decidedAt: T, rejectReason: null });
+  for (const status of ["incomplete", "approved", "rejected", "revoked"]) throwsCode(() => approvePatch(complete({ status }), review(complete({ status }))), "not_ready");
+  const unchecked = complete({ status: "ready", websiteVerifiedAt: null });
+  throwsCode(() => approvePatch(unchecked, review(unchecked)), "not_ready");
+  assert.throws(() => approvePatch(ready, review(ready, { adminId: "" })), /decider/);
 });
 
 test("only ready can be rejected, with a plain-text reason", () => {
   const ready = complete({ status: "ready" });
-  assert.deepEqual(rejectPatch(ready, { adminId: "usr_admin", reason: "  Website is a parked page ", now: NOW }),
+  assert.deepEqual(rejectPatch(ready, review(ready, { reason: "  Website is a parked page " })),
     { status: "rejected", decidedBy: "usr_admin", decidedAt: T, rejectReason: "Website is a parked page" });
-  throwsCode(() => rejectPatch(complete({ status: "approved" }), { adminId: "usr_admin", reason: "x", now: NOW }), "not_ready");
-  throwsCode(() => rejectPatch(ready, { adminId: "usr_admin", reason: "", now: NOW }), "invalid_reason");
-  throwsCode(() => rejectPatch(ready, { adminId: "usr_admin", reason: "<b>no</b>", now: NOW }), "invalid_reason");
-  throwsCode(() => rejectPatch(ready, { adminId: "usr_admin", reason: "x".repeat(501), now: NOW }), "invalid_reason");
+  throwsCode(() => rejectPatch(complete({ status: "approved" }), review(complete({ status: "approved" }), { reason: "x" })), "not_ready");
+  throwsCode(() => rejectPatch(ready, review(ready, { reason: "" })), "invalid_reason");
+  throwsCode(() => rejectPatch(ready, review(ready, { reason: "<b>no</b>" })), "invalid_reason");
+  throwsCode(() => rejectPatch(ready, review(ready, { reason: "x".repeat(501) })), "invalid_reason");
+});
+
+test("a decision is bound to the version the admin reviewed: any part input changed since then refuses it", () => {
+  const ready = complete({ status: "ready" });
+  const reviewed = passportVersion(ready);
+  assert.match(reviewed, /^[0-9a-f]{64}$/);
+  for (const change of [{ nervixpayMerchantId: "demo_b" }, { websiteOrigin: "https://other.example.com" }, { websiteToken: "b".repeat(32) }, { offerListingId: "off_2" }]) {
+    const swapped = complete({ status: "ready", ...change });
+    assert.notEqual(passportVersion(swapped), reviewed, Object.keys(change)[0]);
+    throwsCode(() => approvePatch(swapped, review(ready)), "review_stale");
+    throwsCode(() => rejectPatch(swapped, review(ready, { reason: "x" })), "review_stale");
+  }
+  assert.equal(passportVersion(complete({ status: "ready", lastCheckedAt: T })), reviewed, "a re-check with the same inputs keeps the version");
+  for (const version of [undefined, null, "", 42]) {
+    throwsCode(() => approvePatch(ready, review(ready, { version })), "version_required");
+    throwsCode(() => rejectPatch(ready, review(ready, { version, reason: "x" })), "version_required");
+  }
 });
 
 test("suspension revokes an approved or queued passport and leaves the others", () => {
@@ -168,6 +188,7 @@ test("the owner's view carries the token and instructions; the admin view never 
   assert.equal(admin.websiteToken, undefined);
   assert.equal(admin.instructions, undefined);
   assert.equal(admin.ownerId, undefined);
+  assert.equal(admin.version, passportVersion(p), "the admin view carries the version a decision sends back");
 });
 
 test("website instructions name the DNS TXT record and the meta tag", () => {

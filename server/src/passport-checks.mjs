@@ -14,7 +14,7 @@
  * `deps`: { store, accounts, website, config, now }.
  */
 
-import { applyChecks, approvePatch, editPatch, statusAfterSuspension } from "./passport.mjs";
+import { applyChecks, approvePatch, editPatch, passportVersion, statusAfterSuspension } from "./passport.mjs";
 import { verifyWebsite } from "./passport-fetch.mjs";
 
 const HOUR_MS = 3_600_000;
@@ -49,7 +49,7 @@ function decideChecks(current, run, { config, now, resubmit, actorId }) {
   const { patch, checks } = applyChecks(current, { ...run, now, resubmit, allowResubmit: config.allowResubmit });
   const after = { ...current, ...patch };
   const autoApprove = config.autoApprove && after.status === "ready";
-  const finalPatch = autoApprove ? { ...patch, ...approvePatch(after, { adminId: SYSTEM, now }) } : patch;
+  const finalPatch = autoApprove ? { ...patch, ...approvePatch(after, { adminId: SYSTEM, now, version: passportVersion(after) }) } : patch;
   const status = finalPatch.status;
   const action = status === current.status ? "passport.check" : `passport.${status === "revoked" ? "revoke" : "status"}`;
   return {

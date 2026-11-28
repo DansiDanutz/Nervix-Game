@@ -1,19 +1,19 @@
 import { useEffect, useRef, useState } from "react";
 import { call } from "../net/api/http";
-import { passportEndpoints, type Passport } from "../net/api/passport";
+import { passportEndpoints, type Passport, type QueuedPassport } from "../net/api/passport";
 import { useEscapeLayer } from "../input/useEscapeLayer";
-import { refusalMessage, rejectReasonError } from "./passportModel";
+import { isStaleReview, refusalMessage, rejectReasonError } from "./passportModel";
 import "./PassportPanel.css";
 
 const passports = passportEndpoints(call);
 const TITLE_ID = "passport-queue-title";
 
-type Load = { state: "loading" } | { state: "ready"; queue: readonly Passport[] } | { state: "error"; error: string };
+type Load = { state: "loading" } | { state: "ready"; queue: readonly QueuedPassport[] } | { state: "error"; error: string };
 
 const METHOD_WORDS = Object.freeze({ dns_txt: "DNS TXT", meta_tag: "meta tag" });
 
 function QueueRow({ p, busy, onApprove, onReject }: {
-  p: Passport; busy: boolean; onApprove: () => void; onReject: (reason: string) => void;
+  p: QueuedPassport; busy: boolean; onApprove: () => void; onReject: (reason: string) => void;
 }) {
   const [reason, setReason] = useState("");
   const [hint, setHint] = useState<string | null>(null);
@@ -78,6 +78,7 @@ export function PassportQueue({ onClose }: { onClose: () => void }) {
       setLoad({ state: "loading" });
     } catch (e) {
       setError(refusalMessage(e));
+      if (isStaleReview(e)) setLoad({ state: "loading" }); // show what the passport is now
     } finally {
       setBusy(false);
     }
@@ -97,8 +98,8 @@ export function PassportQueue({ onClose }: { onClose: () => void }) {
         <ul className="passport__queue" aria-label="Ready passports">
           {load.queue.map((p) => (
             <QueueRow key={p.merchantId} p={p} busy={busy}
-              onApprove={() => void decide(() => passports.approve(p.merchantId), "approved")}
-              onReject={(reason) => void decide(() => passports.reject(p.merchantId, reason), "rejected")} />
+              onApprove={() => void decide(() => passports.approve(p.merchantId, p.version), "approved")}
+              onReject={(reason) => void decide(() => passports.reject(p.merchantId, reason, p.version), "rejected")} />
           ))}
         </ul>
       )}

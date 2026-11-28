@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import type { OwnerPassport, Passport, PassportCheck } from "../net/api/passport.ts";
 import {
-  STEPS, canRunCheck, offerPriceLabel, overallView, refusalMessage, rejectReasonError, stepView, websiteFailureText,
+  STEPS, canRunCheck, isStaleReview, offerPriceLabel, overallView, refusalMessage, rejectReasonError, stepView, websiteFailureText,
 } from "./passportModel.ts";
 
 const BASE: Passport = Object.freeze({
@@ -90,6 +90,9 @@ test("offerPriceLabel formats minor units", () => {
 test("refusalMessage maps server codes to plain words, else the server message", () => {
   assert.match(refusalMessage(coded("nervixpay_not_found")), /No NervixPay account/);
   assert.match(refusalMessage(coded("nervixpay_in_use")), /another merchant/);
+  assert.match(refusalMessage(coded("review_stale")), /changed since you opened the queue/);
+  assert.equal(isStaleReview(coded("review_stale")), true);
+  assert.equal(isStaleReview(coded("not_ready")), false);
   assert.match(refusalMessage(coded("invalid_origin")), /https:\/\//);
   assert.match(refusalMessage(coded("offer_not_eligible")), /listing/);
   assert.match(refusalMessage(coded("cap_reached")), /minute/);

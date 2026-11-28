@@ -150,10 +150,15 @@ const REFUSALS: Readonly<Record<string, string>> = Object.freeze({
   passport_changed: "The passport changed during the check. Run the check again.",
   cap_reached: "Too many checks. Try again in a minute.",
   not_ready: "Only a ready passport can be decided.",
+  review_stale: "This passport changed since you opened the queue. The queue was reloaded: review it again.",
+  version_required: "Reload the queue and review the passport again.",
   invalid_reason: "Give a plain-text reason of up to 500 characters.",
   forbidden: "Admins only.",
   demo_disabled: "The Business Passport is not available on the public demo.",
 });
+
+/** The server refused a decision because the passport changed after the admin looked: reload the queue. */
+export const isStaleReview = (error: unknown) => codeOf(error) === "review_stale";
 
 /** A user-facing explanation of a refused request. */
 export function refusalMessage(error: unknown): string {

@@ -22,6 +22,7 @@ const PASSPORT = Object.freeze({
   websiteToken: TOKEN,
   instructions: { dnsTxt: { name: "_nervix.shop.example.com", value: `nervix-verify=${TOKEN}` }, metaTag: `<meta name="nervix-verify" content="${TOKEN}">` },
 });
+const VERSION = "c".repeat(64);
 const OWNER = Object.freeze({
   merchantId: "mer_1", passport: PASSPORT,
   checks: [{ kind: "nervixpay", result: "pass", detail: { adapter: "demo" }, at: "2026-11-29T10:00:00.000Z" }],
@@ -45,16 +46,16 @@ test("passport endpoints keep their paths and send only a part input or a reason
   ]);
 });
 
-test("admin endpoints: the ready queue, approve with no body fields, reject with a reason only", async () => {
+test("admin endpoints: the ready queue; approve and reject send back the reviewed version (and a reason)", async () => {
   const { calls, call } = recorder({ status: "ready", passports: [], passport: { ...PASSPORT, websiteToken: undefined, instructions: undefined, status: "ready" } });
   const p = passportEndpoints(call);
   await p.adminQueue();
-  await p.approve("mer_1");
-  await p.reject("mer_1", "Parked domain");
+  await p.approve("mer_1", VERSION);
+  await p.reject("mer_1", "Parked domain", VERSION);
   assert.deepEqual(calls, [
     ["/admin/passports?status=ready", undefined, undefined],
-    ["/admin/passports/mer_1/approve", {}, undefined],
-    ["/admin/passports/mer_1/reject", { reason: "Parked domain" }, undefined],
+    ["/admin/passports/mer_1/approve", { version: VERSION }, undefined],
+    ["/admin/passports/mer_1/reject", { reason: "Parked domain", version: VERSION }, undefined],
   ]);
 });
 
@@ -100,10 +101,12 @@ test("an approved or rejected passport must carry its decision fields", () => {
 
 test("admin parsers: the queue never needs the token, and a decision is one passport", () => {
   const { websiteToken: _t, instructions: _i, ...adminView } = PASSPORT;
-  const queue = parseAdminPassports({ status: "ready", passports: [{ ...adminView, status: "ready" }] });
+  const queue = parseAdminPassports({ status: "ready", passports: [{ ...adminView, status: "ready", version: VERSION }] });
   assert.equal(queue.passports.length, 1);
   assert.equal(queue.passports[0].websiteToken, null);
-  assert.throws(() => parseAdminPassports({ status: "ready", passports: [{ ...adminView, status: "nope" }] }), PassportShapeError);
+  assert.equal(queue.passports[0].version, VERSION);
+  assert.throws(() => parseAdminPassports({ status: "ready", passports: [{ ...adminView, status: "ready" }] }), PassportShapeError, "a queue row without its version");
+  assert.throws(() => parseAdminPassports({ status: "ready", passports: [{ ...adminView, status: "nope", version: VERSION }] }), PassportShapeError);
   assert.throws(() => parseAdminPassports({ status: "ready" }), PassportShapeError);
   assert.equal(parseDecision({ passport: { ...adminView, status: "approved", decidedBy: "usr_admin", decidedAt: "2026-11-29T11:00:00.000Z" } }).status, "approved");
   assert.throws(() => parseDecision({}), PassportShapeError);

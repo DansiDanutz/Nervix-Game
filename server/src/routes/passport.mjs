@@ -157,7 +157,7 @@ function adminRoutes(ctx) {
     if (merchant.suspended && action === "passport.approve") throw new PassportError("suspended", 409, "a suspended merchant cannot be approved");
     const now = deps.now();
     const saved = await deps.store.savePassport(merchant.id, (current) => ({
-      patch: makePatch(current, { adminId: admin.id, reason: body.reason, now }),
+      patch: makePatch(current, { adminId: admin.id, reason: body.reason, version: body.version, now }),
       verifyMerchant: action === "passport.approve",
       audit: { actorId: admin.id, action, detail: { from: current.status } },
     }));

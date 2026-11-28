@@ -74,9 +74,14 @@ export interface OwnerPassport {
   readonly offers: readonly PassportOffer[];
 }
 
+/** A queue row: the admin view plus the version a decision sends back (bound to what was reviewed). */
+export interface QueuedPassport extends Passport {
+  readonly version: string;
+}
+
 export interface AdminPassports {
   readonly status: PassportStatus;
-  readonly passports: readonly Passport[];
+  readonly passports: readonly QueuedPassport[];
 }
 
 /** The server sent a body this client does not understand. */
@@ -205,12 +210,17 @@ export function parseOwnerPassport(body: unknown): OwnerPassport {
   });
 }
 
+function parseQueued(value: unknown): QueuedPassport {
+  const q = rec(value, "queued passport");
+  return Object.freeze({ ...parsePassport(q), version: text(q.version, "version") });
+}
+
 /** GET /admin/passports. */
 export function parseAdminPassports(body: unknown): AdminPassports {
   const b = rec(body, "body");
   return Object.freeze({
     status: oneOf(b.status, PASSPORT_STATUSES, "status"),
-    passports: Object.freeze(list(b.passports, "passports").map(parsePassport)),
+    passports: Object.freeze(list(b.passports, "passports").map(parseQueued)),
   });
 }
 
@@ -234,8 +244,10 @@ export const passportEndpoints = (call: Call) => ({
   /** Runs all three checks on the server (rate limited per merchant). */
   checkPassport: async (merchantId: string) => parseOwnerPassport(await call<unknown>(merchantPath(merchantId, "check"), {})),
   adminQueue: async () => parseAdminPassports(await call<unknown>("/admin/passports?status=ready")),
-  approve: async (merchantId: string) => parseDecision(await call<unknown>(adminPath(merchantId, "approve"), {})),
-  reject: async (merchantId: string, reason: string) => parseDecision(await call<unknown>(adminPath(merchantId, "reject"), { reason })),
+  /** `version` is the queue row's: the server refuses the decision if the passport changed since. */
+  approve: async (merchantId: string, version: string) => parseDecision(await call<unknown>(adminPath(merchantId, "approve"), { version })),
+  reject: async (merchantId: string, reason: string, version: string) =>
+    parseDecision(await call<unknown>(adminPath(merchantId, "reject"), { reason, version })),
 });
 
 export type PassportCalls = ReturnType<typeof passportEndpoints>;

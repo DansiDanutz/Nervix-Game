@@ -17,7 +17,7 @@
  * patch functions return the only fields a store may write.
  */
 
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 
 export const PASSPORT_STATUSES = Object.freeze(["incomplete", "ready", "approved", "rejected", "revoked"]);
 export const PART_KINDS = Object.freeze(["nervixpay", "website", "offer"]);
@@ -156,21 +156,39 @@ export function applyChecks(current, { inputs, results = {}, now, resubmit = fal
   return Object.freeze({ patch, checks });
 }
 
+/**
+ * The version of a passport's part inputs (sha256 hex): the admin queue shows
+ * it and a decision sends it back, so a decision applies only to the inputs
+ * the admin reviewed. Verdict timestamps are not part of it (a re-check of the
+ * same inputs keeps the version); the token goes in hashed, never shown.
+ */
+export function passportVersion(p) {
+  const inputs = INPUT_FIELDS.map((k) => p?.[k] ?? null);
+  return createHash("sha256").update(JSON.stringify(inputs)).digest("hex");
+}
+
 function requireDecider(adminId) {
   if (typeof adminId !== "string" || adminId === "") throw new Error("a decider (admin id) is required");
 }
 
-/** Admin approval: only a ready passport with every part confirmed. */
-export function approvePatch(current, { adminId, now }) {
+function requireReviewed(current, version) {
+  if (typeof version !== "string" || version === "") refuse("version_required", BAD_REQUEST, "send the version of the passport you reviewed");
+  if (version !== passportVersion(current)) refuse("review_stale", CONFLICT, "the passport changed since you reviewed it; reload the queue");
+}
+
+/** Admin approval: only a ready passport with every part confirmed, exactly as the admin reviewed it. */
+export function approvePatch(current, { adminId, now, version }) {
   requireDecider(adminId);
   if (current?.status !== "ready" || !allParts(passportParts(current))) refuse("not_ready", CONFLICT, "only a ready passport can be approved");
+  requireReviewed(current, version);
   return Object.freeze({ status: "approved", decidedBy: adminId, decidedAt: iso(now), rejectReason: null });
 }
 
-/** Admin rejection of a ready passport, with a plain-text reason. */
-export function rejectPatch(current, { adminId, reason, now }) {
+/** Admin rejection of a ready passport as reviewed, with a plain-text reason. */
+export function rejectPatch(current, { adminId, reason, now, version }) {
   requireDecider(adminId);
   if (current?.status !== "ready") refuse("not_ready", CONFLICT, "only a ready passport can be rejected");
+  requireReviewed(current, version);
   return Object.freeze({ status: "rejected", decidedBy: adminId, decidedAt: iso(now), rejectReason: cleanRejectReason(reason) });
 }
 
@@ -219,6 +237,6 @@ export function passportView(p, { forOwner }) {
     rejectReason: p.rejectReason,
     lastCheckedAt: p.lastCheckedAt,
   };
-  if (!forOwner) return Object.freeze(view);
+  if (!forOwner) return Object.freeze({ ...view, version: passportVersion(p) });
   return Object.freeze({ ...view, websiteToken: p.websiteToken, instructions: websiteInstructions(p.websiteOrigin, p.websiteToken) });
 }

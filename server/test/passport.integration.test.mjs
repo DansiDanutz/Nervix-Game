@@ -38,7 +38,7 @@ it("full passport: three server-checked parts make it ready; only the admin appr
   assert.ok(queued);
   assert.equal(queued.websiteToken, undefined, "the admin queue never carries the token");
 
-  const approved = await call("POST", `/admin/passports/${m.merchantId}/approve`, "admin");
+  const approved = await h.approve(m);
   assert.deepEqual([approved.status, approved.body.passport.status, approved.body.passport.decidedBy], [200, "approved", userOf("admin")]);
   assert.equal(await merchantVerified(m), true);
   const ctxOut = await publishAs(m);
@@ -50,7 +50,7 @@ it("full passport: three server-checked parts make it ready; only the admin appr
 it("publish needs an active merchant membership on top of the approved passport and verified merchant", async () => {
   const m = await newMerchant("lapsing");
   await completePassport(m);
-  assert.equal((await call("POST", `/admin/passports/${m.merchantId}/approve`, "admin")).status, 200);
+  assert.equal((await h.approve(m)).status, 200);
   await publishAs(m);
   await h.pool.query("UPDATE entitlements SET ends_at = now() - interval '1 hour', starts_at = now() - interval '31 days' WHERE user_id = $1", [m.owner]);
   await publishDenied(m, "insufficient_level");
@@ -187,9 +187,9 @@ it("only an admin decides: owners and strangers cannot list, approve or reject; 
 it("reject needs a reason; the owner's own check resubmits a fixed passport to the queue", async () => {
   const m = await newMerchant("rejected");
   await completePassport(m);
-  const noReason = await call("POST", `/admin/passports/${m.merchantId}/reject`, "admin", {});
+  const noReason = await h.reject(m, undefined);
   assert.deepEqual([noReason.status, noReason.body.error], [400, "invalid_reason"]);
-  const rejected = await call("POST", `/admin/passports/${m.merchantId}/reject`, "admin", { reason: "Parked domain" });
+  const rejected = await h.reject(m, "Parked domain");
   assert.deepEqual([rejected.body.passport.status, rejected.body.passport.rejectReason], ["rejected", "Parked domain"]);
   assert.equal((await call("GET", passportPath(m), m.key)).body.passport.rejectReason, "Parked domain");
   const resubmitted = await call("POST", passportPath(m, "check"), m.key);
@@ -199,7 +199,7 @@ it("reject needs a reason; the owner's own check resubmits a fixed passport to t
 it("the re-check job revokes an approved passport whose website proof is gone, and publish stops", async () => {
   const m = await newMerchant("recheck");
   await completePassport(m);
-  await call("POST", `/admin/passports/${m.merchantId}/approve`, "admin");
+  await h.approve(m);
   await publishAs(m);
   const deps = passportDepsOf(h.ctx);
   assert.deepEqual((await recheckDuePassports(deps)).find((o) => o.merchantId === m.merchantId), undefined, "checked recently: not due");
@@ -219,7 +219,7 @@ it("the re-check job revokes an approved passport whose website proof is gone, a
 it("suspending the merchant revokes its approved passport", async () => {
   const m = await newMerchant("suspend");
   await completePassport(m);
-  await call("POST", `/admin/passports/${m.merchantId}/approve`, "admin");
+  await h.approve(m);
   const r = await call("POST", `/admin/merchants/${m.merchantId}/suspend`, "admin");
   assert.deepEqual([r.status, r.body.passportStatus], [200, "revoked"]);
   await call("POST", `/admin/merchants/${m.merchantId}/reinstate`, "admin");
