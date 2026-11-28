@@ -167,3 +167,43 @@ test("a conflicting save fails, drops the stale cached copy, and the next read s
   const seen = await routes["GET /orders/:id"]({}, as("tok_buyer", { id: order.id }));
   assert.equal(seen.order.state, "refunded");
 });
+
+// ---------- C1: demo payment routes only where demo payments may be handed out ----------
+
+/** Servers that must never let a participant settle an order themselves. */
+const NO_DEMO_PAYMENT_ENVS = Object.freeze({
+  "email provider on loopback": Object.freeze({ NODE_ENV: "production", RESEND_API_KEY: "re_x" }),
+  "reachable from other machines": Object.freeze({ NODE_ENV: "production", HOST: "0.0.0.0" }),
+  "reachable, with email": Object.freeze({ NODE_ENV: "production", HOST: "0.0.0.0", RESEND_API_KEY: "re_x" }),
+});
+
+const isDemoOnly = (error) => error instanceof AccessError && error.code === "demo_only";
+
+test("a buyer cannot mark their own order paid on a server that may not hand out demo payments", async () => {
+  for (const [label, env] of Object.entries(NO_DEMO_PAYMENT_ENVS)) {
+    const { routes, store } = setup({ env });
+    const order = await newOrder(routes);
+    await assert.rejects(routes["POST /orders/:id/events"]({ eventId: "e1", type: "payment_succeeded" }, as("tok_buyer", { id: order.id })), isDemoOnly, label);
+    await assert.rejects(routes["POST /orders/:id/fulfil"]({}, as("tok_owner", { id: order.id })), isDemoOnly, label);
+    await assert.rejects(routes["POST /orders/:id/refund"]({ reason: "x" }, as("tok_buyer", { id: order.id })), isDemoOnly, label);
+    assert.equal(store.rows.get(order.id).state, "created", label);
+  }
+});
+
+test("a loopback server with no email provider still runs the demo payment flow", async () => {
+  const { routes } = setup({ env: { NODE_ENV: "production" } });
+  await paidOrder(routes);
+});
+
+test("a membership order never goes through the demo event, fulfil or refund path", async () => {
+  const { routes, store } = setup();
+  const base = await newOrder(routes);
+  const membership = Object.freeze({ ...base, id: "ord_membership", kind: "membership" });
+  store.rows.set(membership.id, membership);
+  const calls = [["events", { eventId: "m1", type: "payment_succeeded" }, "tok_buyer"], ["fulfil", {}, "tok_owner"], ["refund", { reason: "x" }, "tok_buyer"]];
+  for (const [path, body, who] of calls) {
+    await assert.rejects(routes[`POST /orders/:id/${path}`](body, as(who, { id: membership.id })),
+      (error) => error instanceof AccessError && error.code === "membership_not_demo", path);
+  }
+  assert.equal(store.rows.get(membership.id).state, "created");
+});

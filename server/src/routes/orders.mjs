@@ -7,8 +7,12 @@
  *   only `sku` and `quantity` are read from the client.
  * - `/orders` never creates merchants: an unknown merchant is rejected.
  * - `/events` and `/refund` need the buyer or the merchant owner; `/fulfil`
- *   needs the merchant owner. All three run in demo mode only. To anyone else
- *   an existing order looks exactly like a missing one.
+ *   needs the merchant owner. All three run in demo mode only, and only where
+ *   startup-guard.mjs `demoPaymentsAllowed` says demo payments may be handed
+ *   out (C1): a test run or a loopback devCode run, never a server with an
+ *   email provider or one reachable from other machines. A membership order
+ *   (`kind: "membership"`) never goes through them. To anyone else an
+ *   existing order looks exactly like a missing one.
  * - Fulfilment comes from the catalogue products and terms are set here.
  * - The webhook is the provider's channel and exists only in live mode, where
  *   the adapter verifies the signature. In demo mode (always, in the slice) it
@@ -23,6 +27,7 @@ import { registeredCheckout } from "../link-registry.mjs";
 import { createOrder, applyPaymentEvent, fulfil, refund, priceLines, orderFulfillment, orderRole, ORDER_STATES, EVENTS } from "../ledger.mjs";
 import { createCheckout as demoCheckout, verifyWebhook as demoVerify } from "../nervixpay.demo.mjs";
 import { livePaymentsAllowed } from "../payments-config.mjs";
+import { demoPaymentsAllowed } from "../startup-guard.mjs";
 import { resolveUser } from "./guards.mjs";
 
 const NOT_FOUND = Object.freeze({ error: "not_found" });
@@ -51,6 +56,8 @@ function applyWithOpening(order, event) {
   return applyPaymentEvent(opened, event);
 }
 
+const MEMBERSHIP_KIND = "membership";
+
 const PARTICIPANTS = Object.freeze(["buyer", "merchant"]);
 const MERCHANT_ONLY = Object.freeze(["merchant"]);
 
@@ -58,7 +65,21 @@ export function createOrderRoutes(ctx) {
   const { db, registry, env = process.env } = ctx;
   // Fail closed: a live adapter in the context is ignored unless live mode is allowed.
   const payments = livePaymentsAllowed(env) ? db.payments : null;
+  const demoPayments = !payments && demoPaymentsAllowed(env);
   let orderSeq = 0;
+
+  /** C1: refuses the demo settle routes unless this server may hand out demo payments. */
+  function requireDemoPayments(liveMessage) {
+    if (payments) throw new AccessError(liveMessage, "demo_only");
+    if (!demoPayments) throw new AccessError("demo payments are disabled on this server", "demo_only");
+  }
+
+  /** A participant's order for a demo settle route; a membership order is paid and refunded by the provider only. */
+  async function demoOrder(params, roles) {
+    const { order } = await authorizedOrder(ctx, params, roles);
+    if (order?.kind === MEMBERSHIP_KIND) throw new AccessError("membership orders are settled only by the payment provider", "membership_not_demo");
+    return order;
+  }
 
   async function loadOrder(id) {
     return db.orders.get(id) ?? (db.store ? await db.store.getOrder(id) : null);
@@ -166,8 +187,8 @@ export function createOrderRoutes(ctx) {
     },
 
     "POST /orders/:id/events": async (body, params) => {
-      if (payments) throw new AccessError("payment events come only from the provider in live mode", "demo_only");
-      const { order } = await authorizedOrder(ctx, params);
+      requireDemoPayments("payment events come only from the provider in live mode");
+      const order = await demoOrder(params);
       if (!order) return NOT_FOUND;
       const event = demoVerify(body);
       let next;
@@ -180,15 +201,15 @@ export function createOrderRoutes(ctx) {
     },
 
     "POST /orders/:id/fulfil": async (_body, params) => {
-      if (payments) throw new AccessError("demo fulfilment is disabled in live mode", "demo_only");
-      const { order } = await authorizedOrder(ctx, params, MERCHANT_ONLY);
+      requireDemoPayments("demo fulfilment is disabled in live mode");
+      const order = await demoOrder(params, MERCHANT_ONLY);
       if (!order) return NOT_FOUND;
       return transitionAndSave(order, fulfil);
     },
 
     "POST /orders/:id/refund": async (body, params) => {
-      if (payments) throw new AccessError("demo refunds are disabled in live mode", "demo_only");
-      const { order } = await authorizedOrder(ctx, params);
+      requireDemoPayments("demo refunds are disabled in live mode");
+      const order = await demoOrder(params);
       if (!order) return NOT_FOUND;
       return transitionAndSave(order, (o) => refund(o, { reason: body.reason }));
     },

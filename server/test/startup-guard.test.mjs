@@ -8,7 +8,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 
-import { listenHost, startupRefusal, assertSafeStartup, trustedHosts } from "../src/startup-guard.mjs";
+import { listenHost, startupRefusal, assertSafeStartup, trustedHosts, demoPaymentsAllowed } from "../src/startup-guard.mjs";
 import { SERVER_ENTRY, testEnv } from "./helpers/server.mjs";
 
 const PROD = Object.freeze({ NODE_ENV: "production" });
@@ -26,13 +26,37 @@ test("a non-demo, non-test, non-loopback server without an email provider is ref
   }
 });
 
-test("loopback, test, public demo or an email provider may start", () => {
+/** Live NervixPay, as payments-config.mjs allows it. */
+const LIVE_PAYMENTS = Object.freeze({ NERVIXPAY_MODE: "live", NERVIX_WORLD_SLICE: "0", NERVIXPAY_AGENT_TOKEN: "tok", NERVIXPAY_BASE_URL: "https://pay.example" });
+
+test("loopback, the public demo, or email plus live payments may start", () => {
   for (const host of [undefined, "127.0.0.1", "localhost", "::1", "[::1]"]) {
     assert.equal(startupRefusal({ ...PROD, HOST: host }), null, String(host));
+    assert.equal(startupRefusal({ NODE_ENV: "test", HOST: host }), null, `test on ${host}`);
   }
-  assert.equal(startupRefusal({ NODE_ENV: "test", HOST: "0.0.0.0" }), null);
-  assert.equal(startupRefusal({ ...PROD, HOST: "0.0.0.0", RESEND_API_KEY: "re_x" }), null);
+  assert.equal(startupRefusal({ ...PROD, ...LIVE_PAYMENTS, HOST: "0.0.0.0", RESEND_API_KEY: "re_x" }), null);
   assert.equal(startupRefusal({ ...PROD, HOST: "0.0.0.0", NERVIX_WORLD_PUBLIC_DEMO: "1" }), null, "the public demo has its own boot guard and binds loopback");
+});
+
+test("C1: a non-loopback server with email but no live payments is refused (buyers could settle their own orders)", () => {
+  const reason = startupRefusal({ ...PROD, HOST: "0.0.0.0", RESEND_API_KEY: "re_x" });
+  assert.match(reason, /payments/);
+  assert.ok(!reason.includes("re_x"), "never echoes a secret");
+});
+
+test("H2: NODE_ENV=test is exempt only on loopback", () => {
+  assert.match(startupRefusal({ NODE_ENV: "test", HOST: "0.0.0.0" }), /devCode/);
+  assert.match(startupRefusal({ NODE_ENV: "test", HOST: "0.0.0.0", RESEND_API_KEY: "re_x" }), /payments/);
+});
+
+test("C1: demo payments are handed out only by test runs, loopback devCode runs or the public demo", () => {
+  assert.equal(demoPaymentsAllowed({ NODE_ENV: "test" }), true);
+  assert.equal(demoPaymentsAllowed({ ...PROD }), true, "loopback, no email provider");
+  assert.equal(demoPaymentsAllowed({ ...PROD, NERVIX_WORLD_PUBLIC_DEMO: "1" }), true, "the public demo policy disables these routes itself");
+  assert.equal(demoPaymentsAllowed({ ...PROD, RESEND_API_KEY: "re_x" }), false, "an email provider means real users");
+  assert.equal(demoPaymentsAllowed({ ...PROD, HOST: "0.0.0.0" }), false);
+  assert.equal(demoPaymentsAllowed({ NODE_ENV: "test", HOST: "0.0.0.0" }), false);
+  assert.equal(demoPaymentsAllowed({ ...PROD, ...LIVE_PAYMENTS }), false, "live payments settle through the provider only");
 });
 
 test("the real entry point exits non-zero before listening on an unsafe config", () => {
