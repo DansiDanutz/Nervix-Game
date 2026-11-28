@@ -57,7 +57,8 @@ async function reopenPassport(page: Page): Promise<Locator> {
 }
 
 async function signedIn(browser: Browser, session: string): Promise<Page> {
-  const page = await (await browser.newContext()).newPage();
+  // Clipboard permissions let the Copy buttons be checked by reading the clipboard back.
+  const page = await (await browser.newContext({ permissions: ["clipboard-read", "clipboard-write"] })).newPage();
   await signInAs(page, session);
   return page;
 }
@@ -98,6 +99,13 @@ async function connectAndProve(panel: Locator, { account, origin }: { account: s
   await expect(panel.getByTestId("passport-dns-name")).toHaveText(`_nervix.${host}`);
   await expect(panel.getByTestId("passport-dns-value")).toHaveText(`nervix-verify=${token}`);
   await expect(panel.getByTestId("passport-meta")).toHaveText(`<meta name="nervix-verify" content="${token}">`);
+  // Labelled DNS fields (the host as providers want it) and a Copy button for each value.
+  await expect(panel.getByTestId("passport-dns-type")).toHaveText("TXT");
+  await expect(panel.getByTestId("passport-dns-host")).toHaveText(`_nervix.${host.split(".").slice(0, -2).join(".")}`);
+  for (const name of ["Copy host", "Copy value", "Copy full name", "Copy meta tag"]) await expect(panel.getByRole("button", { name })).toBeVisible();
+  await panel.getByRole("button", { name: "Copy value" }).click();
+  await expect(panel.getByText("Value copied.")).toBeVisible();
+  expect(await panel.page().evaluate(() => navigator.clipboard.readText())).toBe(`nervix-verify=${token}`);
   return { token, host };
 }
 

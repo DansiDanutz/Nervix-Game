@@ -5,6 +5,7 @@ import { useEscapeLayer } from "../input/useEscapeLayer";
 import {
   EDIT_AFTER_APPROVAL_WARNING, STEPS, canRunCheck, editNeedsConfirm, offerPriceLabel, offerReasonText, overallView, refusalMessage, stepView,
 } from "./passportModel";
+import { WebsiteProof } from "./WebsiteProof";
 import "./PassportPanel.css";
 
 const passports = passportEndpoints(call);
@@ -75,21 +76,7 @@ function WebsiteForm({ owner, busy, onStart, onCheck }: { owner: OwnerPassport; 
           <button type="submit" disabled={busy}>Start website proof</button>
         </div>
       </form>
-      {p.instructions && p.websiteToken && (
-        <div className="passport__proof" data-testid="passport-proof">
-          <p>Your token: <code data-testid="passport-token">{p.websiteToken}</code></p>
-          <p>Prove it one of two ways, then press Check:</p>
-          <ul>
-            <li>
-              DNS TXT record at <code data-testid="passport-dns-name">{p.instructions.dnsTxt.name}</code> with the value{" "}
-              <code data-testid="passport-dns-value">{p.instructions.dnsTxt.value}</code>
-            </li>
-            <li>
-              Or this tag in your homepage's <code>&lt;head&gt;</code>: <code data-testid="passport-meta">{p.instructions.metaTag}</code>
-            </li>
-          </ul>
-        </div>
-      )}
+      {p.instructions && p.websiteToken && <WebsiteProof token={p.websiteToken} instructions={p.instructions} />}
       <div className="panel__row">
         <button type="button" onClick={onCheck} disabled={busy || !canRunCheck(p)}>Check</button>
       </div>

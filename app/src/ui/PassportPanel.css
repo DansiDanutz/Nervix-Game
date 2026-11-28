@@ -203,3 +203,41 @@
 .passport__confirm p {
   margin: 0;
 }
+
+.passport__proof-title {
+  margin: 6px 0 2px;
+  font-size: 0.78rem;
+}
+
+.passport__fields {
+  display: grid;
+  gap: 2px;
+  margin: 0 0 4px;
+}
+
+.passport__field {
+  display: grid;
+  grid-template-columns: 6.5em 1fr;
+  gap: 6px;
+  align-items: baseline;
+}
+
+.passport__field dt {
+  font-weight: 600;
+}
+
+.passport__field dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.passport__copy {
+  margin-left: 6px;
+  padding: 1px 8px;
+  font-size: 0.72rem;
+}
+
+.passport__copied {
+  margin-left: 4px;
+  font-size: 0.72rem;
+}

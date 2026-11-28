@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import type { OwnerPassport, Passport, PassportCheck } from "../net/api/passport.ts";
 import {
-  EDIT_AFTER_APPROVAL_WARNING, STEPS, canRunCheck, editNeedsConfirm, isStaleReview, offerPriceLabel, overallView, refusalMessage, rejectReasonError, stepView, websiteFailureText,
+  DNS_DELAY_HINT, EDIT_AFTER_APPROVAL_WARNING, STEPS, dnsHostShort, canRunCheck, editNeedsConfirm, isStaleReview, offerPriceLabel, overallView, refusalMessage, rejectReasonError, stepView, websiteFailureText,
 } from "./passportModel.ts";
 
 const BASE: Passport = Object.freeze({
@@ -124,4 +124,12 @@ test("rejectReasonError mirrors the server's rule for the admin's reason (the se
   assert.match(rejectReasonError("   ") ?? "", /reason/);
   assert.match(rejectReasonError("<b>no</b>") ?? "", /plain text/);
   assert.match(rejectReasonError("x".repeat(501)) ?? "", /500/);
+});
+
+test("the DNS host as most providers want it: the part before the domain, which they add themselves", () => {
+  assert.equal(dnsHostShort("_nervix.example.com"), "_nervix");
+  assert.equal(dnsHostShort("_nervix.shop.example.com"), "_nervix.shop");
+  assert.equal(dnsHostShort("_nervix.a.b.example.com"), "_nervix.a.b");
+  assert.equal(dnsHostShort("weird"), "weird");
+  assert.match(DNS_DELAY_HINT, /up to an hour/);
 });

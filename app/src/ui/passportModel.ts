@@ -40,6 +40,19 @@ const REVOKED_WORDS: Readonly<Record<RevokeCause, string>> = Object.freeze({
   suspension: "Your merchant record was suspended. A reinstated merchant runs the check to send the passport back for review.",
 });
 
+/**
+ * The TXT host as most DNS providers want it in their Host/Name field: the
+ * part before the domain, which they append themselves (pasting the full
+ * name there makes `_nervix.example.com.example.com`). A guess from the last
+ * two labels; the panel shows the full name too.
+ */
+export function dnsHostShort(name: string): string {
+  const labels = name.split(".");
+  return labels.length > 2 ? labels.slice(0, -2).join(".") : name;
+}
+
+export const DNS_DELAY_HINT = "A new DNS record can take a few minutes, sometimes up to an hour, to appear. If the check fails at first, press Check again later.";
+
 /** Shown before an owner changes a part of an approved passport (the server revokes it). */
 export const EDIT_AFTER_APPROVAL_WARNING =
   "Changing this sends your passport back for review, and your house cannot open until an admin approves it again.";
