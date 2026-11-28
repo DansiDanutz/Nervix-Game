@@ -13,6 +13,7 @@ import { scaleLook } from "../ui/controlSettingsModel";
 import { controlSettingsStore, useControlSettings, useReducedMotion } from "../ui/useControlSettings";
 import { LocalAvatar } from "./LocalAvatar";
 import { applyLook, moveVector, PITCH_LIMITS, pulledInCamera, resolveMove, VIEW, type Box, type Look } from "./cameraRig";
+import { followPivot, type Pivot } from "./cameraFollow";
 import { playerState } from "./playerState";
 import { zoomedRig } from "./zoomRig";
 
@@ -101,6 +102,9 @@ export function PlayerController({
   const settings = useControlSettings();
   const reducedMotion = useReducedMotion();
   const boom = useRef(Number.NaN);
+  // Smoothed camera pivot (cameraFollow.ts), the last presented frame time and player position.
+  const pivot = useRef<Pivot | null>(null);
+  const lastFrame = useRef<number | null>(null);
 
   useEffect(() => {
     if (!settings.pointerLock) return undefined;
@@ -113,12 +117,16 @@ export function PlayerController({
     const g = group.current;
     if (!g) return;
 
-    const delta = frameDelta(rawDelta);
+    // Every per-frame rate (walk, camera follow, zoom, boom) runs on the presented frame time.
+    const now = frameTime(document.timeline, () => performance.now());
+    const delta = frameDelta(lastFrame.current === null ? rawDelta : (now - lastFrame.current) / 1000);
+    lastFrame.current = now;
     if (teleportTo && teleportTo.key !== appliedTeleport.current) {
       appliedTeleport.current = teleportTo.key;
       // A doorway or fast-travel arrival starts a new movement and camera frame.
       velocity.current = STILL;
       boom.current = Number.NaN;
+      pivot.current = null;
       snapped.current = false;
       g.position.set(teleportTo.x, 0, teleportTo.z);
       if (teleportTo.yaw !== undefined) look.current = { ...look.current, yaw: teleportTo.yaw };
@@ -128,7 +136,7 @@ export function PlayerController({
     // Advanced to the presented frame's time, not to whenever this callback runs: each frame then
     // moves the player by exactly the interval it is on screen for (no judder at a steady 60 fps).
     const startX = g.position.x, startZ = g.position.z;
-    clock.current?.advance(frameTime(document.timeline, () => performance.now()), (drive, dt) => {
+    clock.current?.advance(now, (drive, dt) => {
       if (drive.turn !== 0) look.current = { ...look.current, yaw: turnYaw(look.current.yaw, drive.turn, dt) };
       const dir = moveVector(drive.forward, drive.strafe, look.current.yaw);
       const speed = targetSpeed(drive);
@@ -146,9 +154,9 @@ export function PlayerController({
       g.position.z = next.z;
     }, () => { velocity.current = STILL; });
 
-    const now = performance.now();
-    if (onMove && now - lastSent.current > 150 && (g.position.x !== startX || g.position.z !== startZ)) {
-      lastSent.current = now;
+    const wall = performance.now();
+    if (onMove && wall - lastSent.current > 150 && (g.position.x !== startX || g.position.z !== startZ)) {
+      lastSent.current = wall;
       onMove(g.position.x, g.position.z);
     }
     // Read-only player state for presence and the scene: the look yaw (forward = (-sin, -cos)).
@@ -158,20 +166,18 @@ export function PlayerController({
     const zoomTarget = requestedZoom.current;
     shownZoom.current = snapped.current ? lerpZoom(shownZoom.current, zoomTarget, delta, undefined, reducedMotion) : zoomTarget;
     const rig = zoomedRig(interior ? VIEW.interior : VIEW.exterior, look.current, cameraBlockers, shownZoom.current, interior, PITCH_LIMITS.max);
-    // Over the right shoulder so the avatar never covers the centre of the view; pulled in before a wall or, aerial, a roof.
+    // The pivot follows the player with no lag at any steady speed (cameraFollow.ts); the camera sits
+    // exactly on its boom, over the right shoulder so the avatar never covers the centre of the view,
+    // pulled in before a wall or, aerial, a roof.
+    const moved = { x: delta > 0 ? (g.position.x - startX) / delta : 0, z: delta > 0 ? (g.position.z - startZ) / delta : 0 };
+    pivot.current = followPivot(snapped.current ? pivot.current : null, { x: g.position.x, z: g.position.z }, moved, delta, reducedMotion);
     const frame = pulledInCamera({
-      at: { x: g.position.x, z: g.position.z }, look: rig.look, view: rig.view,
-      blockers: rig.blockers, boom: boom.current, delta, reducedMotion,
+      at: { x: pivot.current.x, z: pivot.current.z }, look: rig.look, view: rig.view,
+      blockers: rig.blockers, boom: boom.current, delta, reducedMotion, velocity: { x: pivot.current.vx, z: pivot.current.vz },
     });
     boom.current = frame.boom;
-
-    const target = new THREE.Vector3(frame.camera.x, frame.camera.y, frame.camera.z);
-    if (!snapped.current) {
-      camera.position.copy(target);
-      snapped.current = true;
-    } else {
-      camera.position.lerp(target, frame.alpha);
-    }
+    camera.position.set(frame.camera.x, frame.camera.y, frame.camera.z);
+    snapped.current = true;
     camera.lookAt(frame.target.x, frame.target.y, frame.target.z);
 
     if (import.meta.env.DEV) {

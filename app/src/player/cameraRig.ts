@@ -133,12 +133,13 @@ export const CAMERA_COLLISION = Object.freeze({
   margin: 0.2,
   /** Never closer to the eye pivot than this (m): the avatar stays readable. */
   minDistance: 0.6,
-  /** Ease-out rate (1/s) when the wall is gone; pull-in is always instant. */
+  /** Ease-out rate (1/s) when the wall is gone. */
   easeOutRate: 4,
+  /** Ease-in rate (1/s) toward a wall the pivot is about to bring onto the boom (anticipated). */
+  pullInRate: 12,
+  /** Look this far ahead along the pivot's velocity (s) for walls about to cross the boom. */
+  anticipateS: 0.35,
 });
-
-/** The exponential follow base for the camera position lerp (per second). */
-export const CAMERA_FOLLOW_BASE = 0.0005;
 
 export interface BoomRay {
   readonly origin: Vec3;
@@ -165,6 +166,20 @@ export function pullInDistance(desired: number, hit: number | null): number {
   if (hit === null || !Number.isFinite(hit) || hit - CAMERA_COLLISION.margin >= desired) return desired;
   const floor = Math.min(desired, CAMERA_COLLISION.minDistance);
   return Math.max(floor, hit - CAMERA_COLLISION.margin);
+}
+
+/**
+ * Next boom length when walls ahead are anticipated: ease in toward `soft` (the boom a wall about
+ * to cross it will allow) at pullInRate, ease out as easeBoom does, and never exceed `hard` (the
+ * wall on the boom now): a wall is never in view. The first frame and reduced motion take `hard`.
+ */
+export function anticipateBoom(current: number, hard: number, soft: number, delta: number, reducedMotion: boolean): number {
+  if (!Number.isFinite(current) || reducedMotion) return hard;
+  const target = Math.min(hard, soft);
+  const eased = target < current
+    ? current + (target - current) * (1 - Math.exp(-CAMERA_COLLISION.pullInRate * Math.max(0, delta)))
+    : easeBoom(current, target, delta, reducedMotion);
+  return Math.min(hard, eased);
 }
 
 /** Next boom length: pull in at once (no frame with a wall in view), ease back out; reduced motion snaps. */
@@ -218,11 +233,6 @@ export function rayBoxDistance(origin: Vec3, direction: Vec3, length: number, bo
   return best;
 }
 
-/** Share of the gap the camera closes this frame: reduced motion snaps (no swoop). */
-export function cameraFollowAlpha(delta: number, reducedMotion: boolean): number {
-  return reducedMotion ? 1 : 1 - Math.pow(CAMERA_FOLLOW_BASE, delta);
-}
-
 /** Thickness of the virtual walls around a room's bounds (m); only their inner faces matter. */
 const ROOM_WALL_THICKNESS = 1;
 
@@ -248,24 +258,34 @@ export interface CameraStepInput {
   readonly boom: number;
   readonly delta: number;
   readonly reducedMotion: boolean;
+  /** Pivot velocity (m/s): walls it is about to bring onto the boom pull it in early and smoothly. */
+  readonly velocity?: Vec2;
 }
 
 export interface CameraStep {
   readonly camera: Vec3;
   readonly target: Vec3;
   readonly boom: number;
-  /** Lerp share for this frame: 1 (snap) while pulled in, so the camera never lags behind a wall. */
-  readonly alpha: number;
   readonly pulledIn: boolean;
 }
 
-/** One controller frame of the CT5 camera: pull in against blockers, ease back out, follow. */
+/**
+ * One controller frame of the CT5 camera around the (smoothed, cameraFollow.ts) pivot `at`: pull in
+ * against blockers, ease back out. The camera is placed exactly on the boom; there is no position
+ * lerp, so a pull-in only shortens the boom and never snaps across a follow gap.
+ */
 export function pulledInCamera(input: CameraStepInput): CameraStep {
-  const { at, look, view, blockers, delta, reducedMotion } = input;
+  const { at, look, view, blockers, delta, reducedMotion, velocity } = input;
+  const boomFor = (p: Vec2) => {
+    const ray = boomRay(p, look, view);
+    return pullInDistance(ray.length, rayBoxDistance(ray.origin, ray.direction, ray.length, blockers));
+  };
   const ray = boomRay(at, look, view);
-  const hit = rayBoxDistance(ray.origin, ray.direction, ray.length, blockers);
-  const boom = easeBoom(input.boom, pullInDistance(ray.length, hit), delta, reducedMotion);
+  const hard = boomFor(at);
+  const ahead = velocity ? { x: at.x + velocity.x * CAMERA_COLLISION.anticipateS, z: at.z + velocity.z * CAMERA_COLLISION.anticipateS } : at;
+  const soft = velocity && (velocity.x !== 0 || velocity.z !== 0) ? boomFor(ahead) : hard;
+  const boom = anticipateBoom(input.boom, hard, soft, delta, reducedMotion);
   const frame = frameAtBoom(at, look, view, boom);
   const pulledIn = boom < ray.length - 1e-3;
-  return Object.freeze({ camera: frame.camera, target: frame.target, boom, alpha: pulledIn ? 1 : cameraFollowAlpha(delta, reducedMotion), pulledIn });
+  return Object.freeze({ camera: frame.camera, target: frame.target, boom, pulledIn });
 }

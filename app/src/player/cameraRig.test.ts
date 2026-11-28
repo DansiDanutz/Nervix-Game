@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  applyLook, boomRay, CAMERA_COLLISION, cameraFollowAlpha, cameraOffset, easeBoom, frameAtBoom, moveVector,
+  applyLook, boomRay, CAMERA_COLLISION, cameraOffset, easeBoom, frameAtBoom, moveVector,
   PITCH_LIMITS, pullInDistance, rayBoxDistance, resolveMove, thirdPersonFrame, VIEW, type Vec3,
 } from "./cameraRig.ts";
 import { AVATAR_HEIGHT, AVATAR_RADIUS } from "./avatarShape.ts";
@@ -193,9 +193,4 @@ test("a player backed against a wall gets a camera on the near side of it", () =
   assert.ok(camera.z < wall.minZ, `camera z ${camera.z} stays in front of the wall`);
 });
 
-test("camera follow snaps under reduced motion and eases otherwise", () => {
-  assert.equal(cameraFollowAlpha(1 / 60, true), 1);
-  const a = cameraFollowAlpha(1 / 60, false);
-  assert.ok(a > 0 && a < 1);
-  close(a, 1 - Math.pow(0.0005, 1 / 60));
-});
+
