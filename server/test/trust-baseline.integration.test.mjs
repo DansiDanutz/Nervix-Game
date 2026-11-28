@@ -53,6 +53,9 @@ async function seedExtras() {
     await q(`INSERT INTO products (merchant_id, sku, name, unit_amount_minor, currency, fulfillment) VALUES ($1, $2, 'M1 item', 100, 'EUR', 'digital')`,
       [merchant, `m1-${merchant}`]);
   }
+  // A connected app with merchant config (L1: only the owner may read it).
+  await q(`INSERT INTO apps (id, name, category, integration) VALUES ('m1-app', 'M1 App', 'booking', 'link') ON CONFLICT (id) DO NOTHING`);
+  await q(`INSERT INTO merchant_app_connections (merchant_id, app_id, config, health) VALUES ('mer_dangg', 'm1-app', $1, 'demo')`, [JSON.stringify({ calendarUrl: "https://cal.example/private" })]);
   // A paid campaign scheduled far ahead: only the server clock may activate it (M2).
   await q(`INSERT INTO campaigns (id, merchant_id, owner_id, placement_id, creative, state, starts_at, ends_at, paid_at)
            VALUES ($1, 'mer_dangg', 'usr_dangg', $2, $3, 'scheduled', '2040-01-01T00:00:00Z', '2040-01-08T00:00:00Z', now())`,
@@ -287,4 +290,16 @@ it("M3: a published house of a suspended merchant has no public catalogue; a lis
   const open = await call("GET", "/businesses/prop_dangg/catalog", "visitor");
   assert.equal(open.status, 200, JSON.stringify(open.body));
   assert.ok(open.body.items.some((i) => i.sku === "m1-mer_dangg"));
+});
+
+it("L1: a merchant's app config is shown only to its owner", async () => {
+  const appOf = (res) => res.body.apps.find((a) => a.id === "m1-app");
+  for (const who of [null, "visitor", "test"]) {
+    const res = await call("GET", "/merchants/mer_dangg/apps", who);
+    assert.equal(res.status, 200, String(who));
+    assert.equal(appOf(res).connected, true, String(who));
+    assert.equal(appOf(res).config, undefined, String(who));
+  }
+  const own = await call("GET", "/merchants/mer_dangg/apps", "dangg");
+  assert.deepEqual(appOf(own).config, { calendarUrl: "https://cal.example/private" });
 });

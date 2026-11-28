@@ -23,6 +23,14 @@ async function isVerifiedOwner(ctx, params) {
   }
 }
 
+/** True only for the signed-in owner of :merchantId, whatever the merchant's standing. */
+async function isOwner(ctx, params) {
+  const { user } = await caller(ctx, params);
+  if (!user) return false;
+  const merchant = await ctx.db.store.getMerchant(params.merchantId);
+  return Boolean(merchant) && merchant.ownerId === user.id;
+}
+
 /**
  * GET /merchants/:merchantId/products: the list is public only under the
  * catalogue rule; otherwise only the merchant's owner sees it, and everyone
@@ -113,7 +121,10 @@ export function createMerchantRoutes(ctx) {
 
     "GET /merchants/:merchantId/apps": async (_b, params) => {
       if (!db.store) return { apps: APPS.map((a) => ({ ...publicApp(a), connected: false, health: "not_connected" })) };
-      return { apps: await db.store.listMerchantApps(params.merchantId) };
+      const apps = await db.store.listMerchantApps(params.merchantId);
+      // L1: connection config is the owner's; everyone else sees only which apps are connected.
+      if (await isOwner(ctx, params)) return { apps };
+      return { apps: apps.map(({ config: _config, ...app }) => app) };
     },
 
     "POST /merchants/:merchantId/apps/:appId/connect": async (body, params) => {
