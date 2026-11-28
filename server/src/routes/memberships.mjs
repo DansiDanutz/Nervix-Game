@@ -70,9 +70,13 @@ const orderView = (order) => Object.freeze({
   network: order.network, state: order.state, isTest: order.isTest,
 });
 
-/** The demo checkout handle; the URL is a non-resolving .invalid placeholder. */
-const checkoutView = (order, paymentLinkId) => {
-  const handle = demoCheckout({ id: order.id, totalMinor: order.priceMinor, currency: order.currency }, Date.parse(order.createdAt));
+/**
+ * The demo checkout handle; the URL is a non-resolving .invalid placeholder.
+ * It expires when the server expires the order (one config value), so a handle
+ * is never shown as expired while the server still keeps the order pending.
+ */
+const checkoutView = (order, paymentLinkId, ttlMinutes) => {
+  const handle = demoCheckout({ id: order.id, totalMinor: order.priceMinor, currency: order.currency }, Date.parse(order.createdAt), { ttlMs: ttlMinutes * MINUTE_MS });
   return Object.freeze({ ...handle, paymentLinkId, payeeId: null });
 };
 
@@ -101,7 +105,7 @@ export function createMembershipRoutes(ctx) {
 
   async function checkoutResponse(order) {
     const link = await db.store.paymentLinkFor("membership", order.id);
-    return { order: orderView(order), checkout: checkoutView(order, link?.paymentLinkId ?? null) };
+    return { order: orderView(order), checkout: checkoutView(order, link?.paymentLinkId ?? null, config.checkoutTtlMinutes) };
   }
 
   /** C1/H2: the demo adapter runs only where demo payments may be settled, for this machine's own client. */

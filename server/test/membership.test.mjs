@@ -137,12 +137,12 @@ test("paid with a different amount, currency, network or test flag is a 422 mism
 });
 
 test("paid on an already paid order is a double payment: recorded, no second grant", () => {
-  assert.deepEqual(decideMembershipEvent({ order: order("paid"), link: LINK, event: paid() }), { action: "double_payment", status: 200 });
+  assert.deepEqual(decideMembershipEvent({ order: order("paid"), link: LINK, event: paid() }), { action: "double_payment", status: 200, refundQueue: true });
 });
 
-test("paid on a refunded or expired order is ignored", () => {
+test("paid on a refunded or expired order grants nothing and goes to the admin refund queue", () => {
   for (const state of ["refunded", "expired"]) {
-    assert.deepEqual(decideMembershipEvent({ order: order(state), link: LINK, event: paid() }), { action: "ignore_late_paid", status: 200, ignored: true });
+    assert.deepEqual(decideMembershipEvent({ order: order(state), link: LINK, event: paid() }), { action: "ignore_late_paid", status: 200, ignored: true, refundQueue: true });
   }
 });
 

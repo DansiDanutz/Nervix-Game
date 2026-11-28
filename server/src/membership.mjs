@@ -151,7 +151,9 @@ function matchesLink(link, event) {
 
 /**
  * The 4.1 table for a known event on a membership order:
- * { action, status, ignored? }. Actions: grant, mismatch, double_payment,
+ * { action, status, ignored?, refundQueue? }. refundQueue marks a payment the
+ * server keeps with no entitlement (a double or late payment): its audit row
+ * carries refundQueue so an admin refunds it. Actions: grant, mismatch, double_payment,
  * ignore_late_paid, refund_paid, refund_of_duplicate, refund_pending, expire,
  * record. A refund revokes only when it refunds the transaction that granted
  * the order (`order.paidTransactionId`); a refund naming another transaction,
@@ -161,8 +163,9 @@ export function decideMembershipEvent({ order, link, event }) {
   if (event.type === PAID) {
     if (!matchesLink(link, event)) return { action: "mismatch", status: 422 };
     if (order.state === "pending") return { action: "grant", status: 200 };
-    if (order.state === "paid") return { action: "double_payment", status: 200 };
-    return { action: "ignore_late_paid", status: 200, ignored: true };
+    // Money received with no entitlement in return: both go to the admin refund queue.
+    if (order.state === "paid") return { action: "double_payment", status: 200, refundQueue: true };
+    return { action: "ignore_late_paid", status: 200, ignored: true, refundQueue: true };
   }
   if (event.type === REFUNDED) {
     if (order.state === "paid") {

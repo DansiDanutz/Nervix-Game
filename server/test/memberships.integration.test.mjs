@@ -73,6 +73,8 @@ const windowsOf = (userId) => sql(
   "SELECT kind, starts_at, ends_at, revoked_at, source, is_test, membership_order_id FROM entitlements WHERE user_id = $1 ORDER BY kind, starts_at", [userId]);
 const orderState = async (id) => (await sql("SELECT state FROM membership_orders WHERE id = $1", [id]))[0]?.state;
 const eventCount = async (prefix) => (await sql("SELECT count(*)::int AS n FROM payment_events WHERE event_id LIKE $1", [`${prefix}%`]))[0].n;
+/** True when the event is audited to the admin refund queue (money kept with no entitlement). */
+const refundQueued = async (eventId) => (await sql("SELECT count(*)::int AS n FROM audit_events WHERE detail->>'eventId' = $1 AND (detail->>'refundQueue')::boolean", [eventId]))[0].n === 1;
 const auditCount = async (action) => (await sql("SELECT count(*)::int AS n FROM audit_events WHERE action = $1", [action]))[0].n;
 
 test.before(async () => {
@@ -120,6 +122,8 @@ it("the price comes from the server: a body price, currency or buyer is ignored,
   assert.equal(r.body.order.priceMinor, 799);
   assert.equal(r.body.order.currency, "USDC");
   assert.equal(r.body.checkout.demo, true);
+  const ttlMs = Date.parse(r.body.checkout.expiresAt) - Date.now();
+  assert.ok(ttlMs > 59 * 60_000 && ttlMs <= 60 * 60_000, `the handle expires with the server's checkout TTL (60 min), got ${ttlMs} ms`);
   assert.match(r.body.checkout.url, /\.invalid\//);
   const [row] = await sql("SELECT buyer_id, price_minor, currency, is_test, state FROM membership_orders WHERE id = $1", [r.body.order.id]);
   assert.deepEqual(row, { buyer_id: "usr_m3_price", price_minor: 799, currency: "USDC", is_test: true, state: "pending" });
@@ -135,6 +139,10 @@ it("one pending order per buyer: the same plan returns it, another plan is 409, 
   assert.equal(again.order.id, first.order.id);
   const other = await call("POST", "/memberships/checkout", "pending", { plan: "both" });
   assert.deepEqual([other.status, other.body.error, other.body.order.id], [409, "pending_order_exists", first.order.id]);
+  await sql("UPDATE membership_orders SET created_at = now() - interval '30 minutes' WHERE id = $1", [first.order.id]);
+  const kept = await call("POST", "/memberships/checkout", "pending", { plan: "creator" });
+  assert.equal(kept.body.order.id, first.order.id);
+  assert.ok(Date.parse(kept.body.checkout.expiresAt) > Date.now(), "a handle the server still honours is never shown as expired");
   await sql("UPDATE membership_orders SET created_at = now() - interval '2 hours' WHERE id = $1", [first.order.id]);
   const fresh = await checkout("pending", "both");
   assert.notEqual(fresh.order.id, first.order.id);
@@ -283,6 +291,7 @@ it("row: a second payment (new event id) on a paid order is recorded and audited
   assert.equal((await windowsOf("usr_m3_double")).length, 1);
   assert.equal(await eventCount(`nervixpay:payment.paid:np_${target.order.id}`), 2);
   assert.equal(await auditCount("membership.double_payment"), before + 1);
+  assert.equal(await refundQueued(`nervixpay:payment.paid:np_${target.order.id}:tx_b`), true);
 });
 
 it("row: refunded on a paid order revokes at once, with no grace", async () => {
@@ -324,7 +333,7 @@ it("row: refund before paid closes the order; the late paid event is ignored and
   assert.equal((await deliver({ event: "payment.refunded", orderId: `np_${target.order.id}`, paymentLinkId: target.linkId })).status, 200);
   assert.equal(await orderState(target.order.id), "refunded");
   const late = await deliver(paidEvent(target));
-  assert.deepEqual([late.status, late.body.ignored], [200, true]);
+  assert.deepEqual([late.status, late.body.ignored, late.body.refundDue], [200, true, true]);
   assert.deepEqual(await windowsOf("usr_m3_early"), []);
 });
 
@@ -333,7 +342,10 @@ it("row: expired or failed closes a pending order; a paid event after that is ig
   const target = await checkout("expire", "creator");
   assert.equal((await deliver({ event: "payment.expired", orderId: `np_${target.order.id}`, paymentLinkId: target.linkId })).status, 200);
   assert.equal(await orderState(target.order.id), "expired");
-  assert.equal((await deliver(paidEvent(target))).body.ignored, true);
+  const late = await deliver(paidEvent(target));
+  assert.deepEqual([late.status, late.body.ignored, late.body.refundDue], [200, true, true], JSON.stringify(late.body));
+  assert.equal(await refundQueued(`nervixpay:payment.paid:np_${target.order.id}:tx1`), true, "the buyer's money is queued for refund");
+  assert.deepEqual(await windowsOf("usr_m3_expire"), []);
   await newUser("failed");
   const other = await checkout("failed", "creator");
   assert.equal((await deliver({ event: "payment.failed", orderId: `np_${other.order.id}`, paymentLinkId: other.linkId })).status, 200);

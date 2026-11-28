@@ -25,7 +25,7 @@ export const MEMBERSHIP_DEFAULTS = Object.freeze({
   periodDays: 30,
   trialDays: 30, // the first month is free, once per user per entitlement kind
   graceDays: 14, // read-only grace after a membership ends
-  checkoutTtlMinutes: 60, // a pending order older than this is expired by the next checkout
+  checkoutTtlMinutes: 60, // a pending order older than this is expired by the next checkout; the checkout handle expires with it
   publicDemoDays: 7, // length of a public demo membership (NERVIX_PUBLIC_DEMO_MEMBERSHIPS=1)
 });
 

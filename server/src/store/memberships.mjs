@@ -194,7 +194,8 @@ export const membershipMethods = Object.freeze({
       );
       if (stored.rowCount === 0) return { status: 200, body: { duplicate: true } };
       const body = await applyDecision(client, { decision, order, plan: planFor(order.planId), event, now });
-      await audit(client, `membership.${decision.action}`, order.id, { eventId: event.eventId });
+      const detail = decision.refundQueue ? { eventId: event.eventId, refundQueue: true } : { eventId: event.eventId };
+      await audit(client, `membership.${decision.action}`, order.id, detail);
       return { status: decision.status, body };
     });
     if (outcome.audit) await audit(this.pool, outcome.audit, outcome.subject ?? link.paymentLinkId, { eventId: event.eventId, code: outcome.body.error });
@@ -285,7 +286,9 @@ async function applyDecision(client, { decision, order, plan, event, now }) {
       await moveOrder(client, order.id, "pending", "expired");
       return { ok: true, order: order.id, state: "expired" };
     case "double_payment":
-      return { ok: true, order: order.id, state: order.state, doublePayment: true };
+      return { ok: true, order: order.id, state: order.state, doublePayment: true, refundDue: true };
+    case "ignore_late_paid":
+      return { ignored: true, order: order.id, state: order.state, refundDue: true };
     default:
       return { ignored: true, order: order.id, state: order.state };
   }
