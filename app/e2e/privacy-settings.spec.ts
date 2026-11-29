@@ -49,7 +49,10 @@ test("hide my name persists and other players see Anonymous", async ({ browser }
   const panel = await openPanel(a);
   await panel.getByTestId("privacy-hideName").check();
   await expect(panel.getByTestId("privacy-shown-as")).toContainText("Anonymous");
+  // Wait for the PUT itself: the button disables while saving, so a reload right after it can abort the write.
+  const saved = a.waitForResponse((r) => r.url().endsWith("/api/me/privacy") && r.request().method() === "PUT");
   await panel.getByTestId("privacy-save").click();
+  expect((await saved).ok()).toBe(true);
   await expect(panel.getByTestId("privacy-save")).toBeDisabled();
   await a.reload();
   expect(await myPrivacy(a)).toEqual({ hideName: true, anonymous: false, source: "saved" });

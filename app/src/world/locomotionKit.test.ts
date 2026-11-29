@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { parseK1Kit, resolvePreset, visiblePartNodes } from "./locomotionKit.ts";
+import { parseK1Kit, presetDressing, presetShapes, resolvePreset, shapeOf, visiblePartNodes } from "./locomotionKit.ts";
 import { RUN_CLIP_SPEED, WALK_CLIP_SPEED } from "./locomotion.ts";
 
 const manifest = JSON.parse(readFileSync(new URL("../../public/kits/k1/manifest.json", import.meta.url), "utf8"));
@@ -50,4 +50,42 @@ test("rejects a malformed manifest with a clear message and drops non-hex palett
   assert.throws(() => parseK1Kit({ ...manifest, presets: [] }), /presets/);
   const odd = parseK1Kit({ ...manifest, presets: [{ id: "x", parts: [], palette: { tunic: "red", trim: "#c9993f" } }] });
   assert.deepEqual({ ...odd.presets[0].palette }, { trim: "#c9993f" });
+});
+
+test("presetDressing: every part node, the preset's shown nodes, and a colour per GLB material", () => {
+  const dressing = presetDressing(kit, "teal");
+  assert.deepEqual([...dressing.partNodes].sort(), kit.parts.map((p) => p.node).sort());
+  assert.deepEqual([...dressing.shown].sort(), [...visiblePartNodes(kit, "teal")].sort());
+  const teal = kit.presets.find((p) => p.id === "teal")!;
+  for (const [slot, material] of Object.entries(kit.slots)) assert.equal(dressing.colours.get(material), teal.palette[slot], slot);
+  assert.ok(Object.isFrozen(dressing));
+});
+
+test("presetDressing: a palette slot the kit does not map is ignored, an unmapped material keeps its colour", () => {
+  const tiny = parseK1Kit({
+    glb: "k.glb",
+    material_slots: { tunic: "m_tunic", hair: "m_hair" },
+    parts: [{ id: "body", node: "n_body", category: "base" }, { id: "cap", node: "n_cap", category: "hair" }],
+    presets: [{ id: "a", parts: ["cap"], palette: { tunic: "#112233", ghost: "#445566" } }],
+    clips: [],
+  });
+  const dressing = presetDressing(tiny, "a");
+  assert.deepEqual([...dressing.colours], [["m_tunic", "#112233"]]);
+  assert.deepEqual([...dressing.shown].sort(), ["n_body", "n_cap"]);
+  assert.equal(presetDressing(tiny, "unknown").colours.size, 0, "an unknown preset recolours nothing");
+});
+
+test("presetShapes: one shape per distinct part list, every preset in exactly one, burgundy in a long robe", () => {
+  const shapes = presetShapes(kit);
+  assert.equal(shapes.length, new Set(kit.presets.map((p) => [...p.parts].sort().join("+"))).size);
+  assert.deepEqual(shapes.flatMap((s) => s.presets).sort(), kit.presets.map((p) => p.id).sort());
+  for (const shape of shapes) {
+    assert.ok(shape.presets.includes(shape.dressAs), `${shape.key} dresses as one of its presets`);
+    for (const id of shape.presets) assert.equal(shapeOf(kit, id), shape.key);
+  }
+  const burgundy = shapes.find((s) => s.presets.includes("burgundy"))!;
+  assert.ok(burgundy.parts.includes("robe_long") && !burgundy.parts.includes("tunic_knee"), burgundy.key);
+  assert.notEqual(shapeOf(kit, "burgundy"), shapeOf(kit, "teal"));
+  assert.equal(shapeOf(kit, "no-such-preset"), shapeOf(kit, kit.presets[0].id), "unknown presets dress as the first");
+  assert.ok(Object.isFrozen(shapes) && Object.isFrozen(shapes[0]) && Object.isFrozen(shapes[0].presets));
 });

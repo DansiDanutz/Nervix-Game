@@ -1,0 +1,623 @@
+slice fixtures applied; subscribers for NODE_ENV=test: usr_dangg,usr_test,usr_sub,usr_unverified
+✔ databaseUrl points at the throwaway database over the local socket (1.535667ms)
+✔ recreateCommands drops then creates only the named throwaway database (0.506459ms)
+✔ recreateCommands refuses a database that is not a throwaway *_e2e* name (0.319875ms)
+✔ migrationFiles lists only .sql files in lexical order (0.815167ms)
+✔ migrationCommands runs each file with ON_ERROR_STOP against the database (0.119875ms)
+✔ fixtureCommand runs the server slice seeder with the throwaway DATABASE_URL (0.170167ms)
+✔ preparePlan orders database, schema, then fixtures and reads E2E_DB (0.258791ms)
+✔ preparePlan defaults to the shared slice database (0.080666ms)
+✔ defaults are the shared slice ports and database (0.276125ms)
+✔ env overrides give a run its own ports and database (0.376666ms)
+✔ empty strings fall back to the defaults (0.0625ms)
+✔ peer service ports are refused (0.153834ms)
+✔ malformed or out-of-range ports are refused (0.244042ms)
+✔ the API and web ports must differ (0.27025ms)
+✔ database names are restricted to safe identifiers (0.147666ms)
+✔ isThrowawayDb accepts only *_e2e* names (0.373417ms)
+
+Running 76 tests using 1 worker
+
+[1/76] e2e/a01-camera.spec.ts:49:1 › A01 camera: the game frame matches CAM_A01 within 1 cm and 0.5 degrees
+[2/76] e2e/a11y.spec.ts:47:1 › the live region is a polite atomic status, present before anything is announced
+[3/76] e2e/a11y.spec.ts:55:1 › reaching the OpenPoker doors announces Enter OpenPoker, then the salon on entry
+[4/76] e2e/a11y.spec.ts:69:1 › every visible control has a role name and ids are unique (manual check, no axe)
+[5/76] e2e/a11y.spec.ts:81:1 › the settings panel takes focus on open and Esc hands it back to the opener
+[6/76] e2e/a11y.spec.ts:91:1 › settings persist in this browser across a reload
+[7/76] e2e/a11y.spec.ts:103:1 › storage that throws falls back to defaults and the world still loads
+[8/76] e2e/a11y.spec.ts:118:1 › reduced motion follows the OS under 'system' and the setting overrides it
+[9/76] e2e/arrival.spec.ts:81:1 › first view is pedestrian eye level on the street, facing Fountain Square
+[10/76] e2e/avatar-look.spec.ts:151:1 › a fresh player renders the skinned K1 avatar: idle standing, a planted-foot gait while walking
+[11/76] e2e/avatar-look.spec.ts:194:1 › plaza pedestrians are skinned K1 figures at 1.8 m (GPU tier)
+e2e/avatar-look.spec.ts:194:1 › plaza pedestrians are skinned K1 figures at 1.8 m (GPU tier)
+[avatar-look] fountain luma {"fountain":156.19757268656787,"dark":0,"frame":75.7038349731239,"pixels":2680} quality {"backend":"webgpu","tier":"ultra","detected":"ultra","guard":"ultra","override":"auto","gpu":"apple metal-3","settings":{"maxDpr":2,"shadowMapSize":4096,"drawDistance":1.25,"post":{"ao":true,"aoSamples":16,"aoScale":1,"ssr":true,"bloom":true,"aa":"smaa"}}}
+
+[12/76] e2e/avatar-look.spec.ts:216:1 › the merchant NPC is a skinned K1 figure at its station and talks when the player is near
+[13/76] e2e/avatar-look.spec.ts:310:1 › remote players: near ones skinned in their own preset (burgundy in the long robe), mid ones the batched K1 figure
+[14/76] e2e/avatar.spec.ts:32:1 › two fixture sessions show distinct presets in the API and the picker
+[15/76] e2e/avatar.spec.ts:49:1 › choosing and saving a preset persists across a reload
+[16/76] e2e/avatar.spec.ts:66:1 › an invalid preset and a cross-user write are refused
+[17/76] e2e/avatar.spec.ts:78:1 › arrow keys move the appearance choice inside the radio group
+[18/76] e2e/controls.spec.ts:33:1 › Shift+W covers 1.6-1.8 times the distance of W
+[19/76] e2e/controls.spec.ts:46:1 › holding Q or R for 1 s turns about ±1.8 rad
+[20/76] e2e/controls.spec.ts:58:1 › dragging on the canvas orbits the camera; a click without travel does not
+[21/76] e2e/controls.spec.ts:69:1 › Meta, window blur and a hidden tab clear held movement keys
+[22/76] e2e/controls.spec.ts:94:1 › typing in a field never moves the player
+[23/76] e2e/controls.spec.ts:108:1 › Enter on a focused menu button does not enter the door; E still does
+[24/76] e2e/controls.spec.ts:124:1 › Esc while typing in the house editor does not leave the house
+[25/76] e2e/controls.spec.ts:143:1 › Esc closes the open side menu before it leaves OpenPoker
+[26/76] e2e/crowd.spec.ts:101:3 › crowd: desktop › 100 bots stay inside the LOD caps; FPS and draw calls recorded
+e2e/crowd.spec.ts:101:3 › crowd: desktop › 100 bots stay inside the LOD caps; FPS and draw calls recorded
+[crowd] {"label":"desktop","bots":100,"fps":60.3,"total":100,"full":30,"impostor":70,"labels":12,"shadows":8,"skinned":8,"calls":11316,"triangles":0}
+
+[27/76] e2e/crowd.spec.ts:109:3 › crowd: mobile emulation › 100 bots on a phone-sized view; FPS and draw calls recorded
+[WebServer] 3:47:08 AM [vite] ws proxy socket error:
+[WebServer] Error: read ECONNRESET
+[WebServer]     at TCP.onStreamRead (node:internal/stream_base_commons:221:20)
+
+[WebServer] 3:47:08 AM [vite] ws proxy socket error:
+[WebServer] Error: write EPIPE
+[WebServer]     at afterWriteDispatched (node:internal/stream_base_commons:138:10)
+[WebServer]     at writeGeneric (node:internal/stream_base_commons:126:10)
+[WebServer]     at Socket._writeGeneric (node:net:1324:11)
+[WebServer]     at Socket._write (node:net:1336:8)
+[WebServer]     at writeOrBuffer (node:internal/streams/writable:574:12)
+[WebServer]     at _write (node:internal/streams/writable:503:10)
+[WebServer]     at Writable.write (node:internal/streams/writable:512:10)
+[WebServer]     at Socket.ondata (node:internal/streams/readable:1093:24)
+[WebServer]     at Socket.emit (node:events:514:20)
+[WebServer]     at addChunk (node:internal/streams/readable:605:12)
+[WebServer]     at readableAddChunkPushByteMode (node:internal/streams/readable:556:3)
+[WebServer]     at Readable.push (node:internal/streams/readable:436:5)
+[WebServer]     at TCP.onStreamRead (node:internal/stream_base_commons:194:23)
+[WebServer] 3:47:08 AM [vite] ws proxy socket error:
+[WebServer] Error: write EPIPE
+[WebServer]     at afterWriteDispatched (node:internal/stream_base_commons:138:10)
+[WebServer]     at writeGeneric (node:internal/stream_base_commons:126:10)
+[WebServer]     at Socket._writeGeneric (node:net:1324:11)
+[WebServer]     at Socket._write (node:net:1336:8)
+[WebServer]     at writeOrBuffer (node:internal/streams/writable:574:12)
+[WebServer]     at _write (node:internal/streams/writable:503:10)
+[WebServer]     at Writable.write (node:internal/streams/writable:512:10)
+[WebServer]     at Socket.ondata (node:internal/streams/readable:1093:24)
+[WebServer]     at Socket.emit (node:events:514:20)
+[WebServer]     at addChunk (node:internal/streams/readable:605:12)
+[WebServer]     at readableAddChunkPushByteMode (node:internal/streams/readable:556:3)
+[WebServer]     at Readable.push (node:internal/streams/readable:436:5)
+[WebServer]     at TCP.onStreamRead (node:internal/stream_base_commons:194:23)
+[WebServer] 3:47:08 AM [vite] ws proxy socket error:
+[WebServer] Error: read ECONNRESET
+[WebServer]     at TCP.onStreamRead (node:internal/stream_base_commons:221:20)
+[WebServer] 3:47:08 AM [vite] ws proxy socket error:
+[WebServer] Error: write EPIPE
+[WebServer]     at afterWriteDispatched (node:internal/stream_base_commons:138:10)
+[WebServer]     at writeGeneric (node:internal/stream_base_commons:126:10)
+[WebServer]     at Socket._writeGeneric (node:net:1324:11)
+[WebServer]     at Socket._write (node:net:1336:8)
+[WebServer]     at writeOrBuffer (node:internal/streams/writable:574:12)
+[WebServer]     at _write (node:internal/streams/writable:503:10)
+[WebServer]     at Writable.write (node:internal/streams/writable:512:10)
+[WebServer]     at Socket.ondata (node:internal/streams/readable:1093:24)
+[WebServer]     at Socket.emit (node:events:514:20)
+[WebServer]     at addChunk (node:internal/streams/readable:605:12)
+[WebServer]     at readableAddChunkPushByteMode (node:internal/streams/readable:556:3)
+[WebServer]     at Readable.push (node:internal/streams/readable:436:5)
+[WebServer]     at TCP.onStreamRead (node:internal/stream_base_commons:194:23)
+[WebServer] 3:47:08 AM [vite] ws proxy socket error:
+[WebServer] Error: write EPIPE
+[WebServer]     at afterWriteDispatched (node:internal/stream_base_commons:138:10)
+[WebServer]     at writeGeneric (node:internal/stream_base_commons:126:10)
+[WebServer]     at Socket._writeGeneric (node:net:1324:11)
+[WebServer]     at Socket._write (node:net:1336:8)
+[WebServer]     at writeOrBuffer (node:internal/streams/writable:574:12)
+[WebServer]     at _write (node:internal/streams/writable:503:10)
+[WebServer]     at Writable.write (node:internal/streams/writable:512:10)
+[WebServer]     at Socket.ondata (node:internal/streams/readable:1093:24)
+[WebServer]     at Socket.emit (node:events:514:20)
+[WebServer]     at addChunk (node:internal/streams/readable:605:12)
+[WebServer]     at readableAddChunkPushByteMode (node:internal/streams/readable:556:3)
+[WebServer]     at Readable.push (node:internal/streams/readable:436:5)
+[WebServer]     at TCP.onStreamRead (node:internal/stream_base_commons:194:23)
+[WebServer] 3:47:08 AM [vite] ws proxy socket error:
+[WebServer] Error: write EPIPE
+[WebServer]     at afterWriteDispatched (node:internal/stream_base_commons:138:10)
+[WebServer]     at writeGeneric (node:internal/stream_base_commons:126:10)
+[WebServer]     at Socket._writeGeneric (node:net:1324:11)
+[WebServer]     at Socket._write (node:net:1336:8)
+[WebServer]     at writeOrBuffer (node:internal/streams/writable:574:12)
+[WebServer]     at _write (node:internal/streams/writable:503:10)
+[WebServer]     at Writable.write (node:internal/streams/writable:512:10)
+[WebServer]     at Socket.ondata (node:internal/streams/readable:1093:24)
+[WebServer]     at Socket.emit (node:events:514:20)
+[WebServer]     at addChunk (node:internal/streams/readable:605:12)
+[WebServer]     at readableAddChunkPushByteMode (node:internal/streams/readable:556:3)
+[WebServer]     at Readable.push (node:internal/streams/readable:436:5)
+[WebServer]     at TCP.onStreamRead (node:internal/stream_base_commons:194:23)
+[WebServer] 3:47:08 AM [vite] ws proxy socket error:
+[WebServer] Error: read ECONNRESET
+[WebServer]     at TCP.onStreamRead (node:internal/stream_base_commons:221:20)
+
+[WebServer] 3:47:08 AM [vite] ws proxy socket error:
+[WebServer] Error: read ECONNRESET
+[WebServer]     at TCP.onStreamRead (node:internal/stream_base_commons:221:20)
+[WebServer] 3:47:08 AM [vite] ws proxy socket error:
+[WebServer] Error: write EPIPE
+[WebServer]     at afterWriteDispatched (node:internal/stream_base_commons:138:10)
+[WebServer]     at writeGeneric (node:internal/stream_base_commons:126:10)
+[WebServer]     at Socket._writeGeneric (node:net:1324:11)
+[WebServer]     at Socket._write (node:net:1336:8)
+[WebServer]     at writeOrBuffer (node:internal/streams/writable:574:12)
+[WebServer]     at _write (node:internal/streams/writable:503:10)
+[WebServer]     at Writable.write (node:internal/streams/writable:512:10)
+[WebServer]     at Socket.ondata (node:internal/streams/readable:1093:24)
+[WebServer]     at Socket.emit (node:events:514:20)
+[WebServer]     at addChunk (node:internal/streams/readable:605:12)
+[WebServer]     at readableAddChunkPushByteMode (node:internal/streams/readable:556:3)
+[WebServer]     at Readable.push (node:internal/streams/readable:436:5)
+[WebServer]     at TCP.onStreamRead (node:internal/stream_base_commons:194:23)
+[WebServer] 3:47:08 AM [vite] ws proxy socket error:
+[WebServer] Error: read ECONNRESET
+[WebServer]     at TCP.onStreamRead (node:internal/stream_base_commons:221:20)
+[WebServer] 3:47:08 AM [vite] ws proxy socket error:
+[WebServer] Error: write EPIPE
+[WebServer]     at afterWriteDispatched (node:internal/stream_base_commons:138:10)
+[WebServer]     at writeGeneric (node:internal/stream_base_commons:126:10)
+[WebServer]     at Socket._writeGeneric (node:net:1324:11)
+[WebServer]     at Socket._write (node:net:1336:8)
+[WebServer]     at writeOrBuffer (node:internal/streams/writable:574:12)
+[WebServer]     at _write (node:internal/streams/writable:503:10)
+[WebServer]     at Writable.write (node:internal/streams/writable:512:10)
+[WebServer]     at Socket.ondata (node:internal/streams/readable:1093:24)
+[WebServer]     at Socket.emit (node:events:514:20)
+[WebServer]     at addChunk (node:internal/streams/readable:605:12)
+[WebServer]     at readableAddChunkPushByteMode (node:internal/streams/readable:556:3)
+[WebServer]     at Readable.push (node:internal/streams/readable:436:5)
+[WebServer]     at TCP.onStreamRead (node:internal/stream_base_commons:194:23)
+[WebServer] 3:47:08 AM [vite] ws proxy socket error:
+[WebServer] Error: read ECONNRESET
+[WebServer]     at TCP.onStreamRead (node:internal/stream_base_commons:221:20)
+[WebServer] 3:47:08 AM [vite] ws proxy socket error:
+[WebServer] Error: read ECONNRESET
+[WebServer]     at TCP.onStreamRead (node:internal/stream_base_commons:221:20)
+[WebServer] 3:47:08 AM [vite] ws proxy socket error:
+[WebServer] Error: read ECONNRESET
+[WebServer]     at TCP.onStreamRead (node:internal/stream_base_commons:221:20)
+
+[WebServer] 3:47:08 AM [vite] ws proxy socket error:
+[WebServer] Error: read ECONNRESET
+[WebServer]     at TCP.onStreamRead (node:internal/stream_base_commons:221:20)
+[WebServer] 3:47:08 AM [vite] ws proxy socket error:
+[WebServer] Error: write EPIPE
+[WebServer]     at afterWriteDispatched (node:internal/stream_base_commons:138:10)
+[WebServer]     at writeGeneric (node:internal/stream_base_commons:126:10)
+[WebServer]     at Socket._writeGeneric (node:net:1324:11)
+[WebServer]     at Socket._write (node:net:1336:8)
+[WebServer]     at writeOrBuffer (node:internal/streams/writable:574:12)
+[WebServer]     at _write (node:internal/streams/writable:503:10)
+[WebServer]     at Writable.write (node:internal/streams/writable:512:10)
+[WebServer]     at Socket.ondata (node:internal/streams/readable:1093:24)
+[WebServer]     at Socket.emit (node:events:514:20)
+[WebServer]     at addChunk (node:internal/streams/readable:605:12)
+[WebServer]     at readableAddChunkPushByteMode (node:internal/streams/readable:556:3)
+[WebServer]     at Readable.push (node:internal/streams/readable:436:5)
+[WebServer]     at TCP.onStreamRead (node:internal/stream_base_commons:194:23)
+
+[WebServer] 3:47:08 AM [vite] ws proxy socket error:
+[WebServer] Error: write EPIPE
+[WebServer]     at afterWriteDispatched (node:internal/stream_base_commons:138:10)
+[WebServer]     at writeGeneric (node:internal/stream_base_commons:126:10)
+[WebServer]     at Socket._writeGeneric (node:net:1324:11)
+[WebServer]     at Socket._write (node:net:1336:8)
+[WebServer]     at writeOrBuffer (node:internal/streams/writable:574:12)
+[WebServer]     at _write (node:internal/streams/writable:503:10)
+[WebServer]     at Writable.write (node:internal/streams/writable:512:10)
+[WebServer]     at Socket.ondata (node:internal/streams/readable:1093:24)
+[WebServer]     at Socket.emit (node:events:514:20)
+[WebServer]     at addChunk (node:internal/streams/readable:605:12)
+[WebServer]     at readableAddChunkPushByteMode (node:internal/streams/readable:556:3)
+[WebServer]     at Readable.push (node:internal/streams/readable:436:5)
+[WebServer]     at TCP.onStreamRead (node:internal/stream_base_commons:194:23)
+[WebServer] 3:47:08 AM [vite] ws proxy socket error:
+[WebServer] Error: write EPIPE
+[WebServer]     at afterWriteDispatched (node:internal/stream_base_commons:138:10)
+[WebServer]     at writeGeneric (node:internal/stream_base_commons:126:10)
+[WebServer]     at Socket._writeGeneric (node:net:1324:11)
+[WebServer]     at Socket._write (node:net:1336:8)
+[WebServer]     at writeOrBuffer (node:internal/streams/writable:574:12)
+[WebServer]     at _write (node:internal/streams/writable:503:10)
+[WebServer]     at Writable.write (node:internal/streams/writable:512:10)
+[WebServer]     at Socket.ondata (node:internal/streams/readable:1093:24)
+[WebServer]     at Socket.emit (node:events:514:20)
+[WebServer]     at addChunk (node:internal/streams/readable:605:12)
+[WebServer]     at readableAddChunkPushByteMode (node:internal/streams/readable:556:3)
+[WebServer]     at Readable.push (node:internal/streams/readable:436:5)
+[WebServer]     at TCP.onStreamRead (node:internal/stream_base_commons:194:23)
+[WebServer] 3:47:08 AM [vite] ws proxy socket error:
+[WebServer] Error: write EPIPE
+[WebServer]     at afterWriteDispatched (node:internal/stream_base_commons:138:10)
+[WebServer]     at writeGeneric (node:internal/stream_base_commons:126:10)
+[WebServer]     at Socket._writeGeneric (node:net:1324:11)
+[WebServer]     at Socket._write (node:net:1336:8)
+[WebServer]     at writeOrBuffer (node:internal/streams/writable:574:12)
+[WebServer]     at _write (node:internal/streams/writable:503:10)
+[WebServer]     at Writable.write (node:internal/streams/writable:512:10)
+[WebServer]     at Socket.ondata (node:internal/streams/readable:1093:24)
+[WebServer]     at Socket.emit (node:events:514:20)
+[WebServer]     at addChunk (node:internal/streams/readable:605:12)
+[WebServer]     at readableAddChunkPushByteMode (node:internal/streams/readable:556:3)
+[WebServer]     at Readable.push (node:internal/streams/readable:436:5)
+[WebServer]     at TCP.onStreamRead (node:internal/stream_base_commons:194:23)
+
+[WebServer] 3:47:08 AM [vite] ws proxy socket error:
+[WebServer] Error: write EPIPE
+[WebServer]     at afterWriteDispatched (node:internal/stream_base_commons:138:10)
+[WebServer]     at writeGeneric (node:internal/stream_base_commons:126:10)
+[WebServer]     at Socket._writeGeneric (node:net:1324:11)
+[WebServer]     at Socket._write (node:net:1336:8)
+[WebServer]     at writeOrBuffer (node:internal/streams/writable:574:12)
+[WebServer]     at _write (node:internal/streams/writable:503:10)
+[WebServer]     at Writable.write (node:internal/streams/writable:512:10)
+[WebServer]     at Socket.ondata (node:internal/streams/readable:1093:24)
+[WebServer]     at Socket.emit (node:events:514:20)
+[WebServer]     at addChunk (node:internal/streams/readable:605:12)
+[WebServer]     at readableAddChunkPushByteMode (node:internal/streams/readable:556:3)
+[WebServer]     at Readable.push (node:internal/streams/readable:436:5)
+[WebServer]     at TCP.onStreamRead (node:internal/stream_base_commons:194:23)
+
+[WebServer] 3:47:08 AM [vite] ws proxy socket error:
+[WebServer] Error: write EPIPE
+[WebServer]     at afterWriteDispatched (node:internal/stream_base_commons:138:10)
+[WebServer]     at writeGeneric (node:internal/stream_base_commons:126:10)
+[WebServer]     at Socket._writeGeneric (node:net:1324:11)
+[WebServer]     at Socket._write (node:net:1336:8)
+[WebServer]     at writeOrBuffer (node:internal/streams/writable:574:12)
+[WebServer]     at _write (node:internal/streams/writable:503:10)
+[WebServer]     at Writable.write (node:internal/streams/writable:512:10)
+[WebServer]     at Socket.ondata (node:internal/streams/readable:1093:24)
+[WebServer]     at Socket.emit (node:events:514:20)
+[WebServer]     at addChunk (node:internal/streams/readable:605:12)
+[WebServer]     at readableAddChunkPushByteMode (node:internal/streams/readable:556:3)
+[WebServer]     at Readable.push (node:internal/streams/readable:436:5)
+[WebServer]     at TCP.onStreamRead (node:internal/stream_base_commons:194:23)
+[WebServer] 3:47:08 AM [vite] ws proxy socket error:
+[WebServer] Error: write EPIPE
+[WebServer]     at afterWriteDispatched (node:internal/stream_base_commons:138:10)
+[WebServer]     at writeGeneric (node:internal/stream_base_commons:126:10)
+[WebServer]     at Socket._writeGeneric (node:net:1324:11)
+[WebServer]     at Socket._write (node:net:1336:8)
+[WebServer]     at writeOrBuffer (node:internal/streams/writable:574:12)
+[WebServer]     at _write (node:internal/streams/writable:503:10)
+[WebServer]     at Writable.write (node:internal/streams/writable:512:10)
+[WebServer]     at Socket.ondata (node:internal/streams/readable:1093:24)
+[WebServer]     at Socket.emit (node:events:514:20)
+[WebServer]     at addChunk (node:internal/streams/readable:605:12)
+[WebServer]     at readableAddChunkPushByteMode (node:internal/streams/readable:556:3)
+[WebServer]     at Readable.push (node:internal/streams/readable:436:5)
+[WebServer]     at TCP.onStreamRead (node:internal/stream_base_commons:194:23)
+[WebServer] 3:47:08 AM [vite] ws proxy socket error:
+[WebServer] Error: write EPIPE
+[WebServer]     at afterWriteDispatched (node:internal/stream_base_commons:138:10)
+[WebServer]     at writeGeneric (node:internal/stream_base_commons:126:10)
+[WebServer]     at Socket._writeGeneric (node:net:1324:11)
+[WebServer]     at Socket._write (node:net:1336:8)
+[WebServer]     at writeOrBuffer (node:internal/streams/writable:574:12)
+[WebServer]     at _write (node:internal/streams/writable:503:10)
+[WebServer]     at Writable.write (node:internal/streams/writable:512:10)
+[WebServer]     at Socket.ondata (node:internal/streams/readable:1093:24)
+[WebServer]     at Socket.emit (node:events:514:20)
+[WebServer]     at addChunk (node:internal/streams/readable:605:12)
+[WebServer]     at readableAddChunkPushByteMode (node:internal/streams/readable:556:3)
+[WebServer]     at Readable.push (node:internal/streams/readable:436:5)
+[WebServer]     at TCP.onStreamRead (node:internal/stream_base_commons:194:23)
+[WebServer] 3:47:08 AM [vite] ws proxy socket error:
+[WebServer] Error: write EPIPE
+[WebServer]     at afterWriteDispatched (node:internal/stream_base_commons:138:10)
+[WebServer]     at writeGeneric (node:internal/stream_base_commons:126:10)
+[WebServer]     at Socket._writeGeneric (node:net:1324:11)
+[WebServer]     at Socket._write (node:net:1336:8)
+[WebServer]     at writeOrBuffer (node:internal/streams/writable:574:12)
+[WebServer]     at _write (node:internal/streams/writable:503:10)
+[WebServer]     at Writable.write (node:internal/streams/writable:512:10)
+[WebServer]     at Socket.ondata (node:internal/streams/readable:1093:24)
+[WebServer]     at Socket.emit (node:events:514:20)
+[WebServer]     at addChunk (node:internal/streams/readable:605:12)
+[WebServer]     at readableAddChunkPushByteMode (node:internal/streams/readable:556:3)
+[WebServer]     at Readable.push (node:internal/streams/readable:436:5)
+[WebServer]     at TCP.onStreamRead (node:internal/stream_base_commons:194:23)
+[WebServer] 3:47:08 AM [vite] ws proxy socket error:
+[WebServer] Error: write EPIPE
+[WebServer]     at afterWriteDispatched (node:internal/stream_base_commons:138:10)
+[WebServer]     at writeGeneric (node:internal/stream_base_commons:126:10)
+[WebServer]     at Socket._writeGeneric (node:net:1324:11)
+[WebServer]     at Socket._write (node:net:1336:8)
+[WebServer]     at writeOrBuffer (node:internal/streams/writable:574:12)
+[WebServer]     at _write (node:internal/streams/writable:503:10)
+[WebServer]     at Writable.write (node:internal/streams/writable:512:10)
+[WebServer]     at Socket.ondata (node:internal/streams/readable:1093:24)
+[WebServer]     at Socket.emit (node:events:514:20)
+[WebServer]     at addChunk (node:internal/streams/readable:605:12)
+[WebServer]     at readableAddChunkPushByteMode (node:internal/streams/readable:556:3)
+[WebServer]     at Readable.push (node:internal/streams/readable:436:5)
+[WebServer]     at TCP.onStreamRead (node:internal/stream_base_commons:194:23)
+[WebServer] 3:47:08 AM [vite] ws proxy socket error:
+[WebServer] Error: write EPIPE
+[WebServer]     at afterWriteDispatched (node:internal/stream_base_commons:138:10)
+[WebServer]     at writeGeneric (node:internal/stream_base_commons:126:10)
+[WebServer]     at Socket._writeGeneric (node:net:1324:11)
+[WebServer]     at Socket._write (node:net:1336:8)
+[WebServer]     at writeOrBuffer (node:internal/streams/writable:574:12)
+[WebServer]     at _write (node:internal/streams/writable:503:10)
+[WebServer]     at Writable.write (node:internal/streams/writable:512:10)
+[WebServer]     at Socket.ondata (node:internal/streams/readable:1093:24)
+[WebServer]     at Socket.emit (node:events:514:20)
+[WebServer]     at addChunk (node:internal/streams/readable:605:12)
+[WebServer]     at readableAddChunkPushByteMode (node:internal/streams/readable:556:3)
+[WebServer]     at Readable.push (node:internal/streams/readable:436:5)
+[WebServer]     at TCP.onStreamRead (node:internal/stream_base_commons:194:23)
+[WebServer] 3:47:08 AM [vite] ws proxy socket error:
+[WebServer] Error: write EPIPE
+[WebServer]     at afterWriteDispatched (node:internal/stream_base_commons:138:10)
+[WebServer]     at writeGeneric (node:internal/stream_base_commons:126:10)
+[WebServer]     at Socket._writeGeneric (node:net:1324:11)
+[WebServer]     at Socket._write (node:net:1336:8)
+[WebServer]     at writeOrBuffer (node:internal/streams/writable:574:12)
+[WebServer]     at _write (node:internal/streams/writable:503:10)
+[WebServer]     at Writable.write (node:internal/streams/writable:512:10)
+[WebServer]     at Socket.ondata (node:internal/streams/readable:1093:24)
+[WebServer]     at Socket.emit (node:events:514:20)
+[WebServer]     at addChunk (node:internal/streams/readable:605:12)
+[WebServer]     at readableAddChunkPushByteMode (node:internal/streams/readable:556:3)
+[WebServer]     at Readable.push (node:internal/streams/readable:436:5)
+[WebServer]     at TCP.onStreamRead (node:internal/stream_base_commons:194:23)
+[WebServer] 3:47:08 AM [vite] ws proxy socket error:
+[WebServer] Error: write EPIPE
+[WebServer]     at afterWriteDispatched (node:internal/stream_base_commons:138:10)
+[WebServer]     at writeGeneric (node:internal/stream_base_commons:126:10)
+[WebServer]     at Socket._writeGeneric (node:net:1324:11)
+[WebServer]     at Socket._write (node:net:1336:8)
+[WebServer]     at writeOrBuffer (node:internal/streams/writable:574:12)
+[WebServer]     at _write (node:internal/streams/writable:503:10)
+[WebServer]     at Writable.write (node:internal/streams/writable:512:10)
+[WebServer]     at Socket.ondata (node:internal/streams/readable:1093:24)
+[WebServer]     at Socket.emit (node:events:514:20)
+[WebServer]     at addChunk (node:internal/streams/readable:605:12)
+[WebServer]     at readableAddChunkPushByteMode (node:internal/streams/readable:556:3)
+[WebServer]     at Readable.push (node:internal/streams/readable:436:5)
+[WebServer]     at TCP.onStreamRead (node:internal/stream_base_commons:194:23)
+
+[WebServer] 3:47:08 AM [vite] ws proxy socket error:
+[WebServer] Error: write EPIPE
+[WebServer]     at afterWriteDispatched (node:internal/stream_base_commons:138:10)
+[WebServer]     at writeGeneric (node:internal/stream_base_commons:126:10)
+[WebServer]     at Socket._writeGeneric (node:net:1324:11)
+[WebServer]     at Socket._write (node:net:1336:8)
+[WebServer]     at writeOrBuffer (node:internal/streams/writable:574:12)
+[WebServer]     at _write (node:internal/streams/writable:503:10)
+[WebServer]     at Writable.write (node:internal/streams/writable:512:10)
+[WebServer]     at Socket.ondata (node:internal/streams/readable:1093:24)
+[WebServer]     at Socket.emit (node:events:514:20)
+[WebServer]     at addChunk (node:internal/streams/readable:605:12)
+[WebServer]     at readableAddChunkPushByteMode (node:internal/streams/readable:556:3)
+[WebServer]     at Readable.push (node:internal/streams/readable:436:5)
+[WebServer]     at TCP.onStreamRead (node:internal/stream_base_commons:194:23)
+
+[WebServer] 3:47:08 AM [vite] ws proxy socket error:
+[WebServer] Error: write EPIPE
+[WebServer]     at afterWriteDispatched (node:internal/stream_base_commons:138:10)
+[WebServer]     at writeGeneric (node:internal/stream_base_commons:126:10)
+[WebServer]     at Socket._writeGeneric (node:net:1324:11)
+[WebServer]     at Socket._write (node:net:1336:8)
+[WebServer]     at writeOrBuffer (node:internal/streams/writable:574:12)
+[WebServer]     at _write (node:internal/streams/writable:503:10)
+[WebServer]     at Writable.write (node:internal/streams/writable:512:10)
+[WebServer]     at Socket.ondata (node:internal/streams/readable:1093:24)
+[WebServer]     at Socket.emit (node:events:514:20)
+[WebServer]     at addChunk (node:internal/streams/readable:605:12)
+[WebServer]     at readableAddChunkPushByteMode (node:internal/streams/readable:556:3)
+[WebServer]     at Readable.push (node:internal/streams/readable:436:5)
+[WebServer]     at TCP.onStreamRead (node:internal/stream_base_commons:194:23)
+
+[WebServer] 3:47:08 AM [vite] ws proxy socket error:
+[WebServer] Error: write EPIPE
+[WebServer]     at afterWriteDispatched (node:internal/stream_base_commons:138:10)
+[WebServer]     at writeGeneric (node:internal/stream_base_commons:126:10)
+[WebServer]     at Socket._writeGeneric (node:net:1324:11)
+[WebServer]     at Socket._write (node:net:1336:8)
+[WebServer]     at writeOrBuffer (node:internal/streams/writable:574:12)
+[WebServer]     at _write (node:internal/streams/writable:503:10)
+[WebServer]     at Writable.write (node:internal/streams/writable:512:10)
+[WebServer]     at Socket.ondata (node:internal/streams/readable:1093:24)
+[WebServer]     at Socket.emit (node:events:514:20)
+[WebServer]     at addChunk (node:internal/streams/readable:605:12)
+[WebServer]     at readableAddChunkPushByteMode (node:internal/streams/readable:556:3)
+[WebServer]     at Readable.push (node:internal/streams/readable:436:5)
+[WebServer]     at TCP.onStreamRead (node:internal/stream_base_commons:194:23)
+
+[WebServer] 3:47:08 AM [vite] ws proxy socket error:
+[WebServer] Error: write EPIPE
+[WebServer]     at afterWriteDispatched (node:internal/stream_base_commons:138:10)
+[WebServer]     at writeGeneric (node:internal/stream_base_commons:126:10)
+[WebServer]     at Socket._writeGeneric (node:net:1324:11)
+[WebServer]     at Socket._write (node:net:1336:8)
+[WebServer]     at writeOrBuffer (node:internal/streams/writable:574:12)
+[WebServer]     at _write (node:internal/streams/writable:503:10)
+[WebServer]     at Writable.write (node:internal/streams/writable:512:10)
+[WebServer]     at Socket.ondata (node:internal/streams/readable:1093:24)
+[WebServer]     at Socket.emit (node:events:514:20)
+[WebServer]     at addChunk (node:internal/streams/readable:605:12)
+[WebServer]     at readableAddChunkPushByteMode (node:internal/streams/readable:556:3)
+[WebServer]     at Readable.push (node:internal/streams/readable:436:5)
+[WebServer]     at TCP.onStreamRead (node:internal/stream_base_commons:194:23)
+[WebServer] 3:47:08 AM [vite] ws proxy socket error:
+[WebServer] Error: write EPIPE
+[WebServer]     at afterWriteDispatched (node:internal/stream_base_commons:138:10)
+[WebServer]     at writeGeneric (node:internal/stream_base_commons:126:10)
+[WebServer]     at Socket._writeGeneric (node:net:1324:11)
+[WebServer]     at Socket._write (node:net:1336:8)
+[WebServer]     at writeOrBuffer (node:internal/streams/writable:574:12)
+[WebServer]     at _write (node:internal/streams/writable:503:10)
+[WebServer]     at Writable.write (node:internal/streams/writable:512:10)
+[WebServer]     at Socket.ondata (node:internal/streams/readable:1093:24)
+[WebServer]     at Socket.emit (node:events:514:20)
+[WebServer]     at addChunk (node:internal/streams/readable:605:12)
+[WebServer]     at readableAddChunkPushByteMode (node:internal/streams/readable:556:3)
+[WebServer]     at Readable.push (node:internal/streams/readable:436:5)
+[WebServer]     at TCP.onStreamRead (node:internal/stream_base_commons:194:23)
+
+[WebServer] 3:47:08 AM [vite] ws proxy socket error:
+[WebServer] Error: write EPIPE
+[WebServer]     at afterWriteDispatched (node:internal/stream_base_commons:138:10)
+[WebServer]     at writeGeneric (node:internal/stream_base_commons:126:10)
+[WebServer]     at Socket._writeGeneric (node:net:1324:11)
+[WebServer]     at Socket._write (node:net:1336:8)
+[WebServer]     at writeOrBuffer (node:internal/streams/writable:574:12)
+[WebServer]     at _write (node:internal/streams/writable:503:10)
+[WebServer]     at Writable.write (node:internal/streams/writable:512:10)
+[WebServer]     at Socket.ondata (node:internal/streams/readable:1093:24)
+[WebServer]     at Socket.emit (node:events:514:20)
+[WebServer]     at addChunk (node:internal/streams/readable:605:12)
+[WebServer]     at readableAddChunkPushByteMode (node:internal/streams/readable:556:3)
+[WebServer]     at Readable.push (node:internal/streams/readable:436:5)
+[WebServer]     at TCP.onStreamRead (node:internal/stream_base_commons:194:23)
+
+[WebServer] 3:47:08 AM [vite] ws proxy socket error:
+[WebServer] Error: write EPIPE
+[WebServer]     at afterWriteDispatched (node:internal/stream_base_commons:138:10)
+[WebServer]     at writeGeneric (node:internal/stream_base_commons:126:10)
+[WebServer]     at Socket._writeGeneric (node:net:1324:11)
+[WebServer]     at Socket._write (node:net:1336:8)
+[WebServer]     at writeOrBuffer (node:internal/streams/writable:574:12)
+[WebServer]     at _write (node:internal/streams/writable:503:10)
+[WebServer]     at Writable.write (node:internal/streams/writable:512:10)
+[WebServer]     at Socket.ondata (node:internal/streams/readable:1093:24)
+[WebServer]     at Socket.emit (node:events:514:20)
+[WebServer]     at addChunk (node:internal/streams/readable:605:12)
+[WebServer]     at readableAddChunkPushByteMode (node:internal/streams/readable:556:3)
+[WebServer]     at Readable.push (node:internal/streams/readable:436:5)
+[WebServer]     at TCP.onStreamRead (node:internal/stream_base_commons:194:23)
+[WebServer] 3:47:08 AM [vite] ws proxy socket error:
+[WebServer] Error: read ECONNRESET
+[WebServer]     at TCP.onStreamRead (node:internal/stream_base_commons:221:20)
+[WebServer] 3:47:08 AM [vite] ws proxy socket error:
+[WebServer] Error: read ECONNRESET
+[WebServer]     at TCP.onStreamRead (node:internal/stream_base_commons:221:20)
+[WebServer] 3:47:08 AM [vite] ws proxy socket error:
+[WebServer] Error: read ECONNRESET
+[WebServer]     at TCP.onStreamRead (node:internal/stream_base_commons:221:20)
+[WebServer] 3:47:08 AM [vite] ws proxy socket error:
+[WebServer] Error: read ECONNRESET
+[WebServer]     at TCP.onStreamRead (node:internal/stream_base_commons:221:20)
+[WebServer] 3:47:08 AM [vite] ws proxy socket error:
+[WebServer] Error: read ECONNRESET
+[WebServer]     at TCP.onStreamRead (node:internal/stream_base_commons:221:20)
+
+[WebServer] 3:47:08 AM [vite] ws proxy socket error:
+[WebServer] Error: read ECONNRESET
+[WebServer]     at TCP.onStreamRead (node:internal/stream_base_commons:221:20)
+
+e2e/crowd.spec.ts:109:3 › crowd: mobile emulation › 100 bots on a phone-sized view; FPS and draw calls recorded
+[crowd] {"label":"mobile","bots":100,"fps":60.3,"total":100,"full":30,"impostor":70,"labels":12,"shadows":8,"skinned":8,"calls":11524,"triangles":0}
+
+[28/76] e2e/first-frame-quality.spec.ts:103:3 › first untouched frame on webgpu scores at least its A01 baseline
+[29/76] e2e/first-frame-quality.spec.ts:103:3 › first untouched frame on webgl scores at least its A01 baseline
+  1) e2e/first-frame-quality.spec.ts:103:3 › first untouched frame on webgl scores at least its A01 baseline 
+
+    Error: webgl A01 score 0.2321 vs baseline 0.2371 - 0.004
+
+    expect(received).toBeGreaterThanOrEqual(expected)
+
+    Expected: >= 0.2331
+    Received:    0.23208983064068772
+
+      144 |     if (!baseline) return;
+      145 |     expect(tier, `${wanted} must draw the tier its baseline was recorded on`).toBe(baseline.tier);
+    > 146 |     expect(result.score, `${wanted} A01 score ${report.score} vs baseline ${baseline.score} - ${baselines.tolerance}`).toBeGreaterThanOrEqual(
+          |                                                                                                                        ^
+      147 |       baseline.score - baselines.tolerance,
+      148 |     );
+      149 |   });
+        at /Users/davidai/Sandbox/deepseek-harness-workspace/nervix-world-av1/app/e2e/first-frame-quality.spec.ts:146:120
+
+    Error Context: test-results/first-frame-quality-first--1135a-s-at-least-its-A01-baseline/error-context.md
+
+
+[30/76] e2e/house-catalogue.spec.ts:35:1 › each house's merchant agent answers from its own visible listings only
+[31/76] e2e/merchant-houses.spec.ts:23:1 › each listed merchant house is drawn once with exactly one painted sign mesh
+[32/76] e2e/npcs.spec.ts:35:1 › one AI representative per directory house, named from the API, never for the unverified merchant
+[33/76] e2e/npcs.spec.ts:54:1 › every street house with a manifest plot has its NPC in the scene at the station
+[34/76] e2e/npcs.spec.ts:66:1 › suspend, reload: the merchant's NPC is gone; reinstate brings it back
+[35/76] e2e/player-chat.spec.ts:28:1 › B hears A's line in the same place, in the log and as a bubble
+[36/76] e2e/player-chat.spec.ts:50:1 › typing w into the chat does not move the avatar, and Esc gives the keys back
+[37/76] e2e/player-chat.spec.ts:78:1 › a moderated line is refused with a notice and reaches nobody
+[38/76] e2e/player-chat.spec.ts:94:1 › a line said inside DanGG's house never reaches the plaza
+[39/76] e2e/presence-place.spec.ts:40:1 › a player in DanGG's house leaves plaza presence and comes back on exit
+[40/76] e2e/presence-place.spec.ts:71:1 › no self ghost while the session is still resolving
+[41/76] e2e/presence-place.spec.ts:95:1 › a move into a prop_demo_ house the server may refuse never leaves a plaza ghost
+[42/76] e2e/presence-transport.spec.ts:38:1 › deltas keep a two-player room in sync and a closed tab leaves it
+[43/76] e2e/privacy-settings.spec.ts:46:1 › hide my name persists and other players see Anonymous
+  2) e2e/privacy-settings.spec.ts:46:1 › hide my name persists and other players see Anonymous ─────
+
+    Error: expect(received).toEqual(expected) // deep equality
+
+    - Expected  - 2
+    + Received  + 2
+
+      Object {
+        "anonymous": false,
+    -   "hideName": true,
+    -   "source": "saved",
+    +   "hideName": false,
+    +   "source": "default",
+      }
+
+      53 |   await expect(panel.getByTestId("privacy-save")).toBeDisabled();
+      54 |   await a.reload();
+    > 55 |   expect(await myPrivacy(a)).toEqual({ hideName: true, anonymous: false, source: "saved" });
+         |                              ^
+      56 |
+      57 |   // A joins the plaza on its own socket (cookie-authenticated), independent of the entry gate.
+      58 |   await a.evaluate(() => {
+        at /Users/davidai/Sandbox/deepseek-harness-workspace/nervix-world-av1/app/e2e/privacy-settings.spec.ts:55:30
+
+    Error Context: test-results/privacy-settings-hide-my-n-a239c-other-players-see-Anonymous/error-context.md
+
+
+[44/76] e2e/privacy-settings.spec.ts:70:1 › a malformed privacy write is refused with 400
+[45/76] e2e/product-edit.spec.ts:46:1 › the owner adds a categorised listing and it appears as a product only in their room
+[46/76] e2e/product-edit.spec.ts:74:1 › the owner deactivates a listing and visitors no longer see it
+[47/76] e2e/product-edit.spec.ts:93:1 › a visitor sees no edit controls; clicking a product opens a read-only card
+[48/76] e2e/product-edit.spec.ts:127:1 › cross-owner and subscription-only listing edits through the API are 403
+[49/76] e2e/product-edit.spec.ts:144:1 › the owner's invalid listing input is a 400 and adds nothing
+[50/76] e2e/products.spec.ts:34:1 › DanGG's room shows only DanGG's listings as product objects
+[51/76] e2e/products.spec.ts:42:1 › Test Builder's room shows only Test Builder's listings as product objects
+[52/76] e2e/products.spec.ts:55:1 › the K3 kit and its manifest are served
+[53/76] e2e/route.spec.ts:176:1 › street → Fountain Square → OpenPoker → DanGG → plaza with keyboard and mouse
+[54/76] e2e/route.spec.ts:204:1 › Test Builder house stays independent on the plaza
+[55/76] e2e/route.spec.ts:226:1 › owner edits their own house in the UI; the edit is visible to visitors
+[56/76] e2e/route.spec.ts:256:1 › cross-owner edit is denied from the browser
+[57/76] e2e/talk-merchant.spec.ts:58:1 › a visitor walks into Test Builder, talks, and gets a grounded, private reply
+[58/76] e2e/talk-merchant.spec.ts:88:1 › only the verified owner sees the merchant workspace inside their house
+[59/76] e2e/talk-merchant.spec.ts:102:1 › Esc closes the chat first and the player stays in the house; a second Esc leaves
+[60/76] e2e/talk-merchant.spec.ts:116:1 › a support request is proposed, then confirmed by proposal id, with no payment link
+[61/76] e2e/talk-merchant.spec.ts:138:1 › no speech: the merchant panel renders captions only
+[62/76] e2e/world-houses.spec.ts:40:1 › the directory lists at least 6 verified houses, never the unverified one, with public fields only
+[63/76] e2e/world-houses.spec.ts:51:1 › suspend, reload: the house leaves the directory and its door is gone; reinstate brings it back
+[64/76] e2e/world-houses.spec.ts:78:1 › no fixture merchant name is baked into app/src (identity loads at runtime)
+[65/76] e2e/zoom-gestures.spec.ts:5:1 › wheel, double-click and two-finger spread change world zoom
+[66/76] e2e/zoom.spec.ts:26:1 › arrival is at the default zoom; the wheel over the canvas zooms out and in
+[67/76] e2e/zoom.spec.ts:39:1 › Z and a double-click reset the zoom; turning with R keeps it
+[68/76] e2e/zoom.spec.ts:55:1 › Z typed into the chat does not reset the zoom
+[69/76] e2e/touch.spec.ts:20:1 › the pad is mounted in the world with no door in reach
+[70/76] e2e/touch.spec.ts:28:1 › holding the forward pad moves more than 1 m
+[71/76] e2e/touch.spec.ts:37:1 › pointercancel stops movement
+[72/76] e2e/touch.spec.ts:50:1 › the run toggle covers 1.6-1.8 times the walking distance
+[73/76] e2e/touch.spec.ts:69:1 › holding a turn button for 1 s turns about +-1.8 rad
+[74/76] e2e/touch.spec.ts:78:1 › a touch drag on the canvas changes yaw without scrolling the page
+[75/76] e2e/touch.spec.ts:95:1 › the OpenPoker route can be finished by touch only
+[76/76] e2e/touch.spec.ts:103:1 › holding Forward while dragging the canvas turns smoothly and the pad lift keeps the drag
+  2 failed
+    e2e/first-frame-quality.spec.ts:103:3 › first untouched frame on webgl scores at least its A01 baseline 
+    e2e/privacy-settings.spec.ts:46:1 › hide my name persists and other players see Anonymous ──────
+  3 skipped
+  71 passed (5.9m)
+EXIT 1

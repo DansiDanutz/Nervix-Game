@@ -2,13 +2,14 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   IDLE_ENTER_SPEED, IDLE_EXIT_SPEED, MAX_GROUND_SPEED, MAX_PLAYBACK_RATE, MIN_PLAYBACK_RATE, RUN_ENTER_SPEED, RUN_EXIT_SPEED,
-  RUN_CLIP_SPEED, RUN_SPEED, TURN_MAX_RATE, WALK_CLIP_SPEED, WALK_MAX_PLAYBACK_RATE, WALK_SPEED, advanceGaitPhase, clipRates, gaitCycleRate, clipWeights, createLocomotion, nextState, stepLocomotion, turnToward,
+  MAX_SMOOTH_STEP_S, RUN_CLIP_SPEED, RUN_SPEED, TURN_MAX_RATE, WALK_CLIP_SPEED, WALK_MAX_PLAYBACK_RATE, WALK_SPEED, WALK_TOP_SPEED, CROWD_GAIT_FRAMES, CROWD_POSES, advanceCrowdPhases, advanceGaitPhase, clipRates, crowdGaitClip, crowdPoseIndex, gaitCycleRate, clipWeights, createLocomotion, nextState, stepLocomotion, turnToward,
   type Locomotion, type LocomotionSample,
 } from "./locomotion.ts";
 import { RUN_MULTIPLIER, WALK_SPEED as CT1_WALK_SPEED, groundSpeed } from "../input/movement.ts";
 import { MAX_GROUND_SPEED as PLAYER_MAX_GROUND_SPEED } from "../player/playerState.ts";
 
 const FRAME_MS = 1000 / 60;
+const close = (a: number, b: number) => assert.ok(Math.abs(a - b) < 1e-9, `${a} != ${b}`);
 
 /** Feed `frames` samples moving along +z at `speed` m/s, starting from `loco`. */
 function drive(loco: Locomotion, speed: number, frames: number, dir: { x: number; z: number } = { x: 0, z: 1 }): Locomotion {
@@ -33,8 +34,9 @@ test("reference speeds match the CT1 controller (walk, Shift run) and the player
 });
 
 test("thresholds are ordered with hysteresis: idle < walk < run, each band has a gap", () => {
-  assert.ok(0 < IDLE_ENTER_SPEED && IDLE_ENTER_SPEED < IDLE_EXIT_SPEED && IDLE_EXIT_SPEED < WALK_SPEED);
-  assert.ok(WALK_SPEED < RUN_EXIT_SPEED && RUN_EXIT_SPEED < RUN_ENTER_SPEED && RUN_ENTER_SPEED < RUN_SPEED);
+  assert.ok(0 < IDLE_ENTER_SPEED && IDLE_ENTER_SPEED < IDLE_EXIT_SPEED && IDLE_EXIT_SPEED < WALK_CLIP_SPEED);
+  assert.ok(WALK_CLIP_SPEED < WALK_TOP_SPEED && WALK_TOP_SPEED < RUN_EXIT_SPEED);
+  assert.ok(RUN_EXIT_SPEED < RUN_ENTER_SPEED && RUN_ENTER_SPEED < RUN_CLIP_SPEED && RUN_CLIP_SPEED < WALK_SPEED);
 });
 
 test("nextState: walk starts above IDLE_EXIT and stops only below IDLE_ENTER", () => {
@@ -53,9 +55,12 @@ test("nextState: run starts above RUN_ENTER and drops back only below RUN_EXIT",
   assert.equal(nextState("idle", RUN_SPEED), "run");
 });
 
-test("clipWeights: pure clips at rest, walk speed and run speed; always sum to 1", () => {
+test("clipWeights: pure clips at rest, at the walk clip's speed and from the run clip's speed up; always sum to 1", () => {
   assert.deepEqual(clipWeights(0), { idle: 1, walk: 0, run: 0 });
-  assert.deepEqual(clipWeights(WALK_SPEED), { idle: 0, walk: 1, run: 0 });
+  assert.deepEqual(clipWeights(WALK_CLIP_SPEED), { idle: 0, walk: 1, run: 0 });
+  assert.deepEqual(clipWeights(WALK_TOP_SPEED), { idle: 0, walk: 1, run: 0 });
+  assert.deepEqual(clipWeights(RUN_CLIP_SPEED), { idle: 0, walk: 0, run: 1 });
+  assert.deepEqual(clipWeights(WALK_SPEED), { idle: 0, walk: 0, run: 1 }, "CT1 walking (4.2 m/s) is a jog: the run clip");
   assert.deepEqual(clipWeights(RUN_SPEED), { idle: 0, walk: 0, run: 1 });
   assert.deepEqual(clipWeights(RUN_SPEED * 2), { idle: 0, walk: 0, run: 1 });
   for (const s of [0.1, 1, 2.1, 3.9, 4.5, 5.67, 6.9, -3, Number.NaN]) {
@@ -66,9 +71,9 @@ test("clipWeights: pure clips at rest, walk speed and run speed; always sum to 1
 });
 
 test("clipWeights blends linearly between neighbouring clips", () => {
-  const half = clipWeights(WALK_SPEED / 2);
+  const half = clipWeights(WALK_CLIP_SPEED / 2);
   assert.ok(Math.abs(half.idle - 0.5) < 1e-9 && Math.abs(half.walk - 0.5) < 1e-9 && half.run === 0);
-  const mid = clipWeights((WALK_SPEED + RUN_SPEED) / 2);
+  const mid = clipWeights((WALK_TOP_SPEED + RUN_CLIP_SPEED) / 2);
   assert.ok(mid.idle === 0 && Math.abs(mid.walk - 0.5) < 1e-9 && Math.abs(mid.run - 0.5) < 1e-9);
 });
 
@@ -80,7 +85,8 @@ test("clipRates: idle plays at 1; walk and run scale with speed inside the playb
   const fast = clipRates(RUN_SPEED * 3);
   assert.equal(fast.walk, WALK_MAX_PLAYBACK_RATE);
   assert.equal(fast.run, MAX_PLAYBACK_RATE);
-  assert.ok(clipRates(2).walk < clipRates(3).walk, "walk speeds up with ground speed");
+  assert.ok(clipRates(1).walk < clipRates(1.5).walk, "walk speeds up with ground speed");
+  assert.ok(clipRates(4).run < clipRates(5).run, "run speeds up with ground speed");
   assert.ok(Object.isFrozen(rest));
 });
 
@@ -103,10 +109,13 @@ test("starts idle with full idle weight and the given heading", () => {
   assert.ok(Object.isFrozen(loco));
 });
 
-test("holding W (walk speed) reaches walk within half a second; Shift+W reaches run", () => {
+test("a pedestrian at the walk clip's speed walks; holding W (4.2 m/s) jogs on the run clip; Shift+W runs", () => {
+  const strolling = drive(started(), WALK_CLIP_SPEED, 60);
+  assert.equal(strolling.state, "walk");
+  assert.ok(strolling.weights.walk > 0.9, `walk weight ${strolling.weights.walk}`);
   const walking = drive(started(), WALK_SPEED, 30);
-  assert.equal(walking.state, "walk");
-  assert.ok(walking.weights.walk > 0.9, `walk weight ${walking.weights.walk}`);
+  assert.equal(walking.state, "run");
+  assert.ok(walking.weights.run > 0.9, `run weight ${walking.weights.run}`);
   const running = drive(walking, RUN_SPEED, 30);
   assert.equal(running.state, "run");
   assert.ok(running.weights.run > 0.9, `run weight ${running.weights.run}`);
@@ -143,6 +152,31 @@ test("a teleport (door transition) reads as idle, never a one-frame run burst", 
   assert.equal(jumped.heading, walking.heading, "a teleport does not spin the avatar");
 });
 
+test("a sample after a long gap re-syncs: the spawn after a stale first sample never walks or turns the avatar", () => {
+  // The local player mounts on playerState's initial sample (0, 0, tMs 0) and the next one is the
+  // street spawn seconds later: 19 m over ~5 s once read as a 3.8 m/s walk that turned the avatar
+  // toward +x, to face the camera on arrival.
+  const spawnHeading = -Math.PI / 2;
+  const mounted = stepLocomotion(createLocomotion(spawnHeading), { x: 0, z: 0, tMs: 0 });
+  const arrived = stepLocomotion(mounted, { x: 19, z: 0.6, tMs: 5000 });
+  assert.equal(arrived.speed, 0);
+  assert.equal(arrived.state, "idle");
+  assert.equal(arrived.heading, spawnHeading, "the spawn heading holds");
+  assert.equal(arrived.targetHeading, spawnHeading);
+  assert.deepEqual(arrived.last, { x: 19, z: 0.6, tMs: 5000 }, "later steps are measured from the new sample");
+  const walking = drive(arrived, WALK_CLIP_SPEED, 60, { x: -1, z: 0 });
+  assert.equal(walking.state, "walk", "walking afterwards works as before");
+});
+
+test("a stalled tab (gap beyond MAX_SMOOTH_STEP_S) also re-syncs instead of reading the gap as one step", () => {
+  const walking = drive(started(), WALK_SPEED, 30);
+  const last = walking.last as LocomotionSample;
+  const resumed = stepLocomotion(walking, { x: last.x + 0.5, z: last.z + 3, tMs: last.tMs + (MAX_SMOOTH_STEP_S * 1000 + 50) });
+  assert.equal(resumed.speed, walking.speed, "speed carries over the gap unchanged");
+  assert.equal(resumed.heading, walking.heading);
+  assert.equal(resumed.state, walking.state);
+});
+
 test("ignores stale or invalid samples and never mutates its input", () => {
   const walking = drive(started(), WALK_SPEED, 10);
   const last = walking.last as LocomotionSample;
@@ -159,23 +193,25 @@ test("a long stall does not overshoot the smoothing", () => {
   assert.ok(after.speed <= WALK_SPEED + 1e-9 && after.speed >= 0);
 });
 
-test("walk clip is not clamped at the CT1 walking speed, so the feet do not slide", () => {
-  // K1 walk is authored at 1.4 m/s; CT1 walks at 4.2 m/s: the stride must play 3x to cover the ground.
-  const rate = clipRates(WALK_SPEED).walk;
-  assert.equal(rate, WALK_SPEED / WALK_CLIP_SPEED);
-  assert.ok(rate < WALK_MAX_PLAYBACK_RATE, `walk rate ${rate} is inside the clamp`);
-  assert.equal(rate * WALK_CLIP_SPEED, WALK_SPEED, "stride speed equals body speed");
+test("every steady speed is carried by one unclamped clip, so the stride covers the ground", () => {
+  // Pedestrians (1.4 m/s) walk at rate 1; the walk never plays faster than 1.3x (no scurry).
+  assert.equal(clipRates(WALK_CLIP_SPEED).walk, 1);
+  assert.ok(Math.abs(clipRates(WALK_TOP_SPEED).walk * WALK_CLIP_SPEED - WALK_TOP_SPEED) < 1e-9, "walk unclamped up to its top speed");
+  assert.equal(clipRates(WALK_SPEED).walk, WALK_MAX_PLAYBACK_RATE);
+  // CT1 walking (4.2) is all run clip, unclamped: its stride speed equals the body speed.
+  const jog = clipRates(WALK_SPEED).run;
+  assert.ok(Math.abs(jog * RUN_CLIP_SPEED - WALK_SPEED) < 1e-9 && jog < MAX_PLAYBACK_RATE);
   const run = clipRates(RUN_SPEED).run;
   assert.ok(run < MAX_PLAYBACK_RATE && Math.abs(run * RUN_CLIP_SPEED - RUN_SPEED) < 1e-9, "run is unclamped at run speed too");
 });
 
 test("gaitCycleRate: walk and run share one phase, weighted by their blend", () => {
-  const durations = { walk: 1.0, run: 0.6 };
-  const walkOnly = gaitCycleRate(clipWeights(WALK_SPEED), clipRates(WALK_SPEED), durations);
-  assert.ok(Math.abs(walkOnly - clipRates(WALK_SPEED).walk / durations.walk) < 1e-9);
+  const durations = { walk: 22 / 30, run: 0.6 };
+  const walkOnly = gaitCycleRate(clipWeights(WALK_CLIP_SPEED), clipRates(WALK_CLIP_SPEED), durations);
+  assert.ok(Math.abs(walkOnly - clipRates(WALK_CLIP_SPEED).walk / durations.walk) < 1e-9);
   const runOnly = gaitCycleRate(clipWeights(RUN_SPEED), clipRates(RUN_SPEED), durations);
   assert.ok(Math.abs(runOnly - clipRates(RUN_SPEED).run / durations.run) < 1e-9);
-  const mid = (WALK_SPEED + RUN_SPEED) / 2;
+  const mid = (WALK_TOP_SPEED + RUN_CLIP_SPEED) / 2;
   const blended = gaitCycleRate(clipWeights(mid), clipRates(mid), durations);
   const w = clipWeights(mid);
   const r = clipRates(mid);
@@ -195,4 +231,42 @@ test("advanceGaitPhase wraps into [0, 1) and ignores invalid steps", () => {
   assert.equal(advanceGaitPhase(0.4, Number.NaN, 1), 0.4);
   assert.equal(advanceGaitPhase(0.4, -1, 1), 0.4);
   assert.equal(advanceGaitPhase(0.4, 0.1, Number.POSITIVE_INFINITY), 0.4);
+});
+
+test("crowd gait: idle standing, walk at a stroll, run from the walk-to-run midpoint on", () => {
+  assert.equal(crowdGaitClip(0), "idle");
+  assert.equal(crowdGaitClip(0.5), "idle");
+  assert.equal(crowdGaitClip(WALK_CLIP_SPEED), "walk");
+  assert.equal(crowdGaitClip(WALK_SPEED), "run");
+  assert.equal(crowdGaitClip(RUN_SPEED), "run");
+  assert.equal(crowdGaitClip(Number.NaN), "idle");
+});
+
+test("crowd poses: one idle frame, then evenly spaced walk and run frames, each picked by phase", () => {
+  assert.deepEqual(CROWD_POSES[0], { clip: "idle", at: 0 });
+  for (const clip of ["walk", "run"] as const) {
+    const frames = CROWD_POSES.filter((p) => p.clip === clip);
+    assert.equal(frames.length, CROWD_GAIT_FRAMES[clip]);
+    frames.forEach((f, i) => close(f.at, i / frames.length));
+  }
+  assert.equal(crowdPoseIndex(0, 0.7), 0, "standing is the idle frame whatever the phase");
+  const walk0 = crowdPoseIndex(WALK_CLIP_SPEED, 0);
+  assert.deepEqual(CROWD_POSES[walk0], { clip: "walk", at: 0 });
+  const walkLate = CROWD_POSES[crowdPoseIndex(WALK_CLIP_SPEED, 0.99)];
+  assert.equal(walkLate.clip, "walk");
+  close(walkLate.at, (CROWD_GAIT_FRAMES.walk - 1) / CROWD_GAIT_FRAMES.walk);
+  assert.equal(CROWD_POSES[crowdPoseIndex(RUN_SPEED, 0.5)].clip, "run");
+  assert.ok(Object.isFrozen(CROWD_POSES));
+});
+
+test("crowd phases advance at the clip's cycle rate per player, stand still when idle, drop players who left", () => {
+  const durations = { walk: 22 / 30, run: 0.6 };
+  const prev = new Map([["a", 0.1], ["gone", 0.5]]);
+  const next = advanceCrowdPhases(prev, [{ id: "a", speed: WALK_CLIP_SPEED }, { id: "b", speed: 0 }], 0.1, durations);
+  close(next.get("a")!, 0.1 + (0.1 * clipRates(WALK_CLIP_SPEED).walk) / durations.walk);
+  assert.equal(next.get("b"), 0);
+  assert.equal(next.has("gone"), false);
+  assert.equal(prev.get("a"), 0.1, "input map untouched");
+  const run = advanceCrowdPhases(new Map(), [{ id: "r", speed: WALK_SPEED }], 0.05, durations);
+  close(run.get("r")!, (0.05 * clipRates(WALK_SPEED).run) / durations.run);
 });

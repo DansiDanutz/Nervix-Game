@@ -64,8 +64,14 @@ const SPAWN_LOOK = { yaw: Math.PI / 2, pitch: VIEW.exterior.pitch };
 const FOV_Y = (55 * Math.PI) / 180;
 const ASPECT = 16 / 9;
 const AVATAR = { radius: AVATAR_RADIUS, height: AVATAR_HEIGHT };
-/** The avatar fills at most this share of the frame height (A01 review: compass star and cafe stay clear). */
-const AVATAR_MAX_FRAME_HEIGHT = 0.31;
+/**
+ * The avatar fills at most this share of the frame height. It was 0.31 for the 1.17 m pawn; the
+ * player is the 1.8 m skinned K1 figure (what production builds always drew; dev fell back to the
+ * pawn through the StrictMode mixer crash), about 0.5 of the frame. The A01 constraints that
+ * matter are asserted below and on the GPU: left third, below the horizon, clear of the fountain
+ * (and in e2e/arrival.spec.ts of the cafe awning), with the first-frame A01 score at its floor.
+ */
+const AVATAR_MAX_FRAME_HEIGHT = 0.5;
 
 const sub = (a: Vec3, b: Vec3): Vec3 => ({ x: a.x - b.x, y: a.y - b.y, z: a.z - b.z });
 const dot = (a: Vec3, b: Vec3) => a.x * b.x + a.y * b.y + a.z * b.z;
@@ -115,6 +121,29 @@ test("arrival frame: fountain in the horizontal centre, avatar in the left third
   const minY = Math.max(-1, Math.min(...pts.map((p) => p.y)));
   const share = (maxY - minY) / 2;
   assert.ok(share <= AVATAR_MAX_FRAME_HEIGHT, `avatar fills ${share.toFixed(3)} of the frame height`);
+});
+
+/** Indoors the 1.8 m figure fills at most this share of the frame height (review AV1: it filled ~70%). */
+const INTERIOR_MAX_FRAME_HEIGHT = 0.35;
+
+test("interior frame: the 1.8 m figure fills at most 35% of the frame, below the centre and off it to the left", () => {
+  // Mid-room in the 12 x 9 house room (interiorLayout ROOM_FRAME), facing the back wall (-z).
+  const at = { x: 0, z: 2 };
+  const look = { yaw: 0, pitch: VIEW.interior.pitch };
+  const { camera, target } = thirdPersonFrame(at, look, VIEW.interior);
+  const corners: Vec3[] = [];
+  for (const dx of [-AVATAR.radius, AVATAR.radius]) for (const dz of [-AVATAR.radius, AVATAR.radius]) for (const y of [0, AVATAR.height]) {
+    corners.push({ x: at.x + dx, y, z: at.z + dz });
+  }
+  const pts = corners.map((c) => project(c, camera, target));
+  assert.ok(pts.every((p) => p.depth > 0), "avatar in front of the camera");
+  const maxY = Math.max(...pts.map((p) => p.y));
+  const minY = Math.max(-1, Math.min(...pts.map((p) => p.y)));
+  const share = (maxY - minY) / 2;
+  assert.ok(share <= INTERIOR_MAX_FRAME_HEIGHT, `avatar fills ${share.toFixed(3)} of the frame height indoors`);
+  assert.ok(maxY < 0, `head ${maxY.toFixed(2)} stays below the centre of the view`);
+  assert.ok(Math.max(...pts.map((p) => p.x)) < 0, "the room's centre stays clear: the figure is left of it");
+  assert.ok(camera.y < 4.2 - 0.5, `camera ${camera.y} well under the 4.2 m ceiling`);
 });
 
 /* CT5: camera pull-in against walls. The scene casts boomRay() and passes the hit distance. */
@@ -192,5 +221,3 @@ test("a player backed against a wall gets a camera on the near side of it", () =
   assert.ok(boom < ray.length, "pulled in");
   assert.ok(camera.z < wall.minZ, `camera z ${camera.z} stays in front of the wall`);
 });
-
-

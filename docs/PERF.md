@@ -146,24 +146,39 @@ Level of detail, decided every frame from the camera position, nearest first:
 
 | Tier | Who | Draw calls | Shadows |
 |---|---|---|---|
-| Full detail, near | the full-detail players within 8 m, at most 8 | 6 instanced part meshes (legs, tunic, belt, head, hair, eyes) | yes (the only crowd shadow casters) |
-| Full detail, mid | the rest of the 30 nearest within 25 m | 6 instanced part meshes | no |
-| Impostor | everyone else (beyond 25 m, or past the 30 cap) | 1 instanced capsule tinted with the tunic colour | no |
+| Full detail, near | the full-detail players within 8 m, at most 8 | one skinned K1 figure each (`SkinnedAvatar`, the player's own preset, animated by the locomotion blend): at most 8 calls each, one per material (the 6-part instanced pawn until the kit loads) | yes (the only crowd shadow casters) |
+| Full detail, mid | the rest of the 30 nearest within 25 m | one `BatchedMesh` per K1 material slot (8) holding every preset shape at every crowd pose; each player picks its shape and gait frame per frame (the pawn's 6 instanced parts until the kit loads) | no |
+| Impostor | everyone else (beyond 25 m, or past the 30 cap) | 1 instanced 1.8 m capsule tinted with the tunic colour | no |
 | Labels | full-detail players within 15 m, at most 12 | 1 sprite each (canvas text, one texture per name) | — |
 
 - Thresholds hold a 1 m hysteresis, so a player standing on a boundary does not flicker between tiers.
-- **Crowd draw calls are bounded: at most 13 meshes + 12 labels = 25** per pass in the original design,
-  whatever the room size (cap 200). Measured, it is 96 per frame, from two passes plus the
-  contact-shadow decals (see "Crowd draw calls, measured" above),
-  plus 6 shadow-pass calls for the near set. The old `RemotePlayers.tsx` drew 8 meshes per player with
+- **Crowd draw calls are bounded**, whatever the room size (cap 200). Per main pass, with the K1 kit: at
+  most 8 skinned near figures x 8 materials = 64, 8 batched mid meshes, 1 impostor mesh, one
+  contact-shadow decal per full-detail figure (30) and 12 labels, plus the near figures' shadow passes
+  (at most 64 per shadow map). With the pawn stand-in: 13 meshes + 30 decals + 12 labels per pass and 6
+  shadow calls per shadow map (see "Crowd draw calls, measured" above, which predates AV1's K1 crowd).
+  Measured after merging main into AV1 (2026-11-29, WebGPU Ultra, 100 bots, `e2e/crowd.spec.ts`): 160-170
+  crowd main-pass calls and 58-63 crowd shadow calls (8 skinned near figures, about 7.5 meshes each).
+  WebGPU draws each near skinned K1 mesh twice in its one scene pass (per-object count; cause not found:
+  not the double-sided split, which three 0.187 applies to transparent materials only, and the K1
+  materials are opaque), and everything else once. The spec bounds it at 2 x (64 + 8 + 1 + 30) + 12
+  = 218 main and 2 x 64 = 128 shadow calls, which also covers WebGL's two passes and two shadow maps.
+  The old `RemotePlayers.tsx` drew 8 meshes per player with
   their own geometry and materials, all casting shadows: 800 calls (and 600 shadow calls) at 100 players.
-- Geometry and materials are shared: 7 geometries and 7 materials for the whole crowd, plus one label
-  texture per distinct name (unused textures are freed past 64). Per-instance colour comes from the preset.
-- Triangles: a full-detail figure is about 1.1k triangles, an impostor about 100. 30 full + 170 impostors
-  ≈ 50k triangles.
+- Mid-tier geometry is baked once per kit: 6 preset shapes (the distinct part lists of the 6 presets) x
+  11 poses (idle, 6 walk frames, 4 run frames, `CROWD_POSES` in `world/locomotion.ts`), one indexed
+  geometry per material slot, in 8 batches with 8 materials. Per-instance colour comes from the preset,
+  plus one label texture per distinct name (unused textures are freed past 64).
+- Triangles: a full-detail K1 figure is about 3.15k triangles (the pawn about 1.1k), an impostor about 100.
+  30 full + 170 impostors ≈ 112k triangles.
+- AV1 (2026-11-29): every full-detail remote player keeps the shape of its own preset (a burgundy player is
+  a long robe with a bob and a satchel, not the teal knee tunic). Near players are skinned K1 figures with
+  planted feet; mid players step through baked walk and run frames by their own speed (measured between
+  presence samples, `remoteCrowd.ts` `speed`) and phase (`crowdBatch.ts`, `RemoteCrowdK1.tsx`), at the one
+  1.8 m figure height. The first AV1 cut (one teal shape posed at idle t=0 for everyone, gliding) is gone.
 - Crowd meshes ignore raycasts, so doors and props behind players stay clickable.
 
-Not covered here: skinned animation for the nearest players is C7 (it replaces the near tier); bandwidth
+Not covered here: bandwidth
 headroom (interest management, quantised positions) is still the open C4 note above.
 
 To re-measure: `PW_GL=metal ... pnpm exec playwright test e2e/crowd.spec.ts`.
@@ -181,16 +196,20 @@ renders several passes, read it as a lower bound.
   K1 manifest is fetched and parsed once for all avatars (`world3d/k1Dress.ts`, cached promise; a failure is
   retried by the next avatar). `scene/Pedestrians.tsx` still keeps its own copy until the fidelity lane
   imports `useK1Kit`/`dressK1` from there.
-- Foot slide: the K1 walk is authored at 1.4 m/s and CT1 walks at 4.2 m/s, so walk plays at 3x;
-  `WALK_MAX_PLAYBACK_RATE` is 3.2, so walk is unclamped at walking speed (run, 7.14 / 3.6 = 1.98, is unclamped
-  under its own 2x cap). Walk and run are posed from one shared normalised gait phase while blended
-  (`gaitCycleRate`), so the legs stay in step between 4.2 and 7.14 m/s. A 3x walk reads brisk; re-authoring
-  the K1 walk near 4.2 m/s would let the walk cap come back down.
-- Draw calls: one per visible part mesh per avatar (body, garment, hair, 0–2 accessories, so 3–5) plus their
-  shadow passes. Recoloured materials are cloned per avatar and disposed on unmount.
-- Proposed cap: the local player plus the 8 nearest remote players skinned (inside the C6 near/shadow tier,
-  8 m), the rest stay on the C6 instanced parts and impostors. That is at most 45 extra calls.
-- To measure after mounting: read `__nervixCrowd.calls` with and without the skinned near tier.
+- Foot slide: the K1 walk (22 frames, 1.4 m/s) and run (18 frames, 3.6 m/s) are authored with two-bone IK so
+  a planted foot moves backward at exactly the clip's `speed_mps` (`blender/scripts/k1_anim.py` `_gait`); the
+  old sinusoidal legs kept a grounded foot moving (planted-foot speed p10 0.26 m/s at 1.4 m/s, 0.69 at 4.2).
+  Walk plays alone up to 1.82 m/s (cap 1.3x), blends into run up to 3.6 m/s, and run carries CT1 walking
+  (4.2 m/s, 1.17x: a jog) and running (7.14 m/s, 1.98x). `app/src/world3d/k1Gait.test.ts` measures the
+  planted foot on the shipped GLB through the locomotion blend: p10 under 0.1 m/s at 1.4, 4.2 and 7.14 m/s.
+- Skeletons: `dressK1` rebinds every primitive of a copy to one skeleton and merges the shown primitives into
+  one skinned mesh per material (`world3d/skinnedMerge.ts`): one bone palette and at most 8 calls per figure
+  (the plaza had 132 skeletons for 6 figures before).
+- Draw calls: one per material the preset shows (at most 8) plus their shadow passes. Recoloured materials and
+  merged geometries are created per avatar and disposed on unmount (`DressedK1.dispose`).
+- Mounted cap: the local player plus the 8 nearest remote players skinned (the C6 near/shadow tier, 8 m);
+  the rest stay batched and impostors (at most 64 extra calls).
+- To measure after mounting: read `__nervixCrowd.crowdCalls` with and without the skinned near tier.
 
 ### Fixture walkers and merchant NPCs (C8) — budget, mounted, not measured separately, 2026-11-28
 
@@ -207,5 +226,32 @@ renders several passes, read it as a lower bound.
   about 36 calls with 6 street NPCs. NPCs stand inside their houses, so most are occluded from the plaza;
   if the budget is tight the scene wave can mount them only near the player or only inside the house room
   (`InteriorMerchantNpc`, one NPC).
-- To measure after mounting: `__nervixCrowd.calls` and `renderer.info.render.calls` with and without
+- To measure after mounting: `__nervixCrowd.crowdCalls` and `__nervixCrowd.frameCalls` with and without
   `<MerchantNpcs>`, with the walkers running.
+
+### WebGPU Ultra reflections (SSR) on the fountain pool, 2026-11-29
+
+On Ultra (the only tier with SSR), the fountain basin rendered black. The avatar-look spec now
+checks it: it measures the mean luma of the fountain's screen region and its share of near-black
+pixels in the walker capture.
+
+| Run (Ultra unless named) | Fountain luma | Dark share |
+|---|---|---|
+| SSR on, composited over the frame by its alpha (before) | 7.8 to 9.2 | most of the region |
+| High tier (no SSR) | 108 | 0 |
+| Ultra with SSR computed but not blended | 114 | 0 |
+| Composited, misses gated by luminance | 33 | 0.48 |
+| Same, also masked by the full-resolution pool metalness | 60 | 0.37 |
+| Added (colour × alpha × pool mask), AV1's fix before the merge | 156 | 0 |
+| **Added (colour only, main's PR #24 fix), shipped after merging main** | **129.9** | **0** |
+
+Cause, before the merge: SSRNode's half-resolution alpha is blurred well past the pixels its rays hit, and its colour
+there is black. These were the rays under the transparent pool, which then wrote no depth of its
+own, and the misses. `blendColor` composited that black over the lit water. Main fixed the same pool
+independently (PR #24, `2a768cd`): three 0.187's SSRNode alpha is the hit distance in metres, not an
+opacity, so the reflection's already weighted colour is added (`postPipeline.ts`,
+`ssrComposite.test.ts`) and the pool writes depth so SSR traces from the water surface. Merging main
+into AV1 kept main's fix and dropped AV1's `blendReflections` (colour × alpha × full-resolution pool
+mask): with main's fix the avatar-look fountain check reads luma 129.9 with no dark pixels, and
+`e2e/street-walk.spec.ts` passes its pool dark/red/flicker check on both backends.
+The spec's limits are mean luma ≥ 45 and a dark share ≤ 0.2.

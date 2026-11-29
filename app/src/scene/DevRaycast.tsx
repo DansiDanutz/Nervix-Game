@@ -11,7 +11,8 @@ export function DevRaycast() {
     const dir = target.clone().sub(camera.position);
     const dist = dir.length();
     ray.set(camera.position, dir.normalize());
-    // Sprites (place labels) raycast against the camera; without it three logs an error and throws.
+    // Sprites (place labels, name chips) raycast against the camera; without it three throws,
+    // and a throw here aborts every useFrame subscriber registered after this one.
     ray.camera = camera;
     const hits = ray.intersectObjects(scene.children, true).filter((h) => h.object.visible);
     const first = hits[0];

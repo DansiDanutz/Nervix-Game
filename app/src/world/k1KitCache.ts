@@ -15,14 +15,24 @@ export interface ManifestResponse {
 
 export type FetchManifest = (url: string) => Promise<ManifestResponse>;
 
-export function createK1KitLoader<Kit>(kitDir: string, fetchImpl: FetchManifest, parse: (json: unknown) => Kit): () => Promise<Kit> {
+export interface K1KitLoader<Kit> {
+  /** The shared load (started on the first call). */
+  (): Promise<Kit>;
+  /** The kit once it has loaded, else null: a later mount can start dressed instead of loading. */
+  readonly peek: () => Kit | null;
+}
+
+export function createK1KitLoader<Kit>(kitDir: string, fetchImpl: FetchManifest, parse: (json: unknown) => Kit): K1KitLoader<Kit> {
   let cached: Promise<Kit> | null = null;
+  let loaded: Kit | null = null;
   const fetchOnce = async (): Promise<Kit> => {
     const res = await fetchImpl(`${kitDir}/manifest.json`);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    return parse(await res.json());
+    const kit = parse(await res.json());
+    loaded = kit;
+    return kit;
   };
-  return () => {
+  const load = () => {
     if (!cached) {
       cached = fetchOnce().catch((error: unknown) => {
         cached = null;
@@ -31,4 +41,5 @@ export function createK1KitLoader<Kit>(kitDir: string, fetchImpl: FetchManifest,
     }
     return cached;
   };
+  return Object.assign(load, { peek: () => loaded });
 }

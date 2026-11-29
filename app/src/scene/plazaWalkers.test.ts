@@ -1,7 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { PLAZA_WALKERS, arcPoints, clearWalkers, parseK1, pathClear, pathLength, samplePath, visibleNodes, type Point } from "./plazaWalkers.ts";
+import { PLAZA_WALKERS, arcPoints, clearWalkers, pathClear, pathLength, samplePath, type Point } from "./plazaWalkers.ts";
+import { parseK1Kit, visiblePartNodes } from "../world/locomotionKit.ts";
 
 const BOUNDS = { minX: -42, maxX: 34, minZ: -13, maxZ: 13 };
 const close = (a: number, b: number, eps = 1e-9) => Math.abs(a - b) < eps;
@@ -56,15 +57,17 @@ test("the cast is clear of the exported square and never walks behind the street
 });
 
 test("the K1 manifest parses and every walker preset exists", () => {
-  const kit = parseK1(JSON.parse(readFileSync(new URL("../../public/kits/k1/manifest.json", import.meta.url), "utf8")));
-  assert.ok(kit.clips.includes("walk") && kit.clips.includes("idle") && kit.clips.includes("talk"));
+  const kit = parseK1Kit(JSON.parse(readFileSync(new URL("../../public/kits/k1/manifest.json", import.meta.url), "utf8")));
+  const clips = kit.clips.map((c) => c.name);
+  assert.ok(clips.includes("walk") && clips.includes("idle") && clips.includes("talk"));
   for (const w of PLAZA_WALKERS) assert.ok(kit.presets.some((p) => p.id === w.preset), `preset ${w.preset}`);
-  const nodes = visibleNodes(kit, "burgundy");
+  const nodes = visiblePartNodes(kit, "burgundy");
   assert.ok(nodes.has("k1_body") && nodes.has("k1_robe_long") && !nodes.has("k1_tunic_knee"));
 });
 
-test("parseK1 rejects malformed manifests", () => {
-  assert.throws(() => parseK1(null), /not an object/);
-  assert.throws(() => parseK1({ glb: "a.glb", material_slots: {}, parts: {}, presets: [], clips: [] }), /parts must be an array/);
-  assert.throws(() => parseK1({ glb: "", material_slots: {}, parts: [], presets: [], clips: [] }), /glb must be/);
+test("Pedestrians dress through the shared K1 kit, not a private copy", () => {
+  const source = readFileSync(new URL("./Pedestrians.tsx", import.meta.url), "utf8");
+  assert.match(source, /dressK1\(scene, kit, plan\.preset\)/);
+  assert.match(source, /useK1Kit\(\)/);
+  assert.doesNotMatch(source, /function dress\(|cloneSkinned|manifest\.json/);
 });

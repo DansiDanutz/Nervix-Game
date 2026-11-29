@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  CROWD_LIMITS, INTERP_MS, SNAP_DISTANCE, bodyYaw, contactShadowEntries, emptyCrowd, ingestPlayers, lerpAngle, planCrowd, poseAt, wrapAngle,
+  CROWD_LIMITS, INTERP_MS, SNAP_DISTANCE, SPEED_HOLD_MS, bodyYaw, contactShadowEntries, emptyCrowd, ingestPlayers, lerpAngle, planCrowd, poseAt, wrapAngle,
   type CrowdPlan, type CrowdTrack, type RemoteSample,
 } from "./remoteCrowd.ts";
 
@@ -220,4 +220,25 @@ test("every full-detail remote player (near and mid) lays a contact shadow on th
   assert.deepEqual(shadowed.map((e) => e.id), plan.filter((e) => e.tier === "full").map((e) => e.id));
   assert.ok(Object.isFrozen(shadowed));
   assert.deepEqual(contactShadowEntries([]), []);
+});
+
+test("ground speed: measured between consecutive samples, carried by the plan, zero once the samples stop", () => {
+  let crowd = ingestPlayers(emptyCrowd(), [player("a", 0, 0)], 0);
+  assert.equal(crowd.get("a")!.speed, 0, "a new player stands");
+  crowd = ingestPlayers(crowd, [player("a", 0.3, 0)], 200);
+  close(crowd.get("a")!.speed, 1.5);
+  crowd = ingestPlayers(crowd, [player("a", 0.6, 0.4)], 400);
+  close(crowd.get("a")!.speed, 2.5);
+  close(planCrowd(crowd, 450, { x: 0, z: 0 })[0].speed, 2.5);
+  assert.equal(planCrowd(crowd, 400 + SPEED_HOLD_MS + 1, { x: 0, z: 0 })[0].speed, 0, "stopped: no new sample");
+  const held = ingestPlayers(crowd, [player("a", 0.6, 0.4)], 500);
+  assert.equal(held.get("a"), crowd.get("a"), "a repeated pose keeps the track");
+});
+
+test("ground speed: samples closer than one tick never read faster than they move; a snap stands", () => {
+  let crowd = ingestPlayers(emptyCrowd(), [player("a", 0, 0)], 0);
+  crowd = ingestPlayers(crowd, [player("a", 0.14, 0)], 10);
+  close(crowd.get("a")!.speed, 0.14 / (INTERP_MS / 1000));
+  crowd = ingestPlayers(crowd, [player("a", SNAP_DISTANCE * 3, 0)], 200);
+  assert.equal(crowd.get("a")!.speed, 0);
 });
