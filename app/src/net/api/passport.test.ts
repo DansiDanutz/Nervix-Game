@@ -126,3 +126,12 @@ test("admin parsers: the queue never needs the token, and a decision is one pass
   assert.equal(parseDecision({ passport: { ...adminView, status: "approved", decidedBy: "usr_admin", decidedAt: "2026-11-29T11:00:00.000Z" } }).status, "approved");
   assert.throws(() => parseDecision({}), PassportShapeError);
 });
+
+test("B4: the owner view carries the business name, and setBusinessName sends only the name", async () => {
+  const { calls, call } = recorder({ ...OWNER, businessName: "Walker Lamp Works" });
+  const owner = await passportEndpoints(call).setBusinessName("mer_1", "Walker Lamp Works");
+  assert.equal(owner.businessName, "Walker Lamp Works");
+  assert.deepEqual(calls, [["/merchants/mer_1/passport/name", { businessName: "Walker Lamp Works" }, undefined]]);
+  assert.equal(parseOwnerPassport(OWNER).businessName, null, "an older server without the field");
+  assert.throws(() => parseOwnerPassport({ ...OWNER, businessName: 7 }), PassportShapeError);
+});

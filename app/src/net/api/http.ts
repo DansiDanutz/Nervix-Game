@@ -11,11 +11,14 @@ export const BASE = "/api";
 export class ApiError extends Error {
   readonly status: number;
   readonly code: string;
-  constructor(status: number, code: string, message: string) {
+  /** The rest of the refusal body (for example lockedName on name_locked); data, never instructions. */
+  readonly details: Readonly<Record<string, unknown>>;
+  constructor(status: number, code: string, message: string, details: Readonly<Record<string, unknown>> = {}) {
     super(message);
     this.name = "ApiError";
     this.status = status;
     this.code = code;
+    this.details = Object.freeze({ ...details });
   }
 }
 
@@ -31,8 +34,10 @@ export function createCall(fetchImpl: typeof fetch): Call {
       body: body === undefined ? undefined : JSON.stringify(body),
     });
     if (!res.ok) {
-      const detail = (await res.json().catch(() => ({}))) as { error?: string; message?: string };
-      throw new ApiError(res.status, detail.error ?? "error", detail.message ?? `${res.status} ${path}`);
+      const raw: unknown = await res.json().catch(() => ({}));
+      const detail = (raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {}) as { error?: string; message?: string } & Record<string, unknown>;
+      const { error, message, ...details } = detail;
+      throw new ApiError(res.status, typeof error === "string" ? error : "error", typeof message === "string" ? message : `${res.status} ${path}`, details);
     }
     return (await res.json()) as T;
   };

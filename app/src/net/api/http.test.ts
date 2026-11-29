@@ -47,3 +47,15 @@ test("a failed call without a JSON body falls back to a generic code and message
   const call = createCall((async () => ({ ok: false, status: 502, json: async () => { throw new Error("html"); } })) as unknown as typeof fetch);
   await assert.rejects(call("/me"), (e: unknown) => e instanceof ApiError && e.code === "error" && e.message === "502 /me");
 });
+
+test("B4: the rest of a refusal body rides along as frozen details (name_locked's lockedName)", async () => {
+  const call = createCall(fakeFetch(409, { error: "name_locked", message: "locked", lockedName: "Walker Lamp Works" }, []));
+  await assert.rejects(call("/houses/p/draft", { name: "x" }, "PATCH"), (e: unknown) => {
+    assert.ok(e instanceof ApiError);
+    assert.deepEqual(e.details, { lockedName: "Walker Lamp Works" });
+    assert.ok(Object.isFrozen(e.details));
+    return true;
+  });
+  const odd = createCall(fakeFetch(500, ["not", "an", "object"], []));
+  await assert.rejects(odd("/x"), (e: unknown) => e instanceof ApiError && e.code === "error" && Object.keys(e.details).length === 0);
+});
