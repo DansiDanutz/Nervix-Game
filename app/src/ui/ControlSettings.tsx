@@ -89,6 +89,11 @@ export function ControlSettings({ onClose, returnFocus }: { onClose: () => void;
           label="Lock the pointer on click" hint="Move the mouse to look without holding a button. Esc releases it."
           checked={settings.pointerLock} onChange={(v) => update("pointerLock", v)} testId="control-pointer-lock"
         />
+        <Toggle
+          label="Steer with the mouse while walking"
+          hint="While walking, move the mouse left or right to turn toward where it points. Hold a button to look around."
+          checked={settings.mouseSteer} onChange={(v) => update("mouseSteer", v)} testId="control-mouse-steer"
+        />
       </fieldset>
       <GraphicsQuality />
       <div className="panel__row">

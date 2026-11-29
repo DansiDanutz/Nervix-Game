@@ -60,7 +60,9 @@ function poolMaterial(ctx: WaterContext, name: string): MeshBasicNodeMaterial {
     return { rgb, alpha: mix(float(WATER_LOOK.alphaNear), float(WATER_LOOK.alphaGrazing), fres) };
   };
   const out = shading();
-  const m = new MeshBasicNodeMaterial({ name, transparent: true, depthWrite: false, side: THREE.FrontSide });
+  // The pool writes depth: SSR reconstructs the reflecting surface from the depth buffer, and without
+  // it traced from the basin floor under the water. Nothing transparent is meant to show under it.
+  const m = new MeshBasicNodeMaterial({ name, transparent: true, depthWrite: true, side: THREE.FrontSide });
   m.colorNode = out.rgb;
   m.opacityNode = out.alpha;
   // `output` keeps the struct valid when the scene pass has no MRT (tiers without SSR).

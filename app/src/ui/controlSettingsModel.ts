@@ -1,6 +1,6 @@
 /**
- * CT5 control preferences: reduced motion, look sensitivity, invert Y and
- * optional pointer lock. Local to this browser (never sent to the server).
+ * CT5 control preferences: reduced motion, look sensitivity, invert Y,
+ * optional pointer lock and mouse steering while walking (on by default). Local to this browser (never sent to the server).
  * Pure: storage is injected and every read and write is guarded, so a private
  * window or blocked storage only means the defaults for this visit.
  */
@@ -12,6 +12,8 @@ export interface ControlSettings {
   readonly lookSensitivity: number;
   readonly invertY: boolean;
   readonly pointerLock: boolean;
+  /** Steer toward the cursor while walking forward (input/mouseSteer.ts). */
+  readonly mouseSteer: boolean;
 }
 
 export interface StorageLike {
@@ -28,6 +30,7 @@ export const DEFAULT_CONTROL_SETTINGS: ControlSettings = Object.freeze({
   lookSensitivity: 1,
   invertY: false,
   pointerLock: false,
+  mouseSteer: true,
 });
 
 function clampSensitivity(v: number): number {
@@ -57,6 +60,8 @@ export function parseControlSettings(raw: unknown): ControlSettings {
     lookSensitivity: sens,
     invertY: typeof r.invertY === "boolean" ? r.invertY : d.invertY,
     pointerLock: typeof r.pointerLock === "boolean" ? r.pointerLock : d.pointerLock,
+    // Absent in settings saved before steering existed: those visitors get it on.
+    mouseSteer: typeof r.mouseSteer === "boolean" ? r.mouseSteer : d.mouseSteer,
   });
 }
 

@@ -12,28 +12,27 @@ import { ARRIVAL_MATERIAL_GRADE } from "./materialGrade";
 import { gpuTierOf } from "../render/gpuTier";
 import { isNodeRenderer, nodeKit } from "../render/nodeKit";
 import { useQuality } from "../render/qualityStore";
+import { cameraReach, skyDomeRadius, type Footprint } from "./skyDome";
+import { arrivalDrawn } from "./arrivalReady";
 import { anisotropyLevel, anisotropyStats, rendererMaxAnisotropy, type AnisotropyRenderer, type AnisotropyStats, type TextureHost } from "../render/textureAnisotropy";
 
 export const ARRIVAL_ROOT = "arrival_square";
 export const arrivalUrl = (plaza: PlazaLayout) => `/slice/${plaza.glb}`;
 
 const SHADOW_EXTENT = 36; // metres either side of the sun target: covers the square and the street
-/** Sky dome just inside the camera far plane (far = fog.far * 1.5), so it is never clipped. */
-const SKY_RADIUS_OF_FOG_FAR = 1.4;
-/** Never past this share of the camera far plane. */
-const SKY_RADIUS_OF_FAR = 0.93;
 
 /**
  * Blender's ArrivalWorld (six-stop ramp and cream cloud banks, skyRamp.ts) drawn as a tone-mapped
  * shader dome (skyShader.ts): Blender's camera sees its sky through the same view transform as the
  * buildings, while a scene background skips it.
  */
-function SkyDome({ radius, far }: { radius: number; far: number }) {
+function SkyDome({ fogFar, far, reach }: { fogFar: number; far: number; reach: number }) {
   const time = useMemo(() => ({ value: 0 }), []);
   const gl = useThree((s) => s.gl);
-  // Inside the camera far plane, which the quality tier may pull in. `far` comes from SceneView (the
-  // value CameraFar applies): camera.far is mutated in place, which never re-renders a store reader.
-  const r = Math.min(radius, far * SKY_RADIUS_OF_FAR);
+  // Inside the camera far plane, which the quality tier may pull in, from anywhere the camera can be
+  // (skyDome.ts). `far` comes from SceneView (the value CameraFar applies): camera.far is mutated in
+  // place, which never re-renders a store reader.
+  const r = skyDomeRadius(fogFar, far, reach);
   const geometry = useMemo(() => new THREE.SphereGeometry(r, 48, 24), [r]);
   const material = useMemo(() => (isNodeRenderer(gl) ? nodeKit().skyNodeMaterial(time) : skyMaterial(time)), [gl, time]);
   useEffect(() => () => geometry.dispose(), [geometry]);
@@ -51,7 +50,7 @@ function SkyDome({ radius, far }: { radius: number; far: number }) {
  * Rendered as a direct child of the Canvas so background/fog attach to the scene,
  * and outside Suspense so the first frame is already lit.
  */
-export function ArrivalLighting({ lighting, far }: { lighting: PlazaLighting; far: number }) {
+export function ArrivalLighting({ lighting, far, bounds }: { lighting: PlazaLighting; far: number; bounds: Footprint }) {
   const { background } = lighting;
   const rig = arrivalRig(lighting);
   const { sun, fog } = rig;
@@ -71,7 +70,7 @@ export function ArrivalLighting({ lighting, far }: { lighting: PlazaLighting; fa
       <color attach="background" args={[background]} />
       <fog attach="fog" args={[fog.color, fog.near, fog.far]} />
       {/* Sized from the exported fog range, like the camera far plane (SceneView), not the graded fog. */}
-      <SkyDome radius={lighting.fog.far * SKY_RADIUS_OF_FOG_FAR} far={far} />
+      <SkyDome fogFar={lighting.fog.far} far={far} reach={cameraReach(bounds)} />
       <hemisphereLight args={[rig.hemisphere.sky, rig.hemisphere.ground, rig.hemisphere.intensity]} />
       <directionalLight position={rig.fill.position} color={rig.fill.color} intensity={rig.fill.intensity} />
       <directionalLight
@@ -114,6 +113,14 @@ export function ArrivalSquare({ plaza }: { plaza: PlazaLayout }) {
     sunColor: sun.color,
     detail,
   });
+  // Walking waits until the square has been drawn once (arrivalReady.ts): the first frame callback
+  // runs before that render, the second after it (and after any shader-compile stall it caused).
+  const framesSeen = useRef(0);
+  useFrame(() => {
+    framesSeen.current += 1;
+    if (framesSeen.current === 2) arrivalDrawn.set(true);
+  });
+  useEffect(() => () => arrivalDrawn.set(false), []);
   return (
     <group name={ARRIVAL_ROOT}>
       <primitive object={root} />
