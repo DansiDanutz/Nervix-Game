@@ -20,13 +20,30 @@ unverified merchant `mer_deed` with no house, and a Business passport that is re
 | Plot hold TTL | 2880 min (48 h) | `NERVIX_PLOT_HOLD_TTL_MINUTES` | 1..10080 |
 | Hold/release rate limit burst | 3 | `NERVIX_PLOT_HOLD_BURST` | 1..100 |
 | Hold/release refill interval | 200 s per token | `NERVIX_PLOT_HOLD_INTERVAL_SECONDS` | 1..3600 |
+| Re-hold cooldown (same member, same plot) | 1440 min (24 h) | `NERVIX_PLOT_HOLD_COOLDOWN_MINUTES` | 0..10080 (0 = off) |
+| Open-shop standing re-check | at most every 60 s, on directory reads | `NERVIX_SHOP_STANDING_SWEEP_SECONDS` | 0..3600 (0 = every read) |
 
 A bad value stops the server at startup (`DeedConfigError`). A hold is never extended by holding again; an expired hold frees the plot,
-detaches the draft house (kept) and is swept on the next read or hold.
+detaches the draft house (kept) and is swept on the next read or hold. A hold that ends (released or expired) puts that plot on cooldown
+for that member only, so release + hold cannot renew the window; any other member may take the plot at once.
+
+## Review fixes (R1-R9, `server/test/deed-review.integration.test.mjs`)
+
+| # | Severity | Fix |
+| --- | --- | --- |
+| R1 | high | A never-opened house needs its owner's live hold to publish, wherever it stands (`placementOf`, re-checked under lock in `publishHouse`). Only a house that opened before (`published_at`) reopens without one. A provisioned, never-opened house on a non-street plot moves onto the street plot its owner holds. |
+| R2 | high | `allocateHouse` never takes a street plot (`NOT pl.street`); street plots are taken only through a hold. |
+| R3 | medium | `POST /houses/:id/unpublish` runs `authorizeHouseClose` (ownership only), so an owner can always close. Open shops published through the route are re-checked (membership, approved passport, qualifying offer) by the standing sweep before directory reads, and closed (audited `house.close`, cause `membership_lapsed` / `passport_required` / `offer_unqualified`). Legacy seeded houses (`published_by` null) are not swept. This departs from the plan's "unpublish through authorizePublish" on purpose. |
+| R4 | medium | The draft route runs `checkFeaturedListings` like the live profile route. |
+| R5 | medium | A construction site's slug is null in `/world/houses`, and `/world/houses/:slug` resolves only open shops. The owner still sees the draft address in `/me/deed`. |
+| R6 | medium | Cooldown table `plot_hold_cooldowns` (migration 025); a re-hold inside it is `409 hold_cooldown`. |
+| R7 | low | A hold attempt sweeps expired holds in its own transaction and waits for locked rows (no `SKIP LOCKED`), and reads only unexpired holds. |
+| R8 | low | `window.__nervixConstruction` is written by each mounted scaffold group (part count, painted sign text, visibility); the E2E asserts it. The fixture clears the member's leftover house, hold and cooldown, so a re-run starts clean. A pixel-level check of the sign is still not automated; the screenshot is the visual evidence. |
+| R9 | low | After approval the draft cannot change the shop name or address (`409 name_locked`), so a shop opens under the name the admin approved. |
 
 ## Tests
 
-- Server: migration 025 (`deed-migration.integration`), config, slugs, authorizers (`deed-authority`, `deed-draft`), holds and races
+- Server: the review findings (`deed-review.integration`), migration 025 (`deed-migration.integration`), config, slugs, authorizers (`deed-authority`, `deed-draft`), holds and races
   (`deed-holds.integration`), publish/unpublish, revocation closing the shop and merchant on grant (`deed-publish.integration`),
   the route-to-authorizer map (`route-authority.test`), the E2E fixture (`deed-e2e-fixtures.test`).
 - App: `net/api/deed.test.ts`, `net/api/world.test.ts`, `world/constructionSites.test.ts`, `features/deedWizard/deedModel.test.ts`,
