@@ -10,7 +10,7 @@
  */
 import type * as THREE from "three";
 import { RenderPipeline, type WebGPURenderer } from "three/webgpu";
-import { blendColor, float, mix, mrt, normalView, output, packNormalToRGB, pass, renderOutput, sample, screenUV, uniform, unpackRGBToNormal, vec2, vec4 } from "three/tsl";
+import { float, mix, mrt, normalView, output, packNormalToRGB, pass, renderOutput, sample, screenUV, uniform, unpackRGBToNormal, vec2, vec4 } from "three/tsl";
 import { ao } from "three/examples/jsm/tsl/display/GTAONode.js";
 import { ssr } from "three/examples/jsm/tsl/display/SSRNode.js";
 import { bloom } from "three/examples/jsm/tsl/display/BloomNode.js";
@@ -40,6 +40,18 @@ export interface ArrivalPipeline {
   setAoBlend(blend: number): void;
   setExposure(exposure: number): void;
   dispose(): void;
+}
+
+/**
+ * Adds SSR over the frame: its colour times its alpha, inside the full-resolution opt-in mask (the
+ * pool's metalness). SSRNode's alpha is spread (blurred) well past the pixels its rays hit, where
+ * its colour is black: the rays under the transparent pool, which has no depth of its own, and the
+ * misses. Composited over the frame by that alpha (blendColor), the reflection replaced the lit
+ * fountain with black on Ultra (e2e avatar-look fountain luma check, 8 against 108 without SSR).
+ * Added, a reflection can only brighten the water, as a Fresnel highlight does.
+ */
+function blendReflections(lit: Tsl, reflections: Tsl, reflective: Tsl): Tsl {
+  return vec4(lit.rgb.add(reflections.rgb.mul(reflections.a).mul(reflective)), lit.a);
 }
 
 function sceneTargets(post: PostSettings) {
@@ -83,7 +95,8 @@ export function buildArrivalPipeline(
     reflections.quality.value = SSR.quality;
     reflections.intensity.value = SSR.intensity;
     disposables.push(reflections);
-    lit = blendColor(lit, reflections);
+    // Full-resolution opt-in mask: the half-resolution SSR alpha bleeds past the pool edge.
+    lit = blendReflections(lit, reflections, metalRough.r);
   }
   if (post.ao) {
     const aoNode: Tsl = ao(depth, normal, camera);
