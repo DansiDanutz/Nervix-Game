@@ -2,13 +2,14 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   IDLE_ENTER_SPEED, IDLE_EXIT_SPEED, MAX_GROUND_SPEED, MAX_PLAYBACK_RATE, MIN_PLAYBACK_RATE, RUN_ENTER_SPEED, RUN_EXIT_SPEED,
-  MAX_SMOOTH_STEP_S, RUN_CLIP_SPEED, RUN_SPEED, TURN_MAX_RATE, WALK_CLIP_SPEED, WALK_MAX_PLAYBACK_RATE, WALK_SPEED, WALK_TOP_SPEED, advanceGaitPhase, clipRates, gaitCycleRate, clipWeights, createLocomotion, nextState, stepLocomotion, turnToward,
+  MAX_SMOOTH_STEP_S, RUN_CLIP_SPEED, RUN_SPEED, TURN_MAX_RATE, WALK_CLIP_SPEED, WALK_MAX_PLAYBACK_RATE, WALK_SPEED, WALK_TOP_SPEED, CROWD_GAIT_FRAMES, CROWD_POSES, advanceCrowdPhases, advanceGaitPhase, clipRates, crowdGaitClip, crowdPoseIndex, gaitCycleRate, clipWeights, createLocomotion, nextState, stepLocomotion, turnToward,
   type Locomotion, type LocomotionSample,
 } from "./locomotion.ts";
 import { RUN_MULTIPLIER, WALK_SPEED as CT1_WALK_SPEED, groundSpeed } from "../input/movement.ts";
 import { MAX_GROUND_SPEED as PLAYER_MAX_GROUND_SPEED } from "../player/playerState.ts";
 
 const FRAME_MS = 1000 / 60;
+const close = (a: number, b: number) => assert.ok(Math.abs(a - b) < 1e-9, `${a} != ${b}`);
 
 /** Feed `frames` samples moving along +z at `speed` m/s, starting from `loco`. */
 function drive(loco: Locomotion, speed: number, frames: number, dir: { x: number; z: number } = { x: 0, z: 1 }): Locomotion {
@@ -230,4 +231,42 @@ test("advanceGaitPhase wraps into [0, 1) and ignores invalid steps", () => {
   assert.equal(advanceGaitPhase(0.4, Number.NaN, 1), 0.4);
   assert.equal(advanceGaitPhase(0.4, -1, 1), 0.4);
   assert.equal(advanceGaitPhase(0.4, 0.1, Number.POSITIVE_INFINITY), 0.4);
+});
+
+test("crowd gait: idle standing, walk at a stroll, run from the walk-to-run midpoint on", () => {
+  assert.equal(crowdGaitClip(0), "idle");
+  assert.equal(crowdGaitClip(0.5), "idle");
+  assert.equal(crowdGaitClip(WALK_CLIP_SPEED), "walk");
+  assert.equal(crowdGaitClip(WALK_SPEED), "run");
+  assert.equal(crowdGaitClip(RUN_SPEED), "run");
+  assert.equal(crowdGaitClip(Number.NaN), "idle");
+});
+
+test("crowd poses: one idle frame, then evenly spaced walk and run frames, each picked by phase", () => {
+  assert.deepEqual(CROWD_POSES[0], { clip: "idle", at: 0 });
+  for (const clip of ["walk", "run"] as const) {
+    const frames = CROWD_POSES.filter((p) => p.clip === clip);
+    assert.equal(frames.length, CROWD_GAIT_FRAMES[clip]);
+    frames.forEach((f, i) => close(f.at, i / frames.length));
+  }
+  assert.equal(crowdPoseIndex(0, 0.7), 0, "standing is the idle frame whatever the phase");
+  const walk0 = crowdPoseIndex(WALK_CLIP_SPEED, 0);
+  assert.deepEqual(CROWD_POSES[walk0], { clip: "walk", at: 0 });
+  const walkLate = CROWD_POSES[crowdPoseIndex(WALK_CLIP_SPEED, 0.99)];
+  assert.equal(walkLate.clip, "walk");
+  close(walkLate.at, (CROWD_GAIT_FRAMES.walk - 1) / CROWD_GAIT_FRAMES.walk);
+  assert.equal(CROWD_POSES[crowdPoseIndex(RUN_SPEED, 0.5)].clip, "run");
+  assert.ok(Object.isFrozen(CROWD_POSES));
+});
+
+test("crowd phases advance at the clip's cycle rate per player, stand still when idle, drop players who left", () => {
+  const durations = { walk: 22 / 30, run: 0.6 };
+  const prev = new Map([["a", 0.1], ["gone", 0.5]]);
+  const next = advanceCrowdPhases(prev, [{ id: "a", speed: WALK_CLIP_SPEED }, { id: "b", speed: 0 }], 0.1, durations);
+  close(next.get("a")!, 0.1 + (0.1 * clipRates(WALK_CLIP_SPEED).walk) / durations.walk);
+  assert.equal(next.get("b"), 0);
+  assert.equal(next.has("gone"), false);
+  assert.equal(prev.get("a"), 0.1, "input map untouched");
+  const run = advanceCrowdPhases(new Map(), [{ id: "r", speed: WALK_SPEED }], 0.05, durations);
+  close(run.get("r")!, (0.05 * clipRates(WALK_SPEED).run) / durations.run);
 });

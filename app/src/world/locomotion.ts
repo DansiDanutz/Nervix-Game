@@ -205,3 +205,59 @@ export function stepLocomotion(prev: Locomotion, sample: LocomotionSample): Loco
   const heading = turnToward(prev.heading, targetHeading, step);
   return build(nextState(prev.state, speed), speed, heading, targetHeading, frozen);
 }
+
+/* ---- Instanced crowd gait --------------------------------------------------
+ * The mid-distance remote crowd is drawn from figures baked at a few poses (world3d/crowdFigure.ts):
+ * idle, then evenly spaced frames of the walk and run cycles. Each player advances its own
+ * normalised phase at the clip's cycle rate for its ground speed, and draws the nearest-below frame.
+ */
+
+export type GaitClip = "idle" | "walk" | "run";
+
+/** Baked frames per cycle (walk and run each carry two steps per cycle). */
+export const CROWD_GAIT_FRAMES: Readonly<Record<"walk" | "run", number>> = Object.freeze({ walk: 6, run: 4 });
+
+export interface CrowdPose {
+  readonly clip: GaitClip;
+  /** Normalised clip time, 0..1. */
+  readonly at: number;
+}
+
+const framesOf = (clip: "walk" | "run") =>
+  Array.from({ length: CROWD_GAIT_FRAMES[clip] }, (_, i) => Object.freeze({ clip, at: i / CROWD_GAIT_FRAMES[clip] }));
+
+/** Every baked crowd pose: idle first, then the walk frames, then the run frames. */
+export const CROWD_POSES: readonly CrowdPose[] = Object.freeze([Object.freeze({ clip: "idle" as const, at: 0 }), ...framesOf("walk"), ...framesOf("run")]);
+
+/** The clip that dominates the locomotion blend at this speed (idle below the walk's half weight). */
+export function crowdGaitClip(speed: number): GaitClip {
+  const w = clipWeights(speed);
+  if (w.run > w.walk) return "run";
+  return w.walk > w.idle ? "walk" : "idle";
+}
+
+/** Index into CROWD_POSES for a player at `speed` and gait phase `phase` (0..1). */
+export function crowdPoseIndex(speed: number, phase: number): number {
+  const clip = crowdGaitClip(speed);
+  if (clip === "idle") return 0;
+  const frames = CROWD_GAIT_FRAMES[clip];
+  const frame = Math.min(frames - 1, Math.max(0, Math.floor((Number.isFinite(phase) ? phase : 0) * frames)));
+  return 1 + (clip === "run" ? CROWD_GAIT_FRAMES.walk : 0) + frame;
+}
+
+/** Each listed player's phase one step on; players not listed are dropped. Never mutates `prev`. */
+export function advanceCrowdPhases(
+  prev: ReadonlyMap<string, number>,
+  players: readonly { readonly id: string; readonly speed: number }[],
+  dtS: number,
+  durations: GaitDurations,
+): ReadonlyMap<string, number> {
+  const next = new Map<string, number>();
+  for (const { id, speed } of players) {
+    const clip = crowdGaitClip(speed);
+    const phase = prev.get(id) ?? 0;
+    const rate = clip === "idle" ? 0 : cyclesPerS(clipRates(speed)[clip], durations[clip]);
+    next.set(id, advanceGaitPhase(phase, dtS, rate));
+  }
+  return next;
+}

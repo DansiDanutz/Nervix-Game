@@ -2,7 +2,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as THREE from "three";
-import { bakeCrowdParts, figureHeight } from "./crowdFigure.ts";
+import { readFileSync } from "node:fs";
+import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
+import { bakeCrowdParts, bakePoses, figureHeight, type BakedPart } from "./crowdFigure.ts";
+import { CROWD_POSES } from "../world/locomotion.ts";
+import { parseK1Kit } from "../world/locomotionKit.ts";
 
 /** A 2-bone skinned column (0..2 m) in material `m_tunic`, plus a static hat and a hidden part. */
 function rig() {
@@ -79,4 +84,44 @@ test("figureHeight is the top of the baked parts above the ground", () => {
   const { root } = rig();
   const h = figureHeight(bakeCrowdParts(root, slotOf));
   assert.ok(Math.abs(h - 2.3) < 1e-6, `height ${h}`);
+});
+
+/* bakePoses on the shipped K1 GLB: one baked figure per crowd pose. */
+const KIT_DIR = new URL("../../public/kits/k1/", import.meta.url);
+const k1 = parseK1Kit(JSON.parse(readFileSync(new URL("manifest.json", KIT_DIR), "utf8")));
+const k1Slot = new Map(Object.entries(k1.slots).map(([slot, material]) => [material, slot] as const));
+const k1Gltf = await new Promise<{ scene: THREE.Group; animations: THREE.AnimationClip[] }>((resolve, reject) => {
+  const bytes = readFileSync(new URL(k1.glb, KIT_DIR));
+  new GLTFLoader().parse(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength), "", resolve, reject);
+});
+
+/** Lowest point of the baked legs in front of / behind the hips: how far the stride reaches. */
+function legSpread(parts: ReadonlyMap<string, BakedPart>): number {
+  const legs = parts.get("legs")!.geometry.getAttribute("position");
+  let lo = Infinity;
+  let hi = -Infinity;
+  for (let i = 0; i < legs.count; i++) {
+    if (legs.getY(i) > 0.3) continue;
+    lo = Math.min(lo, legs.getZ(i));
+    hi = Math.max(hi, legs.getZ(i));
+  }
+  return hi - lo;
+}
+
+test("bakePoses: every crowd pose baked, same slots and indexed geometry each, walk and run frames in stride", () => {
+  const root = cloneSkinned(k1Gltf.scene);
+  const before = root.getObjectByName("thigh_L")!.quaternion.clone();
+  const posed = bakePoses(root, k1Gltf.animations, CROWD_POSES, (name) => k1Slot.get(name) ?? null);
+  assert.equal(posed.length, CROWD_POSES.length);
+  const slots = [...posed[0].keys()].sort();
+  assert.ok(slots.includes("legs") && slots.includes("skin"), slots.join(","));
+  for (const parts of posed) {
+    assert.deepEqual([...parts.keys()].sort(), slots);
+    for (const p of parts.values()) assert.ok(p.geometry.index, `${p.slot} stays indexed`);
+  }
+  const idle = legSpread(posed[0]);
+  const strides = CROWD_POSES.map((p, i) => ({ p, spread: legSpread(posed[i]) })).filter((x) => x.p.clip !== "idle");
+  assert.ok(strides.some((s) => s.spread > idle + 0.25), `a gait frame spreads the feet (idle ${idle.toFixed(2)} m)`);
+  const after = root.getObjectByName("thigh_L")!.quaternion;
+  assert.ok(Math.abs(after.dot(before)) > 1 - 1e-6, `the copy is left in its rest pose (${before.toArray()} -> ${after.toArray()})`);
 });

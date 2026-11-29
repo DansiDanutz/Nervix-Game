@@ -1,13 +1,15 @@
 /**
  * The remote crowd's K1 figure: a posed copy of the K1 kit baked into one static mesh per material
- * slot, so every remote player draws as an InstancedMesh per slot (coloured per instance from the
- * preset palette). Skinning is applied once on the CPU at load, so instancing stays flat in draw
- * calls and nothing animates per figure (the plan's later step: a walk-cycle vertex animation).
+ * slot, at every crowd pose (idle and frames of the walk and run cycles, world/locomotion.ts
+ * CROWD_POSES), so mid-distance players draw from a few batched meshes coloured per instance and
+ * step through the baked gait frames by their own speed and phase (RemoteCrowdK1.tsx).
+ * Skinning is applied once on the CPU at load.
  *
  * Imports three only, so it is unit-tested with Node type stripping (crowdFigure.test.ts).
  */
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import type { CrowdPose } from "../world/locomotion";
 
 export interface BakedPart {
   readonly key: string;
@@ -44,7 +46,7 @@ function bakeMesh(mesh: THREE.Mesh, rootInverse: THREE.Matrix4): THREE.BufferGeo
   geometry.setAttribute("position", new THREE.BufferAttribute(out, 3));
   if (source.index) geometry.setIndex(source.index.clone());
   geometry.computeVertexNormals();
-  return geometry.index ? geometry.toNonIndexed() : geometry;
+  return geometry;
 }
 
 /**
@@ -83,4 +85,43 @@ export function figureHeight(parts: readonly BakedPart[]): number {
     if (p.geometry.boundingBox) box.union(p.geometry.boundingBox);
   }
   return box.isEmpty() ? 0 : box.max.y;
+}
+
+/**
+ * Bakes `root` (a dressed skinned copy) at every pose: one slot -> part map per pose, in order.
+ * Unknown clips bake the copy as it stands. Every node's transform is put back afterwards.
+ */
+export function bakePoses(
+  root: THREE.Object3D,
+  animations: readonly THREE.AnimationClip[],
+  poses: readonly CrowdPose[],
+  slotOf: (materialName: string) => string | null,
+): readonly ReadonlyMap<string, BakedPart>[] {
+  const mixer = new THREE.AnimationMixer(root);
+  const rest: { o: THREE.Object3D; p: THREE.Vector3; q: THREE.Quaternion; s: THREE.Vector3 }[] = [];
+  root.traverse((o) => rest.push({ o, p: o.position.clone(), q: o.quaternion.clone(), s: o.scale.clone() }));
+  try {
+    return Object.freeze(
+      poses.map((pose) => {
+        mixer.stopAllAction();
+        const clip = THREE.AnimationClip.findByName(animations as THREE.AnimationClip[], pose.clip);
+        if (clip) {
+          const action = mixer.clipAction(clip);
+          action.reset().play();
+          action.time = pose.at * clip.duration;
+          mixer.update(0);
+        }
+        return new Map(bakeCrowdParts(root, slotOf).map((p) => [p.slot, p] as const));
+      }),
+    );
+  } finally {
+    mixer.stopAllAction();
+    mixer.uncacheRoot(root);
+    for (const { o, p, q, s } of rest) {
+      o.position.copy(p);
+      o.quaternion.copy(q);
+      o.scale.copy(s);
+    }
+    root.updateMatrixWorld(true);
+  }
 }

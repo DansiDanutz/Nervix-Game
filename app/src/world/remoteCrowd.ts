@@ -48,8 +48,10 @@ export interface CrowdTrack {
   readonly preset: string;
   readonly from: Pose;
   readonly to: Pose;
-  /** performance.now() (ms) when the tween from `from` to `to` began. */
+  /** performance.now() (ms) when the tween from `from` to `to` began: the last new sample. */
   readonly start: number;
+  /** Ground speed (m/s) between the last two samples; 0 for a new or snapped player. */
+  readonly speed: number;
 }
 
 export type Crowd = ReadonlyMap<string, CrowdTrack>;
@@ -63,6 +65,8 @@ export interface CrowdEntry extends Pose {
   readonly tier: CrowdTier;
   readonly label: boolean;
   readonly shadow: boolean;
+  /** Ground speed (m/s): the track's, or 0 once no new sample came for SPEED_HOLD_MS. */
+  readonly speed: number;
 }
 
 export type CrowdPlan = readonly CrowdEntry[];
@@ -71,6 +75,12 @@ export type CrowdPlan = readonly CrowdEntry[];
 export const INTERP_MS = 100;
 /** A jump longer than this between samples is a teleport (door, respawn): snap, do not slide. */
 export const SNAP_DISTANCE = 6;
+/**
+ * A track keeps its measured speed this long after its last new sample (ms): longer than the gap
+ * between samples of a moving player (10 Hz tick, senders at 5-7 Hz), so a walker never flickers
+ * to a standstill between two samples, and short enough that a stop reads at once.
+ */
+export const SPEED_HOLD_MS = 350;
 
 export const CROWD_LIMITS = Object.freeze({
   /** Full-detail avatars at most (the nearest). */
@@ -127,7 +137,13 @@ const samePose = (a: Pose, b: Pose) => a.x === b.x && a.z === b.z && a.bodyYaw =
 
 function snapped(p: RemoteSample, now: number): CrowdTrack {
   const pose = poseOf(p);
-  return Object.freeze({ id: p.id, name: p.name, place: p.place, preset: p.preset, from: pose, to: pose, start: now });
+  return Object.freeze({ id: p.id, name: p.name, place: p.place, preset: p.preset, from: pose, to: pose, start: now, speed: 0 });
+}
+
+/** m/s from the old target to the new one; a gap under one tick counts as one tick. */
+function sampleSpeed(old: CrowdTrack, to: Pose, now: number): number {
+  const dtS = Math.max(now - old.start, INTERP_MS) / 1000;
+  return Math.hypot(to.x - old.to.x, to.z - old.to.z) / dtS;
 }
 
 /** The next track for one player, given the one already held (if any). */
@@ -139,7 +155,7 @@ function nextTrack(old: CrowdTrack | undefined, p: RemoteSample, now: number): C
   }
   const shown = poseAt(old, now);
   if (Math.hypot(p.x - shown.x, p.z - shown.z) > SNAP_DISTANCE) return snapped(p, now);
-  return Object.freeze({ id: p.id, name: p.name, place: p.place, preset: p.preset, from: shown, to, start: now });
+  return Object.freeze({ id: p.id, name: p.name, place: p.place, preset: p.preset, from: shown, to, start: now, speed: sampleSpeed(old, to, now) });
 }
 
 /**
@@ -188,7 +204,8 @@ export function planCrowd(crowd: Crowd, now: number, camera: { readonly x: numbe
       if (flags.tier === "full") rank.full += 1;
       if (flags.label) rank.label += 1;
       if (flags.shadow) rank.shadow += 1;
-      return Object.freeze({ id: track.id, name: track.name, preset: track.preset, ...pose, distance, ...flags });
+      const speed = now - track.start <= SPEED_HOLD_MS ? track.speed : 0;
+      return Object.freeze({ id: track.id, name: track.name, preset: track.preset, ...pose, distance, ...flags, speed });
     }),
   );
 }

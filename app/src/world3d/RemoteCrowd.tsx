@@ -2,34 +2,93 @@
  * Remote crowd (C6): other players in the current place, interpolated between presence ticks and
  * drawn at three levels of detail (world/remoteCrowd.ts). Replaces scene/RemotePlayers.tsx.
  *
- * Draw calls do not grow with the room: one mesh per figure part for near full detail (shadow
- * casters: one per K1 material slot the baked figure uses, 6 for the pawn stand-in while the kit
- * loads), as many for mid full detail, 1 impostor mesh, plus at most CROWD_LIMITS.labelCap label
- * sprites, and on the baked arrival square one contact-shadow decal per full-detail figure (RemoteCrowdShadows.tsx).
- * Positions update in the render loop; React re-renders only when the presence list changes.
+ * With the K1 kit (the normal case):
+ * - near (the shadow tier: within 8 m, at most 8): one SkinnedAvatar per player, in the player's
+ *   own preset, animated by the locomotion blend from its interpolated position, like the local
+ *   player, the pedestrians and the NPCs (feet planted, no glide);
+ * - mid (the rest of the 30 nearest within 25 m): the K1 figure baked per preset shape at idle and
+ *   at frames of the walk and run cycles, one BatchedMesh per material slot (crowdBatch.ts); each
+ *   player steps through the gait frames by its own speed and phase, coloured from its preset;
+ * - far: one instanced impostor.
+ * Until the kit is baked, or if it fails, near and mid draw the instanced pawn instead.
+ *
+ * Draw calls do not grow with the room: at most 8 skinned figures (8 calls each, one per material,
+ * dressK1 merges them), 8 batched slot meshes, 1 impostor mesh, at most CROWD_LIMITS.labelCap label
+ * sprites, and on the baked arrival square one contact-shadow decal per full-detail figure
+ * (RemoteCrowdShadows.tsx). React re-renders only when the presence list or the near set changes.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import type { RemotePlayer } from "../net/presenceCore";
+import { AVATAR_PRESETS } from "../net/api/avatar";
+import { Avatar } from "../player/Avatar";
+import { advanceCrowdPhases, type LocomotionSample } from "../world/locomotion";
 import { CROWD_LIMITS, crowdStats, emptyCrowd, ingestPlayers, planCrowd, type Crowd, type CrowdPlan } from "../world/remoteCrowd";
 import {
-  CROWD_CAPACITY, createImpostor, createPawnFigure, createPresetColours, noRaycast, prepareInstanced, writeCrowd,
-  type CrowdFigure, type CrowdPart,
+  CROWD_CAPACITY, createImpostor, createPawnFigure, createPresetColours, fullTiers, noRaycast, prepareInstanced, writeCrowd,
+  type CrowdPart,
 } from "./RemoteCrowdParts";
-import { K1CrowdFigure } from "./RemoteCrowdK1";
+import { K1CrowdFigureLoader, disposeK1Figure, type K1CrowdFigure } from "./RemoteCrowdK1";
+import { createSlotBatches, disposeSlotBatches, writeSlotBatches } from "./crowdBatch";
 import { CrowdLabels } from "./RemoteCrowdLabels";
 import { CrowdContactShadows, placeContactShadows, type ShadowSlots } from "./RemoteCrowdShadows";
+import { SkinnedAvatar } from "./SkinnedAvatar";
+
+/** Longest frame step (s) the gait phases integrate: a stalled tab resumes mid-stride. */
+const MAX_GAIT_STEP_S = 0.1;
 
 /** DEV hook refresh interval for E2E (ms). */
 const DEBUG_EVERY_MS = 500;
 
 /** DEV-only test hook (E2E crowd.spec.ts): tier counts and the renderer's draw calls. */
-function publishDebug(plan: CrowdPlan, gl: THREE.WebGLRenderer): void {
+function publishDebug(plan: CrowdPlan, gl: THREE.WebGLRenderer, skinned: number): void {
   if (!import.meta.env?.DEV) return;
   const stats = crowdStats(plan);
-  (window as unknown as Record<string, unknown>).__nervixCrowd = Object.freeze({ ...stats, calls: gl.info.render.calls, triangles: gl.info.render.triangles });
+  (window as unknown as Record<string, unknown>).__nervixCrowd = Object.freeze({
+    ...stats, skinned, calls: gl.info.render.calls, triangles: gl.info.render.triangles,
+  });
 }
+
+interface NearPlayer {
+  readonly id: string;
+  readonly preset: string;
+  /** Body rotation.y when the figure mounts; afterwards it turns toward travel (SkinnedAvatar). */
+  readonly heading: number;
+}
+
+interface SampleRef {
+  current: LocomotionSample;
+}
+
+const paletteOf = (preset: string) => (AVATAR_PRESETS.find((p) => p.id === preset) ?? AVATAR_PRESETS[0]).palette;
+
+/** One near remote player as a skinned K1 figure; RemoteCrowd moves its group every frame. */
+function NearSkinned({ player, source, groups }: { player: NearPlayer; source: SampleRef; groups: Map<string, THREE.Group> }) {
+  const bind = useCallback(
+    (g: THREE.Group | null) => {
+      if (!g) {
+        groups.delete(player.id);
+        return;
+      }
+      g.position.set(source.current.x, 0, source.current.z);
+      groups.set(player.id, g);
+    },
+    [groups, player.id, source],
+  );
+  return (
+    <group ref={bind} name={`crowd_near_${player.id}`}>
+      <SkinnedAvatar
+        preset={player.preset}
+        source={source}
+        initialHeading={player.heading}
+        fallback={<Avatar palette={paletteOf(player.preset)} shadow={false} />}
+      />
+    </group>
+  );
+}
+
+const nearKeyOf = (plan: CrowdPlan) => plan.map((e) => `${e.id}:${e.preset}`).join("|");
 
 function PartSet({ parts, shadow, meshes }: { parts: readonly CrowdPart[]; shadow: boolean; meshes: (THREE.InstancedMesh | null)[] }) {
   return (
@@ -58,8 +117,10 @@ function PartSet({ parts, shadow, meshes }: { parts: readonly CrowdPart[]; shado
 /** Other players. Presence already excludes this player and anyone outside the current place. */
 export function RemoteCrowd({ players }: { players: readonly RemotePlayer[] }) {
   const gl = useThree((s) => s.gl);
-  const [figure, setFigure] = useState<CrowdFigure>(createPawnFigure);
-  const onFigure = useCallback((next: CrowdFigure) => setFigure(next), []);
+  const pawn = useMemo(createPawnFigure, []);
+  const [k1, setK1] = useState<K1CrowdFigure | null>(null);
+  const onK1 = useCallback((next: K1CrowdFigure) => setK1(next), []);
+  const batches = useMemo(() => (k1 ? createSlotBatches(k1) : []), [k1]);
   const impostor = useMemo(createImpostor, []);
   const colours = useMemo(createPresetColours, []);
   const crowd = useRef<Crowd>(emptyCrowd());
@@ -71,6 +132,11 @@ export function RemoteCrowd({ players }: { players: readonly RemotePlayer[] }) {
   const shadowSlots = useRef<ShadowSlots>([]);
   const labels = useRef<CrowdLabels | null>(null);
   const lastDebug = useRef(0);
+  const phases = useRef<ReadonlyMap<string, number>>(new Map());
+  const [nearPlayers, setNearPlayers] = useState<readonly NearPlayer[]>([]);
+  const nearKey = useRef("");
+  const nearGroups = useRef(new Map<string, THREE.Group>());
+  const nearSamples = useRef(new Map<string, SampleRef>());
 
   useEffect(() => {
     crowd.current = ingestPlayers(crowd.current, players, performance.now());
@@ -89,13 +155,17 @@ export function RemoteCrowd({ players }: { players: readonly RemotePlayer[] }) {
 
   useEffect(
     () => () => {
-      for (const part of figure.parts) {
+      for (const part of pawn.parts) {
         part.geometry.dispose();
         part.material.dispose();
       }
     },
-    [figure],
+    [pawn],
   );
+  useEffect(() => () => {
+    if (k1) disposeK1Figure(k1);
+  }, [k1]);
+  useEffect(() => () => disposeSlotBatches(batches), [batches]);
   useEffect(
     () => () => {
       impostor.geometry.dispose();
@@ -104,24 +174,59 @@ export function RemoteCrowd({ players }: { players: readonly RemotePlayer[] }) {
     [impostor],
   );
 
-  useFrame(({ camera }) => {
+  /** Moves the skinned near figures and their locomotion samples; re-renders when the near set changes. */
+  function placeNear(entries: CrowdPlan, now: number): void {
+    for (const e of entries) {
+      const sample = Object.freeze({ x: e.x, z: e.z, tMs: now });
+      const held = nearSamples.current.get(e.id);
+      if (held) held.current = sample;
+      else nearSamples.current.set(e.id, { current: sample });
+      nearGroups.current.get(e.id)?.position.set(e.x, 0, e.z);
+    }
+    const key = nearKeyOf(entries);
+    if (key === nearKey.current) return;
+    nearKey.current = key;
+    const ids = new Set(entries.map((e) => e.id));
+    for (const id of [...nearSamples.current.keys()]) if (!ids.has(id)) nearSamples.current.delete(id);
+    setNearPlayers(Object.freeze(entries.map((e) => Object.freeze({ id: e.id, preset: e.preset, heading: e.bodyYaw }))));
+  }
+
+  useFrame(({ camera }, delta) => {
     const now = performance.now();
     const next = planCrowd(crowd.current, now, { x: camera.position.x, z: camera.position.z }, plan.current);
     plan.current = next;
-    writeCrowd(next, figure, { near: near.current, mid: mid.current, impostor: far.current }, colours);
+    writeCrowd(next, k1 ? null : pawn, { near: near.current, mid: mid.current, impostor: far.current }, colours);
+    const tiers = fullTiers(next);
+    if (k1) {
+      phases.current = advanceCrowdPhases(phases.current, tiers.mid, Math.min(delta, MAX_GAIT_STEP_S), k1.durations);
+      writeSlotBatches(batches, k1, tiers.mid, phases.current, colours);
+    }
+    placeNear(k1 ? tiers.near : [], now);
     placeContactShadows(shadowSlots.current, next);
     labels.current?.update(next);
     if (now - lastDebug.current >= DEBUG_EVERY_MS) {
       lastDebug.current = now;
-      publishDebug(next, gl);
+      publishDebug(next, gl, nearGroups.current.size);
     }
   });
 
+  const readout = {
+    kind: k1 ? "k1" : "pawn",
+    heightM: +(k1 ?? pawn).heightM.toFixed(3),
+    shapes: k1?.shapes.map((s) => ({ key: s.key, parts: s.parts, presets: s.presets })) ?? [],
+  };
   return (
-    <group name="remote_crowd" userData={{ figure: { kind: figure.kind, heightM: +figure.heightM.toFixed(3) } }}>
-      <K1CrowdFigure onReady={onFigure} />
-      <PartSet key={`near_${figure.kind}`} parts={figure.parts} shadow meshes={near.current} />
-      <PartSet key={`mid_${figure.kind}`} parts={figure.parts} shadow={false} meshes={mid.current} />
+    <group name="remote_crowd" userData={{ figure: readout }}>
+      <K1CrowdFigureLoader onReady={onK1} />
+      {!k1 && <PartSet key="near_pawn" parts={pawn.parts} shadow meshes={near.current} />}
+      {!k1 && <PartSet key="mid_pawn" parts={pawn.parts} shadow={false} meshes={mid.current} />}
+      {batches.map((b) => (
+        <primitive key={b.mesh.uuid} object={b.mesh} />
+      ))}
+      {nearPlayers.map((p) => {
+        const source = nearSamples.current.get(p.id);
+        return source ? <NearSkinned key={p.id} player={p} source={source} groups={nearGroups.current} /> : null;
+      })}
       <instancedMesh
         name="crowd_impostor"
         args={[impostor.geometry, impostor.material, CROWD_CAPACITY]}

@@ -1,10 +1,10 @@
 /**
  * Shared geometry, materials and instance writers for the remote crowd (C6).
  *
- * Full detail is a CrowdFigure: one InstancedMesh per part, coloured per instance from the
- * player's preset. The figure is the K1 kit baked in its idle pose, one part per material slot
- * (crowdFigure.ts, 8 draw calls per set), or, until the kit loads or if it fails, the stylised
- * Avatar.tsx pawn rebuilt from 6 parts. Both stand FIGURE_HEIGHT_M tall, like every other figure.
+ * Until the K1 kit is baked (or if it fails), full detail is the pawn CrowdFigure: the stylised
+ * Avatar.tsx pawn rebuilt from 6 parts, one InstancedMesh per part, coloured per instance from the
+ * player's preset, standing FIGURE_HEIGHT_M tall like every other figure. With the kit, near
+ * players are skinned avatars and mid players batched K1 figures (RemoteCrowd.tsx, crowdBatch.ts).
  * Everyone else is one instanced impostor. Nothing here allocates per frame: scratch objects are
  * reused inside the render loop.
  */
@@ -27,9 +27,9 @@ export interface CrowdPart {
   readonly locals: readonly THREE.Matrix4[];
 }
 
-/** What a full-detail remote player looks like. */
+/** What a full-detail remote player looks like before the K1 kit is baked. */
 export interface CrowdFigure {
-  readonly kind: "k1" | "pawn";
+  readonly kind: "pawn";
   readonly parts: readonly CrowdPart[];
   /** Uniform scale from the parts' frame to the world. */
   readonly scale: number;
@@ -83,6 +83,9 @@ const coloursOf = (colours: PresetColours, preset: string) => colours.get(preset
 const WHITE = new THREE.Color(0xffffff);
 const slotColour = (colours: Readonly<Record<Slot, THREE.Color>>, slot: string) => colours[slot as Slot] ?? WHITE;
 
+/** A preset's colour for a material slot (white for slots the contract palette does not set). */
+export const presetSlotColour = (colours: PresetColours, preset: string, slot: string) => slotColour(coloursOf(colours, preset), slot);
+
 // Render-loop scratch (reused every frame, never shared outside this module).
 const scratch = { base: new THREE.Matrix4(), part: new THREE.Matrix4(), pos: new THREE.Vector3(), quat: new THREE.Quaternion(), scale: new THREE.Vector3(), up: new THREE.Vector3(0, 1, 0) };
 
@@ -123,11 +126,22 @@ export interface CrowdMeshes {
   readonly impostor: THREE.InstancedMesh | null;
 }
 
-/** Draws a frame plan: near full detail (shadows), mid full detail (no shadows), impostors. */
-export function writeCrowd(plan: CrowdPlan, figure: CrowdFigure, meshes: CrowdMeshes, colours: PresetColours): void {
+/** The full-detail entries of a plan, nearest first, split into near (shadow casters) and mid. */
+export function fullTiers(plan: CrowdPlan): { near: CrowdPlan; mid: CrowdPlan } {
   const full = plan.filter((e) => e.tier === "full").slice(0, CROWD_LIMITS.fullCap);
-  writeFullSet(figure, meshes.near, full.filter((e) => e.shadow), colours);
-  writeFullSet(figure, meshes.mid, full.filter((e) => !e.shadow), colours);
+  return { near: full.filter((e) => e.shadow), mid: full.filter((e) => !e.shadow) };
+}
+
+/**
+ * Draws a frame plan: impostors always; near (shadows) and mid full detail on the pawn figure
+ * only while `pawn` is set (with the K1 kit, RemoteCrowd draws them skinned and batched).
+ */
+export function writeCrowd(plan: CrowdPlan, pawn: CrowdFigure | null, meshes: CrowdMeshes, colours: PresetColours): void {
+  const { near, mid } = pawn ? fullTiers(plan) : { near: [], mid: [] };
+  if (pawn) {
+    writeFullSet(pawn, meshes.near, near, colours);
+    writeFullSet(pawn, meshes.mid, mid, colours);
+  }
   const impostor = meshes.impostor;
   if (!impostor) return;
   const far = plan.filter((e) => e.tier === "impostor").slice(0, CROWD_CAPACITY);

@@ -1,41 +1,83 @@
 /**
- * Loads the K1 kit for the remote crowd and bakes its full-detail figure (crowdFigure.ts): the
- * kit dressed in one generic shape (knee tunic, curly hair, satchel; colours still come per
- * instance from each player's preset) and posed at the start of its idle clip. Until it is ready,
- * or if the kit fails, RemoteCrowd keeps the pawn figure, so remote players never vanish.
+ * Loads the K1 kit for the remote crowd and bakes its mid-distance figure set (crowdFigure.ts):
+ * every distinct preset shape (the parts a preset dresses: garment, hair, accessories; 6 presets
+ * give 6 shapes today) at every crowd pose (idle, and frames of the walk and run cycles), one
+ * static geometry per material slot. Colours still come per instance from each player's preset,
+ * so a burgundy player is a long robe with a bob and a satchel, as they see themselves.
+ *
+ * The near tier does not use the bake: RemoteCrowd mounts a SkinnedAvatar per near player.
+ * Until the bake is ready, or if the kit fails, RemoteCrowd keeps the pawn figure, so remote
+ * players never vanish.
  */
 import { Component, Suspense, useEffect, type ReactNode } from "react";
 import { useGLTF } from "@react-three/drei";
 import * as THREE from "three";
-import type { K1Kit } from "../world/locomotionKit";
-import { bakeCrowdParts, figureHeight } from "./crowdFigure";
+import { CROWD_POSES, type GaitDurations } from "../world/locomotion";
+import { presetShapes, shapeOf, type K1Kit, type PresetShape } from "../world/locomotionKit";
+import { bakePoses, figureHeight } from "./crowdFigure";
 import { K1_KIT_DIR, dressK1, useK1Kit } from "./k1Dress";
-import type { CrowdFigure } from "./RemoteCrowdParts";
 
-/** The crowd's one body shape (a preset id); per-instance colours make each player's preset. */
-const CROWD_SHAPE_PRESET = "teal";
-const POSE_CLIP = "idle";
+/** One material slot of the baked crowd: its geometry for every variant (null where a shape lacks it). */
+export interface K1CrowdSlot {
+  readonly slot: string;
+  readonly material: THREE.MeshStandardMaterial;
+  /** Indexed by variant: shape index * CROWD_POSES.length + pose index. */
+  readonly geometries: readonly (THREE.BufferGeometry | null)[];
+}
 
-export function createK1Figure(scene: THREE.Object3D, animations: readonly THREE.AnimationClip[], kit: K1Kit): CrowdFigure {
-  const dressed = dressK1(scene, kit, CROWD_SHAPE_PRESET);
-  const mixer = new THREE.AnimationMixer(dressed.root);
-  const clip = THREE.AnimationClip.findByName(animations as THREE.AnimationClip[], POSE_CLIP);
-  if (clip) {
-    mixer.clipAction(clip).play();
-    mixer.update(0);
-  }
+export interface K1CrowdFigure {
+  readonly kind: "k1";
+  readonly heightM: number;
+  readonly shapes: readonly PresetShape[];
+  readonly slots: readonly K1CrowdSlot[];
+  /** Shape index per preset id (unknown presets: the first kit preset's shape). */
+  shapeIndex(preset: string): number;
+  readonly durations: GaitDurations;
+}
+
+export const variantOf = (shape: number, pose: number) => shape * CROWD_POSES.length + pose;
+
+export function createK1Figure(scene: THREE.Object3D, animations: readonly THREE.AnimationClip[], kit: K1Kit): K1CrowdFigure {
+  const shapes = presetShapes(kit);
   const slotByMaterial = new Map(Object.entries(kit.slots).map(([slot, material]) => [material, slot] as const));
-  try {
-    const parts = bakeCrowdParts(dressed.root, (name) => slotByMaterial.get(name) ?? null);
-    return Object.freeze({ kind: "k1", parts, scale: 1, heightM: figureHeight(parts) });
-  } finally {
-    mixer.stopAllAction();
-    mixer.uncacheRoot(dressed.root);
-    dressed.dispose();
+  const slotOf = (name: string) => slotByMaterial.get(name) ?? null;
+  // baked[shape][pose]: slot -> part
+  const baked = shapes.map((shape) => {
+    const dressed = dressK1(scene, kit, shape.dressAs);
+    try {
+      return bakePoses(dressed.root, animations, CROWD_POSES, slotOf);
+    } finally {
+      dressed.dispose();
+    }
+  });
+  const slotNames = [...new Set(baked.flatMap((poses) => [...poses[0].keys()]))];
+  const slots = slotNames.map((slot) => {
+    const parts = baked.flatMap((poses) => poses.map((parts) => parts.get(slot) ?? null));
+    const first = parts.find((p) => p !== null)!;
+    parts.forEach((p) => p && p !== first && p.material.dispose());
+    return Object.freeze({ slot, material: first.material, geometries: Object.freeze(parts.map((p) => p?.geometry ?? null)) });
+  });
+  const index = new Map(shapes.map((s, i) => [s.key, i] as const));
+  const length = (name: string) => THREE.AnimationClip.findByName(animations as THREE.AnimationClip[], name)?.duration ?? 0;
+  return Object.freeze({
+    kind: "k1",
+    // Standing height: the tallest shape at idle (hair differs a little).
+    heightM: Math.max(...baked.map((poses) => figureHeight([...poses[0].values()]))),
+    shapes,
+    slots: Object.freeze(slots),
+    shapeIndex: (preset: string) => index.get(shapeOf(kit, preset)) ?? 0,
+    durations: Object.freeze({ walk: length("walk"), run: length("run") }),
+  });
+}
+
+export function disposeK1Figure(figure: K1CrowdFigure): void {
+  for (const slot of figure.slots) {
+    slot.material.dispose();
+    slot.geometries.forEach((g) => g?.dispose());
   }
 }
 
-function Baker({ kit, onReady }: { kit: K1Kit; onReady: (figure: CrowdFigure) => void }) {
+function Baker({ kit, onReady }: { kit: K1Kit; onReady: (figure: K1CrowdFigure) => void }) {
   const { scene, animations } = useGLTF(`${K1_KIT_DIR}/${kit.glb}`);
   useEffect(() => {
     onReady(createK1Figure(scene, animations, kit));
@@ -60,7 +102,7 @@ class BakeBoundary extends Component<{ children: ReactNode }, { failed: boolean 
   }
 }
 
-export function K1CrowdFigure({ onReady }: { onReady: (figure: CrowdFigure) => void }) {
+export function K1CrowdFigureLoader({ onReady }: { onReady: (figure: K1CrowdFigure) => void }) {
   const { kit } = useK1Kit();
   if (!kit) return null;
   return (
