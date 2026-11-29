@@ -23,6 +23,7 @@
   "GET /merchants/:merchantId/knowledge",
   "GET /merchants/:merchantId/passport",
   "GET /merchants/:merchantId/products",
+  "GET /meta/repo",
   "GET /orders",
   "GET /orders/:id",
   "GET /placements",

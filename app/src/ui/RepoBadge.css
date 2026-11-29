@@ -1,0 +1,103 @@
+/*
+ * Open-source badge. Desktop: bottom-right corner, lifted above the whole door pad (turn buttons, Run, Enter) when it shows.
+ * Phones (<= 900px, the same breakpoint as the side column and the name chip) and touch screens: two icon-only chips in the top
+ * right, under the Seals pill (top 56px) and above the name chip (top 120px), clear of the touch pad, Menu and Run.
+ * It sets no stacking order, so the menu's panels (later in the DOM) draw over it.
+ */
+.repo-badge {
+  display: inline-flex;
+  align-items: stretch;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.repo-badge--corner {
+  position: fixed;
+  right: max(16px, env(safe-area-inset-right));
+  bottom: max(12px, env(safe-area-inset-bottom));
+}
+
+/* At a door the fine-pointer pad shows both right-hand rows (turn buttons over Run/Enter):
+   48px + 6px + 48px above its 16px inset, so the badge sits 8px above that. */
+.repo-badge--corner.is-lifted {
+  bottom: calc(max(16px, env(safe-area-inset-bottom)) + 110px);
+}
+
+.repo-badge__link,
+.repo-badge__star {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 0 12px;
+  border-radius: 999px;
+  color: var(--ink);
+  background: rgba(255, 255, 255, 0.9);
+  box-shadow: 0 2px 10px rgba(43, 33, 24, 0.16);
+  backdrop-filter: blur(6px);
+  text-decoration: none;
+  transition: background-color 0.15s ease;
+}
+
+.repo-badge__star {
+  background: #fffdf8;
+  color: var(--plum);
+}
+
+.repo-badge__link:hover,
+.repo-badge__star:hover {
+  background: #fff;
+}
+
+.repo-badge__link:focus-visible,
+.repo-badge__star:focus-visible {
+  outline: 2px solid var(--plum);
+  outline-offset: 2px;
+}
+
+.repo-badge__count {
+  padding-left: 6px;
+  border-left: 1px solid rgba(91, 58, 94, 0.3);
+  font-variant-numeric: tabular-nums;
+}
+
+.repo-badge--inline {
+  margin-top: 14px;
+  justify-content: center;
+  width: 100%;
+}
+
+.repo-badge--inline .repo-badge__link,
+.repo-badge--inline .repo-badge__star {
+  background: #f3ede2;
+  box-shadow: none;
+}
+
+@media (max-width: 900px), (pointer: coarse) {
+  .repo-badge--corner,
+  .repo-badge--corner.is-lifted {
+    top: calc(env(safe-area-inset-top, 0px) + 56px);
+    bottom: auto;
+  }
+  .repo-badge--corner .repo-badge__link,
+  .repo-badge--corner .repo-badge__star {
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0 10px;
+    justify-content: center;
+  }
+  .repo-badge--corner .repo-badge__text {
+    display: none;
+  }
+  .repo-badge--corner .repo-badge__count {
+    padding-left: 4px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .repo-badge__link,
+  .repo-badge__star {
+    transition: none;
+  }
+}
