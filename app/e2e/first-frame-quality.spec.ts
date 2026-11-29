@@ -2,6 +2,8 @@ import { test, expect, type Page } from "@playwright/test";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { PNG } from "pngjs";
 import { a01Score, downsample2x, medianFps, type Rgba } from "../src/quality/a01Score.ts";
+import { boxBlur, clarityFailures, clarityMetrics, contrastNormalized, type ClarityBaseline } from "../src/quality/clarityMetrics.ts";
+import { TEXTURE_ANISOTROPY, type AnisotropyStats } from "../src/render/textureAnisotropy.ts";
 
 /**
  * The first untouched frame rule (AGENTS.md): a fresh player enters through the normal game
@@ -20,6 +22,17 @@ import { a01Score, downsample2x, medianFps, type Rgba } from "../src/quality/a01
  * (`gl`, PW_GL=metal): another GL mode (the default SwiftShader run draws the software "low" tier)
  * still records its evidence but skips the gate, and WebGPU skips when the browser has no adapter.
  * Evidence is written per backend: first-frame-<backend>.png and first-frame-score-<backend>.json.
+ *
+ * Clarity gate (app/src/quality/clarityMetrics.ts): the same frame, at full resolution, must keep
+ * each region's Laplacian variance and Tenengrad above its floor (baselines `clarity`, minus the
+ * margin) and its mean luma inside the band. A01 alone rewards haze; this stops a blur from passing.
+ * Negative control: the frame box-blurred by NEGATIVE_BLUR_RADIUS must fail the clarity gate.
+ * NERVIX_FIRST_FRAME_RUNS=3 repeats each backend's test (for recording baselines from 3 runs);
+ * runs after the first write their evidence with a -run<n> suffix.
+ *
+ * Anisotropy probe (clarity A1): the live sampler state of the drawn arrival GLB's image textures
+ * (window.__nervixArrival.anisotropy, DEV only) must all be at the shared level clamped to this
+ * renderer, which on the GPU runs is TEXTURE_ANISOTROPY (16) on both backends.
  */
 const WIDTH = 1672;
 const HEIGHT = 941;
@@ -36,13 +49,27 @@ const BACKENDS = ["webgpu", "webgl"] as const;
 type BackendName = (typeof BACKENDS)[number];
 const FORCED = BACKENDS.find((b) => b === process.env.NERVIX_FIRST_FRAME_RENDERER) ?? null;
 const GL_MODE = process.env.PW_GL ?? "swiftshader";
+const RUNS = Math.max(1, Math.floor(Number(process.env.NERVIX_FIRST_FRAME_RUNS) || 1));
+/** 3x3 box blur: a softening any real filtering or exposure regression would at least match. */
+const NEGATIVE_BLUR_RADIUS = 1;
+/** Repeat runs sign up again: wait out the server's sign-up limiter (burst 5, then 1 per minute). */
+const REPEAT_SIGNUP_WAIT_MS = 61_000;
 
 type BackendBaseline = { score: number; tier: string };
-type Baselines = { gl: string; tolerance: number; backends: Partial<Record<BackendName, BackendBaseline>> };
+type ClarityBackend = Pick<ClarityBaseline, "floors" | "luma">;
+type Baselines = {
+  gl: string;
+  tolerance: number;
+  backends: Partial<Record<BackendName, BackendBaseline>>;
+  clarity?: { margin: number; backends: Partial<Record<BackendName, ClarityBackend>> };
+};
 type Player = { cx: number; cy: number; cz: number };
 
 // Read-only observers; neither changes the scene, camera or avatar.
 const player = (page: Page) => page.evaluate(() => (window as unknown as { __nervixPlayer?: Player }).__nervixPlayer ?? null);
+type AnisotropyProbe = AnisotropyStats & { expected: number; rendererMax: number };
+const anisotropyProbe = (page: Page) =>
+  page.evaluate(() => (window as unknown as { __nervixArrival?: { anisotropy?: AnisotropyProbe } }).__nervixArrival?.anisotropy ?? null);
 const arrivalLoaded = (page: Page) =>
   page.evaluate(() => (window as unknown as { __nervixArrival?: { loaded: boolean } }).__nervixArrival?.loaded ?? false);
 
@@ -99,8 +126,13 @@ const frameTimestamps = (page: Page, windowMs: number) =>
 
 test.use({ viewport: { width: WIDTH, height: HEIGHT }, deviceScaleFactor: 1 });
 
-for (const wanted of FORCED ? [FORCED] : BACKENDS) {
-  test(`first untouched frame on ${wanted} scores at least its A01 baseline`, async ({ page }) => {
+for (const wanted of FORCED ? [FORCED] : BACKENDS) for (let run = 1; run <= RUNS; run++) {
+  const suffix = run === 1 ? "" : `-run${run}`;
+  test(`first untouched frame on ${wanted} scores at least its A01 baseline${RUNS > 1 ? ` (run ${run})` : ""}`, async ({ page }) => {
+    if (run > 1) {
+      test.setTimeout(test.info().timeout + REPEAT_SIGNUP_WAIT_MS);
+      await page.waitForTimeout(REPEAT_SIGNUP_WAIT_MS);
+    }
     await enterAsFreshPlayer(page, wanted);
     await waitFirstSettledFrame(page);
 
@@ -116,9 +148,11 @@ for (const wanted of FORCED ? [FORCED] : BACKENDS) {
     expect([reference.width, reference.height]).toEqual([WIDTH, HEIGHT]);
     const result = a01Score(downsample2x(reference), downsample2x(frame));
     const fps = medianFps(await frameTimestamps(page, FPS_WINDOW_MS));
+    const clarity = clarityMetrics(frame);
+    const anisotropy = await anisotropyProbe(page);
 
     mkdirSync(EVIDENCE, { recursive: true });
-    writeFileSync(new URL(`first-frame-${backend}.png`, EVIDENCE), shot);
+    writeFileSync(new URL(`first-frame-${backend}${suffix}.png`, EVIDENCE), shot);
     const report = {
       generated: new Date().toISOString(),
       gl: GL_MODE,
@@ -132,8 +166,19 @@ for (const wanted of FORCED ? [FORCED] : BACKENDS) {
       medianFps: Number(fps.toFixed(1)),
       fpsWindowMs: FPS_WINDOW_MS,
       method: "0.5 * SSIM(luma, 8x8 windows) + 0.5 * (1 - RGB histogram TV distance, 8 bins/channel)",
+      clarity,
+      clarityNormalized: Object.fromEntries(
+        [["whole", clarity.whole] as const, ...Object.entries(clarity.regions)].map(([name, r]) => [name, contrastNormalized(r)]),
+      ),
+      anisotropy,
+      clarityMethod: "full-resolution Rec. 601 luma: Laplacian variance, Tenengrad (mean squared Sobel), mean luma; regions in clarityMetrics.ts ARRIVAL_REGIONS",
     };
-    writeFileSync(new URL(`first-frame-score-${backend}.json`, EVIDENCE), `${JSON.stringify(report, null, 2)}\n`);
+    writeFileSync(new URL(`first-frame-score-${backend}${suffix}.json`, EVIDENCE), `${JSON.stringify(report, null, 2)}\n`);
+
+    expect(anisotropy, "the DEV arrival probe reports texture anisotropy").not.toBeNull();
+    expect(anisotropy!.textures, "the drawn arrival GLB has image textures").toBeGreaterThan(0);
+    expect([anisotropy!.min, anisotropy!.max], `every arrival texture at the shared level on ${wanted}`).toEqual([anisotropy!.expected, anisotropy!.expected]);
+    if (GL_MODE === "metal") expect(anisotropy!.expected, `${wanted} renderer max ${anisotropy!.rendererMax}`).toBe(TEXTURE_ANISOTROPY);
 
     if (RECORDING) return;
     expect(existsSync(BASELINE), "no app/e2e/baselines/first-frame.json; record one with NERVIX_RECORD_FIRST_FRAME=1").toBe(true);
@@ -146,5 +191,13 @@ for (const wanted of FORCED ? [FORCED] : BACKENDS) {
     expect(result.score, `${wanted} A01 score ${report.score} vs baseline ${baseline.score} - ${baselines.tolerance}`).toBeGreaterThanOrEqual(
       baseline.score - baselines.tolerance,
     );
+
+    const clarityBackend = baselines.clarity?.backends[wanted];
+    expect(clarityBackend, `no clarity.backends.${wanted} in app/e2e/baselines/first-frame.json`).toBeDefined();
+    if (!baselines.clarity || !clarityBackend) return;
+    const gate: ClarityBaseline = { margin: baselines.clarity.margin, ...clarityBackend };
+    expect(clarityFailures(clarity, gate), `${wanted} clarity gate`).toEqual([]);
+    const blurred = clarityFailures(clarityMetrics(boxBlur(frame, NEGATIVE_BLUR_RADIUS)), gate);
+    expect(blurred.length, `negative control: the ${NEGATIVE_BLUR_RADIUS}px-blurred ${wanted} frame must fail the clarity gate`).toBeGreaterThan(0);
   });
 }

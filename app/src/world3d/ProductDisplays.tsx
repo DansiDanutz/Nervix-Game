@@ -16,6 +16,7 @@
  */
 import { Component, Suspense, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useGLTF } from "@react-three/drei";
+import { useSharpTextures } from "../render/useTextureAnisotropy";
 import type { ThreeEvent } from "@react-three/fiber";
 import * as THREE from "three";
 import { houseDisplay, type HouseDisplaySource } from "../world/productSlotsHouse";
@@ -86,6 +87,7 @@ function findByOriginalName(scene: THREE.Object3D, name: string): THREE.Object3D
 
 function CategoryInstances({ group, kit }: { readonly group: ProductInstanceGroup; readonly kit: K3Kit }) {
   const { scene } = useGLTF(`${K3_DIR}/${kit.glb}`);
+  useSharpTextures(scene);
   const meshes = useMemo(() => {
     const parts = categoryParts(scene, group.productNode);
     if (!parts.length) console.error(`[ProductDisplays] K3 node ${group.productNode} missing`);

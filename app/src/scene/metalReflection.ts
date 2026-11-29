@@ -4,6 +4,8 @@ import * as THREE from "three";
 import { gradeLinear, polishedMetal, type ColorGrade } from "./materialGrade";
 import { BLENDER_WORLD, rampSegment } from "./skyRamp";
 import { isNodeRenderer, nodeKit } from "../render/nodeKit";
+import { useAnisotropy } from "../render/useTextureAnisotropy";
+import { sharpenTextures } from "../render/textureAnisotropy";
 
 type MaterialGrades = Readonly<Record<string, ColorGrade>>;
 
@@ -103,10 +105,13 @@ function prepared(m: THREE.Material, env: THREE.Texture | null, grade: MaterialG
  * A shadow-casting clone of a GLB scene whose metallic materials reflect a sky/ground gradient
  * (Blender's sky ramp and a sun glint when `sun` is given), whose gilding and brass are polished
  * (materialGrade.ts POLISHED_METALS) and whose named materials get an optional colour grade.
- * The shared GLTF cache is never mutated: affected materials are cloned per instance.
+ * The shared GLTF cache is never mutated: affected materials are cloned per instance. The one
+ * exception is sampler state: every image texture gets the shared anisotropy (textureAnisotropy.ts),
+ * which is idempotent and what every user of the cached texture wants.
  */
 export function useLitClone(scene: THREE.Object3D, sky: string, ground: string, grade?: MaterialGrades, sun?: ReflectionSun) {
   const gl = useThree((s) => s.gl);
+  const anisotropy = useAnisotropy();
   // Built in an effect (not a memo) so StrictMode's mount/unmount/mount never disposes the live map.
   const [reflection, setReflection] = useState<THREE.WebGLRenderTarget | null>(null);
   const [dx, dy, dz] = sun?.direction ?? [0, 0, 0];
@@ -119,6 +124,7 @@ export function useLitClone(scene: THREE.Object3D, sky: string, ground: string, 
 
   return useMemo(() => {
     const clone = scene.clone(true);
+    sharpenTextures(clone, anisotropy);
     const copies = new Map<THREE.Material, THREE.Material>();
     const env = reflection?.texture ?? null;
     clone.traverse((o) => {
@@ -131,5 +137,5 @@ export function useLitClone(scene: THREE.Object3D, sky: string, ground: string, 
         : prepared(mesh.material, env, grade, copies);
     });
     return clone;
-  }, [scene, reflection, grade]);
+  }, [scene, reflection, grade, anisotropy]);
 }
