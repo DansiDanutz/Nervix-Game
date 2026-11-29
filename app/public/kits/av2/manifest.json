@@ -18,7 +18,7 @@
       "glb": "a13_merchant.glb",
       "height_m": 1.8,
       "triangles": 14000,
-      "bytes": 842336,
+      "bytes": 794228,
       "k1_preset": "burgundy",
       "clips": [
         { "name": "idle", "duration_s": 8.3, "loop": true, "speed_mps": 0 },
@@ -34,7 +34,7 @@
       "glb": "a15_traveler.glb",
       "height_m": 1.8,
       "triangles": 13999,
-      "bytes": 863728,
+      "bytes": 815412,
       "k1_preset": "traveller",
       "clips": [
         { "name": "idle", "duration_s": 8.3, "loop": true, "speed_mps": 0 },

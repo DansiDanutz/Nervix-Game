@@ -52,15 +52,17 @@ for (let o = 0; o < period; o += 1 / FPS) {
 }
 console.log("RUN period", period.toFixed(4), "loop err", best.e.toFixed(5), "phase offset", off.o.toFixed(4), "match err", off.e.toFixed(4));
 
+// The Rodin samplers share one time accessor, so every channel is sampled from the original keys
+// first and only then given new accessors: rewriting the shared input in place while looping left
+// every channel after the first sampled past its end (a frozen run).
 function rebake(anim, t0, d) {
   const n = Math.round(d * FPS);
   const times = Float32Array.from({ length: n + 1 }, (_, i) => i / FPS);
-  for (const c of anim.listChannels()) {
-    const s = c.getSampler();
-    const vals = [...times].map((t) => sample(s, t0 + t));
-    s.getInput().setArray(times.slice());
-    s.getOutput().setArray(Float32Array.from(vals.flat()));
-    s.setInterpolation("LINEAR");
+  const baked = anim.listSamplers().map((s) => ({ s, vals: [...times].map((t) => sample(s, t0 + t)).flat() }));
+  const input = doc.createAccessor(`${anim.getName()}_time`).setType("SCALAR").setArray(times).setBuffer(root.listBuffers()[0]);
+  for (const { s, vals } of baked) {
+    const output = doc.createAccessor().setType(s.getOutput().getType()).setArray(Float32Array.from(vals)).setBuffer(root.listBuffers()[0]);
+    s.setInput(input).setOutput(output).setInterpolation("LINEAR");
   }
 }
 rebake(run, off.o, period);

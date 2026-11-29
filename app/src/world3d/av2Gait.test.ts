@@ -23,9 +23,17 @@ const MAX_HIPS_KEY_OFFSET_M = 0.2;
 const STEP_S = 1 / 240;
 const MEASURE_S = 2;
 const GROUND_Y = 0.02;
+/** The manifest speed may differ from the least-slide speed measured on the GLB by this much (m/s). */
+const MAX_STRIDE_ERROR_MPS = 0.1;
+const STRIDE_SCAN_STEP_MPS = 0.025;
+/** Firm contact for the jog, whose foot rolls off late in stance (m). */
+const FIRM_GROUND_Y = 0.005;
 const SOLE_Y = 0.06;
 const MAX_SLIDE_P10 = 0.1;
 const MAX_SLIDE_MEDIAN = 0.15;
+/** Every leg bone of a gait clip turns by at least this much over a cycle (quaternion 1 - |dot|). */
+const MIN_LEG_SWING = 0.01;
+const LEG_BONES = ["LeftUpLeg", "RightUpLeg", "LeftLeg", "RightLeg"];
 const GLB_MAGIC = 0x46546c67;
 const JSON_CHUNK = 0x4e4f534a;
 
@@ -158,6 +166,36 @@ function plantedSlide(gltf: Gltf, hero: Hero, speed: number): number[] {
   return slide.sort((a, b) => a - b);
 }
 
+/**
+ * Planted-foot world speeds (m/s), sorted, for one clip played alone at rate 1 while the figure
+ * moves at `speed`: if `speed` is the clip's stride, a firmly planted foot stays put.
+ */
+function clipSlide(gltf: Gltf, name: string, speed: number, groundY: number): number[] {
+  const root = gltf.scene;
+  const mixer = new THREE.AnimationMixer(root);
+  const clip = THREE.AnimationClip.findByName(gltf.animations, name);
+  const action = mixer.clipAction(clip);
+  action.play();
+  action.setEffectiveTimeScale(0);
+  const feet = soles(root);
+  let prev: { L: { z: number; y: number }; R: { z: number; y: number } } | null = null;
+  const slide: number[] = [];
+  for (let t = 0; t < MEASURE_S; t += STEP_S) {
+    action.time = t % clip.duration;
+    mixer.update(0);
+    root.updateMatrixWorld(true);
+    const now = { L: soleAt(feet.L), R: soleAt(feet.R) };
+    if (prev && t % clip.duration >= STEP_S) {
+      const side = now.L.y < now.R.y ? "L" : "R";
+      if (now[side].y < groundY && prev[side].y < groundY) slide.push(Math.abs(speed + (now[side].z - prev[side].z) / STEP_S));
+    }
+    prev = now;
+  }
+  mixer.stopAllAction();
+  mixer.uncacheRoot(root);
+  return slide.sort((a, b) => a - b);
+}
+
 for (const hero of kit.heroes) {
   const gltf = await loadHero(hero);
 
@@ -182,8 +220,36 @@ for (const hero of kit.heroes) {
   }
 
   for (const gaitClip of ["walk", "run"] as const) {
-    const speed = hero.clips.find((c) => c.name === gaitClip)?.speedMps ?? 0;
-    test(`${hero.id} ${gaitClip} at its manifest speed (${speed} m/s): the planted foot does not slide`, () => {
+    test(`${hero.id} ${gaitClip}: every leg bone swings over the cycle (the clip is not frozen)`, () => {
+      const clip = THREE.AnimationClip.findByName(gltf.animations, gaitClip);
+      for (const bone of LEG_BONES) {
+        const track = clip.tracks.find((t) => t.name === `${bone}.quaternion`);
+        assert.ok(track, `${gaitClip} has a ${bone} rotation track`);
+        const v = track.values;
+        let swing = 0;
+        for (let i = 4; i < v.length; i += 4) swing = Math.max(swing, 1 - Math.abs(v[0] * v[i] + v[1] * v[i + 1] + v[2] * v[i + 2] + v[3] * v[i + 3]));
+        assert.ok(swing > MIN_LEG_SWING, `${gaitClip} ${bone} swings ${swing.toFixed(4)}`);
+      }
+    });
+  }
+
+  const walkSpeed = hero.clips.find((c) => c.name === "walk")?.speedMps ?? 0;
+  const runSpeed = hero.clips.find((c) => c.name === "run")?.speedMps ?? 0;
+  for (const [name, speed] of [["walk", walkSpeed], ["run", runSpeed]] as const) {
+    test(`${hero.id} ${name}: the manifest speed (${speed} m/s) is the stride measured on the GLB (±${MAX_STRIDE_ERROR_MPS} m/s)`, () => {
+      // The ground speed at which the firmly planted foot slides least, played alone at rate 1.
+      let best = { speed: 0, median: Infinity };
+      for (let v = speed * 0.6; v <= speed * 1.4; v += STRIDE_SCAN_STEP_MPS) {
+        const median = quantile(clipSlide(gltf, name, v, FIRM_GROUND_Y), 0.5);
+        if (median < best.median) best = { speed: v, median };
+      }
+      assert.ok(Math.abs(best.speed - speed) <= MAX_STRIDE_ERROR_MPS, `least slide at ${best.speed.toFixed(3)} m/s (median ${best.median.toFixed(3)} m/s)`);
+    });
+  }
+
+  // The manifest walk speed plays walk alone through the gait mixer (heroGait).
+  for (const [label, speed] of [["walk at its manifest speed", walkSpeed]] as const) {
+    test(`${hero.id} ${label} (${speed.toFixed(2)} m/s): the planted foot does not slide`, () => {
       const slide = plantedSlide(gltf, hero, speed);
       assert.ok(slide.length > 50, `a foot is planted for long enough to measure (${slide.length} samples)`);
       const p10 = quantile(slide, 0.1);

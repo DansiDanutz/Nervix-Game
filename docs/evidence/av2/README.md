@@ -8,12 +8,23 @@ Pipeline: `scripts/av2/README.md`. Credits: `ASSET_CREDITS.md`.
 
 | Hero | Source (Rodin rigged GLB) | Shipped (`app/public/kits/av2/`) |
 |---|---|---|
-| A13 merchant | 12,339,700 B, 38,839 tris (+80-tri stray Icosphere), 2048 PNG | 842,336 B, 14,000 tris, 1024 WebP, quantized |
-| A15 traveler | 13,649,808 B, 37,696 tris, 2048 PNG | 863,728 B, 13,999 tris, 1024 WebP, quantized |
+| A13 merchant | 12,339,700 B, 38,839 tris (+80-tri stray Icosphere), 2048 PNG | 794,228 B, 14,000 tris, 1024 WebP, quantized |
+| A15 traveler | 13,649,808 B, 37,696 tris, 2048 PNG | 815,412 B, 13,999 tris, 1024 WebP, quantized |
 
 52-bone skeleton and 4-influence skin weights kept; actions renamed idle / idle_happy / walk / run.
 Root travel stripped (clips play in place); measured clip speeds: A13 walk 1.778 m/s, jog 1.990 m/s;
 A15 walk 1.652 m/s, jog 1.849 m/s. The jog was trimmed to one 0.833 s cycle in step with the walk.
+
+Checked on the shipped GLBs by `app/src/world3d/av2Gait.test.ts`: every manifest clip is present once at
+its stated length, every clip's Hips x/z stays within 5 cm (mean) of the rest pose, every leg bone swings
+in walk and run, each manifest speed is within 0.1 m/s of the speed at which the planted foot slides
+least, and walk at its manifest speed slides under 0.1 m/s (p10) / 0.15 m/s (median).
+
+Review fixes (after the first build): the trimmed jog kept the ~1.6 m Hips travel it had at the cut
+point, so the body was drawn that far from the player while running; and `rebake()` rewrote the
+samplers' shared time accessor in place, so every run channel after the Hips translation was sampled
+past its end and the run legs were frozen. Both fixed in `scripts/av2/finish.mjs`; the GLBs were
+regenerated (A13 842,336 B to 794,228 B, A15 863,728 B to 815,412 B).
 
 ## FPS and draw calls, 100 bots (crowd.spec, PW_GL=metal, Mac Studio)
 
