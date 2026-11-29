@@ -43,14 +43,17 @@ export interface ViewRig {
 }
 
 /**
- * Pedestrian third-person framing. Exterior: eye level ~2 m, level gaze, camera
+ * Pedestrian third-person framing for the 1.8 m figure. Exterior: eye level ~2 m, level gaze, camera
  * behind the player and shifted 1.3 m to screen-right so the avatar sits in the
  * lower-left of the frame and what the player faces (the fountain on arrival)
  * stays in the horizontal centre.
  */
 export const VIEW: Readonly<Record<"exterior" | "interior", Readonly<ViewRig>>> = Object.freeze({
   exterior: Object.freeze({ distance: 3.0, pitch: 0.12, eye: 1.62, shoulder: 1.3, lookAhead: 6, lookDrop: 0.1 }),
-  interior: Object.freeze({ distance: 2.6, pitch: 0.05, eye: 1.6, shoulder: 0.5, lookAhead: 6, lookDrop: 0.1 }),
+  // Indoors the boom is raised and pulled back for the 1.8 m figure (head 0.6 m under the eye), so
+  // it stays in the lower left at about a third of the frame and the shelves and the middle of the
+  // room stay in view (cameraRig.test.ts). Walls still pull it in (pulledInCamera).
+  interior: Object.freeze({ distance: 3.6, pitch: 0.05, eye: 2.4, shoulder: 0.65, lookAhead: 6, lookDrop: 0.1 }),
 });
 
 export interface Vec3 {

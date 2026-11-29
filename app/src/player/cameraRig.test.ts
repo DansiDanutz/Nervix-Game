@@ -123,6 +123,29 @@ test("arrival frame: fountain in the horizontal centre, avatar in the left third
   assert.ok(share <= AVATAR_MAX_FRAME_HEIGHT, `avatar fills ${share.toFixed(3)} of the frame height`);
 });
 
+/** Indoors the 1.8 m figure fills at most this share of the frame height (review AV1: it filled ~70%). */
+const INTERIOR_MAX_FRAME_HEIGHT = 0.35;
+
+test("interior frame: the 1.8 m figure fills at most 35% of the frame, below the centre and off it to the left", () => {
+  // Mid-room in the 12 x 9 house room (interiorLayout ROOM_FRAME), facing the back wall (-z).
+  const at = { x: 0, z: 2 };
+  const look = { yaw: 0, pitch: VIEW.interior.pitch };
+  const { camera, target } = thirdPersonFrame(at, look, VIEW.interior);
+  const corners: Vec3[] = [];
+  for (const dx of [-AVATAR.radius, AVATAR.radius]) for (const dz of [-AVATAR.radius, AVATAR.radius]) for (const y of [0, AVATAR.height]) {
+    corners.push({ x: at.x + dx, y, z: at.z + dz });
+  }
+  const pts = corners.map((c) => project(c, camera, target));
+  assert.ok(pts.every((p) => p.depth > 0), "avatar in front of the camera");
+  const maxY = Math.max(...pts.map((p) => p.y));
+  const minY = Math.max(-1, Math.min(...pts.map((p) => p.y)));
+  const share = (maxY - minY) / 2;
+  assert.ok(share <= INTERIOR_MAX_FRAME_HEIGHT, `avatar fills ${share.toFixed(3)} of the frame height indoors`);
+  assert.ok(maxY < 0, `head ${maxY.toFixed(2)} stays below the centre of the view`);
+  assert.ok(Math.max(...pts.map((p) => p.x)) < 0, "the room's centre stays clear: the figure is left of it");
+  assert.ok(camera.y < 4.2 - 0.5, `camera ${camera.y} well under the 4.2 m ceiling`);
+});
+
 /* CT5: camera pull-in against walls. The scene casts boomRay() and passes the hit distance. */
 const AT = { x: 4, z: -2 };
 const LOOK = { yaw: 0.7, pitch: VIEW.exterior.pitch };
