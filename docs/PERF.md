@@ -107,26 +107,30 @@ Level of detail, decided every frame from the camera position, nearest first:
 
 | Tier | Who | Draw calls | Shadows |
 |---|---|---|---|
-| Full detail, near | the full-detail players within 8 m, at most 8 | one instanced mesh per K1 material slot the baked figure uses (7; the 6-part pawn until the kit loads) | yes (the only crowd shadow casters) |
-| Full detail, mid | the rest of the 30 nearest within 25 m | the same 7 part meshes | no |
+| Full detail, near | the full-detail players within 8 m, at most 8 | one skinned K1 figure each (`SkinnedAvatar`, the player's own preset, animated by the locomotion blend): at most 8 calls each, one per material (the 6-part instanced pawn until the kit loads) | yes (the only crowd shadow casters) |
+| Full detail, mid | the rest of the 30 nearest within 25 m | one `BatchedMesh` per K1 material slot (8) holding every preset shape at every crowd pose; each player picks its shape and gait frame per frame (the pawn's 6 instanced parts until the kit loads) | no |
 | Impostor | everyone else (beyond 25 m, or past the 30 cap) | 1 instanced 1.8 m capsule tinted with the tunic colour | no |
 | Labels | full-detail players within 15 m, at most 12 | 1 sprite each (canvas text, one texture per name) | — |
 
 - Thresholds hold a 1 m hysteresis, so a player standing on a boundary does not flicker between tiers.
-- **Crowd draw calls are bounded: at most 15 meshes + 12 labels = 27**, whatever the room size (cap 200),
-  plus 7 shadow-pass calls for the near set (13 + 12 and 6 with the pawn stand-in). The old `RemotePlayers.tsx` drew 8 meshes per player with
+- **Crowd draw calls are bounded**, whatever the room size (cap 200): at most 8 skinned near figures x 8
+  materials = 64, 8 batched mid meshes, 1 impostor mesh and 12 labels (85), plus the near figures' shadow
+  passes (at most 64). With the pawn stand-in: 13 meshes + 12 labels and 6 shadow calls. The old `RemotePlayers.tsx` drew 8 meshes per player with
   their own geometry and materials, all casting shadows: 800 calls (and 600 shadow calls) at 100 players.
-- Geometry and materials are shared: 7 geometries and 7 materials for the whole crowd, plus one label
-  texture per distinct name (unused textures are freed past 64). Per-instance colour comes from the preset.
+- Mid-tier geometry is baked once per kit: 6 preset shapes (the distinct part lists of the 6 presets) x
+  11 poses (idle, 6 walk frames, 4 run frames, `CROWD_POSES` in `world/locomotion.ts`), one indexed
+  geometry per material slot, in 8 batches with 8 materials. Per-instance colour comes from the preset,
+  plus one label texture per distinct name (unused textures are freed past 64).
 - Triangles: a full-detail K1 figure is about 3.15k triangles (the pawn about 1.1k), an impostor about 100.
   30 full + 170 impostors ≈ 112k triangles.
-- AV1 (2026-11-29): the full-detail figure is the K1 kit dressed in the teal preset, posed at idle t=0 and
-  baked once into one static geometry per material slot (`world3d/crowdFigure.ts`, `RemoteCrowdK1.tsx`),
-  at the one 1.8 m figure height. crowd.spec with 100 bots: 60.2 fps desktop, 60.3 fps mobile
-  (30 full / 70 impostor / 12 labels / 8 shadows).
+- AV1 (2026-11-29): every full-detail remote player keeps the shape of its own preset (a burgundy player is
+  a long robe with a bob and a satchel, not the teal knee tunic). Near players are skinned K1 figures with
+  planted feet; mid players step through baked walk and run frames by their own speed (measured between
+  presence samples, `remoteCrowd.ts` `speed`) and phase (`crowdBatch.ts`, `RemoteCrowdK1.tsx`), at the one
+  1.8 m figure height. The first AV1 cut (one teal shape posed at idle t=0 for everyone, gliding) is gone.
 - Crowd meshes ignore raycasts, so doors and props behind players stay clickable.
 
-Not covered here: skinned animation for the nearest players is C7 (it replaces the near tier); bandwidth
+Not covered here: bandwidth
 headroom (interest management, quantised positions) is still the open C4 note above.
 
 To re-measure: `PW_GL=metal ... pnpm exec playwright test e2e/crowd.spec.ts`.
@@ -144,15 +148,19 @@ renders several passes, read it as a lower bound.
   K1 manifest is fetched and parsed once for all avatars (`world3d/k1Dress.ts`, cached promise; a failure is
   retried by the next avatar). `scene/Pedestrians.tsx` still keeps its own copy until the fidelity lane
   imports `useK1Kit`/`dressK1` from there.
-- Foot slide: the K1 walk is authored at 1.4 m/s and CT1 walks at 4.2 m/s, so walk plays at 3x;
-  `WALK_MAX_PLAYBACK_RATE` is 3.2, so walk is unclamped at walking speed (run, 7.14 / 3.6 = 1.98, is unclamped
-  under its own 2x cap). Walk and run are posed from one shared normalised gait phase while blended
-  (`gaitCycleRate`), so the legs stay in step between 4.2 and 7.14 m/s. A 3x walk reads brisk; re-authoring
-  the K1 walk near 4.2 m/s would let the walk cap come back down.
-- Draw calls: one per visible part mesh per avatar (body, garment, hair, 0–2 accessories, so 3–5) plus their
-  shadow passes. Recoloured materials are cloned per avatar and disposed on unmount.
-- Proposed cap: the local player plus the 8 nearest remote players skinned (inside the C6 near/shadow tier,
-  8 m), the rest stay on the C6 instanced parts and impostors. That is at most 45 extra calls.
+- Foot slide: the K1 walk (22 frames, 1.4 m/s) and run (18 frames, 3.6 m/s) are authored with two-bone IK so
+  a planted foot moves backward at exactly the clip's `speed_mps` (`blender/scripts/k1_anim.py` `_gait`); the
+  old sinusoidal legs kept a grounded foot moving (planted-foot speed p10 0.26 m/s at 1.4 m/s, 0.69 at 4.2).
+  Walk plays alone up to 1.82 m/s (cap 1.3x), blends into run up to 3.6 m/s, and run carries CT1 walking
+  (4.2 m/s, 1.17x: a jog) and running (7.14 m/s, 1.98x). `app/src/world3d/k1Gait.test.ts` measures the
+  planted foot on the shipped GLB through the locomotion blend: p10 under 0.1 m/s at 1.4, 4.2 and 7.14 m/s.
+- Skeletons: `dressK1` rebinds every primitive of a copy to one skeleton and merges the shown primitives into
+  one skinned mesh per material (`world3d/skinnedMerge.ts`): one bone palette and at most 8 calls per figure
+  (the plaza had 132 skeletons for 6 figures before).
+- Draw calls: one per material the preset shows (at most 8) plus their shadow passes. Recoloured materials and
+  merged geometries are created per avatar and disposed on unmount (`DressedK1.dispose`).
+- Mounted cap: the local player plus the 8 nearest remote players skinned (the C6 near/shadow tier, 8 m);
+  the rest stay batched and impostors (at most 64 extra calls).
 - To measure after mounting: read `__nervixCrowd.calls` with and without the skinned near tier.
 
 ### Fixture walkers and merchant NPCs (C8) — budget, mounted, not measured separately, 2026-11-28
@@ -172,3 +180,24 @@ renders several passes, read it as a lower bound.
   (`InteriorMerchantNpc`, one NPC).
 - To measure after mounting: `__nervixCrowd.calls` and `renderer.info.render.calls` with and without
   `<MerchantNpcs>`, with the walkers running.
+
+### WebGPU Ultra reflections (SSR) on the fountain pool, 2026-11-29
+
+On Ultra (the only tier with SSR), the fountain basin rendered black. The avatar-look spec now
+checks it: it measures the mean luma of the fountain's screen region and its share of near-black
+pixels in the walker capture.
+
+| Run (Ultra unless named) | Fountain luma | Dark share |
+|---|---|---|
+| SSR on, composited over the frame by its alpha (before) | 7.8 to 9.2 | most of the region |
+| High tier (no SSR) | 108 | 0 |
+| Ultra with SSR computed but not blended | 114 | 0 |
+| Composited, misses gated by luminance | 33 | 0.48 |
+| Same, also masked by the full-resolution pool metalness | 60 | 0.37 |
+| **Added (colour × alpha × pool mask), shipped** | **156** | **0** |
+
+Cause: SSRNode's half-resolution alpha is blurred well past the pixels its rays hit, and its colour
+there is black. These are the rays under the transparent pool, which writes no depth of its own,
+and the misses. `blendColor` composited that black over the lit water. The reflection is now added
+inside the opt-in mask (`postPipeline.ts`, `blendReflections`), so it can only brighten the water.
+The spec's limits are mean luma ≥ 45 and a dark share ≤ 0.2.

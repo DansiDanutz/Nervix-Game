@@ -1,4 +1,5 @@
-import { test, expect, type Browser, type Page } from "@playwright/test";
+import { test, expect, type Browser, type BrowserContext, type Page } from "@playwright/test";
+import { PNG } from "pngjs";
 import { dragLook, layout, placeOf, player, signInAs, walkTo, walkToTestBuilderDoor } from "./helpers/walk";
 
 /**
@@ -6,10 +7,13 @@ import { dragLook, layout, placeOf, player, signInAs, walkTo, walkToTestBuilderD
  * all draw the K1 figure at one 1.8 m scale:
  * - a freshly signed-up player renders the SKINNED K1 avatar, never the fallback pawn, with no
  *   "[avatar] skinned avatar disabled" warning (the StrictMode mixer crash), plays idle standing
- *   and walk while walking;
+ *   and, at CT1's 4.2 m/s walking speed, the run clip (a jog whose stride covers the ground;
+ *   the walk clip carries pedestrians up to 1.8 m/s);
  * - the pedestrians and the merchant NPC are skinned K1 figures, and the NPC talks when the player
  *   is near;
- * - remote players draw the instanced K1 crowd figure.
+ * - remote players: near ones are skinned K1 figures in their own preset (a burgundy player wears
+ *   the long robe), mid ones the batched K1 figure baked per preset shape.
+ * - the plaza fountain is not drawn black under the figures (the walker screenshot is checked).
  *
  * Reads the DEV hooks window.__nervixAvatar (SkinnedAvatar, local player), window.__nervixScene
  * (SceneView) and window.__nervixCrowd (RemoteCrowd). Screenshots: docs/evidence/av1/after-*.png.
@@ -88,7 +92,63 @@ async function enterAsFreshPlayer(page: Page) {
 const isGpu = (page: Page) =>
   page.evaluate(() => (window as unknown as { __nervixQuality?: { gpu?: unknown; tier?: string } }).__nervixQuality ?? null);
 
-test("a fresh player renders the skinned K1 avatar: idle standing, walk while walking", async ({ page }) => {
+/** The fountain (manifest runtime_layout.plaza.fountain: centre 0,0, radius 4.1) on screen. */
+const FOUNTAIN = { x: 0, z: 0, radius: 4.1, y: 0.6 };
+/** A broken frame (the SSR black blob) reads near 0; the lit stone and water read far above. */
+const FOUNTAIN_MIN_LUMA = 45;
+const FOUNTAIN_MAX_DARK_SHARE = 0.2;
+/** Below this luma (0-255) a pixel counts as black. */
+const DARK_LUMA = 12;
+
+/** The fountain's projected pixel box in the canvas (normalised 0..1), from the live camera. */
+const fountainBox = (page: Page) =>
+  page.evaluate((f) => {
+    type M = { elements: number[] };
+    const hook = (window as unknown as { __nervixScene?: { camera: { matrixWorldInverse: M; projectionMatrix: M } } }).__nervixScene;
+    if (!hook) return null;
+    const apply = (m: number[], v: number[]) => [0, 1, 2, 3].map((r) => m[r] * v[0] + m[4 + r] * v[1] + m[8 + r] * v[2] + m[12 + r] * v[3]);
+    const pts: { x: number; y: number }[] = [];
+    for (let i = 0; i < 16; i++) {
+      const a = (i / 16) * Math.PI * 2;
+      const view = apply(hook.camera.matrixWorldInverse.elements, [f.x + f.radius * Math.cos(a), f.y, f.z + f.radius * Math.sin(a), 1]);
+      const clip = apply(hook.camera.projectionMatrix.elements, view);
+      if (clip[3] <= 0) return null;
+      pts.push({ x: (clip[0] / clip[3] + 1) / 2, y: (1 - clip[1] / clip[3]) / 2 });
+    }
+    const xs = pts.map((p) => p.x);
+    const ys = pts.map((p) => p.y);
+    return { x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys) };
+  }, FOUNTAIN);
+
+/**
+ * Mean luma of the inner half of the fountain's screen box (canvas pixels only, no HTML overlays),
+ * the share of near-black pixels in it, and the whole canvas's mean for reference.
+ */
+async function fountainLuma(page: Page) {
+  const box = await fountainBox(page);
+  expect(box, "the fountain is in front of the camera").not.toBeNull();
+  const canvas = page.locator("canvas").first();
+  const png = PNG.sync.read(await canvas.screenshot());
+  const luma = (i: number) => 0.2126 * png.data[i] + 0.7152 * png.data[i + 1] + 0.0722 * png.data[i + 2];
+  const clamp = (v: number, max: number) => Math.min(max, Math.max(0, Math.round(v)));
+  const { x0, x1, y0, y1 } = box!;
+  const [ix0, ix1] = [x0 + (x1 - x0) / 4, x1 - (x1 - x0) / 4].map((v) => clamp(v * png.width, png.width - 1));
+  const [iy0, iy1] = [y0 + (y1 - y0) / 4, y1 - (y1 - y0) / 4].map((v) => clamp(v * png.height, png.height - 1));
+  let sum = 0;
+  let dark = 0;
+  let n = 0;
+  for (let y = iy0; y <= iy1; y++) for (let x = ix0; x <= ix1; x++) {
+    const l = luma((y * png.width + x) * 4);
+    sum += l;
+    if (l < DARK_LUMA) dark += 1;
+    n += 1;
+  }
+  let all = 0;
+  for (let i = 0; i < png.data.length; i += 4) all += luma(i);
+  return { fountain: n ? sum / n : 0, dark: n ? dark / n : 1, frame: all / (png.data.length / 4), pixels: n };
+}
+
+test("a fresh player renders the skinned K1 avatar: idle standing, a planted-foot gait while walking", async ({ page }) => {
   const warnings = watchWarnings(page);
   await enterAsFreshPlayer(page);
   await expect.poll(async () => (await avatar(page))?.look ?? null, { timeout: 60_000, message: "the local avatar never became skinned" }).toBe("skinned");
@@ -120,7 +180,8 @@ test("a fresh player renders the skinned K1 avatar: idle standing, walk while wa
   await dragLook(page, 2);
   await page.keyboard.down("w");
   try {
-    await expect.poll(async () => (await avatar(page))?.clip, { timeout: 5_000, message: "walking never played the walk clip" }).toBe("walk");
+    // 4.2 m/s is a jog: the run clip at 1.17x, whose stride matches the ground (k1Gait.test.ts).
+    await expect.poll(async () => (await avatar(page))?.clip, { timeout: 5_000, message: "walking never played the gait clip" }).toBe("run");
     await page.screenshot({ path: `${EVIDENCE}/after-player-walk.png` });
   } finally {
     await page.keyboard.up("w");
@@ -145,6 +206,10 @@ test("plaza pedestrians are skinned K1 figures at 1.8 m (GPU tier)", async ({ pa
   await dragLook(page, 0, 120);
   await page.waitForTimeout(800);
   await page.screenshot({ path: `${EVIDENCE}/after-walker-plaza.png` });
+  const luma = await fountainLuma(page);
+  console.log(`[avatar-look] fountain luma ${JSON.stringify(luma)} quality ${JSON.stringify(quality)}`);
+  expect(luma.fountain, `fountain mean luma ${luma.fountain.toFixed(1)} (frame ${luma.frame.toFixed(1)})`).toBeGreaterThan(FOUNTAIN_MIN_LUMA);
+  expect(luma.dark, `share of near-black fountain pixels`).toBeLessThan(FOUNTAIN_MAX_DARK_SHARE);
   expect(warnings.filter((w) => DISABLED.test(w))).toEqual([]);
 });
 
@@ -199,9 +264,54 @@ async function startBots(browser: Browser, count: number) {
   return ctx;
 }
 
-test("remote players draw the instanced K1 crowd figure at 1.8 m", async ({ page, browser }) => {
+/** A signed-in fixture player (sess_fixture_dangg: saved preset burgundy) standing near the street spawn. */
+async function startPlayerBot(browser: Browser, session: string, x: number, z: number): Promise<BrowserContext> {
+  const ctx = await browser.newContext();
+  await ctx.addCookies([{ name: "nervix_session", value: session, domain: "127.0.0.1", path: "/" }]);
+  const page = await ctx.newPage();
+  await page.goto("/slice/manifest.json");
+  await page.evaluate(({ x, z }) => {
+    const ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/presence`);
+    let seq = 0;
+    ws.onopen = () => {
+      ws.send(JSON.stringify({ type: "join", district: "central-plaza", place: "plaza" }));
+      setInterval(() => {
+        seq += 1;
+        if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: "move", x, z, yaw: -Math.PI / 2, seq, place: "plaza" }));
+      }, 200);
+    };
+    (window as unknown as { __bot?: WebSocket }).__bot = ws;
+  }, { x, z });
+  return ctx;
+}
+
+type NearView = { name: string; preset: string | null; robe: boolean | null; tunic: boolean | null; skinned: boolean };
+
+/** The skinned near crowd figures: preset, and whether the long robe and knee tunic part nodes show. */
+const nearCrowd = (page: Page) =>
+  page.evaluate(() => {
+    type O = { name: string; visible: boolean; isSkinnedMesh?: boolean; children: O[]; traverse(f: (o: O) => void): void; getObjectByName(n: string): O | undefined };
+    const hook = (window as unknown as { __nervixScene?: { scene: O } }).__nervixScene;
+    const crowd = hook?.scene.getObjectByName("remote_crowd");
+    if (!crowd) return null;
+    const out: NearView[] = [];
+    for (const g of crowd.children.filter((c) => c.name.startsWith("crowd_near_"))) {
+      let preset: string | null = null;
+      let skinned = false;
+      g.traverse((o) => {
+        if (o.name.startsWith("skinned_avatar_")) preset = o.name.slice("skinned_avatar_".length);
+        if (o.isSkinnedMesh && o.visible) skinned = true;
+      });
+      out.push({ name: g.name, preset, skinned, robe: g.getObjectByName("k1_robe_long")?.visible ?? null, tunic: g.getObjectByName("k1_tunic_knee")?.visible ?? null });
+    }
+    return out;
+  }) as Promise<NearView[] | null>;
+
+test("remote players: near ones skinned in their own preset (burgundy in the long robe), mid ones the batched K1 figure", async ({ page, browser }) => {
   const warnings = watchWarnings(page);
   const bots = await startBots(browser, 8);
+  // 4 m in front of the visitor's street spawn (19, 0.6): inside the 8 m skinned near tier.
+  const burgundy = await startPlayerBot(browser, "sess_fixture_dangg", 15, -0.6);
   try {
     await signInAs(page, "sess_fixture_visitor");
     await expect.poll(async () => (await page.evaluate(() => (window as unknown as { __nervixCrowd?: { full: number } }).__nervixCrowd?.full ?? 0)), { timeout: 30_000 })
@@ -216,10 +326,31 @@ test("remote players draw the instanced K1 crowd figure at 1.8 m", async ({ page
     const look = await crowdFigure();
     expect(look, "crowd figure readout").toMatchObject({ kind: "k1" });
     expect(Math.abs((look as { heightM: number }).heightM - K1_HEIGHT_M)).toBeLessThan(0.25);
+    const shapes = (look as unknown as { shapes: { parts: string[]; presets: string[] }[] }).shapes;
+    const robed = shapes.find((s) => s.presets.includes("burgundy"));
+    expect(robed?.parts, "the batched burgundy shape is the long robe").toContain("robe_long");
+    expect(robed?.parts).not.toContain("tunic_knee");
+
+    // Near players are skinned K1 figures; the burgundy player wears the long robe, not the knee tunic.
+    await expect
+      .poll(async () => (await nearCrowd(page))?.find((n) => n.preset === "burgundy" && n.skinned) ?? null, { timeout: 30_000, message: "no skinned burgundy near player" })
+      .not.toBeNull();
+    const robe = (await nearCrowd(page))!.find((n) => n.preset === "burgundy")!;
+    expect(robe).toMatchObject({ skinned: true, robe: true, tunic: false });
+    const stats = await page.evaluate(() => (window as unknown as { __nervixCrowd?: { skinned: number; shadows: number } }).__nervixCrowd ?? null);
+    expect(stats!.skinned, "every near (shadow-tier) player is skinned").toBe(stats!.shadows);
+    // The mid tier is one batched mesh per material slot.
+    const batched = await page.evaluate(() => {
+      const hook = (window as unknown as { __nervixScene?: { scene: { getObjectByName(n: string): { isBatchedMesh?: boolean } | undefined } } }).__nervixScene;
+      return hook?.scene.getObjectByName("crowd_mid_legs")?.isBatchedMesh ?? false;
+    });
+    expect(batched).toBe(true);
     await page.waitForTimeout(800);
     await page.screenshot({ path: `${EVIDENCE}/after-crowd.png` });
     expect(warnings.filter((w) => /\[crowd\] K1 crowd figure disabled/.test(w))).toEqual([]);
+    expect(warnings.filter((w) => DISABLED.test(w))).toEqual([]);
   } finally {
+    await burgundy.close();
     await bots.close();
   }
 });
