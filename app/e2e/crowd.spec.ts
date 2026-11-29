@@ -30,8 +30,9 @@ const CAPS = { full: 30, labels: 12, shadows: 8 };
  * 2026-11-29 on the plaza with 100 bots. On the WebGL backend every crowd mesh is drawn in two main
  * passes (the scene pass and the GTAO normal pass of scene/ArrivalAmbientOcclusion.tsx). WebGPU (the
  * default on hardware GPUs) draws the scene once, but each near skinned K1 mesh twice (measured per
- * object: 2 draws each, 1 for the batched mid meshes, the impostor, the decals and the labels; the K1
- * glTF materials are double-sided, the likely cause), and it uses one shadow map. So this two-pass bound covers both:
+ * object: 2 draws each, 1 for the batched mid meshes, the impostor, the decals and the labels; cause not
+ * found: it is not the double-sided split, which three 0.187 applies to transparent materials only and the
+ * K1 materials are opaque), and it uses one shadow map. So this two-pass bound covers both:
  *   main   = 2 × (8 near skinned figures × 8 materials + 8 batched mid slot meshes + 1 impostor
  *                 + one contact-shadow decal per full figure) + labels
  *          = 2 × (64 + 8 + 1 + 30) + 12 = 218   (measured: 160-170 on WebGPU desktop and mobile)

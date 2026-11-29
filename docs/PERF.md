@@ -159,8 +159,9 @@ Level of detail, decided every frame from the camera position, nearest first:
   shadow calls per shadow map (see "Crowd draw calls, measured" above, which predates AV1's K1 crowd).
   Measured after merging main into AV1 (2026-11-29, WebGPU Ultra, 100 bots, `e2e/crowd.spec.ts`): 160-170
   crowd main-pass calls and 58-63 crowd shadow calls (8 skinned near figures, about 7.5 meshes each).
-  WebGPU draws each near skinned K1 mesh twice in its one scene pass (per-object count; the K1 glTF
-  materials are double-sided), and everything else once. The spec bounds it at 2 x (64 + 8 + 1 + 30) + 12
+  WebGPU draws each near skinned K1 mesh twice in its one scene pass (per-object count; cause not found:
+  not the double-sided split, which three 0.187 applies to transparent materials only, and the K1
+  materials are opaque), and everything else once. The spec bounds it at 2 x (64 + 8 + 1 + 30) + 12
   = 218 main and 2 x 64 = 128 shadow calls, which also covers WebGL's two passes and two shadow maps.
   The old `RemotePlayers.tsx` drew 8 meshes per player with
   their own geometry and materials, all casting shadows: 800 calls (and 600 shadow calls) at 100 players.
@@ -244,9 +245,9 @@ pixels in the walker capture.
 | Added (colour × alpha × pool mask), AV1's fix before the merge | 156 | 0 |
 | **Added (colour only, main's PR #24 fix), shipped after merging main** | **129.9** | **0** |
 
-Cause: SSRNode's half-resolution alpha is blurred well past the pixels its rays hit, and its colour
-there is black. These are the rays under the transparent pool, which writes no depth of its own,
-and the misses. `blendColor` composited that black over the lit water. Main fixed the same pool
+Cause, before the merge: SSRNode's half-resolution alpha is blurred well past the pixels its rays hit, and its colour
+there is black. These were the rays under the transparent pool, which then wrote no depth of its
+own, and the misses. `blendColor` composited that black over the lit water. Main fixed the same pool
 independently (PR #24, `2a768cd`): three 0.187's SSRNode alpha is the hit distance in metres, not an
 opacity, so the reflection's already weighted colour is added (`postPipeline.ts`,
 `ssrComposite.test.ts`) and the pool writes depth so SSR traces from the water surface. Merging main

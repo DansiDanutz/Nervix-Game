@@ -221,5 +221,3 @@ test("a player backed against a wall gets a camera on the near side of it", () =
   assert.ok(boom < ray.length, "pulled in");
   assert.ok(camera.z < wall.minZ, `camera z ${camera.z} stays in front of the wall`);
 });
-
-

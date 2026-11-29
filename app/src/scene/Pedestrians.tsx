@@ -8,6 +8,7 @@ import type { K1Kit } from "../world/locomotionKit";
 import { K1_KIT_DIR, dressK1, useK1Kit } from "../world3d/k1Dress";
 import type { PlazaLayout } from "./slice";
 import { ContactShadow } from "./ContactShadow";
+import { FIGURE_HEIGHT_M } from "../player/avatarShape";
 
 /**
  * Animated ambient pedestrians on the arrival square (People gap, A01 / A13-A15): K1 rigged kit
@@ -16,8 +17,6 @@ import { ContactShadow } from "./ContactShadow";
  * software rasteriser already sits near its frame-rate floor.
  */
 const CROSSFADE_S = 0.3;
-/** K1 figure height (kit manifest height_m). */
-const FIGURE_HEIGHT_M = 1.8;
 
 function Walker({ plan, kit }: { plan: WalkerPlan; kit: K1Kit }) {
   const { scene, animations } = useGLTF(`${K1_KIT_DIR}/${kit.glb}`);

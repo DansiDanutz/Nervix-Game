@@ -8,7 +8,6 @@
  * cafe (cameraRig.test.ts, e2e/arrival.spec.ts). Collision (PLAYER_RADIUS) is unchanged.
  */
 
-
 /** Full-size build in metres (head top at 1.63 m), before AVATAR_SCALE. */
 export const AVATAR_BUILD = Object.freeze({
   legRadius: 0.085,
@@ -31,7 +30,6 @@ export const AVATAR_BUILD = Object.freeze({
   eyeX: 0.075,
   eyeRadius: 0.035,
 });
-
 
 /**
  * Every figure in the world stands this tall: the K1 kit's height_m (kits/k1/manifest.json),
