@@ -1,6 +1,7 @@
-"""A01 fountain (fidelity round 1): wide low octagonal basin with plum + gold frieze panels and
-gold crests, short carved pedestal, one wide carved lower bowl, a small upper bowl and finial,
-gold urns on the platform, transparent teal water, falling streams, arcing jets and splash.
+"""A01 fountain: wide low octagonal basin with plum + gold frieze panels and gold crests, the
+Rodin limestone centrepiece (fluted pedestal, scalloped lower bowl, baluster stem, small upper
+bowl, pinecone finial; see arrival_fountain_rodin), gold urns on the platform, transparent teal
+water, falling streams, arcing jets and splash. The water is placed from the fit's landmarks.
 
 Mesh names kept for the runtime contract: fountain_basin (collision radius), fountain_tiers
 (top_y), fountain_water, fountain_falls, fountain_urn_*.
@@ -8,25 +9,30 @@ Mesh names kept for the runtime contract: fountain_basin (collision radius), fou
 
 import math
 
+from arrival_fountain_fit import BASIN_R, POOL_FLOOR, SOURCE, WALL_T, build_fit, landmarks
+from arrival_fountain_rodin import build_rodin_tiers
 from arrival_props import urn_with_flowers
 
 TAU = 2 * math.pi
 OCT = TAU / 16              # 8-sided lathe phase: one flat face looks along +x (toward the camera)
-BASIN_R = 4.0               # octagon circumradius
 APOTHEM = BASIN_R * math.cos(math.pi / 8)
-WALL_T = 0.32
 RIM_TOP = 0.92
 POOL_Z = 0.8
-POOL_FLOOR = 0.42
-PED = [(0.62, 0.42), (0.62, 0.55), (0.5, 0.62), (0.42, 0.8), (0.36, 1.0), (0.44, 1.08), (0.3, 1.16)]
-# r2: squat, wide carved bowl with a rounded bead-moulded lip (judges: "plain turned shapes").
-BOWL = [(0.3, 1.16), (0.8, 1.22), (1.55, 1.35), (2.12, 1.5), (2.34, 1.6), (2.44, 1.7), (2.4, 1.78),
-        (2.3, 1.82), (2.2, 1.78), (1.4, 1.62), (0.0, 1.58)]
-UPPER = [(0.26, 1.6), (0.18, 1.85), (0.28, 1.98), (0.17, 2.1), (0.55, 2.2), (0.92, 2.36), (0.98, 2.46),
-         (0.88, 2.46), (0.0, 2.38)]
-FINIAL = [(0.16, 2.38), (0.2, 2.5), (0.1, 2.62), (0.16, 2.7), (0.05, 2.9), (0.0, 2.98)]
-LOWER_LIP_R, LOWER_LIP_Z = 2.44, 1.78
-UPPER_LIP_R, UPPER_LIP_Z = 0.98, 2.46
+FIT = build_fit()
+MARKS = landmarks(FIT)
+LOWER_LIP_R, LOWER_LIP_Z = MARKS.lower_lip_r, MARKS.lower_lip_z
+UPPER_LIP_R, UPPER_LIP_Z = MARKS.upper_lip_r, MARKS.upper_lip_z
+TOP_Z = MARKS.top_z
+# Water surfaces, in source units of the Rodin mesh (measured with downward raycasts): the lower
+# bowl's rim top is flat from r 0.60 to 0.68 at z -0.251 and its floor drops below -0.29 inside
+# r 0.55, so the surface sits just under the rim and its edge hides under the rim; the upper bowl
+# is shallow (0.47 to 0.49), so its water brims at the lip.
+LOWER_WATER_SRC = (-0.27, 0.62)      # (z, radius)
+UPPER_WATER_SRC = (SOURCE.upper_lip_z + 0.004, 0.26)
+LOWER_WATER_Z, LOWER_WATER_R = FIT.z(LOWER_WATER_SRC[0]), LOWER_WATER_SRC[1] * FIT.r_scale(LOWER_WATER_SRC[0])
+UPPER_WATER_Z, UPPER_WATER_R = FIT.z(UPPER_WATER_SRC[0]), UPPER_WATER_SRC[1] * FIT.r_scale(UPPER_WATER_SRC[0])
+FOAM_LIFT = 0.012                    # splash rings float just above the water they sit on
+CROWN_R = 0.5                        # crown arcs land inside the upper bowl (inner r ~0.59)
 URN_ANGLES = (45.0, 135.0, 225.0, 315.0)
 URN_R = 4.2
 URN_SIZE = 0.38
@@ -45,13 +51,10 @@ def build_fountain(kit, m, platform_top):
               smooth=False, cap=False, phase=OCT)
     kit.annulus("fountain_pool_floor", m["pool_floor"], 0.0, r_in, POOL_FLOOR + 0.01, segs=8)
     _frieze(kit, m)
-    kit.lathe("fountain_tiers", stone, PED + BOWL[1:], o, segs=48, cap=False)
-    kit.lathe("fountain_tiers", stone, UPPER, o, segs=36, cap=False)
-    _carving(kit, m)
-    kit.lathe("fountain_spout", m["gold"], FINIAL, o, segs=20, cap=False)
+    build_rodin_tiers(kit.coll)
     kit.annulus("fountain_water", m["water"], 0.0, r_in + 0.01, POOL_Z, segs=8)
-    kit.annulus("fountain_water", m["water"], 0.0, 2.22, LOWER_LIP_Z - 0.06, segs=48)
-    kit.annulus("fountain_water", m["water"], 0.0, 0.9, UPPER_LIP_Z - 0.05, segs=36)
+    kit.annulus("fountain_water", m["water"], 0.0, LOWER_WATER_R, LOWER_WATER_Z, segs=64)
+    kit.annulus("fountain_water", m["water"], 0.0, UPPER_WATER_R, UPPER_WATER_Z, segs=36)
     _water(kit, m)
     for i, ang in enumerate(URN_ANGLES):
         a = math.radians(ang)
@@ -113,31 +116,6 @@ def _shell(kit, m, base, a):
                 rot=(0, 0, a))
 
 
-def _carving(kit, m):
-    """Gadrooned undersides (convex lobes following each bowl), a fluted pedestal, gold lips."""
-    st = m["fountain_stone"]
-    for k in range(28):
-        a = TAU * (k + 0.5) / 28
-        c, s = math.cos(a), math.sin(a)
-        prof = [(0.72, 1.24), (1.2, 1.29), (1.7, 1.39), (2.1, 1.5), (2.3, 1.6)]
-        kit.tube("fountain_tiers_carving", st, [(r * c, r * s, z - 0.02) for r, z in prof], 0.07, 0.13, sides=6)
-    for k in range(16):
-        a = TAU * (k + 0.5) / 16
-        c, s = math.cos(a), math.sin(a)
-        prof = [(0.22, 2.12), (0.5, 2.2), (0.78, 2.31), (0.95, 2.42)]
-        kit.tube("fountain_tiers_carving", st, [(r * c, r * s, z - 0.015) for r, z in prof], 0.035, 0.07, sides=5)
-    for k in range(12):   # flutes on the pedestal
-        a = TAU * k / 12
-        kit.tube("fountain_tiers_carving", st, [(r * math.cos(a), r * math.sin(a), z)
-                                               for r, z in ((0.6, 0.5), (0.47, 0.75), (0.39, 0.98))], 0.045,
-                 sides=5)
-    for r, z in ((LOWER_LIP_R, LOWER_LIP_Z - 0.08), (UPPER_LIP_R, UPPER_LIP_Z)):
-        kit.lathe("fountain_trim_gold", m["gold"], [(r + 0.02, z - 0.06), (r + 0.02, z + 0.01)], (0, 0, 0),
-                  segs=48, cap=False)
-    kit.lathe("fountain_trim_plum", m["plum"], [(0.0, 1.88), (0.33, 1.88), (0.36, 1.97), (0.33, 2.05),
-                                                (0.0, 2.05)], (0, 0, 0), segs=24)
-
-
 def _stream(lip_r, lip_z, land_z, a, out):
     pts = []
     for k in range(8):
@@ -150,7 +128,7 @@ def _stream(lip_r, lip_z, land_z, a, out):
 def _water(kit, m):
     for k in range(12):   # upper bowl -> lower bowl
         a = TAU * (k + 0.5) / 12
-        kit.tube("fountain_falls", m["water_fall"], _stream(UPPER_LIP_R, UPPER_LIP_Z - 0.01, LOWER_LIP_Z - 0.06, a,
+        kit.tube("fountain_falls", m["water_fall"], _stream(UPPER_LIP_R, UPPER_LIP_Z - 0.01, LOWER_WATER_Z, a,
                                                              0.18), 0.03, 0.018, sides=5)
     # r2: a continuous translucent curtain from the lower lip to the pool (A01 sheets of water),
     # plus a few heavier streams, instead of 18 wire-thin strands.
@@ -161,17 +139,21 @@ def _water(kit, m):
         a = TAU * k / 12
         kit.tube("fountain_falls", m["water_fall"], _stream(LOWER_LIP_R, LOWER_LIP_Z - 0.01, POOL_Z, a, 0.33),
                  0.06, 0.035, sides=6)
-    top = FINIAL[-1][1]
-    kit.tube("fountain_falls", m["water_fall"], [(0, 0, top - 0.05), (0, 0, top + 0.35), (0, 0, top + 0.55)],
+    kit.tube("fountain_falls", m["water_fall"], [(0, 0, TOP_Z - 0.05), (0, 0, TOP_Z + 0.35), (0, 0, TOP_Z + 0.55)],
              0.045, 0.02)
+    crest = TOP_Z + 0.45
+    drop = crest + 0.2 - UPPER_WATER_Z       # the arc rises 0.2 then lands on the upper water
     for k in range(8):    # crown jets arcing back into the upper bowl
         a = TAU * k / 8
         kit.tube("fountain_falls", m["water_fall"],
-                 [(0.42 * t * math.cos(a), 0.42 * t * math.sin(a), top + 0.45 + 0.2 * t - 1.0 * t * t)
-                  for t in (0.0, 0.25, 0.5, 0.75, 1.0)], 0.025, 0.015, sides=5)
-    kit.annulus("fountain_splash", m["water_foam"], LOWER_LIP_R + 0.2, LOWER_LIP_R + 0.36, POOL_Z + 0.01, segs=48)
-    kit.annulus("fountain_splash", m["water_foam"], UPPER_LIP_R + 0.12, UPPER_LIP_R + 0.26, LOWER_LIP_Z - 0.06,
-                segs=36)
+                 [(CROWN_R * t * math.cos(a), CROWN_R * t * math.sin(a), crest + 0.2 * t - drop * t * t)
+                  for t in (0.0, 0.2, 0.4, 0.6, 0.8, 1.0)], 0.025, 0.015, sides=5)
+    kit.annulus("fountain_splash", m["water_foam"], LOWER_LIP_R + 0.2, LOWER_LIP_R + 0.36, POOL_Z + FOAM_LIFT,
+                segs=48)
+    kit.annulus("fountain_splash", m["water_foam"], UPPER_LIP_R + 0.12, UPPER_LIP_R + 0.26,
+                LOWER_WATER_Z + FOAM_LIFT, segs=36)
+    kit.annulus("fountain_splash", m["water_foam"], CROWN_R - 0.07, CROWN_R + 0.05, UPPER_WATER_Z + FOAM_LIFT,
+                segs=24)
     for k in range(16):   # spray beads where the streams land
         a = TAU * (k + 0.3) / 16
         r = LOWER_LIP_R + 0.28
