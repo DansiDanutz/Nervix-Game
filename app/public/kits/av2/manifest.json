@@ -18,13 +18,13 @@
       "glb": "a13_merchant.glb",
       "height_m": 1.8,
       "triangles": 14000,
-      "bytes": 794228,
+      "bytes": 798992,
       "k1_preset": "burgundy",
       "clips": [
         { "name": "idle", "duration_s": 8.3, "loop": true, "speed_mps": 0 },
         { "name": "idle_happy", "duration_s": 2.9333, "loop": true, "speed_mps": 0 },
         { "name": "walk", "duration_s": 1.0333, "loop": true, "speed_mps": 1.7782 },
-        { "name": "run", "duration_s": 0.8333, "loop": true, "speed_mps": 1.9902 }
+        { "name": "run", "duration_s": 1.0667, "loop": true, "speed_mps": 3.75 }
       ]
     },
     {
@@ -34,13 +34,13 @@
       "glb": "a15_traveler.glb",
       "height_m": 1.8,
       "triangles": 13999,
-      "bytes": 815412,
+      "bytes": 819876,
       "k1_preset": "traveller",
       "clips": [
         { "name": "idle", "duration_s": 8.3, "loop": true, "speed_mps": 0 },
         { "name": "idle_happy", "duration_s": 2.9333, "loop": true, "speed_mps": 0 },
         { "name": "walk", "duration_s": 1.0333, "loop": true, "speed_mps": 1.652 },
-        { "name": "run", "duration_s": 0.8333, "loop": true, "speed_mps": 1.8489 }
+        { "name": "run", "duration_s": 1.0667, "loop": true, "speed_mps": 3.75 }
       ]
     }
   ],

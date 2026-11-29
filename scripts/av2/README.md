@@ -15,4 +15,17 @@ Turns a Hyper3D Rodin rigged GLB (generated from a Nervix reference sheet) into 
    KHR_mesh_quantization (decoded by three's GLTFLoader without a decoder). It prints the clip
    speeds that go into `manifest.json` (`clips[].speed_mps`).
 
+   The Rodin "run" is a jog (about 1.9 m/s, 0.833 s), which at the game's run speed (7.14 m/s) played
+   at about 3.6x. `finish.mjs` therefore rebuilds it as a real run with `runSynth.mjs` (`RUN_DESIGN`):
+   a 1.0667 s (32 frame) cycle at 3.75 m/s, 4.0 m per cycle (about 1.05 cycles/s at CT1's walking 4.2 m/s; the game caps it at 1.7 cycles/s, `heroGait(walk, run, runDurationS)`, so at 7.14 m/s a planted foot slides about 0.35 m/s), each foot planted flat for 16 % of the
+   cycle and moving backward at exactly the clip speed, a Hermite swing arc, 55 % flight, Hips bob
+   and forward lean, legs solved by 2-bone IK (reach capped below full extension), and the jog's upper
+   body phase-matched to the new foot contacts with 1.5x arm swing. The clip is phase-shifted so the left
+   foot leads at the same cycle fraction as in the walk (both clips run from one shared gait phase, so
+   a half-cycle offset would blend opposite legs). The manifest run speed is measured from the baked
+   keys (least-squares ankle slope through each stance), not copied from the design constant. The
+   walk is untouched. `node --test scripts/av2/runSynth.test.mjs` checks the synthesis on a synthetic rig.
+   `RUN_DUMP=1 node scripts/av2/finish.mjs ...` prints one `FRAME` JSON line per run frame (Hips and
+   ankle positions, reach) to check the arc, flight and reach.
+
 Never touches `blender/scenes/nervix_city_district_01.blend`.

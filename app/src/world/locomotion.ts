@@ -146,9 +146,10 @@ export const HERO_BLEND_WIDTH = 0.5;
  * stride: the planted foot never slides. The Rodin jog is barely faster than its walk, so CT1's
  * 4.2 m/s and 7.14 m/s play it at about 2.1x and 3.6x.
  */
-export function heroGait(walkClipSpeed: number, runClipSpeed: number): GaitProfile {
+export function heroGait(walkClipSpeed: number, runClipSpeed: number, runDurationS?: number): GaitProfile {
   const valid = (v: number) => Number.isFinite(v) && v > 0;
   if (!valid(walkClipSpeed) || !valid(runClipSpeed)) throw new Error("hero gait: clip speeds must be finite and > 0");
+  if (runDurationS !== undefined && !valid(runDurationS)) throw new Error("hero gait: the run clip length must be finite and > 0");
   const blendStart = Math.min(walkClipSpeed * WALK_MAX_PLAYBACK_RATE, runClipSpeed);
   const blendEnd = Math.max(runClipSpeed, blendStart + HERO_BLEND_WIDTH);
   return Object.freeze({
@@ -157,8 +158,21 @@ export function heroGait(walkClipSpeed: number, runClipSpeed: number): GaitProfi
     blendStart,
     blendEnd,
     walkMaxRate: blendEnd / walkClipSpeed,
-    runMaxRate: Math.max(MAX_PLAYBACK_RATE, MAX_GROUND_SPEED / runClipSpeed),
+    runMaxRate: runMaxRate(runClipSpeed, runDurationS),
   });
+}
+
+/** Most gait cycles a second a hero's run may play (a left + right stride): a sprint cadence, never a blur. */
+export const HERO_MAX_RUN_CYCLES_PER_S = 1.7;
+
+/**
+ * Run playback ceiling. Without the clip length it follows the stride to any legal ground speed (no
+ * slide). With it, the ceiling also holds the cadence at HERO_MAX_RUN_CYCLES_PER_S: past that speed
+ * the planted foot slides a little instead of the legs spinning faster.
+ */
+function runMaxRate(runClipSpeed: number, runDurationS: number | undefined): number {
+  const followsStride = Math.max(MAX_PLAYBACK_RATE, MAX_GROUND_SPEED / runClipSpeed);
+  return runDurationS === undefined ? followsStride : Math.min(followsStride, HERO_MAX_RUN_CYCLES_PER_S * runDurationS);
 }
 
 /**

@@ -15,6 +15,23 @@ Pipeline: `scripts/av2/README.md`. Credits: `ASSET_CREDITS.md`.
 Root travel stripped (clips play in place); measured clip speeds: A13 walk 1.778 m/s, jog 1.990 m/s;
 A15 walk 1.652 m/s, jog 1.849 m/s. The jog was trimmed to one 0.833 s cycle in step with the walk.
 
+Real run (replaces the jog, `scripts/av2/runSynth.mjs`): both heroes' "run" is now a synthesized 1.0667 s
+cycle at 3.75 m/s (4.0 m per cycle), so at CT1's walking 4.2 m/s it plays at 1.05 cycles/s and at the 7.14 m/s
+run speed the cadence is capped at 1.7 cycles/s (about 5 % foot slide) instead of 3.6x speed.
+Measured on the shipped GLBs: least-slide stride speed 3.775 m/s for both; planted slide at 3.75 m/s
+A13 p10 0.010 / median 0.044 m/s, A15 p10 0.008 / median 0.050 m/s. From the per-frame dump: flight
+(both soles above 2 cm) 57 % / 55 % of the cycle, lowest sole point -5 mm / -7 mm, Hips height range
+0.915-0.985 m / 0.833-0.903 m, max leg reach 0.986 / 0.993 of full extension, knee flexion 63-69 deg in
+mid-stance and up to 128-138 deg in recovery. Walk unchanged. Review fix: the run clip is phase-shifted to the walk (left foot leads at phase 0.292 walk
+vs 0.275 run, was 0.292 vs 0.800), planted slide at CT1 running 7.14 m/s median 0.34 / 0.35 m/s.
+GLBs: A13 and A15 sizes in `manifest.json`.
+The run checks: speed at least 3.4 m/s, stride within 0.1 m/s, planted slide p10 < 0.15 and median
+< 0.25 m/s (`av2Gait.test.ts`); cadence at run speed at most 1.7 cycles/s and a continuous walk-to-run
+blend (`locomotion.test.ts`), plus walk/run phase match and cadence at CT1 walking 4.2 m/s (>= 1.0 cycles/s). Checked in the browser by the full GPU E2E (110 passed, 3 skipped): `hero-body.spec.ts`
+holds `w` and sees clip "run". Frames: `before-run*.png` (old jog) and `after-player-walk*.png` (new run).
+Crowd fps with 100 bots after the change: 59.9 desktop, 60.3 mobile (vsync cap 60). The A01 camera view does
+not show the hero, so its score is unchanged (0.247 before, 0.245 after, run-to-run noise).
+
 Checked on the shipped GLBs by `app/src/world3d/av2Gait.test.ts`: every manifest clip is present once at
 its stated length, every clip's Hips x/z stays within 5 cm (mean) of the rest pose, every leg bone swings
 in walk and run, each manifest speed is within 0.1 m/s of the speed at which the planted foot slides

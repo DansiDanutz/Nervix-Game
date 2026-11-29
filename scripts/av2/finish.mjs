@@ -1,8 +1,10 @@
-// AV2 finishing pass: in-place gait (root motion stripped and centred on the rest pose, measured), run trimmed to one cycle in step
-// with walk, 1.8 m tall standing on y=0, quantized, pruned. Prints the measured clip speeds.
+// AV2 finishing pass: in-place gait (root motion stripped and centred on the rest pose, measured), the Rodin jog
+// trimmed to one cycle and rebuilt as a real run (runSynth.mjs), 1.8 m tall standing on y=0, quantized, pruned.
+// Prints the clip speeds.
 import { NodeIO } from "@gltf-transform/core";
 import { ALL_EXTENSIONS } from "@gltf-transform/extensions";
 import { prune, dedup, quantize, resample } from "@gltf-transform/functions";
+import { RUN_DESIGN, leftLeadPhase, synthRun } from "./runSynth.mjs";
 const [src, out, heightArg] = process.argv.slice(2);
 const TARGET_H = Number(heightArg ?? 1.8);
 const FPS = 30;
@@ -100,6 +102,29 @@ for (const name of ["walk", "run", "idle", "idle_happy"]) {
   }
   console.log("CLIP", name, "duration", D.toFixed(4), "travel(m, scaled)", (travel * scale).toFixed(3), "speed m/s", speeds[name]);
 }
+// --- run: rebuild the jog cycle as a run (planted stance, flight, IK legs; jog upper body) ----
+function bakeRun() {
+  const nodes = Object.fromEntries(root.listNodes().map((n) => [n.getName(), n]));
+  const rest = (name) => ({ t: nodes[name].getTranslation(), r: nodes[name].getRotation() });
+  const jog = (name, path, u) => sample(channel(run, name, path).getSampler(), u * period);
+  const channels = run.listChannels().map((c) => [c.getTargetNode().getName(), c.getTargetPath()]);
+  const walkSample = (name, path, u) => sample(channel(walk, name, path).getSampler(), u * walkD);
+  const { keys, values, diagnostics, jogTouch, shift, speedMps } = synthRun({ rest, jog, scale, channels, walkLead: leftLeadPhase(rest, walkSample) });
+  const times = Float32Array.from({ length: keys }, (_, i) => i / RUN_DESIGN.fps);
+  const input = doc.createAccessor("run_time").setType("SCALAR").setArray(times).setBuffer(root.listBuffers()[0]);
+  for (const c of run.listChannels()) {
+    const s = c.getSampler();
+    const output = doc.createAccessor().setType(s.getOutput().getType()).setArray(values.get(`${c.getTargetNode().getName()}/${c.getTargetPath()}`)).setBuffer(root.listBuffers()[0]);
+    s.setInput(input).setOutput(output).setInterpolation("LINEAR");
+  }
+  const maxReach = Math.max(...diagnostics.flatMap((d) => [d.Left.reach, d.Right.reach]));
+  console.log("RUN synthesized: duration", RUN_DESIGN.durationS.toFixed(4), "stance speed m/s", speedMps.toFixed(4), "phase shift", shift.toFixed(3), "jog left touch-down", jogTouch.toFixed(3), "max reach", maxReach.toFixed(3));
+  // RUN_DUMP=1 prints each frame's Hips and ankle spots (armature units) to check the arc, flight and reach.
+  if (process.env.RUN_DUMP) for (const d of diagnostics) console.log("FRAME", JSON.stringify(d, (_, v) => (typeof v === "number" ? +v.toFixed(3) : v)));
+  return +speedMps.toFixed(4);
+}
+speeds.run = bakeRun();
+
 // --- stand 1.8 m tall on y = 0 ---------------------------------------------------
 const pos = root.listMeshes()[0].listPrimitives()[0].getAttribute("POSITION");
 armature.setScale([scale, scale, scale]);
@@ -108,4 +133,4 @@ armature.setName("av2_rig");
 root.listMeshes()[0].setName("av2_body");
 await doc.transform(resample({ tolerance: 1e-4 }), dedup(), prune(), quantize({ quantizePosition: 14, quantizeNormal: 10, quantizeTexcoord: 12, quantizeWeight: 8 }));
 await io.write(out, doc);
-console.log("SPEEDS", JSON.stringify({ scale: +scale.toFixed(5), walk: speeds.walk, run: speeds.run, runPeriod: period }));
+console.log("SPEEDS", JSON.stringify({ scale: +scale.toFixed(5), walk: speeds.walk, run: speeds.run, runDuration: +RUN_DESIGN.durationS.toFixed(4), jogPeriod: period }));
