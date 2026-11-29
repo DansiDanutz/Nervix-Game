@@ -27,7 +27,7 @@ from mathutils import Vector
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from arrival_materials import TEX_DIR  # noqa: E402
-from build_arrival_slice import ARRIVAL, SUN, sha256  # noqa: E402
+from build_arrival_slice import ARRIVAL, sha256  # noqa: E402
 from openpoker_common import DISTRICT_BLEND, SLICE_BLEND  # noqa: E402
 from render_arrival_slice import isolate  # noqa: E402
 
@@ -43,12 +43,7 @@ SKIP_PREFIX = ("sky_", "mountains", "hillside", "far_ridge", "hill_", "ground_fa
                "aqueduct", "people_", "fountain_falls", "fountain_splash", "fountain_water",
                "ph_")   # ph_: instanced Poly Haven plants share one mesh, so they cannot hold lightmap UVs
 PERCENTILE = 99.5
-# Review r1 (F3): the r2 sun retune (9.0 at ~41 deg -> 7.5 at ~36 deg) is for the live EEVEE look,
-# but it also cut the baked ground irradiance to 9.0/7.5 * sin41/sin36 ~ 1/1.34 of the shipped
-# lightmap (measured per-object median 0.79 against main), so the A01 frame fell below the luma
-# band. The bake keeps the r2 sun direction (shadows) and restores the irradiance with this gain;
-# the sun energy is put back before the slice blend is saved.
-BAKE_SUN_GAIN = 1.3
+# The bake lights with the scene sun as built (the shipped A01 sun, build_arrival_slice.SUN_*), no gain.
 WELD = 0.0005             # metres
 ISLAND_MARGIN = 0.0003     # smart_project's margin is not scale-free: 0.002 cut the fill from 69% to 8.5%;
                            # 0.0003 keeps 52% fill (measured), with the 6 px bake margin for bleed
@@ -149,17 +144,6 @@ def save_raw(img):
     img.save()
 
 
-def sun_gain(gain):
-    """Scale the arrival sun for the bake; return its original energy (None if there is no sun)."""
-    sun = bpy.data.objects.get(SUN)
-    if sun is None or sun.type != "LIGHT":
-        print("BAKE_SUN_MISSING", SUN, file=sys.stderr, flush=True)
-        return None
-    energy = sun.data.energy
-    sun.data.energy = energy * gain
-    return energy
-
-
 def bake(objs, size, samples, subset=None, fresh=True):
     img = _atlas(size, fresh)
     assign_materials(objs, img)
@@ -252,10 +236,7 @@ def main():
     print("BAKE_OBJECTS", len(objs))
     unwrap(objs)          # deterministic: every part unwraps the same built file identically
     subset = sorted(objs, key=lambda o: o.name)[args.part::args.parts]
-    energy = sun_gain(BAKE_SUN_GAIN)
     img = bake(objs, args.size, args.samples, subset, fresh=args.part == 0)
-    if energy is not None:
-        bpy.data.objects[SUN].data.energy = energy   # the saved blend keeps the r2 sun
     if args.part < args.parts - 1:
         save_raw(img)
         print("BAKE_PART_DONE", args.part, args.parts, len(subset), file=sys.stderr, flush=True)
@@ -272,7 +253,7 @@ def main():
         o.hide_render = hidden.get(o.name, False)
     with open(LM_META, "w") as fh:
         json.dump({"image": os.path.basename(LM_JPG), "size": args.size, "samples": args.samples,
-                   "parts": args.parts, "sun_gain": BAKE_SUN_GAIN,
+                   "parts": args.parts,
                    "scale": round(scale, 5), "encoding": "srgb", "coverage": round(coverage, 3),
                    "objects": sorted(o.name for o in objs)}, fh, indent=2)
         fh.write("\n")

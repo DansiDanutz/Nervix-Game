@@ -149,12 +149,42 @@ class NamingTest(unittest.TestCase):
         start = src.index("SKIP_PREFIX = (")
         self.assertIn('"ph_"', src[start:src.index(")", start)])
 
-    def test_bake_restores_the_sun_irradiance(self):
+    def test_bake_uses_the_scene_sun_without_a_gain(self):
         with open(os.path.join(SCRIPTS, "arrival_bake.py")) as fh:
             src = fh.read()
-        self.assertIn("BAKE_SUN_GAIN = 1.3\n", src)
-        self.assertIn("energy = sun_gain(BAKE_SUN_GAIN)", src)
+        self.assertNotIn("BAKE_SUN_GAIN", src)
+        self.assertNotIn("sun_gain(", src)
 
+
+A01_SUN_POSITION = (-33.08, 39.09, 31.27)   # the shipped A01 manifest sun (three.js axes)
+A01_SUN_INTENSITY = 4.05
+
+
+def build_constants():
+    import ast
+    with open(os.path.join(SCRIPTS, "build_arrival_slice.py")) as fh:
+        tree = ast.parse(fh.read())
+    out = {}
+    for node in tree.body:
+        if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name):
+            try:
+                out[node.targets[0].id] = ast.literal_eval(node.value)
+            except ValueError:
+                pass
+    return out
+
+
+class SunTest(unittest.TestCase):
+    """The rebuilt slice keeps the A01 sun that main ships (a lower sun reddens the gate wall)."""
+
+    def test_sun_matches_the_shipped_a01_manifest(self):
+        c = build_constants()
+        tx, ty, tz = c["SUN_TRAVEL"]
+        n = math.sqrt(tx * tx + ty * ty + tz * tz)
+        x, y, z = (-60 * tx / n, -60 * ty / n, -60 * tz / n)
+        for got, want in zip((x, z, -y), A01_SUN_POSITION):
+            self.assertAlmostEqual(got, want, delta=0.05)
+        self.assertAlmostEqual(c["SUN_STRENGTH"] * 0.45, A01_SUN_INTENSITY, places=2)
 
 if __name__ == "__main__":
     unittest.main()
