@@ -50,7 +50,18 @@ for that member only, so release + hold cannot renew the window; any other membe
   `features/discovery/deepLink.test.ts`.
 - E2E: `e2e/deed-flow.spec.ts` (this evidence); `e2e/world-houses.spec.ts` now expects `slug` and `stage` on directory entries.
 
-## Last full GPU E2E (after the review fixes)
+## Final verification (after merging origin/main `581a254`, merge commit `90a7d66`)
 
-`run-e2e.sh` on `feat/m4-deed`: **85 passed, 3 skipped, 0 failed** (7.4 min), including `deed-flow.spec.ts`, which now also asserts
-the mounted scaffold (visible, its parts, the painted "Coming soon" sign). Server: 985 passed, 0 failed. App: 827 passed, `tsc --noEmit` clean.
+| Check | Result |
+| --- | --- |
+| `pnpm exec tsc --noEmit` (app) | clean, exit 0 |
+| `pnpm test` (app unit) | **874 passed, 0 failed** |
+| `node --test --test-timeout=90000 test/` (server) | **985 passed, 0 failed** |
+| `run-e2e.sh` (full GPU E2E) | **95 passed, 3 skipped, 0 failed** (9.5 min), including `deed-flow.spec.ts` |
+
+The first server run after the merge reported 985 passed and 1 failed: `passport-e2e-fixtures.test.mjs` (an M14 test, not changed on this
+branch) saw "terminating connection due to administrator command" after its test ended, when `dropdb --force` ran under load. The file took
+7.3 s in that run, against 1.0 s alone. It passed alone and in a full rerun (985/985), so it is a load-dependent teardown flake, not a regression.
+`02-scaffold-coming-soon.png` is refreshed from this run.
+
+Before the merge, after the review fixes: E2E 85 passed, 3 skipped; server 985 passed; app 827 passed.
