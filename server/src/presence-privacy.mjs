@@ -27,7 +27,7 @@ import { validateDisplayName } from "./display-name.mjs";
 export const ANON_NAME = "Anonymous";
 export const DEFAULT_PRIVACY = Object.freeze({ hideName: false, anonymous: false });
 export const FAIL_CLOSED_PRIVACY = Object.freeze({ hideName: true, anonymous: true });
-export const PUBLIC_FIELDS = Object.freeze(["id", "name", "preset", "place", "x", "z", "yaw"]);
+export const PUBLIC_FIELDS = Object.freeze(["id", "name", "preset", "body", "place", "x", "z", "yaw"]);
 
 const SETTING_KEYS = Object.freeze(["hideName", "anonymous"]);
 /** `userId` is tolerated and ignored: identity is the session. */
@@ -72,5 +72,5 @@ export function shownName(name, privacy) {
 }
 
 /** The broadcast shape of a player record: exactly PUBLIC_FIELDS, never the user id, district or seq. */
-export const publicView = ({ handle, name, preset, place, x, z, yaw }) =>
-  Object.freeze({ id: handle, name, preset, place, x, z, yaw });
+export const publicView = ({ handle, name, preset, body, place, x, z, yaw }) =>
+  Object.freeze({ id: handle, name, preset, body, place, x, z, yaw });

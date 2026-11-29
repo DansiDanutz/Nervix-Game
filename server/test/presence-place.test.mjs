@@ -288,7 +288,7 @@ test("guests get a contract preset too", withPresence({}, async (url) => {
 test("the public player view exposes only public fields", withPresence({ resolveSession: fakeResolver }, async (url) => {
   const ws = await open(url, { cookie: DANGG_COOKIE });
   const w = await join(ws);
-  assert.deepEqual(Object.keys(w.players[0]).sort(), ["id", "name", "place", "preset", "x", "yaw", "z"]);
+  assert.deepEqual(Object.keys(w.players[0]).sort(), ["body", "id", "name", "place", "preset", "x", "yaw", "z"]);
   assert.doesNotMatch(JSON.stringify(w), /usr_|demo_/);
   ws.close();
 }));

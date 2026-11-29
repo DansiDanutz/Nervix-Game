@@ -31,6 +31,7 @@ export const REAL_CLOCK = Object.freeze({
 const noSession = async () => null;
 const noPreset = async () => null;
 const noPrivacy = async () => null;
+const noBody = async () => null;
 const logError = (error) => console.error(`presence: ${error?.message ?? error}`);
 
 /** Runs `fn` every `ms` on `clock`; returns the stop function. Real timers never hold the process open. */
@@ -49,6 +50,7 @@ export function presenceOptions(options = {}, env = process.env) {
     resolveSession: pick("resolveSession", noSession),
     resolvePreset: pick("resolvePreset", noPreset),
     resolvePrivacy: pick("resolvePrivacy", noPrivacy),
+    resolveBody: pick("resolveBody", noBody),
     isKnownProperty: options.isKnownProperty,
     onError: pick("onError", logError),
     maxPayload: pick("maxPayload", DEFAULT_MAX_PAYLOAD),

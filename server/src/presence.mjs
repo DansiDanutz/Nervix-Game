@@ -93,7 +93,7 @@ const refusal = (message, requested) => ({ message, place: isPlaceShaped(request
 
 export function attachPresence(server, options = {}) {
   const {
-    path, resolveSession, resolvePreset, resolvePrivacy, isKnownProperty, onError, maxPayload, maxConnections, roomCapacity,
+    path, resolveSession, resolvePreset, resolvePrivacy, resolveBody, isKnownProperty, onError, maxPayload, maxConnections, roomCapacity,
     tickMs, heartbeatMs, maxBufferedBytes, clock, placeBounds, moveLimit, emoteLimit, placeLimit, maxQueue,
     sayLimit, sayUserLimit, sayAddressLimit, sessionRecheckMs, allowedOrigins, maxPerAddress, joinDeadlineMs, trustedHosts,
   } = presenceOptions(options);
@@ -157,17 +157,23 @@ export function attachPresence(server, options = {}) {
   };
 
   /**
-   * C9: rebuilds a connected player's shown name and preset from the current
-   * session and privacy settings, so hiding a name takes effect without a
-   * reconnect. Only name and preset change; the room hears it on the next tick.
+   * C9: rebuilds a connected player's shown name, preset and hero body from the
+   * current session, privacy settings and saved avatar, so hiding a name or
+   * saving a new body takes effect without a reconnect. Only name, preset and
+   * body change; the room hears it on the next tick.
    */
+  const reapplyRuns = new WeakMap();
   const reapplyIdentity = async (ws, user) => {
     const before = players.get(ws);
     if (!before) return;
-    const shown = await publicIdentity({ userId: user.id, name: sessionName(user) }, before.handle, { resolvePreset, resolvePrivacy, onError });
+    // Only the latest-started re-apply may write: an older, slower one holds stale privacy (C9).
+    const run = (reapplyRuns.get(ws) ?? 0) + 1;
+    reapplyRuns.set(ws, run);
+    const shown = await publicIdentity({ userId: user.id, name: sessionName(user) }, before.handle, { resolvePreset, resolvePrivacy, resolveBody, onError });
+    if (reapplyRuns.get(ws) !== run) return;
     const self = players.get(ws);
-    if (!self || (self.name === shown.name && self.preset === shown.preset)) return;
-    players.set(ws, Object.freeze({ ...self, name: shown.name, preset: shown.preset }));
+    if (!self || (self.name === shown.name && self.preset === shown.preset && self.body === shown.body)) return;
+    players.set(ws, Object.freeze({ ...self, name: shown.name, preset: shown.preset, body: shown.body }));
     if (self.place) batch.touch(self.place, self.handle);
   };
 
@@ -236,12 +242,12 @@ export function attachPresence(server, options = {}) {
       if (ws.readyState !== OPEN || players.has(ws)) return;
       if (roomSize(place) >= roomCapacity) return send(ws, "error", { message: "room full" });
       const handle = newHandle();
-      const shown = await publicIdentity({ userId, name }, handle, { resolvePreset, resolvePrivacy, onError });
+      const shown = await publicIdentity({ userId, name }, handle, { resolvePreset, resolvePrivacy, resolveBody, onError });
       if (ws.readyState !== OPEN) return;
       // Re-checked after the last await: concurrent joins may have filled the room.
       if (roomSize(place) >= roomCapacity) return send(ws, "error", { message: "room full" });
       // `name` is the shown name (C9); seq stays server-side for stale-move checks.
-      const record = Object.freeze({ handle, userId, name: shown.name, preset: shown.preset, place, x: 0, z: 0, yaw: 0, seq: 0 });
+      const record = Object.freeze({ handle, userId, name: shown.name, preset: shown.preset, body: shown.body, place, x: 0, z: 0, yaw: 0, seq: 0 });
       players.set(ws, record);
       batch.touch(place, handle);
       stopWatch = watchSession(ws, req, userId);

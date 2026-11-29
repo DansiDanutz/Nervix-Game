@@ -55,7 +55,8 @@ const allowedOrigins = parseOrigins(process.env.PRESENCE_ALLOWED_ORIGINS);
 const hosts = trustedHosts(process.env);
 const server = http.createServer(createRequestHandler(createRoutes(ctx), { allowedOrigins, trustedHosts: hosts }));
 
-attachPresence(server, {
+// routes/me.mjs refreshes open presence sockets through db.presence after a privacy or avatar save.
+ctx.db.presence = attachPresence(server, {
   trustedHosts: hosts,
   resolveSession: presenceSessionResolver(ctx),
   ...presenceStoreResolvers(ctx),

@@ -98,7 +98,7 @@ test("a delta's players carry exactly the public fields", withClock({}, async (u
   clock.advance(TICK);
   await sync(watcher);
   const [player] = deltas(watcher).at(-1).players;
-  assert.deepEqual(Object.keys(player).sort(), ["id", "name", "place", "preset", "x", "yaw", "z"]);
+  assert.deepEqual(Object.keys(player).sort(), ["body", "id", "name", "place", "preset", "x", "yaw", "z"]);
   assert.deepEqual(Object.keys(deltas(watcher).at(-1)).sort(), ["left", "place", "players", "tick", "type"]);
   closeAll(watcher, mover);
 }));
