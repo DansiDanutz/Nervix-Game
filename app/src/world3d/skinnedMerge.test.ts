@@ -6,7 +6,7 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
 import { parseK1Kit, presetDressing } from "../world/locomotionKit.ts";
-import { mergeByMaterial, shareSkeleton } from "./skinnedMerge.ts";
+import { disposeSkeletons, mergeByMaterial, shareSkeleton } from "./skinnedMerge.ts";
 
 const KIT_DIR = new URL("../../public/kits/k1/", import.meta.url);
 const kit = parseK1Kit(JSON.parse(readFileSync(new URL("manifest.json", KIT_DIR), "utf8")));
@@ -121,4 +121,36 @@ test("a part whose skinIndex the WebGPU renderer widened to 32 bits still merges
   const merged = visibleSkinned(root).find((m) => (m.material as THREE.Material).name === "k1_leather")!;
   assert.equal(merged.geometry.getAttribute("skinIndex").array.constructor, Uint32Array);
   result.geometries.forEach((g) => g.dispose());
+});
+
+test("disposeSkeletons frees each skeleton of a copy once (its bone texture), never the source's", () => {
+  const root = cloneSkinned(gltf.scene);
+  const skeletons = new Set<THREE.Skeleton>();
+  root.traverse((o) => {
+    if ((o as THREE.SkinnedMesh).isSkinnedMesh) skeletons.add((o as THREE.SkinnedMesh).skeleton);
+  });
+  assert.ok(skeletons.size > 1, "SkeletonUtils.clone gives each mesh its own skeleton");
+  const calls = new Map<THREE.Skeleton, number>();
+  for (const sk of skeletons) {
+    sk.computeBoneTexture();
+    const own = sk.dispose.bind(sk);
+    sk.dispose = () => {
+      calls.set(sk, (calls.get(sk) ?? 0) + 1);
+      own();
+    };
+  }
+  const source = new Set<THREE.Skeleton>();
+  gltf.scene.traverse((o) => {
+    if ((o as THREE.SkinnedMesh).isSkinnedMesh) source.add((o as THREE.SkinnedMesh).skeleton);
+  });
+  const sourceTextures = [...source].map((sk) => sk.boneTexture);
+  assert.equal(disposeSkeletons(root), skeletons.size);
+  for (const sk of skeletons) {
+    assert.equal(calls.get(sk), 1, "disposed exactly once");
+    assert.equal(sk.boneTexture, null, "bone texture freed");
+  }
+  assert.deepEqual([...source].map((sk) => sk.boneTexture), sourceTextures, "the source scene keeps its skeletons");
+  const shared = cloneSkinned(gltf.scene);
+  shareSkeleton(shared);
+  assert.equal(disposeSkeletons(shared), 1, "a shared skeleton is disposed once");
 });

@@ -10,7 +10,7 @@ import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js
 import { createK1KitLoader, type K1KitLoader } from "../world/k1KitCache";
 import { parseK1Kit, presetDressing, type K1Kit } from "../world/locomotionKit";
 import type { KitStatus } from "../world/avatarLook";
-import { mergeByMaterial, shareSkeleton } from "./skinnedMerge";
+import { disposeSkeletons, mergeByMaterial, shareSkeleton } from "./skinnedMerge";
 
 export const K1_KIT_DIR = "/kits/k1";
 
@@ -70,7 +70,7 @@ export interface DressedK1 {
   readonly created: readonly THREE.Material[];
   /** Merged geometries created for this copy (disposed by dispose()). */
   readonly geometries: readonly THREE.BufferGeometry[];
-  /** Frees what this copy created; the kit's own geometry and materials stay. Call on unmount. */
+  /** Frees what this copy created (materials, merged geometry, skeleton); the kit's own stay. Call on unmount. */
   dispose(): void;
 }
 
@@ -114,6 +114,7 @@ export function dressK1(scene: THREE.Object3D, kit: K1Kit, presetId: string): Dr
   const dispose = () => {
     materials.forEach((m) => m.dispose());
     geometries.forEach((g) => g.dispose());
+    disposeSkeletons(root);
   };
   return Object.freeze({ root, created: materials, geometries, dispose });
 }

@@ -130,6 +130,7 @@ interface HeroDressedProps extends MixerProps {
 function HeroDressed({ hero, ...mixer }: HeroDressedProps) {
   const { scene, animations } = useGLTF(`${AV2_KIT_DIR}/${hero.glb}`);
   const dressed = useMemo(() => dressHero(scene), [scene]);
+  useEffect(() => () => dressed.dispose(), [dressed]);
   const clips = useMemo(() => heroClips(animations), [animations]);
   const gait = useMemo(() => {
     const { walk, run } = heroClipSpeeds(hero);

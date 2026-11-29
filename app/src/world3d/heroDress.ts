@@ -8,6 +8,7 @@ import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js
 import { createK1KitLoader } from "../world/k1KitCache";
 import { parseHeroKit, type HeroKit } from "../world/heroKit";
 import { useKitState, type KitState } from "./k1Dress";
+import { disposeSkeletons, shareSkeleton } from "./skinnedMerge";
 
 export const AV2_KIT_DIR = "/kits/av2";
 
@@ -21,6 +22,8 @@ export function useHeroKit(enabled: boolean): KitState<HeroKit> {
 
 export interface DressedHero {
   readonly root: THREE.Object3D;
+  /** Frees the copy's skeleton (its bone texture); the GLB's own geometry and textures stay. Call on unmount. */
+  dispose(): void;
 }
 
 /** A skinned copy of the hero scene; the source scene is never modified. */
@@ -33,7 +36,8 @@ export function dressHero(scene: THREE.Object3D): DressedHero {
     mesh.receiveShadow = true;
     mesh.frustumCulled = false; // skinned bounds follow the bind pose, not the animation
   });
-  return Object.freeze({ root });
+  shareSkeleton(root);
+  return Object.freeze({ root, dispose: () => void disposeSkeletons(root) });
 }
 
 /**
