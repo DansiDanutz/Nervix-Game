@@ -1,0 +1,6 @@
+{
+  "webgl": { "score": 0.2433, "medianFps": 59.9 },
+  "webgpu": { "score": 0.2403, "medianFps": 59.9 },
+  "crowd_desktop": { "fps": 60.3, "frameCalls": 1845, "frameTriangles": 502253 },
+  "crowd_mobile": { "fps": 60.3, "frameCalls": 1608, "frameTriangles": 482633 }
+}
