@@ -134,7 +134,7 @@ function HeroDressed({ hero, ...mixer }: HeroDressedProps) {
   const clips = useMemo(() => heroClips(animations), [animations]);
   const gait = useMemo(() => {
     const { walk, run } = heroClipSpeeds(hero);
-    return heroGait(walk, run);
+    return heroGait(walk, run, hero.clips.find((c) => c.name === "run")?.durationS);
   }, [hero]);
   useGaitMixer(dressed.root, clips, gait, hero.id, mixer);
   // A GLB that does not match its manifest would stand in its bind pose: KitBoundary warns and draws K1.

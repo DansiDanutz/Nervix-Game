@@ -39,6 +39,12 @@ const MAX_RUN_SLIDE_MEDIAN = 0.25;
 /** Every leg bone of a gait clip turns by at least this much over a cycle (quaternion 1 - |dot|). */
 const MIN_LEG_SWING = 0.01;
 const LEG_BONES = ["LeftUpLeg", "RightUpLeg", "LeftLeg", "RightLeg"];
+/** Walk and run share one gait phase, so their left touch-downs must fall at (nearly) the same phase. */
+const MAX_PHASE_GAP = 0.1;
+const PHASE_SCAN_STEPS = 120;
+/** CT1 running (7.14 m/s): the run is capped at a natural cadence, so a planted foot may slide a little. */
+const CT1_RUN_SPEED_MPS = 4.2 * 1.7;
+const MAX_CT1_RUN_SLIDE_MEDIAN = 0.5;
 const GLB_MAGIC = 0x46546c67;
 const JSON_CHUNK = 0x4e4f534a;
 
@@ -136,7 +142,7 @@ const quantile = (sorted: readonly number[], q: number) => sorted[Math.floor(q *
 /** Planted-foot world speeds (m/s), sorted, while the figure moves forward (+z) at `speed`. */
 function plantedSlide(gltf: Gltf, hero: Hero, speed: number): number[] {
   const speeds = Object.fromEntries(hero.clips.map((c) => [c.name, c.speedMps]));
-  const gait = heroGait(speeds.walk, speeds.run);
+  const gait = heroGait(speeds.walk, speeds.run, hero.clips.find((c) => c.name === "run")?.durationS);
   const root = gltf.scene;
   const mixer = new THREE.AnimationMixer(root);
   const clip = (name: string) => THREE.AnimationClip.findByName(gltf.animations, name);
@@ -201,6 +207,30 @@ function clipSlide(gltf: Gltf, name: string, speed: number, groundY: number): nu
   return slide.sort((a, b) => a - b);
 }
 
+/** Cycle fraction at which the left foot is furthest ahead of the right (the left touch-down of a gait clip). */
+function leftFootForwardPhase(gltf: Gltf, name: string): number {
+  const root = gltf.scene;
+  const mixer = new THREE.AnimationMixer(root);
+  const clip = THREE.AnimationClip.findByName(gltf.animations, name);
+  const action = mixer.clipAction(clip);
+  action.play();
+  action.setEffectiveTimeScale(0);
+  const feet = soles(root);
+  let best = { phase: 0, gap: -Infinity };
+  for (let i = 0; i < PHASE_SCAN_STEPS; i++) {
+    action.time = (i / PHASE_SCAN_STEPS) * clip.duration;
+    mixer.update(0);
+    root.updateMatrixWorld(true);
+    const gap = soleAt(feet.L).z - soleAt(feet.R).z;
+    if (gap > best.gap) best = { phase: i / PHASE_SCAN_STEPS, gap };
+  }
+  mixer.stopAllAction();
+  mixer.uncacheRoot(root);
+  return best.phase;
+}
+
+const circularGap = (a: number, b: number) => Math.min(Math.abs(a - b), 1 - Math.abs(a - b));
+
 for (const hero of kit.heroes) {
   const gltf = await loadHero(hero);
 
@@ -251,6 +281,19 @@ for (const hero of kit.heroes) {
       assert.ok(Math.abs(best.speed - speed) <= MAX_STRIDE_ERROR_MPS, `least slide at ${best.speed.toFixed(3)} m/s (median ${best.median.toFixed(3)} m/s)`);
     });
   }
+
+  test(`${hero.id}: walk and run are in step (left foot leads at the same gait phase, within ${MAX_PHASE_GAP})`, () => {
+    const walkPhase = leftFootForwardPhase(gltf, "walk");
+    const runPhase = leftFootForwardPhase(gltf, "run");
+    assert.ok(circularGap(walkPhase, runPhase) < MAX_PHASE_GAP, `walk ${walkPhase.toFixed(3)} vs run ${runPhase.toFixed(3)}`);
+  });
+
+  test(`${hero.id} run at CT1 running speed (${CT1_RUN_SPEED_MPS.toFixed(2)} m/s): the capped cadence keeps the planted foot slide small`, () => {
+    const slide = plantedSlide(gltf, hero, CT1_RUN_SPEED_MPS);
+    assert.ok(slide.length > 50, `a foot is planted for long enough to measure (${slide.length} samples)`);
+    const median = quantile(slide, 0.5);
+    assert.ok(median < MAX_CT1_RUN_SLIDE_MEDIAN, `planted-foot speed median ${median.toFixed(3)} m/s`);
+  });
 
   test(`${hero.id} run: the clip is a run, not a jog (stride >= ${MIN_RUN_SPEED_MPS} m/s)`, () => {
     assert.ok(runSpeed >= MIN_RUN_SPEED_MPS, `run speed_mps ${runSpeed}`);

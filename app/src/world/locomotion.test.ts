@@ -322,6 +322,10 @@ test("heroGait rejects speeds that are not positive and finite", () => {
 const AV2_KIT = parseHeroKit(JSON.parse(readFileSync(new URL("../../public/kits/av2/manifest.json", import.meta.url), "utf8")));
 /** A run at 7.14 m/s takes about 1.4-1.6 strides (left + right step) a second; 1.7 is the ceiling. */
 const MAX_RUN_CYCLES_PER_S = 1.7;
+/** CT1's default walking pace (4.2 m/s) is a brisk jog: no slower than this many cycles a second (about 120 steps/min). */
+const MIN_RUN_CYCLES_PER_S = 1.0;
+/** At the cadence cap the playback still covers at least this share of the ground speed (bounded foot slide). */
+const MIN_RUN_STRIDE_SHARE = 0.92;
 const BLEND_SCAN_STEP_MPS = 0.001;
 /** Largest change of a weight, rate or cycle rate between neighbouring scan speeds (no jumps). */
 const MAX_BLEND_STEP = 0.01;
@@ -333,14 +337,25 @@ const heroDurations = (hero: (typeof AV2_KIT.heroes)[number]) => {
 
 for (const hero of AV2_KIT.heroes) {
   const { walk, run } = heroClipSpeeds(hero);
-  const gait = heroGait(walk, run);
   const durations = heroDurations(hero);
+  const gait = heroGait(walk, run, durations.run);
   const cadence = (s: number) => gaitCycleRate(clipWeights(s, gait), clipRates(s, gait), durations);
 
   test(`${hero.id}: CT1 running (${RUN_SPEED.toFixed(2)} m/s) plays at most ${MAX_RUN_CYCLES_PER_S} gait cycles a second`, () => {
     assert.ok(cadence(RUN_SPEED) <= MAX_RUN_CYCLES_PER_S, `${cadence(RUN_SPEED).toFixed(3)} cycles/s`);
     assert.equal(clipWeights(RUN_SPEED, gait).run, 1, "run alone at CT1 running");
-    close(clipRates(RUN_SPEED, gait).run * run, RUN_SPEED);
+    const stride = (clipRates(RUN_SPEED, gait).run * run) / RUN_SPEED;
+    assert.ok(stride >= MIN_RUN_STRIDE_SHARE && stride <= 1, `playback covers ${(stride * 100).toFixed(1)} % of the ground speed`);
+  });
+
+  test(`${hero.id}: CT1 walking (${WALK_SPEED} m/s) plays the run at a natural cadence (${MIN_RUN_CYCLES_PER_S}..${MAX_RUN_CYCLES_PER_S} cycles/s), not a slow-motion bound`, () => {
+    assert.equal(clipWeights(WALK_SPEED, gait).run, 1, "run alone at CT1 walking");
+    const c = cadence(WALK_SPEED);
+    assert.ok(c >= MIN_RUN_CYCLES_PER_S && c <= MAX_RUN_CYCLES_PER_S, `${c.toFixed(3)} cycles/s`);
+  });
+
+  test(`${hero.id}: the run cadence never exceeds ${MAX_RUN_CYCLES_PER_S} cycles/s at any legal speed`, () => {
+    for (let s = 0; s <= 20; s += 0.1) assert.ok(cadence(s) <= MAX_RUN_CYCLES_PER_S + 1e-9, `${cadence(s).toFixed(3)} cycles/s at ${s.toFixed(1)} m/s`);
   });
 
   test(`${hero.id}: weights, rates and cadence are continuous from standing to CT1 running`, () => {

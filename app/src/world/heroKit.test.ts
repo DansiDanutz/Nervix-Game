@@ -91,6 +91,6 @@ test("heroClipProblem: the GLB must carry every manifest clip at its stated leng
   assert.equal(heroClipProblem(a13, glb.map((c) => (c.name === "idle" ? { ...c, duration: c.duration + 0.02 } : c))), null, "within one frame");
   assert.match(heroClipProblem(a13, glb.filter((c) => c.name !== "walk")) ?? "", /a13_merchant.*walk.*missing/);
   assert.match(heroClipProblem(a13, glb.map((c) => (c.name === "run" ? { ...c, name: "Run" } : c))) ?? "", /run.*missing/);
-  assert.match(heroClipProblem(a13, glb.map((c) => (c.name === "run" ? { ...c, duration: 2 } : c))) ?? "", /run.*2\.000 s.*1\.2 s/);
+  assert.match(heroClipProblem(a13, glb.map((c) => (c.name === "run" ? { ...c, duration: 2 } : c))) ?? "", /run.*2\.000 s.*1\.0667 s/);
   assert.equal(heroClipProblem(a13, [...glb, { name: "extra", duration: 1 }]), null, "extra GLB clips are fine");
 });

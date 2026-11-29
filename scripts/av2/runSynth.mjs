@@ -6,7 +6,7 @@
 
 /** Design of the synthesized run, in world metres and seconds (see scripts/av2/README.md). */
 export const RUN_DESIGN = Object.freeze({
-  durationS: 1.2, // one left + right stride; 1.59 cycles/s at 7.14 m/s
+  durationS: 32 / 30, // one left + right stride (4.0 m at the clip speed); the game caps the cadence at 1.7 cycles/s
   fps: 30,
   speedMps: 3.75, // planted-foot ground speed at playback rate 1
   duty: 0.16, // share of the cycle each foot is on the ground (the rest is swing; both feet up in between)
@@ -115,28 +115,46 @@ function restLeg(rest, side) {
   return { n, up, leg, foot, ankle, hipOffset: qrot(hips.r, rest(n.up).t), l1: len(rest(n.leg).t), l2: len(rest(n.foot).t) };
 }
 
-/** Jog cycle fraction where the left ankle is furthest ahead of the Hips (left touch-down). */
-function jogLeftTouchdown(rest, jog) {
-  const n = legNames("Left");
-  let best = { u: 0, z: -Infinity };
-  for (let u = 0; u < 1; u += 1 / 120) {
-    const hipsR = jog("Hips", "rotation", u), up = qmul(hipsR, jog(n.up, "rotation", u)), leg = qmul(up, jog(n.leg, "rotation", u));
-    const z = add(add(qrot(hipsR, rest(n.up).t), qrot(up, rest(n.leg).t)), qrot(leg, rest(n.foot).t))[2];
-    if (z > best.z) best = { u, z };
+const PHASE_STEPS = 120;
+
+/** Ankle z of one side relative to the Hips root, for a clip sampled by `jog(name, path, u)` at cycle fraction u. */
+function ankleZ(rest, jog, side, u) {
+  const n = legNames(side);
+  const hipsR = jog("Hips", "rotation", u), up = qmul(hipsR, jog(n.up, "rotation", u)), leg = qmul(up, jog(n.leg, "rotation", u));
+  return add(add(qrot(hipsR, rest(n.up).t), qrot(up, rest(n.leg).t)), qrot(leg, rest(n.foot).t))[2];
+}
+
+/** Cycle fraction of the first sample maximising `score`. */
+function argmaxPhase(score) {
+  let best = { u: 0, v: -Infinity };
+  for (let i = 0; i < PHASE_STEPS; i++) {
+    const v = score(i / PHASE_STEPS);
+    if (v > best.v) best = { u: i / PHASE_STEPS, v };
   }
   return best.u;
 }
+
+/** Cycle fraction where the left ankle is furthest ahead of the Hips (left touch-down) in a sampled clip. */
+export const leftTouchdown = (rest, jog) => argmaxPhase((u) => ankleZ(rest, jog, "Left", u));
+
+/** Cycle fraction where the left foot leads the right furthest (the phase walk and run share a left touch-down at). */
+export const leftLeadPhase = (rest, clip) => argmaxPhase((u) => ankleZ(rest, clip, "Left", u) - ankleZ(rest, clip, "Right", u));
 
 // --- per-frame pose -------------------------------------------------------------------
 /** Ankle target and foot pitch of a leg at cycle phase q (0 = its own touch-down). */
 function anklePlan(q, plan, restAnkle) {
   const { duty, h, k } = plan;
   const z0 = restAnkle[2] + RUN_DESIGN.stanceForward * k;
-  if (q < duty) return { pos: [restAnkle[0], restAnkle[1], z0 + (h - (2 * h * q) / duty) * k], pitch: 0 };
+  if (q < duty) return { pos: [restAnkle[0], restAnkle[1], z0 + (h - (2 * h * q) / duty) * k], pitch: 0, planted: true };
   const w = (q - duty) / (1 - duty);
   const p = swingPoint(plan.swing, w);
   const pitch = w < 0.6 ? RUN_DESIGN.toeOffPitchDeg * Math.sin((Math.PI * w) / 0.6) : RUN_DESIGN.heelStrikePitchDeg * Math.sin((Math.PI * (w - 0.6)) / 0.4);
-  return { pos: [restAnkle[0], restAnkle[1] + p.y * k, z0 + p.z * k], pitch: pitch * DEG };
+  return { pos: [restAnkle[0], restAnkle[1] + p.y * k, z0 + p.z * k], pitch: pitch * DEG, planted: false };
+}
+
+/** Phase at which the synthesized left foot leads the right furthest (ankle plan only, no IK). */
+function runLeadPhase(plan, restAnkle) {
+  return argmaxPhase((p) => anklePlan(p, plan, restAnkle.Left).pos[2] - anklePlan((p + 0.5) % 1, plan, restAnkle.Right).pos[2]);
 }
 
 /** Hips height at phase p: a dip through each stance and a rise through each flight. */
@@ -202,18 +220,43 @@ function makePlan(rest, scale) {
 }
 
 /**
- * Synthesizes one run cycle. `rest(name)` gives {t, r}; `jog(name, path, u)` samples the jog at cycle fraction u.
- * Returns the key count, the per-channel values for `channels` ([name, path] pairs) and per-frame diagnostics.
+ * Ground speed (m/s) of the planted feet as the baked keys carry it: a least-squares line through each stance's
+ * ankle z over time (armature units times `scale` = metres). A figure moving at this speed leaves the foot still.
  */
-export function synthRun({ rest, jog, scale, channels }) {
+export function measureStanceSpeed(diagnostics, scale) {
+  const dt = RUN_DESIGN.durationS / diagnostics.length;
+  const slopes = SIDES.flatMap((side) => {
+    const pts = diagnostics.map((d, i) => ({ t: i * dt, z: d[side].ankle[2], planted: d[side].planted })).filter((q) => q.planted);
+    // a stance that wraps the cycle end is split in two runs: fit each run on its own
+    const runs = pts.reduce((acc, q, i) => (i > 0 && q.t - pts[i - 1].t < 1.5 * dt ? [...acc.slice(0, -1), [...acc[acc.length - 1], q]] : [...acc, [q]]), []);
+    return runs.filter((r) => r.length >= 3).map(slope);
+  });
+  return (-slopes.reduce((a, b) => a + b, 0) / slopes.length) * scale;
+}
+
+function slope(points) {
+  const n = points.length, mt = points.reduce((a, q) => a + q.t, 0) / n, mz = points.reduce((a, q) => a + q.z, 0) / n;
+  return points.reduce((a, q) => a + (q.t - mt) * (q.z - mz), 0) / points.reduce((a, q) => a + (q.t - mt) ** 2, 0);
+}
+
+/**
+ * Synthesizes one run cycle. `rest(name)` gives {t, r}; `jog(name, path, u)` samples the jog at cycle fraction u.
+ * `walkLead` is the walk's left-foot-leads phase (leftLeadPhase). Returns the key count, the per-channel values for
+ * `channels` ([name, path] pairs), per-frame diagnostics and the measured stance speed.
+ */
+export function synthRun({ rest, jog, scale, channels, walkLead }) {
   const plan = makePlan(rest, scale);
   const frames = Math.round(RUN_DESIGN.durationS * RUN_DESIGN.fps);
-  const jogTouch = jogLeftTouchdown(rest, jog);
+  const jogTouch = leftTouchdown(rest, jog);
   const means = Object.fromEntries(ARMS.map((a) => [a, meanRotation(jog, a)]));
-  const poses = Array.from({ length: frames }, (_, i) => framePose(i / frames, plan, rest, jog, jogTouch, means));
+  // Clip phase c shows run phase c + shift, so the run's left-foot-leads phase lands on the walk's: the two
+  // clips are driven from one shared gait phase, and a half-cycle offset would blend opposite legs.
+  const shift = (((runLeadPhase(plan, { Left: plan.legs.Left.ankle, Right: plan.legs.Right.ankle }) - walkLead) % 1) + 1) % 1;
+  const poses = Array.from({ length: frames }, (_, i) => framePose(((i / frames + shift) % 1 + 1) % 1, plan, rest, jog, jogTouch, means));
   const keyed = [...poses, poses[0]];
   const values = new Map(channels.map(([name, path]) => [`${name}/${path}`, Float32Array.from(keyed.flatMap((pose) => pose.value(name, path)))]));
-  return { keys: frames + 1, values, diagnostics: poses.map((p) => p.diag), jogTouch };
+  const diagnostics = poses.map((p) => p.diag);
+  return { keys: frames + 1, values, diagnostics, jogTouch, shift, speedMps: measureStanceSpeed(diagnostics, scale) };
 }
 
 function framePose(p, plan, rest, jog, jogTouch, means) {
@@ -231,7 +274,7 @@ function framePose(p, plan, rest, jog, jogTouch, means) {
     overrides[leg.n.leg] = { rotation: solved.leg };
     overrides[leg.n.foot] = { rotation: solved.foot };
     overrides[leg.n.toe] = { rotation: rest(leg.n.toe).r };
-    diag[side] = { ankle: ankle.pos, reach: solved.reachRatio };
+    diag[side] = { ankle: ankle.pos, reach: solved.reachRatio, planted: ankle.planted };
   }
   for (const [name, r] of Object.entries(upperBody(jog, u, means))) overrides[name] = { rotation: r };
   const value = (name, path) => overrides[name]?.[path] ?? jog(name, path, u);

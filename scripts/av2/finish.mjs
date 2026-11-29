@@ -4,7 +4,7 @@
 import { NodeIO } from "@gltf-transform/core";
 import { ALL_EXTENSIONS } from "@gltf-transform/extensions";
 import { prune, dedup, quantize, resample } from "@gltf-transform/functions";
-import { RUN_DESIGN, synthRun } from "./runSynth.mjs";
+import { RUN_DESIGN, leftLeadPhase, synthRun } from "./runSynth.mjs";
 const [src, out, heightArg] = process.argv.slice(2);
 const TARGET_H = Number(heightArg ?? 1.8);
 const FPS = 30;
@@ -108,7 +108,8 @@ function bakeRun() {
   const rest = (name) => ({ t: nodes[name].getTranslation(), r: nodes[name].getRotation() });
   const jog = (name, path, u) => sample(channel(run, name, path).getSampler(), u * period);
   const channels = run.listChannels().map((c) => [c.getTargetNode().getName(), c.getTargetPath()]);
-  const { keys, values, diagnostics, jogTouch } = synthRun({ rest, jog, scale, channels });
+  const walkSample = (name, path, u) => sample(channel(walk, name, path).getSampler(), u * walkD);
+  const { keys, values, diagnostics, jogTouch, shift, speedMps } = synthRun({ rest, jog, scale, channels, walkLead: leftLeadPhase(rest, walkSample) });
   const times = Float32Array.from({ length: keys }, (_, i) => i / RUN_DESIGN.fps);
   const input = doc.createAccessor("run_time").setType("SCALAR").setArray(times).setBuffer(root.listBuffers()[0]);
   for (const c of run.listChannels()) {
@@ -117,10 +118,10 @@ function bakeRun() {
     s.setInput(input).setOutput(output).setInterpolation("LINEAR");
   }
   const maxReach = Math.max(...diagnostics.flatMap((d) => [d.Left.reach, d.Right.reach]));
-  console.log("RUN synthesized: duration", RUN_DESIGN.durationS, "speed m/s", RUN_DESIGN.speedMps, "jog left touch-down", jogTouch.toFixed(3), "max reach", maxReach.toFixed(3));
+  console.log("RUN synthesized: duration", RUN_DESIGN.durationS.toFixed(4), "stance speed m/s", speedMps.toFixed(4), "phase shift", shift.toFixed(3), "jog left touch-down", jogTouch.toFixed(3), "max reach", maxReach.toFixed(3));
   // RUN_DUMP=1 prints each frame's Hips and ankle spots (armature units) to check the arc, flight and reach.
   if (process.env.RUN_DUMP) for (const d of diagnostics) console.log("FRAME", JSON.stringify(d, (_, v) => (typeof v === "number" ? +v.toFixed(3) : v)));
-  return RUN_DESIGN.speedMps;
+  return +speedMps.toFixed(4);
 }
 speeds.run = bakeRun();
 
@@ -132,4 +133,4 @@ armature.setName("av2_rig");
 root.listMeshes()[0].setName("av2_body");
 await doc.transform(resample({ tolerance: 1e-4 }), dedup(), prune(), quantize({ quantizePosition: 14, quantizeNormal: 10, quantizeTexcoord: 12, quantizeWeight: 8 }));
 await io.write(out, doc);
-console.log("SPEEDS", JSON.stringify({ scale: +scale.toFixed(5), walk: speeds.walk, run: speeds.run, runDuration: RUN_DESIGN.durationS, jogPeriod: period }));
+console.log("SPEEDS", JSON.stringify({ scale: +scale.toFixed(5), walk: speeds.walk, run: speeds.run, runDuration: +RUN_DESIGN.durationS.toFixed(4), jogPeriod: period }));
