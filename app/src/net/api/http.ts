@@ -19,7 +19,7 @@ export class ApiError extends Error {
   }
 }
 
-export type Method = "PATCH" | "PUT";
+export type Method = "PATCH" | "PUT" | "DELETE";
 
 export type Call = <T>(path: string, body?: unknown, method?: Method) => Promise<T>;
 
