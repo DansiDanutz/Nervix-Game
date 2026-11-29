@@ -34,10 +34,10 @@ test("both panels are labelled dialogs: focus moves in, Esc closes", () => {
   }
 });
 
-test("the client sends one part input, or a reason and the reviewed version: never a status, verdict, decider or user id", () => {
+test("the client sends one part input (or, B4, the business name), or a reason and the reviewed version: never a status, verdict, decider or user id", () => {
   const client = read("net", "api", "passport.ts");
   const bodies = [...client.matchAll(/call<unknown>\((?:merchantPath|adminPath)\([^)]*\), (\{[^}]*\})\)/g)].map((m) => m[1]);
-  assert.deepEqual(bodies, ["{ nervixpayMerchantId }", "{ origin }", "{ listingId }", "{}", "{ version }", "{ reason, version }"]);
+  assert.deepEqual(bodies, ["{ businessName }", "{ nervixpayMerchantId }", "{ origin }", "{ listingId }", "{}", "{ version }", "{ reason, version }"]);
   assert.doesNotMatch(client, /call<unknown>\([^)]*(status:|verdict|decidedBy|userId|parts:)/);
   for (const file of ["PassportPanel.tsx", "PassportQueue.tsx"]) {
     const panel = read("ui", file);

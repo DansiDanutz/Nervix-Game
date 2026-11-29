@@ -55,6 +55,8 @@ async function readDeed(ctx, params) {
   return {
     member: atLeast(level, LEVELS.BUILD),
     merchant: merchant && { id: merchant.id, name: merchant.name, status: merchant.suspended ? "suspended" : merchant.verified ? "verified" : "pending" },
+    // The shop's name and address are locked once the passport approval verified the merchant (B4).
+    nameLocked: merchant?.verified === true,
     house: deed && { propertyId: deed.propertyId, plotId: deed.plotId, stage: deed.stage, slug: deed.slug, publishedAt: deed.publishedAt },
     hold: holdView(hold),
     profile: profile && { welcome: profile.welcome, decor: profile.decor },
@@ -100,7 +102,7 @@ export function createDeedRoutes(ctx) {
     // The wizard's setup steps: never on an open house (authorizeDraftEdit refuses house_open).
     "PATCH /houses/:propertyId/draft": guardedBy(ctx, "authorizeDraftEdit", async (body, _params, { user, merchant, house }) => {
       const draft = validateDraft(body);
-      checkDraftIdentity(draft, merchant);
+      checkDraftIdentity(draft, merchant, house);
       // The same rule as the live profile route: only this house's own listings may be featured.
       checkFeaturedListings(draft.profile?.display, house.listings.map((l) => l.id));
       if (draft.slug !== undefined || draft.name !== undefined) {

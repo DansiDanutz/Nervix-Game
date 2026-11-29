@@ -75,6 +75,7 @@
   "POST /merchants/:merchantId/knowledge",
   "POST /merchants/:merchantId/knowledge/:id/approve",
   "POST /merchants/:merchantId/passport/check",
+  "POST /merchants/:merchantId/passport/name",
   "POST /merchants/:merchantId/passport/nervixpay",
   "POST /merchants/:merchantId/passport/offer",
   "POST /merchants/:merchantId/passport/website",

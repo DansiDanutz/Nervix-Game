@@ -27,7 +27,7 @@ export const passportPanel: PanelFeature = {
     <>
       <OpenButton open={isOpen(PASSPORT_PANEL_ID)} label="Business passport" onOpen={() => setOpen(PASSPORT_PANEL_ID, true)} />
       {isOpen(PASSPORT_PANEL_ID) && (
-        <PassportPanel onClose={() => setOpen(PASSPORT_PANEL_ID, false)}
+        <PassportPanel userId={session.userId} onClose={() => setOpen(PASSPORT_PANEL_ID, false)}
           onOpenMembership={() => { setOpen(PASSPORT_PANEL_ID, false); setOpen(MEMBERSHIP_PANEL_ID, true); }} />
       )}
     </>

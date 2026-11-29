@@ -47,7 +47,7 @@ export function guardedBy(ctx, authority, handler) {
       entry.check(context);
       return await handler(body ?? {}, params, context);
     } catch (error) {
-      if (error instanceof DeedError) return httpResponse(error.status, { error: error.code, message: error.message });
+      if (error instanceof DeedError) return httpResponse(error.status, { ...error.detail, error: error.code, message: error.message });
       throw error;
     }
   };

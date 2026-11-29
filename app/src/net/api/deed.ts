@@ -47,6 +47,8 @@ export interface Deed {
   /** The server's first reason the shop may not open now; null when it may. */
   readonly publishBlocker: string | null;
   readonly holdTtlMinutes: number;
+  /** B4: the shop name and address are locked to the verified business name (false from an older server). */
+  readonly nameLocked: boolean;
 }
 
 export interface StreetPlot {
@@ -130,6 +132,7 @@ export function parseDeed(body: unknown): Deed {
   const b = rec(body, "body");
   if (typeof b.member !== "boolean") throw new DeedShapeError("member");
   if (!Number.isSafeInteger(b.holdTtlMinutes) || (b.holdTtlMinutes as number) <= 0) throw new DeedShapeError("holdTtlMinutes");
+  if (b.nameLocked !== undefined && typeof b.nameLocked !== "boolean") throw new DeedShapeError("nameLocked");
   const passport = nullable(b.passport, (v) => text(rec(v, "passport").status, "passport.status"));
   return Object.freeze({
     member: b.member,
@@ -140,6 +143,7 @@ export function parseDeed(body: unknown): Deed {
     passportStatus: passport,
     publishBlocker: nullable(b.publishBlocker, (v) => text(v, "publishBlocker")),
     holdTtlMinutes: b.holdTtlMinutes as number,
+    nameLocked: b.nameLocked === true,
   });
 }
 

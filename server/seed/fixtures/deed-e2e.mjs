@@ -11,6 +11,10 @@
  * - bld_deed with one priced, described listing (the passport offer).
  *
  * slot-14 is the contract street plot the E2E holds (free in the E2E world).
+ * slot-13 is the plot the starting-journey E2E (a brand-new member) holds: the
+ * slice fixtures put the hidden unverified merchant's house there, so this
+ * fixture moves that house off the street (unplaced, like a released house).
+ * deed-flow.spec opens a shop on slot-14 for good, and the journey runs after it.
  */
 
 export const DEED_E2E = Object.freeze({
@@ -20,6 +24,9 @@ export const DEED_E2E = Object.freeze({
   merchant: "mer_deed",
   merchantName: "Deed Lamp Shop",
   plot: "slot-14",
+  /** The street plot the starting-journey E2E holds, and the hidden house that stood on it. */
+  journeyPlot: "slot-13",
+  journeyPlotHouse: "prop_unverified",
   builder: "bld_deed",
   listing: Object.freeze({ id: "off_deed_1", name: "Brass Lamp", description: "A brass desk lamp", priceMinor: 2400, currency: "EUR" }),
   passport: Object.freeze({ nervixpay: "demo_deed_shop", origin: "https://deed-shop.example.com", token: "d".repeat(32) }),
@@ -80,8 +87,14 @@ async function clearDeedHouse(q) {
   await q("DELETE FROM properties WHERE owner_id = $1", [F.user]);
 }
 
+/** The journey plot is a free street plot: the hidden unverified house leaves it (unplaced), as a released house does. */
+async function freeJourneyPlot(q) {
+  await q(`UPDATE properties SET plot_id = NULL, slot_id = 'unplaced:' || id, address = 'unplaced'
+           WHERE id = $1 AND plot_id = $2`, [F.journeyPlotHouse, F.journeyPlot]);
+}
+
 /** Applies the fixture (idempotent, and resets the fixture user's house); the slice fixtures must be applied first (the district and plots). */
 export async function applyDeedE2eFixtures(pool) {
   const q = (sql, args) => pool.query(sql, args);
-  for (const step of [applyUser, clearDeedHouse, applyMerchant, applyPassport]) await step(q);
+  for (const step of [applyUser, clearDeedHouse, applyMerchant, applyPassport, freeJourneyPlot]) await step(q);
 }

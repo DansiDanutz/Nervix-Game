@@ -1,4 +1,4 @@
-import { Html } from "@react-three/drei";
+import { WorldLabel } from "./WorldLabel";
 import { useNearFade } from "./useNearFade";
 import { isDeliberateClick } from "./clickGuard";
 
@@ -30,12 +30,12 @@ function DoorTarget({ door, onDoorClick }: { door: HouseDoor; onDoorClick: (door
         <boxGeometry args={[2.0, 2.8, 0.6]} />
         <meshBasicMaterial transparent opacity={0} depthWrite={false} />
       </mesh>
-      <Html position={[0, 3.6, 0]} center distanceFactor={10}>
+      <WorldLabel position={[0, 3.6, 0]} center distanceFactor={10}>
         <div ref={label} className="door-label" data-testid={`label-${door.id}`}>
           <strong>{door.label}</strong>
           <small>merchant house · E or click</small>
         </div>
-      </Html>
+      </WorldLabel>
     </group>
   );
 }
@@ -88,12 +88,12 @@ export function HouseDoors({
               <meshStandardMaterial color={d.trim} roughness={0.35} metalness={0.5} />
             </mesh>
           ))}
-          <Html position={[0, 3.9, 0]} center distanceFactor={10}>
+          <WorldLabel position={[0, 3.9, 0]} center distanceFactor={10}>
             <div className="door-label">
               <strong>{d.label}</strong>
               <small>merchant house · E or click</small>
             </div>
-          </Html>
+          </WorldLabel>
           <mesh position={[0, 0.02, 0]} rotation={[-Math.PI / 2, 0, 0]} userData-house={d.id}>
             <circleGeometry args={[1.6, 20]} />
             <meshStandardMaterial color={d.trim} transparent opacity={0.25} />

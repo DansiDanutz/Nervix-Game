@@ -4,6 +4,8 @@ export function mapMerchant(r) {
   return {
     id: r.id, ownerId: r.owner_id, name: r.name, businessType: r.business_type,
     suspended: r.suspended, verified: r.verified_at !== null, verifiedAt: r.verified_at,
+    // 'membership': made by a merchant membership grant (025), the Deed flow's merchants; else 'legacy' or 'provision'.
+    createdVia: r.created_via,
   };
 }
 
@@ -19,7 +21,7 @@ export const merchantMethods = Object.freeze({
   async getMerchant(id) {
     if (!id) return null;
     const { rows } = await this.pool.query(
-      "SELECT id, owner_id, name, business_type, suspended, verified_at FROM merchants WHERE id = $1", [id]);
+      "SELECT id, owner_id, name, business_type, suspended, verified_at, created_via FROM merchants WHERE id = $1", [id]);
     return rows[0] ? mapMerchant(rows[0]) : null;
   },
 
@@ -52,7 +54,7 @@ export const merchantMethods = Object.freeze({
   async listMerchantsByOwner(ownerId) {
     if (!ownerId) return [];
     const { rows } = await this.pool.query(
-      "SELECT id, owner_id, name, business_type, suspended, verified_at FROM merchants WHERE owner_id = $1 ORDER BY id", [ownerId]);
+      "SELECT id, owner_id, name, business_type, suspended, verified_at, created_via FROM merchants WHERE owner_id = $1 ORDER BY id", [ownerId]);
     return rows.map(mapMerchant);
   },
 

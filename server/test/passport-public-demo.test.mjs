@@ -14,7 +14,7 @@ import { PUBLIC_DEMO_ALLOWED, PUBLIC_DEMO_DISABLED, PUBLIC_DEMO_DISABLED_READS, 
 const SAFE_DEMO_ENV = Object.freeze({ NERVIX_WORLD_PUBLIC_DEMO: "1", DATABASE_URL: "postgres:///nervix_world_demo?host=%2Ftmp" });
 const passportKeys = (routes) => Object.keys(routes).filter((k) => k.includes("/passport"));
 
-test("the nine passport routes exist; writes are in PUBLIC_DEMO_DISABLED, reads in PUBLIC_DEMO_DISABLED_READS, none allowed or limited", () => {
+test("the ten passport routes exist (nine M14-lite, plus the B4 business name); writes are in PUBLIC_DEMO_DISABLED, reads in PUBLIC_DEMO_DISABLED_READS, none allowed or limited", () => {
   const keys = passportKeys(createRoutes(createContext({ env: {} })));
   assert.deepEqual(keys.sort(), [
     "GET /admin/passports",
@@ -23,6 +23,7 @@ test("the nine passport routes exist; writes are in PUBLIC_DEMO_DISABLED, reads 
     "POST /admin/passports/:merchantId/approve",
     "POST /admin/passports/:merchantId/reject",
     "POST /merchants/:merchantId/passport/check",
+    "POST /merchants/:merchantId/passport/name",
     "POST /merchants/:merchantId/passport/nervixpay",
     "POST /merchants/:merchantId/passport/offer",
     "POST /merchants/:merchantId/passport/website",

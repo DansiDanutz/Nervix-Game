@@ -23,6 +23,8 @@ import { checkPassport, offerQualifies } from "../passport-checks.mjs";
 import { caller, requireAdmin, requireStore } from "./guards.mjs";
 import { chooseMerchant } from "./businesses.mjs";
 import { houseOfOwner } from "../store/houses.mjs";
+import { setBusinessName } from "../store/passports.mjs";
+import { cleanBusinessName, nameLockedError } from "../deed.mjs";
 import { httpResponse } from "./http.mjs";
 import { passportDepsOf } from "./passport-context.mjs";
 
@@ -64,8 +66,10 @@ async function offersOf(deps, merchantId) {
   });
 }
 
-const ownerView = async (deps, passport) => ({
+const ownerView = async (deps, passport, merchant) => ({
   merchantId: passport.merchantId,
+  // The business name is the merchant's name: the shop's name, shown to the admin, locked by approval (B4).
+  businessName: merchant.name,
   passport: passportView(passport, { forOwner: true }),
   checks: await deps.store.listPassportChecks(passport.merchantId),
   offers: await offersOf(deps, passport.merchantId),
@@ -74,7 +78,7 @@ const ownerView = async (deps, passport) => ({
 /** GET .../passport: the stored passport, or the empty one before any part is set. */
 async function readOwnerPassport(deps, merchant) {
   const stored = await deps.store.getPassport(merchant.id);
-  return ownerView(deps, stored ?? emptyPassport({ merchantId: merchant.id, ownerId: merchant.ownerId, websiteToken: null }));
+  return ownerView(deps, stored ?? emptyPassport({ merchantId: merchant.id, ownerId: merchant.ownerId, websiteToken: null }), merchant);
 }
 
 function ownerRoutes(ctx) {
@@ -96,6 +100,19 @@ function ownerRoutes(ctx) {
       return readOwnerPassport(passportDepsOf(ctx), merchant);
     }),
 
+    // The business name (B4): the shop's name, set by the owner before approval; approval locks it.
+    "POST /merchants/:merchantId/passport/name": guarded(async (body, params) => {
+      const owner = await ownerContext(ctx, params, { edit: true });
+      const name = cleanBusinessName(body.businessName);
+      const locked = () => {
+        const refusal = nameLockedError(owner.merchant.name);
+        return httpResponse(refusal.status, { ...refusal.detail, error: refusal.code, message: refusal.message });
+      };
+      if (owner.merchant.verified) return name === owner.merchant.name ? readOwnerPassport(owner.deps, owner.merchant) : locked();
+      if (!(await setBusinessName(ctx.db.store, { merchantId: owner.merchant.id, name, actorId: owner.user.id }))) return locked();
+      return readOwnerPassport(owner.deps, { ...owner.merchant, name });
+    }),
+
     "POST /merchants/:merchantId/passport/nervixpay": guarded(async (body, params) => {
       const owner = await ownerContext(ctx, params, { edit: true });
       const id = cleanNervixpayId(body.nervixpayMerchantId);
@@ -111,7 +128,7 @@ function ownerRoutes(ctx) {
         checks: [{ kind: "nervixpay", result: "pass", detail: found.detail }],
         audit: { actorId: owner.user.id, action: "passport.nervixpay", detail: { adapter: found.detail.adapter } },
       }));
-      return ownerView(owner.deps, saved);
+      return ownerView(owner.deps, saved, owner.merchant);
     }),
 
     "POST /merchants/:merchantId/passport/website": guarded(async (body, params) => {
@@ -125,7 +142,7 @@ function ownerRoutes(ctx) {
           audit: { actorId: owner.user.id, action: "passport.website", detail: { origin } },
         };
       });
-      return { origin, token: saved.websiteToken, instructions: websiteInstructions(origin, saved.websiteToken), ...(await ownerView(owner.deps, saved)) };
+      return { origin, token: saved.websiteToken, instructions: websiteInstructions(origin, saved.websiteToken), ...(await ownerView(owner.deps, saved, owner.merchant)) };
     }),
 
     "POST /merchants/:merchantId/passport/offer": guarded(async (body, params) => {
@@ -139,7 +156,7 @@ function ownerRoutes(ctx) {
         checks: [{ kind: "offer", result: "pass", detail: verdict.detail }],
         audit: { actorId: owner.user.id, action: "passport.offer", detail: { listing: listingId } },
       }));
-      return ownerView(owner.deps, saved);
+      return ownerView(owner.deps, saved, owner.merchant);
     }),
 
     "POST /merchants/:merchantId/passport/check": guarded(async (_b, params) => {
@@ -153,7 +170,7 @@ function ownerRoutes(ctx) {
       owner.deps.limitNetwork(`passport:${owner.merchant.id}`);
       const saved = await checkPassport(owner.merchant.id, owner.deps, { resubmit: true, actorId: owner.user.id });
       if (!saved) throw new PassportError("not_found", 404, "set a part of the passport first");
-      return ownerView(owner.deps, saved);
+      return ownerView(owner.deps, saved, owner.merchant);
     }),
   };
 }

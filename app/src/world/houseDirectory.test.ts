@@ -108,3 +108,11 @@ test("loadWorldHouses reports the error to the optional callback", async () => {
   await loadWorldHouses(async () => { throw boom; }, (e) => seen.push(e));
   assert.deepEqual(seen, [boom]);
 });
+
+test("B3/B5 refresh: a failed re-read keeps the directory already drawn instead of closing every door", async () => {
+  const drawn = Object.freeze([house("a"), house("b")]);
+  const kept = await loadWorldHouses(async () => { throw new Error("network blip"); }, undefined, drawn);
+  assert.equal(kept, drawn);
+  // The first read has nothing drawn yet: it still fails closed.
+  assert.deepEqual(await loadWorldHouses(async () => { throw new Error("down"); }, undefined, null), []);
+});

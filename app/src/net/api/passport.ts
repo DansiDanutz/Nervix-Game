@@ -72,6 +72,8 @@ export interface PassportOffer {
 
 export interface OwnerPassport {
   readonly merchantId: string;
+  /** The business name the shop opens under (B4); null from an older server. Approval locks it. */
+  readonly businessName: string | null;
   readonly passport: Passport;
   /** Newest first. */
   readonly checks: readonly PassportCheck[];
@@ -224,6 +226,7 @@ export function parseOwnerPassport(body: unknown): OwnerPassport {
   if (passport.merchantId !== merchantId) throw new PassportShapeError("passport of another merchant");
   return Object.freeze({
     merchantId,
+    businessName: optText(b.businessName, "businessName"),
     passport,
     checks: Object.freeze(list(b.checks, "checks").map(parseCheck)),
     offers: Object.freeze(list(b.offers, "offers").map(parseOffer)),
@@ -273,6 +276,9 @@ const adminPath = (merchantId: string, action: string) => `/admin/passports/${en
 export const passportEndpoints = (call: Call) => ({
   /** The caller's own merchant and passport (404 not_merchant without a merchant record). */
   myPassport: async () => parseOwnerPassport(await call<unknown>("/me/passport")),
+  /** B4: the business name the shop opens under; the server trims, checks and (once approved) locks it. */
+  setBusinessName: async (merchantId: string, businessName: string) =>
+    parseOwnerPassport(await call<unknown>(merchantPath(merchantId, "name"), { businessName })),
   /** The server looks the account up (demo adapter in local and test runs). */
   setNervixpay: async (merchantId: string, nervixpayMerchantId: string) =>
     parseOwnerPassport(await call<unknown>(merchantPath(merchantId, "nervixpay"), { nervixpayMerchantId })),

@@ -58,3 +58,9 @@ test("the endpoints send only ids and the draft, with the right method and path"
     ["/houses/prop_a/unpublish", {}, undefined],
   ]);
 });
+
+test("B4: nameLocked is the server's flag; an older server without it reads as unlocked", () => {
+  assert.equal(parseDeed({ ...deedBody, nameLocked: true }).nameLocked, true);
+  assert.equal(parseDeed(deedBody).nameLocked, false);
+  assert.throws(() => parseDeed({ ...deedBody, nameLocked: "yes" }), DeedShapeError);
+});

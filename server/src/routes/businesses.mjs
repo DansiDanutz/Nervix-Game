@@ -1,7 +1,7 @@
 /** Published businesses, provisioning by the session user, and their catalogues. */
 
 import { LEVELS, requireLevel, safeAppUrl, AccessError } from "../entitlement.mjs";
-import { authorizeMerchantEdit, authorizeHouseEdit, canEditHouse } from "../house-authority.mjs";
+import { authorizeMerchantEdit, authorizeHouseEdit, authorizePlotHold, canEditHouse } from "../house-authority.mjs";
 import { validateProduct, publiclyListed } from "../merchants.mjs";
 import { allocateHouse } from "../store/plots.mjs";
 import { houseOfOwner } from "../store/houses.mjs";
@@ -16,10 +16,22 @@ export function chooseMerchant(merchants, boundMerchantId = null) {
     ?? null;
 }
 
+/** No house yet, and provisioning will not make one: the Deed wizard's plot hold does. */
+const NO_HOUSE = Object.freeze({ property: null, created: false });
+
+/** A merchant of the Deed flow (M4): made by a merchant membership grant, it gets its plot only through a hold. */
+export const inDeedFlow = (merchant) => merchant?.createdVia === "membership";
+
 /**
- * Provisions (or returns) the session user's house, bound to their verified
- * merchant, on a plot allocated in one database transaction. Any userId in
- * the body is ignored. Shared by POST /businesses and POST /merchants/provision.
+ * Provisions (or returns) the session user's house. Any userId in the body is
+ * ignored. Shared by POST /businesses and POST /merchants/provision.
+ *
+ * A Deed-flow merchant (starting-version B2) is never put on a plot here: the
+ * wizard's plot hold chooses and allocates it. Provisioning only returns the
+ * house it already has, else { property: null, created: false }, and needs
+ * what a hold needs (authorizePlotHold), so a pending member gets a quiet 200.
+ * A legacy merchant keeps the old rule: verified, and a house allocated on a
+ * free non-street plot in one database transaction.
  */
 export async function provisionForCaller(ctx, params, body) {
   const { db } = ctx;
@@ -28,7 +40,12 @@ export async function provisionForCaller(ctx, params, body) {
   requireStore(ctx);
   const bound = await houseOfOwner(db.store, user.id);
   const merchant = chooseMerchant(await db.store.listMerchantsByOwner(user.id), bound?.merchantId);
-  authorizeMerchantEdit({ user, level, merchant });
+  if (inDeedFlow(merchant)) {
+    authorizePlotHold({ user, level, merchant });
+    if (!bound) return NO_HOUSE;
+  } else {
+    authorizeMerchantEdit({ user, level, merchant });
+  }
 
   const result = await allocateHouse(db.store, { userId: user.id, merchantId: merchant.id, businessType: body.businessType ?? "merchant" });
   if (result.property && result.property.merchantId !== merchant.id) {

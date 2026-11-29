@@ -121,7 +121,7 @@ interface SteerPointer {
 
 interface SteerCanvas extends EventTarget {
   getBoundingClientRect(): HorizontalRect;
-  /** R3F wraps the canvas in two divs; drei <Html> labels are portalled into the outer one (the event source). */
+  /** R3F wraps the canvas in two divs; in-world labels (scene/WorldLabel) are portalled into the outer one (the event source). */
   readonly parentElement?: { readonly parentElement?: { contains(node: never): boolean } | null } | null;
 }
 

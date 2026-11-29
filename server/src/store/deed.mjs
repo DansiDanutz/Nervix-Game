@@ -27,17 +27,25 @@ const SLUG_UNIQUE = "properties_slug_key";
 const MAX_ATTEMPTS = 4;
 
 export class DeedError extends Error {
-  constructor(code, status, message) {
+  /** `detail`: extra public fields for the response body (e.g. name_locked's lockedName). */
+  constructor(code, status, message, detail = null) {
     super(message);
     this.name = code;
     this.code = code;
     this.status = status;
+    this.detail = detail ? Object.freeze({ ...detail }) : null;
   }
 }
 
 const refuse = (code, status, message) => {
   throw new DeedError(code, status, message);
 };
+
+/** The refusal for a change to a verified merchant's name or address, naming the locked name (B4). */
+export function nameLockedError(lockedName) {
+  return new DeedError("name_locked", 409,
+    `Your shop name is locked to your verified business name: ${lockedName}. Contact support to change it.`, { lockedName });
+}
 
 const iso = (v) => (v instanceof Date ? v.toISOString() : v ?? null);
 
@@ -310,10 +318,26 @@ export async function closeMerchantHouses(q, merchantId, actorId, cause) {
   return rows.map((r) => r.id);
 }
 
-/** Saves the draft's address (slug) and shop name; refuses a slug another house uses (409 slug_taken). */
+/**
+ * Refuses a change to a verified merchant's name or address (B4), read with
+ * the merchant and house rows locked, so an approval that commits between the
+ * route's check and this write cannot let a rename through (409 name_locked).
+ */
+async function checkIdentityLocked(q, { propertyId, merchantId, slug, name }) {
+  // The house row first, then the merchant: the order a revocation takes (closeMerchantHouses, then unverify).
+  const house = (await q.query("SELECT slug FROM properties WHERE id = $1 FOR UPDATE", [propertyId])).rows[0];
+  const merchant = (await q.query("SELECT name, verified_at FROM merchants WHERE id = $1 FOR UPDATE", [merchantId])).rows[0];
+  if (!merchant || merchant.verified_at === null) return;
+  const renamed = name !== undefined && name !== merchant.name;
+  const readdressed = slug !== undefined && slug !== (house?.slug ?? null);
+  if (renamed || readdressed) throw nameLockedError(merchant.name);
+}
+
+/** Saves the draft's address (slug) and shop name; refuses a slug another house uses (409 slug_taken) and a locked name (409 name_locked). */
 export async function saveDeedDraft(store, { propertyId, merchantId, slug, name, userId }) {
   try {
     await inTransaction(store.pool, async (q) => {
+      await checkIdentityLocked(q, { propertyId, merchantId, slug, name });
       if (slug !== undefined) await q.query("UPDATE properties SET slug = $2 WHERE id = $1", [propertyId, slug]);
       if (name !== undefined) await q.query("UPDATE merchants SET name = $2 WHERE id = $1", [merchantId, name]);
       await audit(q, userId, "house.draft", propertyId, { fields: [slug !== undefined && "slug", name !== undefined && "name"].filter(Boolean) });

@@ -109,30 +109,42 @@ export const houseMethods = Object.freeze({
 /** The house bound to a catalogue's merchant, or null (an unbound catalogue has no house). */
 export async function houseOfBuilder(store, builderId) {
   const { rows } = await store.pool.query(
-    `SELECT p.id, p.owner_id, p.merchant_id FROM builders b
+    `SELECT p.id, p.owner_id, p.merchant_id, p.published FROM builders b
        JOIN properties p ON p.merchant_id = b.merchant_id
       WHERE b.id = $1`, [builderId]);
-  return rows[0] ? Object.freeze({ id: rows[0].id, ownerId: rows[0].owner_id, merchantId: rows[0].merchant_id }) : null;
+  return rows[0] ? houseRef(rows[0]) : null;
+}
+
+/** The merchant a catalogue is bound to (017), or null for an unbound or unknown catalogue. */
+export async function builderMerchantId(store, builderId) {
+  const { rows } = await store.pool.query("SELECT merchant_id FROM builders WHERE id = $1", [builderId]);
+  return rows[0]?.merchant_id ?? null;
 }
 
 /**
- * Catalogues a viewer may browse: those bound to a published house, plus the
- * viewer's own. An unpublished or unbound catalogue is hidden from everyone else.
+ * Catalogues a viewer may browse: those bound to a published house of a
+ * verified, unsuspended merchant (the public catalogue rule, publiclyListed),
+ * plus the viewer's own. An unpublished, unbound or draft catalogue (a pending
+ * merchant's, B1) is hidden from everyone else.
  */
 export async function listVisibleBuilders(store, viewerId) {
   const { rows } = await store.pool.query(
     `SELECT b.id, b.owner_id, b.name, b.app_url FROM builders b
        LEFT JOIN properties p ON p.merchant_id = b.merchant_id
-      WHERE (b.merchant_id IS NOT NULL AND p.published) OR b.owner_id = $1
+       LEFT JOIN merchants m ON m.id = b.merchant_id
+      WHERE (p.published AND m.verified_at IS NOT NULL AND NOT m.suspended) OR b.owner_id = $1
       ORDER BY b.name`, [viewerId]);
   return Object.freeze(rows.map((r) => Object.freeze({ id: r.id, ownerId: r.owner_id, name: r.name, appUrl: r.app_url })));
 }
 
 /** The caller's own house (one per owner, D4), or null. */
 export async function houseOfOwner(store, ownerId) {
-  const { rows } = await store.pool.query("SELECT id, owner_id, merchant_id FROM properties WHERE owner_id = $1", [ownerId]);
-  return rows[0] ? Object.freeze({ id: rows[0].id, ownerId: rows[0].owner_id, merchantId: rows[0].merchant_id }) : null;
+  const { rows } = await store.pool.query("SELECT id, owner_id, merchant_id, published FROM properties WHERE owner_id = $1", [ownerId]);
+  return rows[0] ? houseRef(rows[0]) : null;
 }
+
+/** The id, owner, merchant and publication of a house row: what authority checks read. */
+const houseRef = (r) => Object.freeze({ id: r.id, ownerId: r.owner_id, merchantId: r.merchant_id, published: r.published === true });
 
 /**
  * Binds an unbound catalogue to its owner's merchant, unless that merchant

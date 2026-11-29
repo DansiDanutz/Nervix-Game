@@ -85,8 +85,27 @@ const REFUSALS: Readonly<Record<string, string>> = Object.freeze({
   ...BLOCKERS,
 });
 
+/**
+ * B4: the words for a shop name locked by the passport approval. The same text as the server's
+ * and ui/passportModel's (a test keeps them equal); repeated here so this module stays free of
+ * runtime imports.
+ */
+export const nameLockedMessage = (name: string) =>
+  `Your shop name is locked to your verified business name: ${name}. Contact support to change it.`;
+
+/** A name_locked refusal: the server's words, else rebuilt from its lockedName; null otherwise. */
+function nameLockedText(error: unknown): string | null {
+  const e = error as { code?: unknown; message?: unknown; lockedName?: unknown; details?: { lockedName?: unknown } } | null;
+  if (e?.code !== "name_locked") return null;
+  if (typeof e.message === "string" && e.message.startsWith("Your shop name is locked")) return e.message;
+  const name = e.lockedName ?? e.details?.lockedName;
+  return typeof name === "string" && name ? nameLockedMessage(name) : "Your shop name is locked to your verified business name. Contact support to change it.";
+}
+
 /** A server refusal (an ApiError's code) in the merchant's words. */
 export function refusalText(error: unknown): string {
+  const locked = nameLockedText(error);
+  if (locked) return locked;
   const code = (error as { code?: unknown } | null)?.code;
   return (typeof code === "string" && REFUSALS[code]) || "Something went wrong. Try again.";
 }
@@ -141,4 +160,9 @@ export function plotMap(layoutPlots: readonly MapPlot[], free: readonly StreetPl
     y: MAP.pad + (p.door.z - Math.min(...zs)) * scale,
     mark: p.id === mine ? "mine" : freeIds.has(p.id) ? "free" : "taken",
   })));
+}
+
+/** B4: once verified, the name step shows why it cannot change (from the deed, before any save). */
+export function nameLockNotice(deed: Deed): string | null {
+  return deed.nameLocked && deed.merchant ? nameLockedMessage(deed.merchant.name) : null;
 }

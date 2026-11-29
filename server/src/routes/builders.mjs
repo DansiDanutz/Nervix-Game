@@ -1,9 +1,9 @@
 /** OpenPoker builder catalogues and their offerings. */
 
 import { LEVELS, requireLevel, safeAppUrl, AccessError } from "../entitlement.mjs";
-import { authorizeMerchantEdit, authorizeHouseEdit } from "../house-authority.mjs";
-import { houseOfBuilder, houseOfOwner, bindBuilderMerchant, listVisibleBuilders } from "../store/houses.mjs";
-import { caller, requireStore, pickMerchant } from "./guards.mjs";
+import { authorizeCatalogueEdit, authorizePlotHold } from "../house-authority.mjs";
+import { houseOfBuilder, houseOfOwner, bindBuilderMerchant, builderMerchantId, listVisibleBuilders } from "../store/houses.mjs";
+import { caller, requireStore } from "./guards.mjs";
 import { newOffering, offeringPatch } from "./offering-input.mjs";
 import { readMe } from "./me.mjs";
 import { recheckOfferListing } from "../passport-checks.mjs";
@@ -13,10 +13,21 @@ const BUILDER_ID_SUFFIX = 8;
 const NAME_MAX = 80;
 
 /**
- * Caller must own this catalogue AND be the verified, unsuspended owner of the
- * merchant bound to the catalogue's house. The house is found through the
- * catalogue's merchant (017), so it is exactly one. Another verified merchant
- * record of the same user does not grant authority over a house bound elsewhere.
+ * The caller's catalogue authority (B1, authorizeCatalogueEdit): the merchant
+ * a catalogue binds to, its house if one stands, and its passport (a pending
+ * merchant drafts only while the passport is not approved). Trusted records only.
+ */
+async function catalogueAuthority(ctx, { user, level, merchant, house }) {
+  const passport = merchant && !merchant.verified ? await ctx.db.store.getPassport(merchant.id) : null;
+  authorizeCatalogueEdit({ user, level, merchant, house, passport });
+}
+
+/**
+ * Caller must own this catalogue and may edit the merchant it is bound to
+ * (authorizeCatalogueEdit): verified, or pending with a membership and the
+ * passport not approved, never on a live house. The house is found through
+ * the catalogue's merchant (017), so it is at most one; none before a plot is
+ * held. Another merchant record of the same user grants nothing here.
  */
 async function requireBuilderOwner(ctx, params, builderId) {
   requireStore(ctx);
@@ -24,19 +35,22 @@ async function requireBuilderOwner(ctx, params, builderId) {
   const builder = await ctx.db.store.getBuilder(builderId);
   if (!builder) throw new AccessError("unknown catalogue", "not_found");
   const house = await houseOfBuilder(ctx.db.store, builderId);
-  const merchant = pickMerchant(await ctx.db.store.listMerchantsByOwner(user?.id), house);
-  authorizeMerchantEdit({ user, level, merchant });
+  const boundId = house?.merchantId ?? await builderMerchantId(ctx.db.store, builderId);
+  const merchants = await ctx.db.store.listMerchantsByOwner(user?.id);
+  const merchant = merchants.find((m) => m.id === boundId) ?? merchants[0] ?? null;
+  authorizePlotHold({ user, level, merchant }); // the precise denial first: who the caller is
   if (builder.ownerId !== user.id) throw new AccessError("not your catalogue", "cross_owner");
-  if (!house) throw new AccessError("no house is bound to this catalogue", "unknown_house");
-  authorizeHouseEdit({ user, level, merchant, house });
+  await catalogueAuthority(ctx, { user, level, merchant, house });
+  if (!boundId) throw new AccessError("this catalogue is not bound to a merchant", "unknown_house");
+  if (merchant.id !== boundId) throw new AccessError("not your catalogue", "cross_owner");
   return { user, builder, house };
 }
 
 /**
  * The merchant a new catalogue binds to. With a house, only the house's own
  * merchant (a binding is permanent, so binding elsewhere would strand the
- * catalogue); authorizeMerchantEdit then denies it precisely if unusable.
- * Without a house, a usable merchant, else the first (for a precise denial).
+ * catalogue); the authority then denies it precisely if unusable. Without a
+ * house, a verified one, else the first (a pending merchant drafts, B1).
  */
 function catalogueMerchant(merchants, house) {
   if (house) {
@@ -64,8 +78,9 @@ export function createBuilderRoutes(ctx) {
       const me = await readMe(ctx, params);
       const { user, level } = await caller(ctx, params);
       const merchants = await db.store.listMerchantsByOwner(user?.id);
-      const merchant = catalogueMerchant(merchants, await houseOfOwner(db.store, user?.id));
-      authorizeMerchantEdit({ user, level, merchant });
+      const house = await houseOfOwner(db.store, user?.id);
+      const merchant = catalogueMerchant(merchants, house);
+      await catalogueAuthority(ctx, { user, level, merchant, house });
       const appUrl = body.appUrl ? safeAppUrl(body.appUrl) : null;
       if (body.appUrl && !appUrl) return { error: "unsafe_app_url" };
       const id = `bld_${me.userId.slice(-BUILDER_ID_SUFFIX)}`;

@@ -9,8 +9,9 @@ import { call } from "../../net/api/http";
 import { THEMES, deedEndpoints, type Deed, type DeedCalls, type StreetPlot, type Theme } from "../../net/api/deed";
 import { useEscapeLayer } from "../../input/useEscapeLayer";
 import { loadSliceLayout } from "../../scene/slice";
+import { worldRefresh } from "../../world/worldRefresh";
 import {
-  STEPS, STEP_TITLES, blockerNeedsMembership, blockerNeedsPassport, blockerText, draftLocked, holdText, loadErrorView, needsMembership,
+  STEPS, STEP_TITLES, blockerNeedsMembership, blockerNeedsPassport, blockerText, draftLocked, holdText, loadErrorView, nameLockNotice, needsMembership,
   plotMap, refusalText, shopPath, stepState, type MapPoint, type Step,
 } from "./deedModel";
 import "./DeedWizard.css";
@@ -88,8 +89,8 @@ function PlotStep({ deed, plots, busy, onHold, onRelease }: {
   );
 }
 
-function TextStep({ id, label, initial, max, busy, locked, button, onSave }: {
-  id: string; label: string; initial: string; max: number; busy: boolean; locked: boolean; button: string; onSave: (v: string) => void;
+function TextStep({ id, label, initial, max, busy, locked, button, notice = null, onSave }: {
+  id: string; label: string; initial: string; max: number; busy: boolean; locked: boolean; button: string; notice?: string | null; onSave: (v: string) => void;
 }) {
   const [value, setValue] = useState(initial);
   const submit = (e: FormEvent) => { e.preventDefault(); onSave(value.trim()); };
@@ -100,6 +101,7 @@ function TextStep({ id, label, initial, max, busy, locked, button, onSave }: {
         <input id={id} value={value} onChange={(e) => setValue(e.target.value)} maxLength={max} disabled={locked} autoComplete="off" required />
         <button type="submit" disabled={busy || locked || value.trim() === ""}>{button}</button>
       </div>
+      {notice && <p className="panel__hint deed__notice" data-testid={`${id}-notice`}>{notice}</p>}
     </form>
   );
 }
@@ -169,12 +171,17 @@ export function DeedWizard({ onClose, onOpenPassport, onOpenMembership }: DeedWi
     return () => { live = false; };
   }, [load.state]);
 
-  /** Every write is followed by a fresh read: the wizard shows the server's deed, never a guess. */
-  async function run(action: () => Promise<unknown>) {
+  /**
+   * Every write is followed by a fresh read: the wizard shows the server's deed, never a guess.
+   * A write that changes the street (hold, open, close, release) also refreshes the world's
+   * directory, so the scaffold and the door show without a reload (B3/B5).
+   */
+  async function run(action: () => Promise<unknown>, changesStreet = false) {
     setBusy(true);
     setError(null);
     try {
       await action();
+      if (changesStreet) worldRefresh.request();
     } catch (e) {
       setError(refusalText(e));
     } finally {
@@ -213,11 +220,11 @@ export function DeedWizard({ onClose, onOpenPassport, onOpenMembership }: DeedWi
             <StepItem key={step} deed={deed} step={step} index={index}>
               {step === "plot" && (
                 <PlotStep deed={deed} plots={load.plots} busy={busy}
-                  onHold={(id) => void run(() => deeds.holdPlot(id))} onRelease={(id) => void run(() => deeds.releasePlot(id))} />
+                  onHold={(id) => void run(() => deeds.holdPlot(id), true)} onRelease={(id) => void run(() => deeds.releasePlot(id), true)} />
               )}
               {step === "name" && (
-                <TextStep id="deed-name" label="Shop name" initial={deed.merchant?.name ?? ""} max={60} busy={busy} locked={locked}
-                  button="Save name" onSave={(name) => void save({ name })} />
+                <TextStep key={deed.merchant?.name ?? ""} id="deed-name" label="Shop name" initial={deed.merchant?.name ?? ""} max={60} busy={busy}
+                  locked={locked || deed.nameLocked} notice={nameLockNotice(deed)} button="Save name" onSave={(name) => void save({ name })} />
               )}
               {step === "interior" && <InteriorStep deed={deed} busy={busy} locked={locked} onSave={(theme) => void save({ decor: { theme } })} />}
               {step === "welcome" && (
@@ -226,7 +233,7 @@ export function DeedWizard({ onClose, onOpenPassport, onOpenMembership }: DeedWi
               )}
               {step === "open" && (
                 <OpenStep deed={deed} busy={busy} onPassport={onOpenPassport} onMembership={onOpenMembership}
-                  onPublish={() => void run(() => deeds.publish(propertyId))} onUnpublish={() => void run(() => deeds.unpublish(propertyId))} />
+                  onPublish={() => void run(() => deeds.publish(propertyId), true)} onUnpublish={() => void run(() => deeds.unpublish(propertyId), true)} />
               )}
             </StepItem>
           ))}
