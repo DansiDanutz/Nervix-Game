@@ -122,6 +122,20 @@ export function authorizeDraftEdit({ user, level, merchant, house }) {
   return true;
 }
 
+/**
+ * Closing a house (M4 review R3): only ownership. The signed-in owner of the
+ * merchant record bound to this house may always close it, whatever their
+ * level, verification, membership, passport or offer: closing only takes a
+ * house off the street, so it never needs what opening needs.
+ */
+export function authorizeHouseClose({ user, merchant, house }) {
+  if (!user?.id) deny("sign in first", "unauthorized");
+  if (!house) deny("unknown house", "unknown_house");
+  if (!merchant) deny("no merchant record for this account", "not_merchant");
+  if (merchant.ownerId !== user.id || house.ownerId !== user.id || house.merchantId !== merchant.id) deny("not your house", "cross_owner");
+  return true;
+}
+
 /** Non-throwing form, used to tell the client whether to show edit controls. */
 export function canEditHouse(args) {
   try {

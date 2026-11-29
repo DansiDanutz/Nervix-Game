@@ -1,12 +1,12 @@
 /**
  * M4 authorizers (house-authority.mjs, plan 2.2, T7): authorizePlotHold,
- * authorizeDraftEdit, and the plot-hold part of authorizePublish.
+ * authorizeDraftEdit, authorizeHouseClose and the plot-hold part of authorizePublish.
  */
 import test from "node:test";
 import assert from "node:assert/strict";
 
 import { LEVELS } from "../src/entitlement.mjs";
-import { authorizeDraftEdit, authorizePlotHold, authorizePublish } from "../src/house-authority.mjs";
+import { authorizeDraftEdit, authorizeHouseClose, authorizePlotHold, authorizePublish } from "../src/house-authority.mjs";
 
 const owner = { id: "usr_a" };
 const stranger = { id: "usr_b" };
@@ -59,4 +59,16 @@ test("a pending merchant can hold and draft but not publish; a verified one with
   denial(() => authorizePublish({ ...publishArgs, merchant: pending }), "unverified_merchant");
   denial(() => authorizePublish({ ...publishArgs, membership: { build: false } }), "membership_required");
   denial(() => authorizePublish({ ...publishArgs, user: stranger }), "cross_owner");
+});
+
+test("closing a house needs only ownership: no level, verification, membership or passport (R3)", () => {
+  const open = { ...site, stage: "open" };
+  assert.equal(authorizeHouseClose({ user: owner, level: LEVELS.SIGNED_OUT, merchant: pending, house: open }), true);
+  assert.equal(authorizeHouseClose({ user: owner, level: LEVELS.BROWSE, merchant: { ...verified, suspended: true }, house: open }), true);
+  denial(() => authorizeHouseClose({ user: null, merchant: verified, house: open }), "unauthorized");
+  denial(() => authorizeHouseClose({ user: owner, merchant: verified, house: null }), "unknown_house");
+  denial(() => authorizeHouseClose({ user: owner, merchant: null, house: open }), "not_merchant");
+  denial(() => authorizeHouseClose({ user: stranger, merchant: { ...verified, ownerId: "usr_b" }, house: open }), "cross_owner");
+  denial(() => authorizeHouseClose({ user: owner, merchant: verified, house: { ...open, merchantId: "mer_x" } }), "cross_owner");
+  denial(() => authorizeHouseClose({ user: owner, merchant: verified, house: { ...open, ownerId: "usr_b" } }), "cross_owner");
 });

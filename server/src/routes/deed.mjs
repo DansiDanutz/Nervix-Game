@@ -7,8 +7,8 @@
  */
 
 import { AccessError, LEVELS, atLeast } from "../entitlement.mjs";
-import { authorizePublish } from "../house-authority.mjs";
-import { validateDraft } from "../deed.mjs";
+import { authorizePublish, checkFeaturedListings } from "../house-authority.mjs";
+import { validateDraft, checkDraftIdentity } from "../deed.mjs";
 import { loadDeedConfig } from "../deed-config.mjs";
 import { clientKey, createClientLimiter } from "../client-limiter.mjs";
 import {
@@ -84,7 +84,8 @@ export function createDeedRoutes(ctx) {
     "POST /plots/:plotId/hold": guardedBy(ctx, "authorizePlotHold", async (_b, params, { user, merchant }) => {
       limitHolds(params);
       const { hold, created } = await holdPlot(store(), {
-        userId: user.id, merchantId: merchant.id, merchantName: merchant.name, plotId: params.plotId, ttlMs: config().holdTtlMs,
+        userId: user.id, merchantId: merchant.id, merchantName: merchant.name, plotId: params.plotId,
+        ttlMs: config().holdTtlMs, cooldownMs: config().holdCooldownMs,
       });
       return { hold: holdView(hold), created, house: await houseDeed(store(), hold.propertyId) };
     }),
@@ -99,6 +100,9 @@ export function createDeedRoutes(ctx) {
     // The wizard's setup steps: never on an open house (authorizeDraftEdit refuses house_open).
     "PATCH /houses/:propertyId/draft": guardedBy(ctx, "authorizeDraftEdit", async (body, _params, { user, merchant, house }) => {
       const draft = validateDraft(body);
+      checkDraftIdentity(draft, merchant);
+      // The same rule as the live profile route: only this house's own listings may be featured.
+      checkFeaturedListings(draft.profile?.display, house.listings.map((l) => l.id));
       if (draft.slug !== undefined || draft.name !== undefined) {
         await saveDeedDraft(store(), { propertyId: house.propertyId, merchantId: merchant.id, slug: draft.slug, name: draft.name, userId: user.id });
       }
@@ -110,7 +114,8 @@ export function createDeedRoutes(ctx) {
       house: await publishHouse(store(), { propertyId: house.propertyId, userId: user.id, merchantName: merchant.name }),
     })),
 
-    "POST /houses/:propertyId/unpublish": guardedBy(ctx, "authorizePublish", async (_b, _params, { user, house }) => ({
+    // Closing needs only ownership (authorizeHouseClose): an owner can always take their shop off the street.
+    "POST /houses/:propertyId/unpublish": guardedBy(ctx, "authorizeHouseClose", async (_b, _params, { user, house }) => ({
       house: await unpublishHouse(store(), { propertyId: house.propertyId, userId: user.id }),
     })),
   };

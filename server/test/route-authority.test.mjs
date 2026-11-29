@@ -3,7 +3,8 @@
  * a house or a plot runs a named authorizer, read off the real route table
  * (deed-authority.mjs marks each guarded handler with the authorizer it runs),
  * so this map cannot drift from what runs. The draft authority never guards a
- * route that changes a live house; publishing always goes through authorizePublish.
+ * route that changes a live house; publishing always goes through authorizePublish,
+ * closing through authorizeHouseClose (ownership only: an owner can always close).
  */
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -23,7 +24,7 @@ export const ROUTE_AUTHORITY = Object.freeze({
   "POST /houses/:propertyId/listings": "authorizeHouseEdit",
   "PATCH /houses/:propertyId/listings/:listingId": "authorizeHouseEdit",
   "POST /houses/:propertyId/publish": "authorizePublish",
-  "POST /houses/:propertyId/unpublish": "authorizePublish",
+  "POST /houses/:propertyId/unpublish": "authorizeHouseClose",
 });
 
 /** Routes whose effect is visible on an open house (live): never behind the draft authority. */
@@ -45,10 +46,11 @@ test("each route runs exactly the authorizer the map names", () => {
   }
 });
 
-test("T7: the draft authority guards no live route; publish and unpublish need authorizePublish", () => {
+test("T7: the draft authority guards no live route; publish needs authorizePublish; closing needs only ownership", () => {
   for (const key of LIVE) assert.notEqual(ROUTE_AUTHORITY[key], "authorizeDraftEdit", key);
   assert.deepEqual(Object.keys(ROUTE_AUTHORITY).filter((k) => ROUTE_AUTHORITY[k] === "authorizeDraftEdit"), ["PATCH /houses/:propertyId/draft"]);
   assert.equal(ROUTE_AUTHORITY["POST /houses/:propertyId/publish"], "authorizePublish");
+  assert.equal(ROUTE_AUTHORITY["POST /houses/:propertyId/unpublish"], "authorizeHouseClose");
 });
 
 test("the mark is the authorizer that runs: a denying authorizer stops the handler", async () => {

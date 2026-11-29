@@ -172,12 +172,13 @@ const WORLD_HOUSE_ROWS = `
 
 /**
  * A directory entry: public fields only; owner and merchant ids never leave
- * the server. A construction site shows no name (its sign says "Coming soon";
- * an unverified merchant's chosen name is not published before approval).
+ * the server. A construction site shows neither name nor address (its sign
+ * says "Coming soon"): an unverified merchant's chosen name and slug are not
+ * published before approval, so its slug is null and does not resolve.
  */
 const worldHouseOf = (r) => Object.freeze(r.stage === "open"
   ? { plotId: r.plot_id, propertyId: r.id, slug: r.slug, stage: "open", merchantName: r.name, verified: true, theme: r.template, accent: r.palette }
-  : { plotId: r.plot_id, propertyId: r.id, slug: r.slug, stage: "construction", merchantName: null, verified: false, theme: r.template, accent: r.palette });
+  : { plotId: r.plot_id, propertyId: r.id, slug: null, stage: "construction", merchantName: null, verified: false, theme: r.template, accent: r.palette });
 
 /** The world directory in plot order (at most WORLD_HOUSES_LIMIT). */
 export async function listWorldHouses(store) {
@@ -185,9 +186,9 @@ export async function listWorldHouses(store) {
   return Object.freeze(rows.map(worldHouseOf));
 }
 
-/** The directory entry with this slug (the /h/:slug deep link), or null when it is not shown. */
+/** The open shop with this slug (the /h/:slug deep link), or null when it is not shown. Construction slugs never resolve. */
 export async function findWorldHouse(store, slug) {
   if (typeof slug !== "string" || slug.length > 64) return null;
-  const { rows } = await store.pool.query(`${WORLD_HOUSE_ROWS} AND p.slug = $1`, [slug]);
+  const { rows } = await store.pool.query(`${WORLD_HOUSE_ROWS} AND p.stage = 'open' AND p.slug = $1`, [slug]);
   return rows[0] ? worldHouseOf(rows[0]) : null;
 }

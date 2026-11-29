@@ -97,7 +97,7 @@ export function passportHarness({ prefix = "nervix_world_m14", config = {}, env:
   };
 
   let plotIndex = 0;
-  /** A member with an unverified merchant, a house on a free plot, a catalogue and listings. */
+  /** A member with an unverified merchant, a house on a free plot it holds, a catalogue and listings. */
   h.newMerchant = async (key, listings = [{ id: `off_${key}_1`, price: 500, description: "A real thing" }]) => {
     const owner = await h.newUser(key);
     const merchantId = `mer_m14_${key}`;
@@ -107,6 +107,9 @@ export function passportHarness({ prefix = "nervix_world_m14", config = {}, env:
     await h.pool.query("INSERT INTO plots (id, district, template, sort_order) VALUES ($1, 'merchant-quarter', 'merchant_house', $2)", [plot, 5000 + plotIndex]);
     await h.pool.query(`INSERT INTO properties (id, owner_id, merchant_id, plot_id, slot_id, district, template, address, published)
       VALUES ($1, $2, $3, $4, $4, 'merchant-quarter', 'merchant_house', $5, false)`, [`prop_m14_${key}`, owner, merchantId, plot, `merchant-quarter/${plot}`]);
+    // Publishing a never-opened house needs its owner's live plot hold (M4).
+    await h.pool.query(`INSERT INTO plot_holds (plot_id, user_id, merchant_id, property_id, expires_at)
+      VALUES ($1, $2, $3, $4, now() + interval '1 day')`, [plot, owner, merchantId, `prop_m14_${key}`]);
     await h.pool.query("INSERT INTO builders (id, owner_id, name, merchant_id) VALUES ($1, $2, $1, $3)", [`bld_m14_${key}`, owner, merchantId]);
     for (const l of listings) {
       await h.pool.query(`INSERT INTO builder_offerings (id, builder_id, name, description, price_minor, currency, active) VALUES ($1, $2, $1, $3, $4, 'USDC', $5)`,

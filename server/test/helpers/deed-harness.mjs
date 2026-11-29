@@ -2,13 +2,14 @@
  * Deed flow (M4) integration harness: the passport harness (throwaway
  * database, real routes in-process, fake internet) plus members who have a
  * pending merchant record and a catalogue but no house yet, the way the
- * wizard starts. Hold budgets are raised so racing tests are not rate limited.
+ * wizard starts. Hold budgets are raised so racing tests are not rate limited,
+ * and open shops are re-checked on every directory read.
  */
 import { passportHarness, sessionOf } from "./passport-harness.mjs";
 
 export { sessionOf };
 
-export const DEED_ENV = Object.freeze({ NERVIX_PLOT_HOLD_BURST: "100", NERVIX_PLOT_HOLD_INTERVAL_SECONDS: "1" });
+export const DEED_ENV = Object.freeze({ NERVIX_PLOT_HOLD_BURST: "100", NERVIX_PLOT_HOLD_INTERVAL_SECONDS: "1", NERVIX_SHOP_STANDING_SWEEP_SECONDS: "0" });
 
 export function deedHarness(prefix) {
   const h = passportHarness({ prefix, env: DEED_ENV });

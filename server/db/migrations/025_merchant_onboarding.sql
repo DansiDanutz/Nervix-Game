@@ -107,11 +107,22 @@ CREATE TABLE IF NOT EXISTS plot_holds (
   merchant_id  text NOT NULL,
   property_id  text NOT NULL REFERENCES properties(id) ON DELETE CASCADE,
   expires_at   timestamptz NOT NULL,
+  -- How long this holder must wait to hold this plot again once the hold ends (config at hold time).
+  cooldown_ms  bigint NOT NULL DEFAULT 0 CHECK (cooldown_ms >= 0),
   created_at   timestamptz NOT NULL DEFAULT now(),
   FOREIGN KEY (merchant_id, user_id) REFERENCES merchants (id, owner_id) ON DELETE CASCADE
 );
 CREATE UNIQUE INDEX IF NOT EXISTS plot_holds_one_per_user ON plot_holds (user_id);
 CREATE UNIQUE INDEX IF NOT EXISTS plot_holds_one_per_property ON plot_holds (property_id);
 CREATE INDEX IF NOT EXISTS plot_holds_expires_idx ON plot_holds (expires_at);
+
+-- A released or expired hold puts that plot on cooldown for that member only, so
+-- release + hold (or a hold right after expiry) cannot renew the window for ever.
+CREATE TABLE IF NOT EXISTS plot_hold_cooldowns (
+  plot_id  text NOT NULL REFERENCES plots(id),
+  user_id  text NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  until    timestamptz NOT NULL,
+  PRIMARY KEY (plot_id, user_id)
+);
 
 COMMIT;

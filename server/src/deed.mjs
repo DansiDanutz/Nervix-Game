@@ -7,6 +7,7 @@
 
 import { HouseProfileError, validateHouseProfile } from "./house-authority.mjs";
 import { cleanSlug } from "./house-slug.mjs";
+import { DeedError } from "./store/deed.mjs";
 
 const NAME_MIN = 2;
 const NAME_MAX = 60;
@@ -38,3 +39,16 @@ export function validateDraft(body) {
   return Object.freeze(draft);
 }
 
+
+/**
+ * The shop's name and address are the merchant's to choose until the Business
+ * Passport is approved (the admin reviews the name), then locked: a verified
+ * merchant's draft may not change them, so a shop never opens under a name the
+ * admin did not see (M4 review R9). Throws DeedError name_locked 409.
+ */
+export function checkDraftIdentity(draft, merchant) {
+  if ((draft.name !== undefined || draft.slug !== undefined) && merchant?.verified) {
+    throw new DeedError("name_locked", 409, "the shop's name and address are locked once the Business Passport is approved");
+  }
+  return true;
+}

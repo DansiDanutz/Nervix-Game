@@ -79,17 +79,23 @@ h.it("publishing needs the hold: an expired hold refuses with hold_expired, a re
   assert.deepEqual(errorOf(await h.call("POST", path(propertyId, "publish"), m.key, {})), [403, "hold_expired"]);
   assert.deepEqual((await h.deed(m)).publishBlocker, "plot_required", "the deed read sweeps the expired hold");
   assert.deepEqual(errorOf(await h.call("POST", path(propertyId, "publish"), m.key, {})), [403, "plot_required"]);
+  // The same plot is on cooldown for this member (no renewing the window); once it has passed they may hold it again.
+  assert.deepEqual(errorOf(await h.hold(m, "slot-16")), [409, "hold_cooldown"]);
+  await h.sql("UPDATE plot_hold_cooldowns SET until = now() - interval '1 second' WHERE user_id = $1", [m.owner]);
   assert.equal((await h.hold(m, "slot-16")).status, 200);
   assert.equal((await h.deed(m)).publishBlocker, null);
   assert.equal((await h.call("POST", path(propertyId, "publish"), m.key, {})).status, 200);
 });
 
-h.it("a verified merchant whose membership ended cannot publish or unpublish", async () => {
+h.it("a verified merchant whose membership ended cannot publish, but may still close; nobody else may close", async () => {
   const m = await h.newMember("unpaid");
   const propertyId = await h.readyToPublish(m, "slot-17");
   await h.sql("UPDATE entitlements SET revoked_at = now() WHERE user_id = $1", [m.owner]);
   assert.deepEqual(errorOf(await h.call("POST", path(propertyId, "publish"), m.key, {})), [403, "insufficient_level"]);
-  assert.deepEqual(errorOf(await h.call("POST", path(propertyId, "unpublish"), m.key, {})), [403, "insufficient_level"]);
+  const closed = await h.call("POST", path(propertyId, "unpublish"), m.key, {});
+  assert.deepEqual([closed.status, closed.body.house.stage], [200, "construction"], "closing a house that is not open leaves it as it is");
+  assert.deepEqual(errorOf(await h.call("POST", path(propertyId, "unpublish"), "stranger", {})), [403, "not_merchant"]);
+  assert.deepEqual(errorOf(await h.call("POST", path(propertyId, "unpublish"), null, {})), [401, "unauthorized"]);
 });
 
 h.it("a revoked passport closes the open shop (suspension revokes it), audited", async () => {

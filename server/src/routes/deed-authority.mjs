@@ -9,7 +9,7 @@
  * live house.
  */
 
-import { authorizeDraftEdit, authorizeHouseEdit, authorizePlotHold, authorizePublish } from "../house-authority.mjs";
+import { authorizeDraftEdit, authorizeHouseClose, authorizeHouseEdit, authorizePlotHold, authorizePublish } from "../house-authority.mjs";
 import { DeedError } from "../store/deed.mjs";
 import { houseOfOwner } from "../store/houses.mjs";
 import { caller, requireStore, houseEditContext, deedHouseContext, publishContext } from "./guards.mjs";
@@ -31,6 +31,7 @@ export const AUTHORITIES = Object.freeze({
   authorizeDraftEdit: Object.freeze({ check: authorizeDraftEdit, context: (ctx, params) => deedHouseContext(ctx, params, params.propertyId) }),
   authorizeHouseEdit: Object.freeze({ check: authorizeHouseEdit, context: (ctx, params) => houseEditContext(ctx, params, params.propertyId) }),
   authorizePublish: Object.freeze({ check: authorizePublish, context: (ctx, params) => publishContext(ctx, params, params.propertyId) }),
+  authorizeHouseClose: Object.freeze({ check: authorizeHouseClose, context: (ctx, params) => deedHouseContext(ctx, params, params.propertyId) }),
 });
 
 /**

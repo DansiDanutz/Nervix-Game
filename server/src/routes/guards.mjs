@@ -2,11 +2,9 @@
 
 import { resolveLevel, AccessError } from "../entitlement.mjs";
 import { authorizeMerchantEdit, authorizePublish } from "../house-authority.mjs";
-import { resolveMembership, ignoresTestRows } from "../membership.mjs";
 import { isFixtureSessionId } from "../public-demo.mjs";
-import { offerQualifies } from "../passport-checks.mjs";
-import { passportDepsOf } from "./passport-context.mjs";
 import { houseDeed, placementOf } from "../store/deed.mjs";
+import { standingOf } from "./shop-standing.mjs";
 import { cookie } from "./http.mjs";
 
 /**
@@ -55,7 +53,7 @@ export async function houseEditContext(ctx, params, propertyId) {
 export async function deedHouseContext(ctx, params, propertyId) {
   const edit = await houseEditContext(ctx, params, propertyId);
   const deed = edit.house ? await houseDeed(ctx.db.store, edit.house.propertyId) : null;
-  return deed ? { ...edit, house: { ...edit.house, plotId: deed.plotId, stage: deed.stage, slug: deed.slug } } : edit;
+  return deed ? { ...edit, house: { ...edit.house, plotId: deed.plotId, stage: deed.stage, slug: deed.slug, publishedAt: deed.publishedAt } } : edit;
 }
 
 /** Caller must be the verified owner of :merchantId. Client-supplied owner ids are ignored. */
@@ -83,16 +81,9 @@ export async function requireAdmin(ctx, params) {
  */
 export async function publishContext(ctx, params, propertyId) {
   const edit = await deedHouseContext(ctx, params, propertyId);
-  const env = ctx.env ?? process.env;
-  const now = ctx.clock?.now ?? Date.now;
-  const membership = resolveMembership(edit.user?.memberships ?? [], { now: now(), ignoreTest: ignoresTestRows(env) });
-  const passport = edit.merchant ? await ctx.db.store.getPassport(edit.merchant.id) : null;
-  // The offer is re-validated from the listing row now: the stored part may predate an edit or a removal.
-  const offer = passport?.offerListingId
-    ? offerQualifies(await ctx.db.store.getMerchantOffer(edit.merchant.id, passport.offerListingId), passportDepsOf(ctx).config)
-    : null;
+  const standing = await standingOf(ctx, { memberships: edit.user?.memberships, merchantId: edit.merchant?.id ?? null });
   const placement = await placementOf(ctx.db.store, edit.house);
-  return { ...edit, membership, passport, offer, placement };
+  return { ...edit, ...standing, placement };
 }
 
 /**

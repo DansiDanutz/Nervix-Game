@@ -42,7 +42,8 @@ h.it("a pending merchant member holds a plot: a construction site, with no name,
   assert.deepEqual([r.body.house.stage, r.body.house.slug, r.body.house.plotId], ["construction", "shop-site", "slot-14"]);
   assert.ok(!(await h.available()).includes("slot-14"));
   const site = (await h.world()).find((x) => x.plotId === "slot-14");
-  assert.deepEqual(site, { plotId: "slot-14", propertyId: r.body.house.propertyId, slug: "shop-site", stage: "construction", merchantName: null, verified: false, theme: "merchant_house", accent: "#e8dcc0" });
+  // No owner-chosen text before approval: neither the name nor the address is published.
+  assert.deepEqual(site, { plotId: "slot-14", propertyId: r.body.house.propertyId, slug: null, stage: "construction", merchantName: null, verified: false, theme: "merchant_house", accent: "#e8dcc0" });
   const deed = await h.deed(m);
   assert.deepEqual([deed.member, deed.merchant.status, deed.house.stage, deed.hold.plotId, deed.publishBlocker], [true, "pending", "construction", "slot-14", "unverified_merchant"]);
 });

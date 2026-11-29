@@ -166,6 +166,10 @@ it("an ordinary player gets no house, and exhausted plots raise instead of overb
   const rejected = outcomes.filter((o) => o.status === "rejected");
   assert.ok(rejected.length > 0);
   assert.ok(rejected.every((o) => o.reason instanceof ProvisioningError), String(rejected[0]?.reason));
-  const free = await sql("SELECT count(*)::int AS n FROM plots pl WHERE NOT EXISTS (SELECT 1 FROM properties p WHERE p.plot_id = pl.id)");
+  const free = await sql("SELECT count(*)::int AS n FROM plots pl WHERE NOT pl.street AND NOT EXISTS (SELECT 1 FROM properties p WHERE p.plot_id = pl.id)");
   assert.equal(free[0].n, 0);
+  // Street plots (migration 025) are taken only through a plot hold, never by allocation.
+  const street = await sql(
+    "SELECT count(*)::int AS n FROM properties p JOIN plots pl ON pl.id = p.plot_id WHERE pl.street AND p.owner_id = ANY($1)", [fill.map((c) => c.userId)]);
+  assert.equal(street[0].n, 0);
 });
