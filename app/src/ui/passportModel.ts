@@ -12,6 +12,13 @@ export const STEPS: readonly PartKind[] = Object.freeze(["nervixpay", "website",
 const CENTS = 100;
 const REASON_MAX = 500;
 const MARKUP = /[<>]/;
+/** The server's business-name rule (POST .../passport/name): 2-60 characters of plain text. */
+const BUSINESS_NAME = Object.freeze({ min: 2, max: 60 });
+const LISTING_NAME_MAX = 80;
+const LISTING_DESCRIPTION_MAX = 400;
+/** A price the owner types: whole units with at most two decimals, a comma or a dot. */
+const PRICE = /^\d{1,7}(?:[.,]\d{1,2})?$/;
+const CURRENCY = /^[A-Z]{3}$/;
 
 const DAY_FORMAT = new Intl.DateTimeFormat("en-US", { year: "numeric", month: "short", day: "numeric", timeZone: "UTC" });
 const formatDay = (iso: string | null) => {
@@ -183,13 +190,36 @@ const REFUSALS: Readonly<Record<string, string>> = Object.freeze({
   invalid_reason: "Give a plain-text reason of up to 500 characters.",
   forbidden: "Admins only.",
   demo_disabled: "The Business Passport is not available on the public demo.",
+  invalid_business_name: "A business name is 2 to 60 characters of plain text.",
+  name_required: "Give the listing a name.",
+  invalid_price: "Enter a price of zero or more.",
+  unverified_merchant: "Your shop is already open: edit its listings in the house editor.",
+  unknown_house: "Your catalogue is not linked to your merchant record. Contact support.",
 });
+
+/** B4: the words for a shop name locked by the passport approval (the server sends the same). */
+export const nameLockedMessage = (name: string) =>
+  `Your shop name is locked to your verified business name: ${name}. Contact support to change it.`;
+
+/**
+ * The lock message of a name_locked refusal: the server's own words, else rebuilt from its
+ * lockedName; null for any other error.
+ */
+export function nameLockedText(error: unknown): string | null {
+  const e = error as { code?: unknown; message?: unknown; lockedName?: unknown; details?: { lockedName?: unknown } } | null;
+  if (e?.code !== "name_locked") return null;
+  if (typeof e.message === "string" && e.message.startsWith("Your shop name is locked")) return e.message;
+  const name = e.lockedName ?? e.details?.lockedName;
+  return typeof name === "string" && name ? nameLockedMessage(name) : "Your shop name is locked to your verified business name. Contact support to change it.";
+}
 
 /** The server refused a decision because the passport changed after the admin looked: reload the queue. */
 export const isStaleReview = (error: unknown) => codeOf(error) === "review_stale";
 
 /** A user-facing explanation of a refused request. */
 export function refusalMessage(error: unknown): string {
+  const locked = nameLockedText(error);
+  if (locked) return locked;
   const code = codeOf(error);
   if (code && REFUSALS[code]) return REFUSALS[code];
   return error instanceof Error ? error.message : "Something went wrong.";
@@ -222,4 +252,45 @@ export function rejectReasonError(reason: string): string | null {
   if (t.length > REASON_MAX) return `Keep the reason to ${REASON_MAX} characters.`;
   if (MARKUP.test(t)) return "Use plain text, without < or >.";
   return null;
+}
+
+/** The business name, checked before sending (the server trims, collapses spaces and checks again). */
+export function businessNameError(name: string): string | null {
+  const t = name.trim().replace(/\s+/g, " ");
+  if (t.length < BUSINESS_NAME.min || t.length > BUSINESS_NAME.max) return REFUSALS.invalid_business_name;
+  if (MARKUP.test(t)) return "Use plain text, without < or >.";
+  return null;
+}
+
+export interface DraftListingFields {
+  readonly name: string;
+  readonly description: string;
+  readonly price: string;
+  readonly currency: string;
+}
+
+export interface DraftListingResult {
+  readonly listing: { readonly name: string; readonly description: string; readonly priceMinor: number; readonly currency: string } | null;
+  readonly error: string | null;
+}
+
+const draftError = (error: string): DraftListingResult => Object.freeze({ listing: null, error });
+
+/**
+ * B1: the "add a listing" form as a draft listing. The passport's offer needs a price above
+ * zero and a description, so the form asks for both; the server checks the offer again.
+ */
+export function draftListing(fields: DraftListingFields): DraftListingResult {
+  const name = fields.name.trim();
+  const description = fields.description.trim();
+  const price = fields.price.trim();
+  const currency = fields.currency.trim().toUpperCase();
+  if (!name || name.length > LISTING_NAME_MAX) return draftError(`Give the listing a name of up to ${LISTING_NAME_MAX} characters.`);
+  if (!description || description.length > LISTING_DESCRIPTION_MAX) return draftError(`Describe the listing in up to ${LISTING_DESCRIPTION_MAX} characters.`);
+  if (MARKUP.test(name) || MARKUP.test(description)) return draftError("Use plain text, without < or >.");
+  if (!PRICE.test(price)) return draftError("Enter a price such as 24 or 24.50.");
+  const priceMinor = Math.round(Number(price.replace(",", ".")) * CENTS);
+  if (priceMinor <= 0) return draftError("Enter a price above zero: your first offer cannot be free.");
+  if (!CURRENCY.test(currency)) return draftError("Use a three-letter currency such as EUR.");
+  return Object.freeze({ listing: Object.freeze({ name, description, priceMinor, currency }), error: null });
 }

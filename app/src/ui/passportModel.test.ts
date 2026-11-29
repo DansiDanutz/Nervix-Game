@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import type { OwnerPassport, Passport, PassportCheck } from "../net/api/passport.ts";
 import {
-  DNS_DELAY_HINT, loadErrorView, EDIT_AFTER_APPROVAL_WARNING, STEPS, dnsHostShort, canRunCheck, editNeedsConfirm, isStaleReview, offerPriceLabel, overallView, refusalMessage, rejectReasonError, stepView, websiteFailureText,
+  DNS_DELAY_HINT, businessNameError, draftListing, nameLockedMessage, nameLockedText, loadErrorView, EDIT_AFTER_APPROVAL_WARNING, STEPS, dnsHostShort, canRunCheck, editNeedsConfirm, isStaleReview, offerPriceLabel, overallView, refusalMessage, rejectReasonError, stepView, websiteFailureText,
 } from "./passportModel.ts";
 
 const BASE: Passport = Object.freeze({
@@ -13,7 +13,7 @@ const BASE: Passport = Object.freeze({
 });
 const passport = (patch: Partial<Passport> = {}): Passport => Object.freeze({ ...BASE, ...patch });
 const owner = (p: Passport, checks: PassportCheck[] = [], offers: OwnerPassport["offers"] = []): OwnerPassport =>
-  Object.freeze({ merchantId: "mer_1", passport: p, checks, offers });
+  Object.freeze({ merchantId: "mer_1", businessName: null, passport: p, checks, offers });
 const check = (kind: PassportCheck["kind"], result: PassportCheck["result"], detail: PassportCheck["detail"] = null): PassportCheck =>
   Object.freeze({ kind, result, detail, at: "2026-11-29T10:00:00.000Z" });
 const coded = (code: string) => Object.assign(new Error("server message"), { code });
@@ -143,4 +143,35 @@ test("a load that cannot succeed by retrying offers the next step instead of Ret
   assert.match(level.message, /merchant membership and a finished profile/);
   const flaky = loadErrorView(new Error("network down"));
   assert.deepEqual([flaky.retry, flaky.membership, flaky.message], [true, false, "network down"]);
+});
+
+test("B4: the business-name lock reads the same in the passport and the wizard", () => {
+  assert.equal(nameLockedMessage("Walker Lamp Works"),
+    "Your shop name is locked to your verified business name: Walker Lamp Works. Contact support to change it.");
+  // The server's own words win; its lockedName rebuilds them; else a plain fallback.
+  const locked = Object.assign(new Error("Your shop name is locked to your verified business name: A. Contact support to change it."), { code: "name_locked" });
+  assert.equal(refusalMessage(locked), locked.message);
+  assert.equal(nameLockedText({ code: "name_locked", lockedName: "Shop B" }), nameLockedMessage("Shop B"));
+  assert.equal(nameLockedText({ code: "plot_held" }), null);
+  assert.match(refusalMessage(coded("invalid_business_name")), /2 to 60/);
+});
+
+test("B4: businessNameError checks the 2-60 plain-text rule before sending (the server checks again)", () => {
+  assert.equal(businessNameError("  Walker   Lamp Works "), null);
+  assert.match(businessNameError("A") ?? "", /2 to 60/);
+  assert.match(businessNameError("x".repeat(61)) ?? "", /2 to 60/);
+  assert.match(businessNameError("<b>Shop</b>") ?? "", /plain text/);
+});
+
+test("B1: draftListing turns the form into a listing the passport can name, or says what is missing", () => {
+  assert.deepEqual(draftListing({ name: " Brass Desk Lamp ", description: " Hand made ", price: "24.00", currency: "eur" }),
+    { listing: { name: "Brass Desk Lamp", description: "Hand made", priceMinor: 2400, currency: "EUR" }, error: null });
+  assert.equal(draftListing({ name: "Lamp", description: "Nice", price: "24,5", currency: "EUR" }).listing?.priceMinor, 2450);
+  assert.match(draftListing({ name: "", description: "d", price: "1", currency: "EUR" }).error ?? "", /name/);
+  assert.match(draftListing({ name: "Lamp", description: " ", price: "1", currency: "EUR" }).error ?? "", /describe/i);
+  for (const price of ["0", "-1", "abc", "1.234", ""]) {
+    assert.match(draftListing({ name: "Lamp", description: "d", price, currency: "EUR" }).error ?? "", /price/, price);
+  }
+  assert.match(draftListing({ name: "Lamp", description: "d", price: "1", currency: "EURO" }).error ?? "", /currency/);
+  assert.match(refusalMessage(coded("unverified_merchant")), /open/);
 });

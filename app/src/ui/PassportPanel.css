@@ -251,3 +251,13 @@
   font-size: 0.72rem;
   opacity: 0.85;
 }
+
+/* B4: the business name sits above the three steps. */
+.passport__name {
+  margin-bottom: 10px;
+}
+
+/* B1: the first draft listing, inside the offer step. */
+.passport__draft input {
+  min-width: 0;
+}

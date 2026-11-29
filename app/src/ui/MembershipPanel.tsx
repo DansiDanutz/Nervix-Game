@@ -22,7 +22,8 @@ const UNLOCK_TEXT: Readonly<Record<string, string>> = Object.freeze({
 function unlockText(u: BuildUnlock): string {
   if (u.level !== "build") return `Your access level is ${u.level}.`;
   if (u.house) return "Building is unlocked: your house is reserved.";
-  return (u.refusal && UNLOCK_TEXT[u.refusal]) ?? "Building is unlocked.";
+  // B2: a new merchant has no house until it holds a plot in the Deed wizard.
+  return (u.refusal && UNLOCK_TEXT[u.refusal]) ?? "Building is unlocked. Fill in your Business passport, then choose a plot in Build a shop.";
 }
 
 function PlanRow({ plan, current, busy, onChoose }: { plan: MembershipPlan; current: boolean; busy: boolean; onChoose: () => void }) {
