@@ -44,7 +44,7 @@ def _placement(kind, variant, loc, scale, yaw):
 
 
 def olive_clumps(x, y, z, s=1.0, seed=0.0):
-    """Five flat olive clumps ringing the trunk top; neighbours cross at right angles."""
+    """Five flat olive clumps ringing the trunk top; every other clump turns a quarter off its spoke."""
     out = []
     for k in range(OLIVE_CLUMPS):
         a = 2.4 * k + seed
@@ -65,11 +65,12 @@ def bush_clumps(x, y, z, r=0.5, colour="flower_magenta"):
     peri, gaz = BUSH_SCALES.get(colour, BUSH_DEFAULT)
     n_peri, n_gaz = len(FAMILIES["periwinkle"][3]), len(FAMILIES["gazania"][3])
     yaw = (x * 1.7 + y * 2.3) % (2 * math.pi)
+    first = _pick(x, y, 1, n_gaz)
+    gaz_variants = (first, (first + 1 + _pick(x, y, 3, n_gaz - 1)) % n_gaz)   # never the same twice
     out = [_placement("periwinkle", _pick(x, y, 0, n_peri), (x, y, z), peri * r, yaw)]
-    for side in (-1, 1):
+    for side, variant in zip((-1, 1), gaz_variants):
         dx, dy = side * GAZANIA_OFFSET * r * math.cos(yaw), side * GAZANIA_OFFSET * r * math.sin(yaw)
-        out.append(_placement("gazania", _pick(x, y, side + 2, n_gaz), (x + dx, y + dy, z), gaz * r,
-                              yaw + side))
+        out.append(_placement("gazania", variant, (x + dx, y + dy, z), gaz * r, yaw + side))
     return out
 
 

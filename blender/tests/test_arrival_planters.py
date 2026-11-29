@@ -38,6 +38,11 @@ class LockTest(unittest.TestCase):
         for name, entry in self.lock["files"].items():
             self.assertEqual(sha256(os.path.join(ASSETS, name)), entry["sha256"], name)
 
+    def test_locked_triangle_counts_match_the_models(self):
+        for glb, _, _, _ in FAMILIES.values():
+            stats = glb_stats(os.path.join(ASSETS, glb))
+            self.assertEqual(self.lock["files"][glb]["tris"], {n: s["tris"] for n, s in stats.items()}, glb)
+
     def test_every_family_file_is_locked(self):
         for glb, albedo, normal, _ in FAMILIES.values():
             for name in (glb, albedo, normal):
@@ -87,9 +92,11 @@ class OliveClumpsTest(unittest.TestCase):
             self.assertAlmostEqual(b["scale"], 2 * a["scale"])
             self.assertAlmostEqual(b["loc"][2], 2 * a["loc"][2])
 
-    def test_neighbouring_clumps_cross(self):
-        ps = olive_clumps(0, 0, 0, 1.0, 0.0)
-        self.assertAlmostEqual((ps[1]["yaw"] - ps[0]["yaw"]) % math.pi, (2.4 + math.pi / 2) % math.pi)
+    def test_alternate_clumps_turn_a_quarter_off_their_spoke(self):
+        for k, p in enumerate(olive_clumps(1.0, -2.0, 0.0, 1.0, 0.4)):
+            spoke = math.atan2(p["loc"][1] + 2.0, p["loc"][0] - 1.0)
+            off = (p["yaw"] - spoke) % math.pi
+            self.assertAlmostEqual(min(off, math.pi - off), (k % 2) * math.pi / 2, places=6)
 
     def test_is_deterministic(self):
         self.assertEqual(olive_clumps(1, 2, 3, 1.1, 0.7), olive_clumps(1, 2, 3, 1.1, 0.7))
@@ -116,6 +123,12 @@ class BushClumpsTest(unittest.TestCase):
                 self.assertLess(p["variant"], len(FAMILIES[p["kind"]][3]))
                 seen.add((p["kind"], p["variant"]))
         self.assertGreater(len(seen), 4)
+
+    def test_the_two_gazania_of_a_bush_differ(self):
+        for x in range(-12, 12):
+            for y in range(-12, 12):
+                gaz = [p["variant"] for p in bush_clumps(x * 0.7, y * 0.9, 0.6, 0.42) if p["kind"] == "gazania"]
+                self.assertNotEqual(gaz[0], gaz[1], (x, y))
 
 
 class NamingTest(unittest.TestCase):
