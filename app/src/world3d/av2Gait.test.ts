@@ -31,6 +31,11 @@ const FIRM_GROUND_Y = 0.005;
 const SOLE_Y = 0.06;
 const MAX_SLIDE_P10 = 0.1;
 const MAX_SLIDE_MEDIAN = 0.15;
+/** A run, not a jog: the run clip's stride covers at least this ground speed (m/s). */
+const MIN_RUN_SPEED_MPS = 3.4;
+/** The run's planted foot is on the ground for a short stance only, so its bound is looser. */
+const MAX_RUN_SLIDE_P10 = 0.15;
+const MAX_RUN_SLIDE_MEDIAN = 0.25;
 /** Every leg bone of a gait clip turns by at least this much over a cycle (quaternion 1 - |dot|). */
 const MIN_LEG_SWING = 0.01;
 const LEG_BONES = ["LeftUpLeg", "RightUpLeg", "LeftLeg", "RightLeg"];
@@ -247,15 +252,23 @@ for (const hero of kit.heroes) {
     });
   }
 
-  // The manifest walk speed plays walk alone through the gait mixer (heroGait).
-  for (const [label, speed] of [["walk at its manifest speed", walkSpeed]] as const) {
+  test(`${hero.id} run: the clip is a run, not a jog (stride >= ${MIN_RUN_SPEED_MPS} m/s)`, () => {
+    assert.ok(runSpeed >= MIN_RUN_SPEED_MPS, `run speed_mps ${runSpeed}`);
+  });
+
+  // The manifest walk and run speeds each play their clip alone through the gait mixer (heroGait).
+  const plantedCases = [
+    ["walk at its manifest speed", walkSpeed, MAX_SLIDE_P10, MAX_SLIDE_MEDIAN],
+    ["run at its manifest speed", runSpeed, MAX_RUN_SLIDE_P10, MAX_RUN_SLIDE_MEDIAN],
+  ] as const;
+  for (const [label, speed, maxP10, maxMedian] of plantedCases) {
     test(`${hero.id} ${label} (${speed.toFixed(2)} m/s): the planted foot does not slide`, () => {
       const slide = plantedSlide(gltf, hero, speed);
       assert.ok(slide.length > 50, `a foot is planted for long enough to measure (${slide.length} samples)`);
       const p10 = quantile(slide, 0.1);
       const median = quantile(slide, 0.5);
-      assert.ok(p10 < MAX_SLIDE_P10, `planted-foot speed p10 ${p10.toFixed(3)} m/s`);
-      assert.ok(median < MAX_SLIDE_MEDIAN, `planted-foot speed median ${median.toFixed(3)} m/s`);
+      assert.ok(p10 < maxP10, `planted-foot speed p10 ${p10.toFixed(3)} m/s`);
+      assert.ok(median < maxMedian, `planted-foot speed median ${median.toFixed(3)} m/s`);
     });
   }
 }

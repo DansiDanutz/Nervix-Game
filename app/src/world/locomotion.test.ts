@@ -7,6 +7,8 @@ import {
 } from "./locomotion.ts";
 import { RUN_MULTIPLIER, WALK_SPEED as CT1_WALK_SPEED, groundSpeed } from "../input/movement.ts";
 import { MAX_GROUND_SPEED as PLAYER_MAX_GROUND_SPEED } from "../player/playerState.ts";
+import { readFileSync } from "node:fs";
+import { heroClipSpeeds, parseHeroKit } from "./heroKit.ts";
 
 const FRAME_MS = 1000 / 60;
 const close = (a: number, b: number) => assert.ok(Math.abs(a - b) < 1e-9, `${a} != ${b}`);
@@ -315,3 +317,42 @@ test("heroGait: a hero whose run is much faster than its walk blends like K1 (wa
 test("heroGait rejects speeds that are not positive and finite", () => {
   for (const [w, r] of [[0, 2], [2, 0], [Number.NaN, 2], [2, Infinity], [-1, 2]]) assert.throws(() => heroGait(w, r), /gait/);
 });
+
+/* ---- AV2 heroes as shipped (kits/av2/manifest.json): a real run at CT1's run speed ------------ */
+const AV2_KIT = parseHeroKit(JSON.parse(readFileSync(new URL("../../public/kits/av2/manifest.json", import.meta.url), "utf8")));
+/** A run at 7.14 m/s takes about 1.4-1.6 strides (left + right step) a second; 1.7 is the ceiling. */
+const MAX_RUN_CYCLES_PER_S = 1.7;
+const BLEND_SCAN_STEP_MPS = 0.001;
+/** Largest change of a weight, rate or cycle rate between neighbouring scan speeds (no jumps). */
+const MAX_BLEND_STEP = 0.01;
+
+const heroDurations = (hero: (typeof AV2_KIT.heroes)[number]) => {
+  const d = (name: string) => hero.clips.find((c) => c.name === name)?.durationS ?? 0;
+  return { walk: d("walk"), run: d("run") };
+};
+
+for (const hero of AV2_KIT.heroes) {
+  const { walk, run } = heroClipSpeeds(hero);
+  const gait = heroGait(walk, run);
+  const durations = heroDurations(hero);
+  const cadence = (s: number) => gaitCycleRate(clipWeights(s, gait), clipRates(s, gait), durations);
+
+  test(`${hero.id}: CT1 running (${RUN_SPEED.toFixed(2)} m/s) plays at most ${MAX_RUN_CYCLES_PER_S} gait cycles a second`, () => {
+    assert.ok(cadence(RUN_SPEED) <= MAX_RUN_CYCLES_PER_S, `${cadence(RUN_SPEED).toFixed(3)} cycles/s`);
+    assert.equal(clipWeights(RUN_SPEED, gait).run, 1, "run alone at CT1 running");
+    close(clipRates(RUN_SPEED, gait).run * run, RUN_SPEED);
+  });
+
+  test(`${hero.id}: weights, rates and cadence are continuous from standing to CT1 running`, () => {
+    let prev = { w: clipWeights(0, gait), r: clipRates(0, gait), c: cadence(0) };
+    for (let s = BLEND_SCAN_STEP_MPS; s <= RUN_SPEED; s += BLEND_SCAN_STEP_MPS) {
+      const now = { w: clipWeights(s, gait), r: clipRates(s, gait), c: cadence(s) };
+      for (const k of ["idle", "walk", "run"] as const) {
+        assert.ok(Math.abs(now.w[k] - prev.w[k]) < MAX_BLEND_STEP, `${k} weight jumps at ${s.toFixed(3)} m/s`);
+        assert.ok(Math.abs(now.r[k] - prev.r[k]) < MAX_BLEND_STEP, `${k} rate jumps at ${s.toFixed(3)} m/s`);
+      }
+      assert.ok(Math.abs(now.c - prev.c) < MAX_BLEND_STEP, `cadence jumps at ${s.toFixed(3)} m/s`);
+      prev = now;
+    }
+  });
+}
