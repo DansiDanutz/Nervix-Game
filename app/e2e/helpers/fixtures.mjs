@@ -13,3 +13,6 @@ export const fixtureCommand = seedCommand("slice-fixtures.mjs");
 
 /** The E2E-only Business Passport fixture (an unverified merchant member), after the slice fixtures. */
 export const passportFixtureCommand = seedCommand("passport-e2e-fixtures.mjs");
+
+/** The E2E-only Deed fixture (a houseless merchant member with a ready passport), after the slice fixtures. */
+export const deedFixtureCommand = seedCommand("deed-e2e-fixtures.mjs");
