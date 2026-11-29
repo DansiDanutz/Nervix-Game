@@ -337,8 +337,12 @@ test("remote players: near ones skinned in their own preset (burgundy in the lon
       .not.toBeNull();
     const robe = (await nearCrowd(page))!.find((n) => n.preset === "burgundy")!;
     expect(robe).toMatchObject({ skinned: true, robe: true, tunic: false });
-    const stats = await page.evaluate(() => (window as unknown as { __nervixCrowd?: { skinned: number; shadows: number } }).__nervixCrowd ?? null);
-    expect(stats!.skinned, "every near (shadow-tier) player is skinned").toBe(stats!.shadows);
+    // __nervixCrowd refreshes every 500 ms, so it can trail the scene graph read above: poll it.
+    const crowdStats = () => page.evaluate(() => (window as unknown as { __nervixCrowd?: { skinned: number; shadows: number } }).__nervixCrowd ?? null);
+    await expect
+      .poll(async () => { const s = await crowdStats(); return s && s.shadows > 0 ? s.skinned - s.shadows : null; },
+        { timeout: 5_000, message: "every near (shadow-tier) player is skinned" })
+      .toBe(0);
     // The mid tier is one batched mesh per material slot.
     const batched = await page.evaluate(() => {
       const hook = (window as unknown as { __nervixScene?: { scene: { getObjectByName(n: string): { isBatchedMesh?: boolean } | undefined } } }).__nervixScene;
