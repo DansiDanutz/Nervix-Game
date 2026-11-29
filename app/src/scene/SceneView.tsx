@@ -1,5 +1,5 @@
 import { Suspense, useCallback, useLayoutEffect, useMemo, useState } from "react";
-import { Canvas, useThree } from "@react-three/fiber";
+import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { ACESFilmicToneMapping, AgXToneMapping, CustomToneMapping, NeutralToneMapping, SRGBColorSpace, type ToneMapping } from "three";
 import { createRenderer } from "../render/createRenderer";
 import { isNodeRenderer } from "../render/nodeKit";
@@ -164,6 +164,19 @@ function PlazaWorld({ props, plaza, far, onArrivalFailed }: { props: SceneProps;
   );
 }
 
+/**
+ * DEV only: window.__nervixScene always names the scene that is rendering. Written from the frame
+ * loop, not just Canvas onCreated: a canvas torn down and re-created (a new place, StrictMode)
+ * leaves a dead root whose scene stops updating, and only the live root renders frames.
+ */
+function DevSceneHook() {
+  useFrame(({ scene, camera }) => {
+    const hook = (window as unknown as { __nervixScene?: { scene: unknown; camera: unknown } }).__nervixScene;
+    if (hook?.scene !== scene || hook.camera !== camera) Object.assign(window, { __nervixScene: { scene, camera } });
+  });
+  return null;
+}
+
 /** Applies the tier's draw distance to the place's far plane. */
 function CameraFar({ far }: { far: number }) {
   const camera = useThree((s) => s.camera);
@@ -262,6 +275,7 @@ export default function SceneView(props: SceneProps) {
       {import.meta.env.DEV && <DevCamera />}
       <PerfMeter onFps={props.onFps} />
       {import.meta.env.DEV && <DevRaycast />}
+      {import.meta.env.DEV && <DevSceneHook />}
       </ContactShadowSun.Provider>
     </Canvas>
   );

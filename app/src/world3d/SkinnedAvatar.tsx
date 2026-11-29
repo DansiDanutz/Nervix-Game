@@ -19,7 +19,11 @@ import {
   advanceGaitPhase, createLocomotion, gaitCycleRate, stepLocomotion, type Locomotion, type LocomotionSample,
 } from "../world/locomotion";
 import { K1_KIT_DIR, dressK1, useK1Kit } from "./k1Dress";
-const CLIPS = ["idle", "walk", "run"] as const;
+import { actionWeights, bindClipActions, type BoundActions } from "./avatarMixer";
+import { avatarDebugView, avatarLook, dominantClip, type AvatarDebugView } from "../world/avatarLook";
+import { easeTalk, nextTalking, withTalk } from "../world/npcTalk";
+const CLIPS = ["idle", "walk", "run", "talk"] as const;
+type ClipName = (typeof CLIPS)[number];
 /** Longest mixer step (s): a stalled tab resumes mid-stride instead of skipping cycles. */
 const MAX_MIXER_STEP_S = 0.1;
 /** DEV hook refresh interval for E2E (ms). */
@@ -34,41 +38,56 @@ interface LocoRef {
   current: Locomotion;
 }
 
-function Dressed({ kit, preset, loco }: { kit: K1Kit; preset: string; loco: LocoRef }) {
+interface BoundRef {
+  current: BoundActions<ClipName> | null;
+}
+
+interface NumberRef {
+  current: number;
+}
+
+interface DressedProps {
+  kit: K1Kit;
+  preset: string;
+  loco: LocoRef;
+  bound: BoundRef;
+  /** 0..1 share of idle handed to the talk clip (world/npcTalk.ts). */
+  talk: NumberRef;
+}
+
+function Dressed({ kit, preset, loco, bound, talk }: DressedProps) {
   const { scene, animations } = useGLTF(`${K1_KIT_DIR}/${kit.glb}`);
   const presetId = resolvePreset(kit, preset);
   const dressed = useMemo(() => dressK1(scene, kit, presetId), [scene, kit, presetId]);
   const mixer = useMemo(() => new THREE.AnimationMixer(dressed.root), [dressed]);
-  const actions = useMemo(
-    () => CLIPS.map((name) => {
-      const clip = THREE.AnimationClip.findByName(animations, name);
-      return clip ? { name, action: mixer.clipAction(clip) } : null;
-    }).filter((a): a is { name: (typeof CLIPS)[number]; action: THREE.AnimationAction } => a !== null),
-    [animations, mixer],
-  );
-
+  // Actions live only between an effect mount and its cleanup (see avatarMixer.ts): a StrictMode
+  // remount after uncacheRoot() gets fresh ones instead of replaying stale bindings. `bound` is
+  // owned by SkinnedAvatar, so its DEV hook can tell a mounted skinned figure from the fallback.
   useEffect(() => {
-    actions.forEach(({ action }) => action.reset().setEffectiveWeight(0).play());
+    const next = bindClipActions(mixer, dressed.root, animations, CLIPS);
+    bound.current = next;
     return () => {
-      mixer.stopAllAction();
-      mixer.uncacheRoot(dressed.root);
+      if (bound.current === next) bound.current = null;
+      next.release();
     };
-  }, [actions, mixer, dressed]);
-  useEffect(() => () => dressed.created.forEach((m) => m.dispose()), [dressed]);
+  }, [animations, mixer, dressed]);
+  useEffect(() => () => dressed.dispose(), [dressed]);
 
   const durations = useMemo(() => {
-    const length = (name: string) => actions.find((a) => a.name === name)?.action.getClip().duration ?? 0;
+    const length = (name: string) => THREE.AnimationClip.findByName(animations, name)?.duration ?? 0;
     return Object.freeze({ walk: length("walk"), run: length("run") });
-  }, [actions]);
+  }, [animations]);
   const phase = useRef(0);
 
   useFrame((_, delta) => {
     const dt = Math.min(delta, MAX_MIXER_STEP_S);
-    const { weights, rates } = loco.current;
+    const { rates } = loco.current;
+    const weights = withTalk(loco.current.weights, talk.current);
     phase.current = advanceGaitPhase(phase.current, dt, gaitCycleRate(weights, rates, durations));
-    for (const { name, action } of actions) {
+    for (const { name, action } of bound.current?.actions ?? []) {
       action.setEffectiveWeight(weights[name]);
-      if (name === "idle") {
+      if (name === "idle" || name === "talk") {
+        // Idle and talk play on their own clocks.
         action.setEffectiveTimeScale(rates.idle);
         continue;
       }
@@ -83,7 +102,7 @@ function Dressed({ kit, preset, loco }: { kit: K1Kit; preset: string; loco: Loco
 }
 
 /** A broken kit GLB falls back to `fallback`, never an empty player. */
-class KitBoundary extends Component<{ fallback: ReactNode; children: ReactNode }, { failed: boolean }> {
+class KitBoundary extends Component<{ fallback: ReactNode; children: ReactNode; onFail: () => void }, { failed: boolean }> {
   state = { failed: false };
 
   static getDerivedStateFromError() {
@@ -92,6 +111,7 @@ class KitBoundary extends Component<{ fallback: ReactNode; children: ReactNode }
 
   componentDidCatch(error: Error) {
     console.warn(`[avatar] skinned avatar disabled: ${error.message}`);
+    this.props.onFail();
   }
 
   render() {
@@ -99,15 +119,27 @@ class KitBoundary extends Component<{ fallback: ReactNode; children: ReactNode }
   }
 }
 
-/** DEV-only test hook (future E2E): the local player's locomotion state. */
-function publishDebug(loco: Locomotion): void {
+/**
+ * DEV-only test hooks (local player): window.__nervixLocomotion (state machine) and
+ * window.__nervixAvatar (skinned or fallback figure, preset, leading clip in the mixer).
+ */
+function publishDebug(loco: Locomotion, avatar: AvatarDebugView): void {
   if (!import.meta.env?.DEV) return;
-  const { state, speed, weights } = loco;
-  (window as unknown as Record<string, unknown>).__nervixLocomotion = Object.freeze({
-    state,
-    speed: +speed.toFixed(2),
-    weights: Object.freeze({ idle: +weights.idle.toFixed(2), walk: +weights.walk.toFixed(2), run: +weights.run.toFixed(2) }),
+  const { state, speed, weights, heading } = loco;
+  Object.assign(window, {
+    __nervixLocomotion: Object.freeze({
+      state,
+      speed: +speed.toFixed(2),
+      heading: +heading.toFixed(3),
+      weights: Object.freeze({ idle: +weights.idle.toFixed(2), walk: +weights.walk.toFixed(2), run: +weights.run.toFixed(2) }),
+    }),
+    __nervixAvatar: avatar,
   });
+}
+
+function leadingClip(bound: BoundActions<ClipName> | null): string | null {
+  if (!bound) return null;
+  return dominantClip(actionWeights(bound.actions));
 }
 
 export interface SkinnedAvatarProps {
@@ -116,33 +148,51 @@ export interface SkinnedAvatarProps {
   readonly source: LocomotionSource;
   /** Initial rotation.y before the first movement (0 faces +z). */
   readonly initialHeading?: number;
-  /** Publish window.__nervixLocomotion (local player only). */
+  /** Publish window.__nervixLocomotion and window.__nervixAvatar (local player only, DEV). */
   readonly debug?: boolean;
+  /** Someone to talk to (merchant NPCs: the local player): the talk clip plays while they are near. */
+  readonly listener?: LocomotionSource;
   readonly fallback?: ReactNode;
 }
 
-export function SkinnedAvatar({ preset, source, initialHeading = 0, debug = false, fallback = null }: SkinnedAvatarProps) {
-  const kit = useK1Kit();
+export function SkinnedAvatar({ preset, source, initialHeading = 0, debug = false, listener, fallback = null }: SkinnedAvatarProps) {
+  const { kit, status } = useK1Kit();
   const loco = useRef<Locomotion>(createLocomotion(initialHeading));
   const facing = useRef<THREE.Group | null>(null);
   const lastDebug = useRef(0);
+  const bound = useRef<BoundActions<ClipName> | null>(null);
+  const failed = useRef(false);
+  const talking = useRef(false);
+  const talk = useRef(0);
+  const here = useMemo(() => new THREE.Vector3(), []);
+  const presetId = kit ? resolvePreset(kit, preset) : preset;
 
-  useFrame(() => {
+  useFrame((_, delta) => {
     loco.current = stepLocomotion(loco.current, source.current);
-    if (facing.current) facing.current.rotation.y = loco.current.heading;
-    const now = performance.now();
-    if (debug && now - lastDebug.current > DEBUG_EVERY_MS) {
-      lastDebug.current = now;
-      publishDebug(loco.current);
+    const group = facing.current;
+    if (group) group.rotation.y = loco.current.heading;
+    if (listener && group) {
+      group.getWorldPosition(here);
+      const { x, z } = listener.current;
+      talking.current = nextTalking(talking.current, Math.hypot(x - here.x, z - here.z));
+      talk.current = easeTalk(talk.current, talking.current, Math.min(delta, MAX_MIXER_STEP_S));
     }
+    const now = performance.now();
+    if (now - lastDebug.current <= DEBUG_EVERY_MS) return;
+    lastDebug.current = now;
+    const look = avatarLook({ kit: status, boundaryFailed: failed.current, mounted: bound.current !== null });
+    const view = avatarDebugView(look, presetId, look === "skinned" ? leadingClip(bound.current) : null);
+    // Scene-graph readout for every skinned figure (E2E reads it through the DEV scene hook).
+    if (group) group.userData.avatar = view;
+    if (debug) publishDebug(loco.current, view);
   });
 
   return (
     <group ref={facing} name="skinned_avatar">
       {kit ? (
-        <KitBoundary fallback={fallback}>
+        <KitBoundary fallback={fallback} onFail={() => (failed.current = true)}>
           <Suspense fallback={fallback}>
-            <Dressed kit={kit} preset={preset} loco={loco} />
+            <Dressed kit={kit} preset={preset} loco={loco} bound={bound} talk={talk} />
           </Suspense>
         </KitBoundary>
       ) : (

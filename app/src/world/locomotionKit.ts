@@ -88,3 +88,54 @@ export function visiblePartNodes(kit: K1Kit, presetId: string): ReadonlySet<stri
   const wanted = new Set(kit.presets.find((p) => p.id === presetId)?.parts ?? []);
   return new Set(kit.parts.filter((p) => p.category === "base" || wanted.has(p.id)).map((p) => p.node));
 }
+
+/** How a preset dresses a copy of the kit GLB (world3d/k1Dress.ts applies it). */
+export interface K1Dressing {
+  /** Every part node; part nodes not in `shown` are hidden. */
+  readonly partNodes: ReadonlySet<string>;
+  readonly shown: ReadonlySet<string>;
+  /** GLB material name -> #rrggbb from the preset palette; other materials keep their colour. */
+  readonly colours: ReadonlyMap<string, string>;
+}
+
+export function presetDressing(kit: K1Kit, presetId: string): K1Dressing {
+  const palette = kit.presets.find((p) => p.id === presetId)?.palette ?? {};
+  const colours = Object.entries(kit.slots).flatMap(([slot, material]) => (palette[slot] ? [[material, palette[slot]] as const] : []));
+  return Object.freeze({
+    partNodes: new Set(kit.parts.map((p) => p.node)),
+    shown: visiblePartNodes(kit, presetId),
+    colours: new Map(colours),
+  });
+}
+
+/** Presets that dress the same parts (only their colours differ) share one body shape. */
+export interface PresetShape {
+  /** The sorted part ids joined with "+" ("" for the base body alone). */
+  readonly key: string;
+  readonly parts: readonly string[];
+  /** Every preset with this shape, in kit order. */
+  readonly presets: readonly string[];
+  /** The preset to dress a copy as when baking this shape (its first preset). */
+  readonly dressAs: string;
+}
+
+const partsKey = (parts: readonly string[]) => [...parts].sort().join("+");
+
+/** The shape of a preset's dressing; an unknown id takes the first kit preset's (resolvePreset). */
+export function shapeOf(kit: K1Kit, presetId: string): string {
+  const id = resolvePreset(kit, presetId);
+  return partsKey(kit.presets.find((p) => p.id === id)!.parts);
+}
+
+/** The kit's distinct body shapes, in order of first use. */
+export function presetShapes(kit: K1Kit): readonly PresetShape[] {
+  const byKey = new Map<string, { parts: readonly string[]; presets: string[] }>();
+  for (const p of kit.presets) {
+    const key = partsKey(p.parts);
+    const entry = byKey.get(key) ?? { parts: Object.freeze([...p.parts].sort()), presets: [] };
+    byKey.set(key, { ...entry, presets: [...entry.presets, p.id] });
+  }
+  return Object.freeze(
+    [...byKey].map(([key, { parts, presets }]) => Object.freeze({ key, parts, presets: Object.freeze(presets), dressAs: presets[0] })),
+  );
+}
