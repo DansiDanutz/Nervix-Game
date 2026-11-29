@@ -5,11 +5,13 @@
  * With the K1 kit (the normal case):
  * - near (the shadow tier: within 8 m, at most 8): one SkinnedAvatar per player, in the player's
  *   own preset, animated by the locomotion blend from its interpolated position, like the local
- *   player, the pedestrians and the NPCs (feet planted, no glide);
+ *   player, the pedestrians and the NPCs (feet planted, no glide); a player on an AV2 hero body
+ *   is drawn as that hero within the hero kit's LOD distance and as its K1 stand-in beyond it;
  * - mid (the rest of the 30 nearest within 25 m): the K1 figure baked per preset shape at idle and
  *   at frames of the walk and run cycles, one BatchedMesh per material slot (crowdBatch.ts); each
- *   player steps through the gait frames by its own speed and phase, coloured from its preset;
- * - far: one instanced impostor.
+ *   player steps through the gait frames by its own speed and phase, coloured from its preset
+ *   (a hero body's stand-in preset once the hero kit has loaded, withStandIns);
+ * - far: one instanced impostor, coloured the same way.
  * Until the kit is baked, or if it fails, near and mid draw the instanced pawn instead.
  *
  * Draw calls do not grow with the room: at most 8 skinned figures (8 calls each, one per material,
@@ -24,7 +26,9 @@ import type { RemotePlayer } from "../net/presenceCore";
 import { AVATAR_PRESETS } from "../net/api/avatar";
 import { Avatar } from "../player/Avatar";
 import { advanceCrowdPhases, type LocomotionSample } from "../world/locomotion";
-import { CROWD_LIMITS, crowdStats, emptyCrowd, ingestPlayers, planCrowd, type Crowd, type CrowdPlan } from "../world/remoteCrowd";
+import {
+  CROWD_LIMITS, DEFAULT_BODY, crowdStats, emptyCrowd, ingestPlayers, planCrowd, withStandIns, type Crowd, type CrowdPlan,
+} from "../world/remoteCrowd";
 import {
   CROWD_CAPACITY, createImpostor, createPawnFigure, createPresetColours, fullTiers, noRaycast, prepareInstanced, writeCrowd,
   type CrowdPart,
@@ -34,6 +38,7 @@ import { createSlotBatches, disposeSlotBatches, writeSlotBatches } from "./crowd
 import { CrowdLabels } from "./RemoteCrowdLabels";
 import { CrowdContactShadows, placeContactShadows, type ShadowSlots } from "./RemoteCrowdShadows";
 import { SkinnedAvatar } from "./SkinnedAvatar";
+import { useHeroKit } from "./heroDress";
 import { createDrawCounter, frameDrawCalls, type DrawCounts } from "../world/drawCounter";
 
 /** Longest frame step (s) the gait phases integrate: a stalled tab resumes mid-stride. */
@@ -46,7 +51,7 @@ type FrameDraws = Readonly<{ crowd: DrawCounts; calls: number; triangles: number
 
 /**
  * DEV-only test hook (E2E crowd.spec.ts, avatar-look.spec.ts): tier counts, the skinned near
- * figures mounted, and the last whole frame's draws.
+ * figures mounted, each planned player's body and tier, and the last whole frame's draws.
  * `crowdCalls`/`crowdShadowCalls` are the crowd's own draws over every pass of the frame;
  * `frameCalls`/`frameTriangles` are the whole frame (all passes, the shadow maps included).
  */
@@ -55,6 +60,7 @@ function publishDebug(plan: CrowdPlan, draws: FrameDraws, skinned: number): void
   (window as unknown as Record<string, unknown>).__nervixCrowd = Object.freeze({
     ...stats,
     skinned,
+    bodies: plan.map((e) => Object.freeze({ id: e.id, body: e.body, tier: e.tier })),
     crowdCalls: draws.crowd.main,
     crowdShadowCalls: draws.crowd.shadow,
     frameCalls: draws.calls,
@@ -96,6 +102,7 @@ function useFrameDraws(root: RefObject<THREE.Group | null>): () => FrameDraws | 
 interface NearPlayer {
   readonly id: string;
   readonly preset: string;
+  readonly body: string;
   /** Body rotation.y when the figure mounts; afterwards it turns toward travel (SkinnedAvatar). */
   readonly heading: number;
 }
@@ -123,6 +130,8 @@ function NearSkinned({ player, source, groups }: { player: NearPlayer; source: S
     <group ref={bind} name={`crowd_near_${player.id}`}>
       <SkinnedAvatar
         preset={player.preset}
+        body={player.body}
+        heroLod
         source={source}
         initialHeading={player.heading}
         fallback={<Avatar palette={paletteOf(player.preset)} shadow={false} />}
@@ -131,7 +140,7 @@ function NearSkinned({ player, source, groups }: { player: NearPlayer; source: S
   );
 }
 
-const nearKeyOf = (plan: CrowdPlan) => plan.map((e) => `${e.id}:${e.preset}`).join("|");
+const nearKeyOf = (plan: CrowdPlan) => plan.map((e) => `${e.id}:${e.preset}:${e.body}`).join("|");
 
 function PartSet({ parts, shadow, meshes }: { parts: readonly CrowdPart[]; shadow: boolean; meshes: (THREE.InstancedMesh | null)[] }) {
   return (
@@ -155,6 +164,23 @@ function PartSet({ parts, shadow, meshes }: { parts: readonly CrowdPart[]; shado
       })}
     </>
   );
+}
+
+const NO_STAND_INS: ReadonlyMap<string, string> = new Map();
+const hasHeroBody = (p: RemotePlayer) => typeof p.body === "string" && p.body.length > 0 && p.body !== DEFAULT_BODY;
+
+/**
+ * Hero id to K1 stand-in preset, for the tiers that never draw a hero. The hero kit is fetched only
+ * once someone in the room is on a hero body, and stays loaded after that (no refetch churn).
+ */
+function useStandIns(players: readonly RemotePlayer[]): ReadonlyMap<string, string> {
+  const [wanted, setWanted] = useState(false);
+  const anyHero = players.some(hasHeroBody);
+  useEffect(() => {
+    if (anyHero) setWanted(true);
+  }, [anyHero]);
+  const { kit } = useHeroKit(wanted || anyHero);
+  return useMemo(() => (kit ? new Map(kit.heroes.map((h) => [h.id, h.k1Preset])) : NO_STAND_INS), [kit]);
 }
 
 /** Other players. Presence already excludes this player and anyone outside the current place. */
@@ -181,6 +207,7 @@ export function RemoteCrowd({ players }: { players: readonly RemotePlayer[] }) {
   const nearKey = useRef("");
   const nearGroups = useRef(new Map<string, THREE.Group>());
   const nearSamples = useRef(new Map<string, SampleRef>());
+  const standIns = useStandIns(players);
 
   useEffect(() => {
     crowd.current = ingestPlayers(crowd.current, players, performance.now());
@@ -232,7 +259,7 @@ export function RemoteCrowd({ players }: { players: readonly RemotePlayer[] }) {
     nearKey.current = key;
     const ids = new Set(entries.map((e) => e.id));
     for (const id of [...nearSamples.current.keys()]) if (!ids.has(id)) nearSamples.current.delete(id);
-    setNearPlayers(Object.freeze(entries.map((e) => Object.freeze({ id: e.id, preset: e.preset, heading: e.bodyYaw }))));
+    setNearPlayers(Object.freeze(entries.map((e) => Object.freeze({ id: e.id, preset: e.preset, body: e.body, heading: e.bodyYaw }))));
   }
 
   useFrame(({ camera }, delta) => {
@@ -240,8 +267,9 @@ export function RemoteCrowd({ players }: { players: readonly RemotePlayer[] }) {
     const now = performance.now();
     const next = planCrowd(crowd.current, now, { x: camera.position.x, z: camera.position.z }, plan.current);
     plan.current = next;
-    writeCrowd(next, k1 ? null : pawn, { near: near.current, mid: mid.current, impostor: far.current }, colours);
-    const tiers = fullTiers(next);
+    const drawn = withStandIns(next, standIns);
+    writeCrowd(drawn, k1 ? null : pawn, { near: near.current, mid: mid.current, impostor: far.current }, colours);
+    const tiers = fullTiers(drawn);
     if (k1) {
       phases.current = advanceCrowdPhases(phases.current, tiers.mid, Math.min(delta, MAX_GAIT_STEP_S), k1.durations);
       writeSlotBatches(batches, k1, tiers.mid, phases.current, colours);

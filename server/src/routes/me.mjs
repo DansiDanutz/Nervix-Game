@@ -39,8 +39,8 @@ async function requireSessionUser(ctx, params, what = "your appearance") {
 }
 
 /**
- * C9: after a saved privacy change, re-applies the caller's shown name and
- * preset on any open presence socket at once (index.mjs sets `db.presence` to
+ * C9/C5: after a saved privacy or appearance change, re-applies the caller's
+ * shown name, preset and hero body on any open presence socket at once (index.mjs sets `db.presence` to
  * the attachPresence server). Without it the next session recheck applies the
  * change. A failed refresh is logged and never fails the saved settings.
  */
@@ -48,7 +48,7 @@ async function refreshPresence(db, userId) {
   try {
     await db.presence?.refreshUser?.(userId);
   } catch (error) {
-    console.error(`presence refresh after a privacy change failed: ${error?.message ?? error}`);
+    console.error(`presence refresh after a settings change failed: ${error?.message ?? error}`);
   }
 }
 
@@ -81,7 +81,9 @@ export function createMeRoutes(ctx) {
       const user = await requireSessionUser(ctx, params);
       const { preset, body: heroBody } = parseAvatarInput(body);
       if (!avatarWrites.take(user.id)) throw new AccessError("too many appearance changes; try again in a minute", "cap_reached");
-      return avatarView(await db.store.setAvatarPreset(user.id, preset, heroBody));
+      const saved = await db.store.setAvatarPreset(user.id, preset, heroBody);
+      await refreshPresence(db, user.id);
+      return avatarView(saved);
     },
 
     "GET /me/privacy": async (_b, params) => {

@@ -25,6 +25,8 @@ export interface RemoteSample {
   readonly name: string;
   readonly place: string;
   readonly preset: string;
+  /** Body id (shared/contracts/avatar-bodies.json); absent or not a string means "k1". */
+  readonly body?: string;
   readonly x: number;
   readonly z: number;
   /** Look yaw as presence sends it: forward is (-sin yaw, -cos yaw), so 0 looks toward -z. */
@@ -46,6 +48,8 @@ export interface CrowdTrack {
   readonly name: string;
   readonly place: string;
   readonly preset: string;
+  /** Body id: "k1" or a hero; the near tier draws the hero, the others its K1 stand-in. */
+  readonly body: string;
   readonly from: Pose;
   readonly to: Pose;
   /** performance.now() (ms) when the tween from `from` to `to` began: the last new sample. */
@@ -61,6 +65,7 @@ export interface CrowdEntry extends Pose {
   readonly id: string;
   readonly name: string;
   readonly preset: string;
+  readonly body: string;
   readonly distance: number;
   readonly tier: CrowdTier;
   readonly label: boolean;
@@ -98,6 +103,33 @@ export const CROWD_LIMITS = Object.freeze({
 });
 
 const TWO_PI = Math.PI * 2;
+/** shared/contracts/avatar-bodies.json default. */
+export const DEFAULT_BODY = "k1";
+
+/**
+ * The preset a crowd figure is coloured and dressed with when it is not drawn as its hero (mid and
+ * impostor tiers): a hero body's K1 stand-in from the hero kit, else the player's own preset.
+ * `standIns` maps hero id to k1Preset; empty until the hero kit loads.
+ */
+export function crowdPreset(preset: string, body: string, standIns: ReadonlyMap<string, string>): string {
+  return standIns.get(body) ?? preset;
+}
+
+/**
+ * The plan as the batched and impostor tiers draw it: each hero entry carries its stand-in preset.
+ * Returns the same plan when nothing changes, and the same entry for every unchanged player.
+ */
+export function withStandIns(plan: CrowdPlan, standIns: ReadonlyMap<string, string>): CrowdPlan {
+  if (standIns.size === 0) return plan;
+  let changed = false;
+  const mapped = plan.map((e) => {
+    const preset = crowdPreset(e.preset, e.body, standIns);
+    if (preset === e.preset) return e;
+    changed = true;
+    return Object.freeze({ ...e, preset });
+  });
+  return changed ? Object.freeze(mapped) : plan;
+}
 
 export function emptyCrowd(): Crowd {
   return new Map();
@@ -132,12 +164,14 @@ export function poseAt(track: CrowdTrack, now: number): Pose {
 }
 
 const isFiniteSample = (p: RemoteSample) => Number.isFinite(p.x) && Number.isFinite(p.z) && Number.isFinite(p.yaw);
+/** The body the wire names, or "k1" when it names none (an older server, or junk). */
+const bodyOf = (p: RemoteSample): string => (typeof p.body === "string" && p.body.length > 0 ? p.body : DEFAULT_BODY);
 const poseOf = (p: RemoteSample): Pose => Object.freeze({ x: p.x, z: p.z, bodyYaw: bodyYaw(p.yaw) });
 const samePose = (a: Pose, b: Pose) => a.x === b.x && a.z === b.z && a.bodyYaw === b.bodyYaw;
 
 function snapped(p: RemoteSample, now: number): CrowdTrack {
   const pose = poseOf(p);
-  return Object.freeze({ id: p.id, name: p.name, place: p.place, preset: p.preset, from: pose, to: pose, start: now, speed: 0 });
+  return Object.freeze({ id: p.id, name: p.name, place: p.place, preset: p.preset, body: bodyOf(p), from: pose, to: pose, start: now, speed: 0 });
 }
 
 /** m/s from the old target to the new one; a gap under one tick counts as one tick. */
@@ -151,11 +185,13 @@ function nextTrack(old: CrowdTrack | undefined, p: RemoteSample, now: number): C
   if (!old || old.place !== p.place) return snapped(p, now);
   const to = poseOf(p);
   if (samePose(old.to, to)) {
-    return old.name === p.name && old.preset === p.preset ? old : Object.freeze({ ...old, name: p.name, preset: p.preset });
+    const body = bodyOf(p);
+    const same = old.name === p.name && old.preset === p.preset && old.body === body;
+    return same ? old : Object.freeze({ ...old, name: p.name, preset: p.preset, body });
   }
   const shown = poseAt(old, now);
   if (Math.hypot(p.x - shown.x, p.z - shown.z) > SNAP_DISTANCE) return snapped(p, now);
-  return Object.freeze({ id: p.id, name: p.name, place: p.place, preset: p.preset, from: shown, to, start: now, speed: sampleSpeed(old, to, now) });
+  return Object.freeze({ id: p.id, name: p.name, place: p.place, preset: p.preset, body: bodyOf(p), from: shown, to, start: now, speed: sampleSpeed(old, to, now) });
 }
 
 /**
@@ -205,7 +241,7 @@ export function planCrowd(crowd: Crowd, now: number, camera: { readonly x: numbe
       if (flags.label) rank.label += 1;
       if (flags.shadow) rank.shadow += 1;
       const speed = now - track.start <= SPEED_HOLD_MS ? track.speed : 0;
-      return Object.freeze({ id: track.id, name: track.name, preset: track.preset, ...pose, distance, ...flags, speed });
+      return Object.freeze({ id: track.id, name: track.name, preset: track.preset, body: track.body, ...pose, distance, ...flags, speed });
     }),
   );
 }

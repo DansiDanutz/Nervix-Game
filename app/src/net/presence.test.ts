@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { uniqueById, othersOf, joinMessage, presenceUrl, retireSocket } from "./presenceCore.ts";
+import { uniqueById, othersOf, joinMessage, presenceUrl, retireSocket, withValidBody } from "./presenceCore.ts";
 import config, { apiTarget } from "../../vite.config.ts";
 
 test("uniqueById keeps one avatar per player, latest position wins", () => {
@@ -104,4 +104,18 @@ test("vite preview reuses the /presence proxy, so it also needs VITE_API_TARGET"
   } finally {
     if (saved !== undefined) process.env.VITE_API_TARGET = saved;
   }
+});
+
+test("withValidBody keeps a contract body and turns anything else into k1, never a URL", () => {
+  const known = (v: unknown) => v === "k1" || v === "a13_merchant" || v === "a15_traveler";
+  const wire = (body: unknown) => ({ id: "a", name: "A", preset: "teal", place: "plaza", x: 0, z: 0, yaw: 0, body }) as never;
+  const bodies = [wire("a13_merchant"), wire("a99"), wire("https://evil.example/x.glb"), wire(7), wire(undefined)];
+  const out = withValidBody(bodies, known).map((p) => p.body);
+  assert.deepEqual(out, ["a13_merchant", "k1", "k1", "k1", "k1"]);
+});
+
+test("withValidBody keeps the same player object when the body is already valid", () => {
+  const known = (v: unknown) => v === "k1" || v === "a13_merchant";
+  const p = { id: "a", name: "A", preset: "teal", place: "plaza", body: "a13_merchant", x: 0, z: 0, yaw: 0 };
+  assert.equal(withValidBody([p], known)[0], p);
 });

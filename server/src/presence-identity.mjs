@@ -1,10 +1,12 @@
 /**
  * Who a presence connection is (S4/C5), split out of presence.mjs. Identity
  * comes from the session, never from the client; the preset from the store
- * when it is a contract id; the C9 privacy settings from the store, failing
+ * when it is a contract id; the hero body (A13/A15) from the store when it is a
+ * contract body id, else K1; the C9 privacy settings from the store, failing
  * closed. No lookup ever throws.
  */
 import { presetOrDefault } from "./presence-places.mjs";
+import { DEFAULT_BODY, isBodyId } from "./avatar.mjs";
 import { DEFAULT_PRIVACY, FAIL_CLOSED_PRIVACY, privacyView, shownName } from "./presence-privacy.mjs";
 
 const NAME_MAX = 40;
@@ -37,6 +39,22 @@ export async function connectionPreset(userId, handle, resolvePreset, onError) {
   }
 }
 
+/**
+ * A signed-in user's saved hero body when it is a contract body id; DEFAULT_BODY
+ * (K1) for guests, without a resolver, on an unknown value or a failed lookup.
+ * Never throws and never passes on a stored value outside the contract.
+ */
+export async function connectionBody(userId, resolveBody, onError) {
+  if (!userId || typeof resolveBody !== "function") return DEFAULT_BODY;
+  try {
+    const body = await resolveBody(userId);
+    return isBodyId(body) ? body : DEFAULT_BODY;
+  } catch (error) {
+    onError(new Error(`body lookup failed (${error?.message ?? error}); using the default`));
+    return DEFAULT_BODY;
+  }
+}
+
 /** A signed-in user's privacy settings; guests and users without a row get the default. A failed lookup is fully anonymous. */
 export async function connectionPrivacy(userId, resolvePrivacy, onError) {
   if (!userId) return DEFAULT_PRIVACY;
@@ -50,12 +68,19 @@ export async function connectionPrivacy(userId, resolvePrivacy, onError) {
 
 /**
  * What others see of one connection: the shown name (guests stay GUEST_NAME)
- * and the preset. An anonymous user's preset comes from the handle only, never
- * the store or the user id, so it differs on every visit.
+ * the preset and the hero body. An anonymous user's preset comes from the handle
+ * only, never the store or the user id, so it differs on every visit; their body
+ * is always K1 so a rare hero body cannot single them out. Hide-name alone keeps
+ * the saved body.
  */
-export async function publicIdentity({ userId, name }, handle, { resolvePreset, resolvePrivacy, onError }) {
+export async function publicIdentity({ userId, name }, handle, { resolvePreset, resolvePrivacy, resolveBody, onError }) {
   const privacy = await connectionPrivacy(userId, resolvePrivacy, onError);
-  if (privacy.anonymous) return Object.freeze({ name: shownName(name, privacy), preset: presetOrDefault(null, handle) });
-  const preset = await connectionPreset(userId, handle, resolvePreset, onError);
-  return Object.freeze({ name: userId ? shownName(name, privacy) : GUEST_NAME, preset });
+  if (privacy.anonymous) {
+    return Object.freeze({ name: shownName(name, privacy), preset: presetOrDefault(null, handle), body: DEFAULT_BODY });
+  }
+  const [preset, body] = await Promise.all([
+    connectionPreset(userId, handle, resolvePreset, onError),
+    connectionBody(userId, resolveBody, onError),
+  ]);
+  return Object.freeze({ name: userId ? shownName(name, privacy) : GUEST_NAME, preset, body });
 }

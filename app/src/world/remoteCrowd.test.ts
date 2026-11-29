@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  CROWD_LIMITS, INTERP_MS, SNAP_DISTANCE, SPEED_HOLD_MS, bodyYaw, contactShadowEntries, emptyCrowd, ingestPlayers, lerpAngle, planCrowd, poseAt, wrapAngle,
+  CROWD_LIMITS, INTERP_MS, SNAP_DISTANCE, SPEED_HOLD_MS, bodyYaw, contactShadowEntries, crowdPreset, emptyCrowd, ingestPlayers, lerpAngle, planCrowd, poseAt, withStandIns, wrapAngle,
   type CrowdPlan, type CrowdTrack, type RemoteSample,
 } from "./remoteCrowd.ts";
 
@@ -74,8 +74,8 @@ test("a name or preset change without a move updates the track but keeps its mot
 });
 
 test("samples as presence sends them (no seq, PUBLIC_FIELDS only) tween, hold and snap", () => {
-  // server/src/presence-privacy.mjs PUBLIC_FIELDS: id, name, preset, place, x, z, yaw. Order is the socket's.
-  const wire = (x: number, z: number) => ({ id: "a", name: "Ana", preset: "teal", place: "plaza", x, z, yaw: 0 });
+  // server/src/presence-privacy.mjs PUBLIC_FIELDS: id, name, preset, body, place, x, z, yaw. Order is the socket's.
+  const wire = (x: number, z: number) => ({ id: "a", name: "Ana", preset: "teal", body: "a13_merchant", place: "plaza", x, z, yaw: 0 });
   let crowd = ingestPlayers(emptyCrowd(), [wire(0, 0)], 0);
   crowd = ingestPlayers(crowd, [wire(1, 0)], 0);
   close(poseAt(crowd.get("a")!, INTERP_MS / 2).x, 0.5);
@@ -84,6 +84,7 @@ test("samples as presence sends them (no seq, PUBLIC_FIELDS only) tween, hold an
   const jumped = ingestPlayers(held, [wire(1 + SNAP_DISTANCE + 1, 0)], INTERP_MS);
   close(poseAt(jumped.get("a")!, INTERP_MS).x, 1 + SNAP_DISTANCE + 1);
   assert.equal("seq" in jumped.get("a")!, false);
+  assert.equal(jumped.get("a")!.body, "a13_merchant", "the body rides along through tween, hold and snap");
 });
 
 test("facing: presence yaw is the look yaw (forward = (-sin, -cos)); the body turns to face it", () => {
@@ -241,4 +242,52 @@ test("ground speed: samples closer than one tick never read faster than they mov
   close(crowd.get("a")!.speed, 0.14 / (INTERP_MS / 1000));
   crowd = ingestPlayers(crowd, [player("a", SNAP_DISTANCE * 3, 0)], 200);
   assert.equal(crowd.get("a")!.speed, 0);
+});
+
+test("a player's hero body reaches the track and the plan; no body means k1", () => {
+  const crowd = ingestPlayers(emptyCrowd(), [player("a", 1, 0, { body: "a13_merchant" }), player("b", 2, 0)], 1000);
+  assert.equal(crowd.get("a")!.body, "a13_merchant");
+  assert.equal(crowd.get("b")!.body, "k1");
+  const plan = planCrowd(crowd, 1000, { x: 0, z: 0 });
+  assert.deepEqual(plan.map((e) => [e.id, e.body]), [["a", "a13_merchant"], ["b", "k1"]]);
+});
+
+test("a body change on a standing player updates the track", () => {
+  const before = ingestPlayers(emptyCrowd(), [player("a", 1, 0)], 1000);
+  const after = ingestPlayers(before, [player("a", 1, 0, { body: "a15_traveler" })], 1100);
+  assert.equal(after.get("a")!.body, "a15_traveler");
+  const same = ingestPlayers(after, [player("a", 1, 0, { body: "a15_traveler" })], 1200);
+  assert.equal(same.get("a"), after.get("a"), "an unchanged player keeps its track identity");
+});
+
+test("a non-string body from the wire is treated as k1", () => {
+  const crowd = ingestPlayers(emptyCrowd(), [player("a", 1, 0, { body: 42 as unknown as string })], 1000);
+  assert.equal(crowd.get("a")!.body, "k1");
+});
+
+test("crowdPreset draws a hero body as its K1 stand-in preset and anything else as the player's preset", () => {
+  const standIns = new Map([["a13_merchant", "merchant_coat"]]);
+  assert.equal(crowdPreset("teal", "a13_merchant", standIns), "merchant_coat");
+  assert.equal(crowdPreset("teal", "k1", standIns), "teal");
+  assert.equal(crowdPreset("teal", "a15_traveler", standIns), "teal", "a hero the kit does not know (or not loaded yet) keeps the preset");
+});
+
+test("withStandIns recolours only hero entries and keeps the plan when nothing changes", () => {
+  const crowd = ingestPlayers(emptyCrowd(), [player("a", 1, 0, { body: "a13_merchant" }), player("b", 2, 0)], 1000);
+  const plan = planCrowd(crowd, 1000, { x: 0, z: 0 });
+  assert.equal(withStandIns(plan, new Map()), plan, "no kit loaded: the same plan");
+  const mapped = withStandIns(plan, new Map([["a13_merchant", "merchant_coat"]]));
+  assert.deepEqual(mapped.map((e) => [e.id, e.preset, e.body]), [["a", "merchant_coat", "a13_merchant"], ["b", "teal", "k1"]]);
+  assert.equal(mapped[1], plan[1], "a K1 entry keeps its identity");
+  assert.equal(plan[0].preset, "teal", "the raw plan is not mutated");
+  assert.equal(withStandIns(plan, new Map([["a15_traveler", "x"]])), plan, "no entry changes: the same plan");
+});
+
+test("beyond 25 m a hero body is an impostor (K1), and within it the hero stays in the full tier", () => {
+  const crowd = ingestPlayers(emptyCrowd(), [player("far", 40, 0, { body: "a13_merchant" }), player("near", 5, 0, { body: "a13_merchant" })], 1000);
+  const plan = planCrowd(crowd, 1000, { x: 0, z: 0 });
+  const byId = new Map(plan.map((e) => [e.id, e] as const));
+  assert.equal(byId.get("near")!.tier, "full");
+  assert.equal(byId.get("far")!.tier, "impostor");
+  assert.equal(byId.get("far")!.body, "a13_merchant", "the body is still carried; the renderer draws K1 for impostors");
 });

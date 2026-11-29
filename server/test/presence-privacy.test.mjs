@@ -89,14 +89,14 @@ test("the shown name: the display name unless hidden or anonymous, never a disal
   assert.equal(shownName("usr_dangg", DEFAULT_PRIVACY), ANON_NAME);
 });
 
-test("the public presence fields are exactly {handle (as id), name or anon, preset, place, x, z, yaw}", () => {
-  assert.deepEqual([...PUBLIC_FIELDS].sort(), ["id", "name", "place", "preset", "x", "yaw", "z"]);
+test("the public presence fields are exactly {handle (as id), name or anon, preset, body, place, x, z, yaw}", () => {
+  assert.deepEqual([...PUBLIC_FIELDS].sort(), ["body", "id", "name", "place", "preset", "x", "yaw", "z"]);
   const record = Object.freeze({
-    handle: "p_0123456789ab", userId: "usr_dangg", name: "DanGG", preset: "teal", place: "plaza",
+    handle: "p_0123456789ab", userId: "usr_dangg", name: "DanGG", preset: "teal", body: "a13_merchant", place: "plaza",
     district: "central-plaza", x: 1, z: 2, yaw: 0.5, seq: 9, privacy: DEFAULT_PRIVACY,
   });
   const view = publicView(record);
   assert.deepEqual(Object.keys(view).sort(), [...PUBLIC_FIELDS].sort());
-  assert.deepEqual(view, { id: "p_0123456789ab", name: "DanGG", preset: "teal", place: "plaza", x: 1, z: 2, yaw: 0.5 });
+  assert.deepEqual(view, { id: "p_0123456789ab", name: "DanGG", preset: "teal", body: "a13_merchant", place: "plaza", x: 1, z: 2, yaw: 0.5 });
   assert.ok(!JSON.stringify(view).includes("usr_"), "never the user id");
 });

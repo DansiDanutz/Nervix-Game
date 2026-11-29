@@ -5,7 +5,7 @@
 
 /**
  * A player as the server broadcasts it: exactly server/src/presence-privacy.mjs PUBLIC_FIELDS
- * (id, name, preset, place, x, z, yaw). `id` is an opaque per-connection handle, never a user id.
+ * (id, name, preset, body, place, x, z, yaw). `id` is an opaque per-connection handle, never a user id.
  * `yaw` is the look yaw (forward = (-sin yaw, -cos yaw), cameraRig.moveVector).
  */
 export interface RemotePlayer {
@@ -17,6 +17,8 @@ export interface RemotePlayer {
   place: string;
   /** Avatar preset id from shared/contracts/avatar-presets.json. */
   preset: string;
+  /** Body id from shared/contracts/avatar-bodies.json: "k1" or an AV2 hero. Absent means k1. */
+  body?: string;
   x: number;
   z: number;
   yaw: number;
@@ -37,6 +39,18 @@ export function presenceUrl(location: { protocol: string; host: string }, overri
 /** The legacy join frame (district only). Identity comes from the session cookie, so no id or name is sent. */
 export function joinMessage(district: string): { type: "join"; district: string } {
   return { type: "join", district };
+}
+
+/** The body id every player falls back to: shared/contracts/avatar-bodies.json default (K1). */
+export const FALLBACK_BODY = "k1";
+
+/**
+ * The wire is untrusted: a body outside the client's contract list (anything unknown, a URL, a
+ * non-string, none at all) becomes K1 before any renderer reads it. `isBody` is isAvatarBodyId.
+ * Players that are already valid keep their identity.
+ */
+export function withValidBody(players: RemotePlayer[], isBody: (value: unknown) => boolean): RemotePlayer[] {
+  return players.map((p) => (isBody(p.body) ? p : { ...p, body: FALLBACK_BODY }));
 }
 
 /** One avatar per player id; a player with several open tabs keeps their latest position. */
