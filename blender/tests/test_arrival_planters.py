@@ -1,0 +1,141 @@
+"""Unit tests for the Poly Haven planter spec (pure Python, no Blender needed).
+
+Run:  python3 -m unittest discover -s blender/tests -p 'test_arrival_*.py'
+"""
+
+import hashlib
+import json
+import math
+import os
+import sys
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+SCRIPTS = os.path.join(HERE, "..", "scripts")
+ASSETS = os.path.join(HERE, "..", "assets", "planters")
+sys.path.insert(0, SCRIPTS)
+
+from arrival_planter_spec import (  # noqa: E402
+    FAMILIES, PLANT_PREFIX, bush_clumps, glb_stats, olive_clumps, owner_key, variant_name,
+)
+
+MAX_VARIANT_TRIS = 1100          # per imported plant mesh
+MAX_PLANT_TRIS = 100_000         # every instance placed in the arrival slice
+CROWNS, BUSHES = 14, 15          # call-site counts in the arrival modules (upper bound)
+
+
+def sha256(path):
+    with open(path, "rb") as fh:
+        return hashlib.sha256(fh.read()).hexdigest()
+
+
+class LockTest(unittest.TestCase):
+    def setUp(self):
+        with open(os.path.join(ASSETS, "planters.lock.json")) as fh:
+            self.lock = json.load(fh)
+
+    def test_every_shipped_file_matches_its_locked_hash(self):
+        for name, entry in self.lock["files"].items():
+            self.assertEqual(sha256(os.path.join(ASSETS, name)), entry["sha256"], name)
+
+    def test_every_family_file_is_locked(self):
+        for glb, albedo, normal, _ in FAMILIES.values():
+            for name in (glb, albedo, normal):
+                self.assertIn(name, self.lock["files"])
+
+    def test_sources_are_cc0_poly_haven(self):
+        for src in self.lock["sources"].values():
+            self.assertEqual(src["licence"], "CC0")
+            self.assertTrue(src["url"].startswith("https://dl.polyhaven.org/"))
+            self.assertTrue(src["authors"])
+
+
+class BudgetTest(unittest.TestCase):
+    def test_each_variant_exists_and_stays_light(self):
+        for kind, (glb, _, _, variants) in FAMILIES.items():
+            stats = glb_stats(os.path.join(ASSETS, glb))
+            for k in range(len(variants)):
+                name = variant_name(kind, k)
+                self.assertIn(name, stats, name)
+                self.assertLessEqual(stats[name]["tris"], MAX_VARIANT_TRIS, name)
+                self.assertGreater(stats[name]["size"][1], 0.0, name)
+
+    def test_all_placed_plants_fit_the_budget(self):
+        tris = {}
+        for kind, (glb, _, _, _) in FAMILIES.items():
+            tris.update({n: s["tris"] for n, s in glb_stats(os.path.join(ASSETS, glb)).items()})
+        crown = sum(tris[variant_name(p["kind"], p["variant"])] for p in olive_clumps(0, 0, 0, 1.0, 0.0))
+        bush = max(sum(tris[variant_name(p["kind"], p["variant"])] for p in bush_clumps(x, 1.0, 0.6, 0.5, c))
+                   for x in range(8) for c in ("flower_magenta", "flower_violet"))
+        self.assertLess(CROWNS * crown + BUSHES * bush, MAX_PLANT_TRIS)
+
+
+class OliveClumpsTest(unittest.TestCase):
+    def test_five_olive_clumps_ring_the_trunk_top(self):
+        ps = olive_clumps(2.0, -3.0, 0.6, 1.0, 0.0)
+        self.assertEqual(len(ps), 5)
+        for p in ps:
+            self.assertEqual(p["kind"], "olive")
+            x, y, z = p["loc"]
+            self.assertAlmostEqual(math.hypot(x - 2.0, y + 3.0), 0.45, places=6)
+            self.assertGreaterEqual(z, 0.6 + 1.2)
+            self.assertLessEqual(z, 0.6 + 1.6)
+
+    def test_clumps_scale_with_the_tree(self):
+        small, big = olive_clumps(0, 0, 0, 1.0, 0.3), olive_clumps(0, 0, 0, 2.0, 0.3)
+        for a, b in zip(small, big):
+            self.assertAlmostEqual(b["scale"], 2 * a["scale"])
+            self.assertAlmostEqual(b["loc"][2], 2 * a["loc"][2])
+
+    def test_neighbouring_clumps_cross(self):
+        ps = olive_clumps(0, 0, 0, 1.0, 0.0)
+        self.assertAlmostEqual((ps[1]["yaw"] - ps[0]["yaw"]) % math.pi, (2.4 + math.pi / 2) % math.pi)
+
+    def test_is_deterministic(self):
+        self.assertEqual(olive_clumps(1, 2, 3, 1.1, 0.7), olive_clumps(1, 2, 3, 1.1, 0.7))
+
+
+class BushClumpsTest(unittest.TestCase):
+    def test_one_periwinkle_and_two_gazania(self):
+        kinds = sorted(p["kind"] for p in bush_clumps(1.0, 2.0, 0.62, 0.42, "flower_magenta"))
+        self.assertEqual(kinds, ["gazania", "gazania", "periwinkle"])
+
+    def test_plants_sit_on_the_soil(self):
+        for p in bush_clumps(1.0, 2.0, 0.62, 0.42, "flower_magenta"):
+            self.assertAlmostEqual(p["loc"][2], 0.62)
+
+    def test_violet_planters_get_the_taller_periwinkle(self):
+        def peri(c):
+            return next(p for p in bush_clumps(0, 0, 0, 0.42, c) if p["kind"] == "periwinkle")["scale"]
+        self.assertGreater(peri("flower_violet"), peri("flower_magenta"))
+
+    def test_variants_are_valid_and_vary_along_a_row(self):
+        seen = set()
+        for x in range(8):
+            for p in bush_clumps(x * 0.8, 1.0, 0.6, 0.42, "flower_magenta"):
+                self.assertLess(p["variant"], len(FAMILIES[p["kind"]][3]))
+                seen.add((p["kind"], p["variant"]))
+        self.assertGreater(len(seen), 4)
+
+
+class NamingTest(unittest.TestCase):
+    def test_variant_names_use_the_plant_prefix(self):
+        self.assertEqual(variant_name("gazania", 7), "ph_gazania_h")
+        self.assertTrue(variant_name("olive", 0).startswith(PLANT_PREFIX))
+
+    def test_owner_key_prefers_the_plant_owner(self):
+        self.assertEqual(owner_key("ph_square_olive_1_003", "square_olive_1"), "square_olive_1")
+
+    def test_owner_key_strips_reimport_suffixes(self):
+        self.assertEqual(owner_key("square_olive_1.001", None), "square_olive_1")
+        self.assertEqual(owner_key("street_props", ""), "street_props")
+
+    def test_bake_skips_the_plant_instances(self):
+        with open(os.path.join(SCRIPTS, "arrival_bake.py")) as fh:
+            src = fh.read()
+        start = src.index("SKIP_PREFIX = (")
+        self.assertIn('"ph_"', src[start:src.index(")", start)])
+
+
+if __name__ == "__main__":
+    unittest.main()

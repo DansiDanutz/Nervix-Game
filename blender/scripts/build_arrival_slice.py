@@ -22,6 +22,7 @@ from arrival_frontage import HOUSE_DOOR_X, HOUSE_Y, build_frontage  # noqa: E402
 from arrival_kit import Kit  # noqa: E402
 from arrival_materials import build_materials  # noqa: E402
 from arrival_people import build_people  # noqa: E402
+from arrival_planters import build_planters  # noqa: E402
 from arrival_plots import build_plots  # noqa: E402
 from arrival_dressing import build_dressing  # noqa: E402
 from arrival_skyline import build_skyline, build_world  # noqa: E402
@@ -157,6 +158,7 @@ def main():
     build_dressing(kit, m)
     objs = kit.finalize()
     bevel_tagged(objs)
+    plants = build_planters(kit.plants, coll, objs)
     people = build_people(coll)
     print("ARRIVAL_PEOPLE", [o.name for o in people])
     cam = add_camera(coll)
@@ -164,7 +166,7 @@ def main():
     add_markers(coll)
     print("ARRIVAL_PLOTS", [o.name for o in build_plots(coll)])
     configure_scene(bpy.context.scene, cam)
-    tris = sum(sum(len(p.vertices) - 2 for p in o.data.polygons) for o in objs.values())
+    tris = sum(sum(len(p.vertices) - 2 for p in o.data.polygons) for o in {**objs, **plants}.values())
     bpy.ops.wm.save_as_mainfile(filepath=SLICE_BLEND)
     after = sha256(DISTRICT_BLEND)
     print("ARRIVAL_BUILT objects", len(objs), "tris_pre_bevel", tris)

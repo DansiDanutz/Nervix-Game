@@ -8,7 +8,7 @@ Identity is never baked: the house carries a blank hanging board and the door ma
 
 import math
 
-from arrival_props import (bench, flower_bush, gable_roof_x, lamp_post, potted_olive, urn_with_flowers,
+from arrival_props import (bench, flower_bush, gable_roof_x, lamp_post, planter_bush, potted_olive, urn_with_flowers,
                            wall_lantern, window)
 
 HOUSE_X = (13.8, 22.8)
@@ -335,7 +335,7 @@ def _terrace_left(kit, m):
     kit.sphere("terrace_left_lantern_glow", m["glow"], 0.17, (7.0, y1 - 0.2, 1.75), scale=(1, 1, 1.3), segs=8,
                rings=6)
     for j in range(6):
-        flower_bush(kit, "terrace_left_flowers", m, x0 + 0.8 + j * 1.6, y1 - 1.0 - (j % 2) * 0.7, 0.55,
+        planter_bush(kit, "terrace_left_flowers", m, x0 + 0.8 + j * 1.6, y1 - 1.0 - (j % 2) * 0.7, 0.55,
                     r=0.6, colour="flower_magenta" if j % 3 else "flower_violet")
     kit.tag("terrace_left", arrival_obstacle=True)
 

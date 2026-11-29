@@ -35,6 +35,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from arrival_bake import LM_JPG, LM_META  # noqa: E402
 from arrival_glb_lightmap import inject  # noqa: E402
 from arrival_obstacle_top import with_top_y  # noqa: E402
+from arrival_planter_spec import owner_key  # noqa: E402
 from arrival_plots import read_plots, validate_plots  # noqa: E402
 from arrival_skyline import SKY_LIGHT_STRENGTH  # noqa: E402
 from arrival_view import view_exposure  # noqa: E402
@@ -148,15 +149,24 @@ def _merge(boxes, gap):
     return boxes
 
 
-def obstacles(depsgraph, meshes=None):
-    """Merge per object (so a wall and the chair next to it stay separate), then convert.
-    `meshes` defaults to the ARRIVAL meshes of the open scene."""
-    x0, x1, y0, y1 = BOUNDS_BLENDER
-    result = []
-    for o in arrival_meshes() if meshes is None else meshes:
+def owner_parts(meshes, depsgraph):
+    """{owner: walk-band AABB parts}: a prop and its Poly Haven plants merge as one owner."""
+    groups = {}
+    for o in meshes:
         if not o.get("arrival_obstacle"):
             continue
         parts = [b for b in _parts(o, depsgraph) if b[5] > WALK_BAND[0] and b[4] < WALK_BAND[1]]
+        key = owner_key(o.name, o.get("arrival_plant_of"))
+        groups = {**groups, key: groups.get(key, []) + parts}
+    return groups
+
+
+def obstacles(depsgraph, meshes=None):
+    """Merge per owner (so a wall and the chair next to it stay separate), then convert.
+    `meshes` defaults to the ARRIVAL meshes of the open scene."""
+    x0, x1, y0, y1 = BOUNDS_BLENDER
+    result = []
+    for parts in owner_parts(arrival_meshes() if meshes is None else meshes, depsgraph).values():
         for b in _merge(parts, MERGE_GAP):
             if b[1] < x0 or b[0] > x1 or b[3] < y0 or b[2] > y1:
                 continue

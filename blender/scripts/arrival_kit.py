@@ -40,6 +40,12 @@ class Kit:
     def __init__(self, coll):
         self.coll = coll
         self.groups = {}
+        self.plants = []   # Poly Haven plant placements; arrival_planters.build_planters places them
+
+    def plant(self, name, placements):
+        """Queue CC0 plant instances owned by group `name` (they inherit its obstacle tag)."""
+        self.g(name)
+        self.plants = self.plants + [{**p, "of": name} for p in placements]
 
     def g(self, name):
         if name not in self.groups:

@@ -7,7 +7,7 @@ import math
 
 from arrival_density import build_density
 from arrival_frontage import ARCADE_BAYS, ARCADE_PLANE, ARCADE_X, CAFE_FRONT, CAFE_X
-from arrival_props import crates, flower_bush, potted_olive, urn_with_flowers, bench
+from arrival_props import crates, planter_bush, potted_olive, urn_with_flowers, bench
 
 FRONT_Y0 = 8.5             # casino front face (district frame)
 DOOR_HALF, DOOR_SPRING = 1.3, 2.9
@@ -168,7 +168,7 @@ def _density(kit, m):
                          mat="clay" if i % 2 else "gold")
         kit.tag(name, arrival_obstacle=True)
     for x, y, r in ((-12.2, -6.2, 0.6), (12.3, 6.0, 0.5)):
-        flower_bush(kit, "square_bougainvillea", m, x, y, 0.0, r=r)
+        planter_bush(kit, "square_bougainvillea", m, x, y, 0.0, r=r)
     crates(kit, "square_clutter", m, -7.9, -6.9)
     bench(kit, "square_benches", m, 7.4, -6.9)
     kit.tag("square_benches", arrival_obstacle=True)

@@ -13,7 +13,7 @@ Door anchor stays at runtime (0, -9.7).
 import math
 
 from arrival_casino_portal import build_east_portal
-from arrival_props import flower_bush, gable_roof_x, potted_olive, window
+from arrival_props import flower_bush, gable_roof_x, planter_bush, potted_olive, window
 
 FRONT_Y0, FRONT_Y1 = 8.5, 9.7
 HALF = 7.8
@@ -281,7 +281,7 @@ def _terrace_right(kit, m):
     kit.tag(g, arrival_obstacle=True)
     potted_olive(kit, "terrace_right_plants", m, 13.2, 12.0, 1.3)
     for j in range(3):
-        flower_bush(kit, "terrace_right_plants", m, 14.2 + j * 0.9, 11.4 + (j % 2) * 0.8, 0.5, r=0.55,
+        planter_bush(kit, "terrace_right_plants", m, 14.2 + j * 0.9, 11.4 + (j % 2) * 0.8, 0.5, r=0.55,
                     colour="flower_magenta" if j % 2 else "flower_violet")
 
 

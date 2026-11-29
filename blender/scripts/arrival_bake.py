@@ -40,7 +40,8 @@ NEAR_X, NEAR_Y, MAX_SPAN = (-48.0, 36.0), 30.0, 150.0
 DYNAMIC_MATS = {"ar_water", "ar_water_fall", "ar_water_foam", "ar_lantern_glow", "ar_lamp_glass",
                 "ar_window_glow", "ar_interior_warm", "ar_cloud", "ar_cloud_shade", "ar_pool_floor"}
 SKIP_PREFIX = ("sky_", "mountains", "hillside", "far_ridge", "hill_", "ground_far", "landmark_",
-               "aqueduct", "people_", "fountain_falls", "fountain_splash", "fountain_water")
+               "aqueduct", "people_", "fountain_falls", "fountain_splash", "fountain_water",
+               "ph_")   # ph_: instanced Poly Haven plants share one mesh, so they cannot hold lightmap UVs
 PERCENTILE = 99.5
 WELD = 0.0005             # metres
 ISLAND_MARGIN = 0.0003     # smart_project's margin is not scale-free: 0.002 cut the fill from 69% to 8.5%;
