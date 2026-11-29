@@ -19,6 +19,17 @@ const WALL = "#2f3f49";
 const WOOD = "#6b4423";
 const SHELF = "#8a6a48";
 const COUNTER_SIZE: [number, number, number] = [1.6, 1.0, 0.6];
+/**
+ * The shop's own light, on top of the place's dim hemisphere and key light (SceneView). Point
+ * lights fall off physically (decay 2), so the earlier 12 and 8 lit the slate walls to a mean
+ * luma near 33/255 on both backends: a shop read as a cellar. A warm fill and stronger ceiling
+ * lights bring the room to a lit-shop level without changing its colours or the tone mapping.
+ */
+const INTERIOR_LIGHT = Object.freeze({
+  fill: Object.freeze({ intensity: 0.9, sky: "#fff1dc", ground: "#8a6a48" }),
+  ceiling: Object.freeze({ intensity: 48, distance: 16 }),
+  counter: Object.freeze({ intensity: 32, distance: 12, colour: "#ffcf8a" }),
+});
 
 /** The room shell: floor, walls, the exit door on the far wall and its label (unchanged behaviour). */
 function RoomShell({ accent, nearExit }: { accent: string; nearExit: boolean }) {
@@ -111,8 +122,9 @@ export function InteriorRoom({ door, house }: { door: HouseDoor; house: WorldHou
     <group name="nervix_interior">
       <RoomShell accent={accent} nearExit={nearExit} />
       {template && <TemplateContents door={door} house={house} template={template} />}
-      <pointLight position={[0, ROOM.h - 0.6, 0]} intensity={12} distance={14} color={accent} />
-      <pointLight position={[0, 3.2, 1.5]} intensity={8} distance={10} color="#ffcf8a" />
+      <hemisphereLight intensity={INTERIOR_LIGHT.fill.intensity} color={INTERIOR_LIGHT.fill.sky} groundColor={INTERIOR_LIGHT.fill.ground} />
+      <pointLight position={[0, ROOM.h - 0.6, 0]} intensity={INTERIOR_LIGHT.ceiling.intensity} distance={INTERIOR_LIGHT.ceiling.distance} color={accent} />
+      <pointLight position={[0, 3.2, 1.5]} intensity={INTERIOR_LIGHT.counter.intensity} distance={INTERIOR_LIGHT.counter.distance} color={INTERIOR_LIGHT.counter.colour} />
     </group>
   );
 }
