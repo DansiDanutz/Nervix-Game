@@ -15,7 +15,7 @@
  *   Blender already built (a plot not marked built: false, or one on a Blender
  *   door) and those on the spawn-to-fountain sightline.
  */
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { api, type WorldHouse } from "../net/api";
 import type { HouseDoor } from "../scene/HouseDoors";
 import { danggDoor, testBuilderDoor, type SliceLayout } from "../scene/slice";
@@ -64,6 +64,8 @@ export function directoryHouse(directory: WorldDirectory, propertyId: string): W
 
 export function useWorldDirectory(layout: SliceLayout | null): WorldDirectory {
   const [houses, setHouses] = useState<readonly WorldHouse[] | null>(null);
+  // The directory drawn now: a failed refresh keeps it (loadWorldHouses), only the first read fails closed.
+  const drawn = useRef<readonly WorldHouse[] | null>(null);
   // B3/B5: the deed wizard asks for a fresh read after a hold, an opening, a closing or a release.
   const version = useSyncExternalStore(worldRefresh.subscribe, worldRefresh.version, worldRefresh.version);
   useEffect(() => {
@@ -74,8 +76,11 @@ export function useWorldDirectory(layout: SliceLayout | null): WorldDirectory {
       if (live) constructionSiteStore.set(directory.sites);
       return directory.houses;
     };
-    void loadWorldHouses(read, (e) => console.error("[world] house directory unavailable; merchant doors closed", e)).then((list) => {
-      if (live) setHouses(list);
+    const onError = (e: unknown) => console.error(drawn.current ? "[world] house directory refresh failed; keeping the street as drawn" : "[world] house directory unavailable; merchant doors closed", e);
+    void loadWorldHouses(read, onError, drawn.current).then((list) => {
+      if (!live) return;
+      drawn.current = list;
+      setHouses(list);
     });
     return () => {
       live = false;

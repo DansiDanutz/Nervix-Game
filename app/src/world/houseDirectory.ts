@@ -88,15 +88,20 @@ export function joinHouseDirectory({ houses, plots, fallbackDoors }: HouseDirect
   return usable.length ? joinPlots(houses, usable) : joinFallback(houses, fallbackDoors);
 }
 
-/** Fetches the directory; any fetch or parse error yields [] so every door closes. Never rejects. */
+/**
+ * Fetches the directory; any fetch or parse error yields [] so every door closes. Never rejects.
+ * A refresh (B3/B5) passes the directory already drawn as `drawn`: a failed re-read keeps it, so a
+ * network blip after a hold does not close every door on the street. Only the first read fails closed.
+ */
 export async function loadWorldHouses(
   fetchHouses: () => Promise<readonly WorldHouse[]>,
   onError?: (error: unknown) => void,
+  drawn: readonly WorldHouse[] | null = null,
 ): Promise<readonly WorldHouse[]> {
   try {
     return await fetchHouses();
   } catch (error) {
     onError?.(error);
-    return Object.freeze([]);
+    return drawn ?? Object.freeze([]);
   }
 }
