@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { api } from "../net/api";
+import { RepoBadge } from "./RepoBadge";
 
 const LEVELS = [
   {
@@ -106,6 +107,7 @@ export function AccessGate({ onEnter }: { onEnter: () => void }) {
           {error && <p className="gate__error">{error}</p>}
           <p className="gate__hint">Signed out? You can read this page, but entering needs an account.</p>
         </div>
+        <RepoBadge variant="inline" />
       </div>
     </div>
   );

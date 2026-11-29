@@ -28,6 +28,7 @@ import { ProfileCard } from "./ui/ProfileCard";
 import { useProfilePrompt } from "./profile/useProfilePrompt";
 import { canEnterBusinesses, needsProfile, showsNameChip } from "./profile/access";
 import { NameChip } from "./ui/NameChip";
+import { RepoBadge } from "./ui/RepoBadge";
 import { ArrivalLoader } from "./loading/ArrivalLoader";
 import { arrivalGlbUrl, downloadSettled, markArrivalFailed, markArrivalPrepared, startArrivalLoad, useArrivalLoad } from "./loading/arrivalStore";
 import { useQuality } from "./render/qualityStore";
@@ -222,6 +223,9 @@ export function App() {
           questOpen={questOpen}
           onToggleQuest={() => setQuestPinned(!questOpen)}
         />}
+
+      {/* Open-source link: before the side column, so the menu's panels draw over it; hidden inside a house. */}
+      {entered && !interior && <RepoBadge variant="corner" liftForPad={!!target && target.kind !== "exit"} />}
 
       <div className="app__side" style={!entered || interior ? { display: "none" } : undefined}>
         {debug ? (

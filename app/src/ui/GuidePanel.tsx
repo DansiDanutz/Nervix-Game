@@ -1,4 +1,6 @@
 import type { Marker } from "../scene/CityScene";
+import { LINK_REL } from "./repoBadgeModel";
+import { useRepoMeta } from "./useRepoMeta";
 
 const LANDMARKS: Record<string, { name: string; hint: string }> = {
   "slot-01": { name: "Merchant House", hint: "Two storeys, a balcony and a teal awning; the shop sign hangs over the door." },
@@ -17,6 +19,7 @@ function compass(dx: number, dz: number) {
 
 export function GuidePanel({ markers, onClose }: { markers: Marker[]; onClose: () => void }) {
   const buildings = markers.filter((m) => m.kind === "building");
+  const { url } = useRepoMeta();
 
   return (
     <section className="panel guide" aria-label="District guide">
@@ -42,6 +45,10 @@ export function GuidePanel({ markers, onClose }: { markers: Marker[]; onClose: (
         })}
       </ul>
 
+      <p className="panel__hint">
+        Nervix World is open source (AGPL-3.0):{" "}
+        <a href={url} target="_blank" rel={LINK_REL} data-testid="guide-repo-link">code and stars on GitHub</a>
+      </p>
       <p className="panel__hint">Press G to toggle · Esc to close · walking stays active</p>
     </section>
   );
