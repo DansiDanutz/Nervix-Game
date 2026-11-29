@@ -42,12 +42,51 @@ export function shareSkeleton(root: THREE.Object3D): THREE.Skeleton | null {
   return shared;
 }
 
-/** The geometry re-expressed in `target`'s bind space, so it skins identically under target's bindMatrix. */
-function inBindSpace(mesh: THREE.SkinnedMesh, targetBindInverse: THREE.Matrix4): THREE.BufferGeometry {
-  const geometry = mesh.geometry.clone();
+/** Attribute names every geometry carries (a renderer may add its own to a geometry it has drawn). */
+function sharedAttributes(geometries: readonly THREE.BufferGeometry[]): readonly string[] {
+  const [first, ...rest] = geometries;
+  return Object.keys(first.attributes).filter((name) => rest.every((g) => g.getAttribute(name)));
+}
+
+type TypedArrayConstructor = new (source: ArrayLike<number>) => THREE.TypedArray;
+
+/**
+ * The array type each attribute is merged as: the widest one among the parts. The WebGPU renderer
+ * widens a drawn geometry's 8-bit skinIndex to 32 bits in place, so one part of a material can
+ * arrive Uint32 while its siblings are still Uint8 (mergeGeometries needs one type).
+ */
+function widestArrays(geometries: readonly THREE.BufferGeometry[], attributes: readonly string[]): ReadonlyMap<string, TypedArrayConstructor> {
+  return new Map(
+    attributes.map((name) => {
+      const arrays = geometries.map((g) => g.getAttribute(name).array);
+      const widest = arrays.reduce((a, b) => (b.BYTES_PER_ELEMENT > a.BYTES_PER_ELEMENT ? b : a));
+      return [name, widest.constructor as TypedArrayConstructor] as const;
+    }),
+  );
+}
+
+/**
+ * A copy of the mesh's geometry with only the given attributes (as the given array types), re-expressed in `target`'s bind space, so it
+ * skins identically under the target's bindMatrix.
+ */
+function inBindSpace(mesh: THREE.SkinnedMesh, arrays: ReadonlyMap<string, TypedArrayConstructor>, targetBindInverse: THREE.Matrix4): THREE.BufferGeometry {
+  const source = mesh.geometry;
+  const geometry = new THREE.BufferGeometry();
+  for (const [name, Array] of arrays) {
+    const attribute = source.getAttribute(name) as THREE.BufferAttribute;
+    const copy = attribute.array instanceof Array ? attribute.clone() : new THREE.BufferAttribute(new Array(attribute.array), attribute.itemSize, attribute.normalized);
+    geometry.setAttribute(name, copy);
+  }
+  if (source.index) geometry.setIndex(source.index.clone());
   const toTarget = new THREE.Matrix4().multiplyMatrices(targetBindInverse, mesh.bindMatrix);
   if (!toTarget.equals(new THREE.Matrix4())) geometry.applyMatrix4(toTarget);
   return geometry;
+}
+
+/** What mergeGeometries compares, for the error message. */
+function signature(g: THREE.BufferGeometry): string {
+  const attrs = Object.entries(g.attributes).map(([name, a]) => `${name}:${a.itemSize}:${a.normalized}:${a.array.constructor.name}`);
+  return `${g.index ? "indexed" : "flat"} ${attrs.join(",")} morph:${Object.keys(g.morphAttributes).join(",")}`;
 }
 
 export interface MergeResult {
@@ -76,10 +115,12 @@ export function mergeByMaterial(root: THREE.Object3D): MergeResult {
     if (group.length === 1) continue;
     const first = group[0];
     const targetBindInverse = first.bindMatrix.clone().invert();
-    const parts = group.map((m) => inBindSpace(m, targetBindInverse));
+    const sources = group.map((m) => m.geometry);
+    const arrays = widestArrays(sources, sharedAttributes(sources));
+    const parts = group.map((m) => inBindSpace(m, arrays, targetBindInverse));
     const merged = mergeGeometries(parts);
     parts.forEach((g) => g.dispose());
-    if (!merged) throw new Error(`K1 merge: the ${material.name} parts have different attributes`);
+    if (!merged) throw new Error(`K1 merge: the ${material.name} parts have different attributes: ${parts.map(signature).join(" | ")}`);
     const mesh = new THREE.SkinnedMesh(merged, material);
     mesh.name = `${first.name}_merged`;
     mesh.castShadow = first.castShadow;

@@ -89,3 +89,36 @@ for (const preset of kit.presets.map((p) => p.id)) {
     result.geometries.forEach((g) => g.dispose());
   });
 }
+
+test("a part the renderer has drawn (extra attribute on the shared kit geometry) still merges", () => {
+  const root = dressed("linen");
+  shareSkeleton(root);
+  const leather = visibleSkinned(root).filter((m) => (m.material as THREE.Material).name === "k1_leather");
+  assert.ok(leather.length > 1, "linen shows several leather primitives");
+  const drawn = leather[0].geometry.clone();
+  drawn.setAttribute("tangent", new THREE.BufferAttribute(new Float32Array(drawn.getAttribute("position").count * 4), 4));
+  leather[0].geometry = drawn;
+  const expected = skinnedVertices(root);
+  const result = mergeByMaterial(root);
+  assert.deepEqual(skinnedVertices(root), expected);
+  const merged = visibleSkinned(root).find((m) => (m.material as THREE.Material).name === "k1_leather")!;
+  assert.equal(merged.geometry.getAttribute("tangent"), undefined, "only shared attributes are kept");
+  result.geometries.forEach((g) => g.dispose());
+});
+
+test("a part whose skinIndex the WebGPU renderer widened to 32 bits still merges", () => {
+  const root = dressed("linen");
+  shareSkeleton(root);
+  const leather = visibleSkinned(root).filter((m) => (m.material as THREE.Material).name === "k1_leather");
+  const drawn = leather[0].geometry.clone();
+  const skinIndex = drawn.getAttribute("skinIndex");
+  assert.notEqual(skinIndex.array.constructor, Uint32Array, "the kit ships a narrower skinIndex");
+  drawn.setAttribute("skinIndex", new THREE.BufferAttribute(new Uint32Array(skinIndex.array), 4));
+  leather[0].geometry = drawn;
+  const expected = skinnedVertices(root);
+  const result = mergeByMaterial(root);
+  assert.deepEqual(skinnedVertices(root), expected);
+  const merged = visibleSkinned(root).find((m) => (m.material as THREE.Material).name === "k1_leather")!;
+  assert.equal(merged.geometry.getAttribute("skinIndex").array.constructor, Uint32Array);
+  result.geometries.forEach((g) => g.dispose());
+});
