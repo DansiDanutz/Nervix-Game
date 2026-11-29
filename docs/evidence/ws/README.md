@@ -76,3 +76,7 @@ not for darkness.
 | full GPU E2E (`e2e.log`) | 92 passed, 3 skipped, 0 failed (8.9 min) |
 | crowd, 100 bots | desktop 60.3 fps, mobile emulation 60.2 fps |
 | first frame (Q1) | WebGPU score 0.2431, WebGL 0.2474 |
+
+### After merging main ccb912c (1598160)
+
+Typecheck clean; app unit 852/852; server 931/931; full GPU E2E 94 passed, 3 skipped (9.2 min).
