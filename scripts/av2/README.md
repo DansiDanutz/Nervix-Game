@@ -10,7 +10,7 @@ Turns a Hyper3D Rodin rigged GLB (generated from a Nervix reference sheet) into 
    The scene runs at 30 fps so the clips keep their exact loop ends.
 2. `node scripts/av2/finish.mjs <stage1.glb> <hero.glb> 1.8` (needs `@gltf-transform/core`,
    `extensions` and `functions` 4.2.1 installed outside the repo) trims the jog to one cycle in step
-   with the walk, measures each clip's ground speed from the root travel, strips that travel (the
+   with the walk, measures each clip's ground speed from the root travel, strips that travel and centres the Hips x/z on the rest pose (the
    clips play in place; bob and sway stay), scales the figure to 1.8 m standing on y = 0 and applies
    KHR_mesh_quantization (decoded by three's GLTFLoader without a decoder). It prints the clip
    speeds that go into `manifest.json` (`clips[].speed_mps`).

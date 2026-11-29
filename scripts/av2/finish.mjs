@@ -1,4 +1,4 @@
-// AV2 finishing pass: in-place gait (root motion stripped, measured), run trimmed to one cycle in step
+// AV2 finishing pass: in-place gait (root motion stripped and centred on the rest pose, measured), run trimmed to one cycle in step
 // with walk, 1.8 m tall standing on y=0, quantized, pruned. Prints the measured clip speeds.
 import { NodeIO } from "@gltf-transform/core";
 import { ALL_EXTENSIONS } from "@gltf-transform/extensions";
@@ -80,11 +80,17 @@ for (const name of ["walk", "run", "idle", "idle_happy"]) {
   const dx = o[last] - o[0], dz = o[last + 2] - o[2];
   const travel = Math.hypot(dx, dz);
   speeds[name] = +(travel * scale / D).toFixed(4);
-  if (travel > 0.01) {
-    const next = Float32Array.from(o);
-    for (let i = 0; i < inp.length; i++) { const u = inp[i] / D; next[i*3] -= dx * u; next[i*3+2] -= dz * u; }
-    s.getOutput().setArray(next);
+  // Strip the travel, then centre the Hips x/z on the rest pose: the run is cut from the middle of the
+  // Rodin jog, where the Hips have already travelled ~1.6 m, so removing only the drift would leave the
+  // body drawn that far from the player. Bob (y) and sway (around the centre) stay.
+  const rest = root.listNodes().find((n) => n.getName() === "Hips").getTranslation();
+  const next = Float32Array.from(o);
+  if (travel > 0.01) for (let i = 0; i < inp.length; i++) { const u = inp[i] / D; next[i*3] -= dx * u; next[i*3+2] -= dz * u; }
+  for (const axis of [0, 2]) {
+    let mean = 0; for (let i = 0; i < inp.length; i++) mean += next[i*3+axis] / inp.length;
+    for (let i = 0; i < inp.length; i++) next[i*3+axis] += rest[axis] - mean;
   }
+  s.getOutput().setArray(next);
   // exact loop: every other channel's last key equals its first
   for (const c of anim.listChannels()) {
     const cs = c.getSampler(); const arr = cs.getOutput().getArray(); const k = arr.length / cs.getInput().getArray().length;
