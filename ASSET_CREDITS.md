@@ -8,3 +8,4 @@ Record every non-code asset before publishing. The AGPL covers code, not art.
 | Blender meshes, materials, textures, animation | Original work, this repo | CC BY 4.0 (recommended) | Confirm before first release |
 | Music, voice, sound effects | TBD | CC BY 4.0 or CC0 | Record provider and model |
 | Merchant logos, creatives, ad copy | Merchants | Third-party | Loaded at runtime, never relicensed |
+| `app/public/kits/av2/a13_merchant.glb`, `a15_traveler.glb` (AV2 hero bodies, incl. their rig and idle/walk/jog clips) | 3D models generated with Hyper3D Rodin (Gen-2.5) from Nervix reference art (`assets/references/A13-merchant.png`, `A15-traveler.png`), on the project owner's paid Hyper3D account; optimised in this repo (`scripts/av2/README.md`) | Project owner's rights under the Hyper3D terms for paid generations; shipped with the game, not relicensed as CC | No Poly Haven or other third-party asset used |
