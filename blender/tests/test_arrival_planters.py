@@ -149,6 +149,12 @@ class NamingTest(unittest.TestCase):
         start = src.index("SKIP_PREFIX = (")
         self.assertIn('"ph_"', src[start:src.index(")", start)])
 
+    def test_bake_restores_the_sun_irradiance(self):
+        with open(os.path.join(SCRIPTS, "arrival_bake.py")) as fh:
+            src = fh.read()
+        self.assertIn("BAKE_SUN_GAIN = 1.3\n", src)
+        self.assertIn("energy = sun_gain(BAKE_SUN_GAIN)", src)
+
 
 if __name__ == "__main__":
     unittest.main()
