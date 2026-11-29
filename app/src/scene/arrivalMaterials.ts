@@ -13,9 +13,10 @@ import { useEffect, useMemo } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import {
-  LIGHTMAP_METAL_THRESHOLD, LIGHTMAP_SLOTS, bakeMode, bakedFraction, brokenLightmap, emissionColor, isSkyCard, lightmapEncoding, lightmapFlag, lightmapIntensity, pickLightmapSlot,
+  LIGHTMAP_METAL_THRESHOLD, LIGHTMAP_SLOTS, bakeMode, bakedFraction, brokenLightmap, emissionColor, isSkyCard, lightmapEncoding, lightmapIntensity, pickLightmapSlot,
   type BakeMode, type LightmapEncoding, type LightmapSlot,
 } from "./bakedLighting";
+import { lightmapRequested } from "./lightmapRequest";
 import { waterKind } from "./fountainWater";
 import { waterMaterial, type WaterContext } from "./waterMaterials";
 import { surfaceDetail } from "./bakedDetail";
@@ -178,7 +179,7 @@ function applyPass(root: THREE.Object3D, ctx: WaterContext, detail: DetailShared
     const slot = pickLightmapSlot(slots);
     const probe = {
       basic: (src as THREE.MeshBasicMaterial).isMeshBasicMaterial === true,
-      lightmapFlag: lightmapFlag(...userData),
+      lightmapFlag: lightmapRequested(src.userData, chain.map((c) => c.userData), slot !== null),
       hasUv1: !!mesh.geometry.getAttribute("uv1"),
       hasLightmapTexture: slot !== null,
     };

@@ -10,6 +10,7 @@ import { adsEndpoints } from "./ads";
 import { orderEndpoints } from "./orders";
 import { avatarEndpoints } from "./avatar";
 import { worldEndpoints } from "./world";
+import { profileEndpoints } from "./profile";
 
 export { ApiError, BASE, type Call } from "./http";
 export type { Me } from "./auth";
@@ -28,4 +29,5 @@ export const api = Object.freeze({
   ...orderEndpoints(call),
   ...avatarEndpoints(call),
   ...worldEndpoints(call),
+  ...profileEndpoints(call),
 });

@@ -1,0 +1,71 @@
+;; Nervix World public demo: sandbox for pg-init.sh (initdb and the postgres it starts).
+;;
+;;   sandbox-exec -f nervix-demo-pginit.sb \
+;;     -D STATE=/usr/local/nervix-demo/state -D BREW=/opt/homebrew \
+;;     -D PG_BINDIR=/opt/homebrew/Cellar/postgresql@16/<v>/bin \
+;;     -D PG_INIT=/usr/local/nervix-demo/releases/<rev>/pg-init.sh \
+;;     /bin/bash <PG_INIT> <STATE> <PG_BINDIR>
+;;
+;; initdb starts postgres (bootstrap and single-user) on STATE/pgdata, whose
+;; postgresql.conf the demo can write (it owns STATE): a module it names there
+;; (shared_preload_libraries) runs inside this sandbox. So: no network at all,
+;; no /Users, /Volumes or Homebrew var/, writes only under STATE, and exec of
+;; only the shell and tools pg-init.sh uses, /bin/sh and locale (initdb's
+;; popen) and the postgres binaries. Paths must be real paths (no symlinks).
+(version 1)
+(deny default)
+(import "system.sb")
+
+;; ---------- process ----------
+(allow process-exec
+  (literal "/bin/bash")
+  (literal "/bin/sh")
+  (literal "/bin/mkdir")
+  (literal "/bin/chmod")
+  (literal "/usr/bin/grep")
+  (literal "/usr/bin/id")
+  ;; initdb runs "locale -a" (through /bin/sh) to import the system collations.
+  (literal "/usr/bin/locale")
+  (subpath (param "PG_BINDIR")))
+(allow process-fork)
+(allow process-info* (target same-sandbox))
+(allow signal (target same-sandbox))
+(allow sysctl-read)
+(allow ipc-posix-shm* ipc-posix-sem ipc-sysv-shm ipc-sysv-sem)
+
+;; ---------- files ----------
+(allow file-read-metadata)
+(allow file-read*
+  (literal (param "PG_INIT"))
+  (subpath (string-append (param "BREW") "/Cellar"))
+  (subpath (string-append (param "BREW") "/opt"))
+  (literal "/bin/bash")
+  (literal "/bin/sh")
+  (literal "/private/var/select/sh")
+  (literal "/dev/null")
+  (literal "/dev/random")
+  (literal "/dev/urandom")
+  (literal "/private/etc/localtime")
+  (subpath "/private/var/db/timezone")
+  (subpath "/usr/share/zoneinfo")
+  (subpath "/usr/share/locale")
+  (literal "/private/etc/passwd")
+  (literal "/private/etc/group"))
+(allow file-read* file-write* (subpath (param "STATE")))
+(allow file-write-data (literal "/dev/null"))
+(allow mach-lookup
+  (global-name "com.apple.system.opendirectoryd.libinfo")
+  (global-name "com.apple.system.notification_center"))
+
+;; ---------- explicit denies (they win: last match) ----------
+(deny file-read* file-write*
+  (subpath "/Users")
+  (subpath "/Volumes")
+  (subpath (string-append (param "BREW") "/var"))
+  (literal "/private/tmp/.s.PGSQL.5432")
+  (literal "/private/tmp/.s.PGSQL.5432.lock"))
+(deny file-read-metadata file-test-existence
+  (subpath "/Users")
+  (subpath "/Volumes")
+  (subpath (string-append (param "BREW") "/var")))
+(deny network*)

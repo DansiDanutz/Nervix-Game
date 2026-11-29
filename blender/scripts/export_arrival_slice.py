@@ -37,6 +37,7 @@ from arrival_glb_lightmap import inject  # noqa: E402
 from arrival_obstacle_top import with_top_y  # noqa: E402
 from arrival_plots import read_plots, validate_plots  # noqa: E402
 from arrival_skyline import SKY_LIGHT_STRENGTH  # noqa: E402
+from arrival_view import view_exposure  # noqa: E402
 from build_arrival_slice import ARRIVAL, EXPOSURE, SUN, sha256  # noqa: E402
 from openpoker_common import APP_SLICE_DIR, DISTRICT_BLEND, EXPORT_DIR, ROOT  # noqa: E402
 
@@ -225,8 +226,9 @@ def lighting():
                        "intensity": round(SKY_LIGHT_STRENGTH * HEMI_RUNTIME_SCALE, 2)},
         "sky_gradient": dict(SKY_GRADIENT),
         "fill": dict(FILL),
-        # The bake and the Blender renders are graded under AgX with this exposure (stops -> linear).
-        "view": {"tone_mapping": "agx", "exposure": round(2.0 ** EXPOSURE, 4)},
+        # The bake and the Blender renders are graded under AgX at EXPOSURE stops; the game view adds
+        # arrival_view.GAME_EXPOSURE_LIFT on top (stops -> linear).
+        "view": {"tone_mapping": "agx", "exposure": view_exposure(EXPOSURE)},
     }
 
 

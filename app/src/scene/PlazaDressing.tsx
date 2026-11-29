@@ -1,9 +1,11 @@
 import { useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
+import { useAnisotropy } from "../render/useTextureAnisotropy";
 
 /** Warm patterned paving, drawn once into a canvas texture. */
 function usePavingTexture() {
+  const anisotropy = useAnisotropy();
   return useMemo(() => {
     const size = 512;
     const c = document.createElement("canvas");
@@ -27,9 +29,9 @@ function usePavingTexture() {
     const tex = new THREE.CanvasTexture(c);
     tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
     tex.repeat.set(6, 6);
-    tex.anisotropy = 4;
+    tex.anisotropy = anisotropy;
     return tex;
-  }, []);
+  }, [anisotropy]);
 }
 
 /** Blue water surface plus animated jets in the fountain bowl. */

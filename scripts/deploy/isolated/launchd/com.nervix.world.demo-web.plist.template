@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Nervix World isolated public demo web server (static client + /api and /presence proxy; sandboxed, user @DEMO_USER@). Rendered by scripts/deploy/isolated/install-isolated.sh into /Library/LaunchDaemons; no secrets belong here. -->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.nervix.world.demo-web</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/usr/bin/sandbox-exec</string>
+    <string>-f</string>
+    <string>@CURRENT@/nervix-demo.sb</string>
+    <string>-D</string>
+    <string>RELEASES=@RELEASES@</string>
+    <string>-D</string>
+    <string>CURRENT=@CURRENT@</string>
+    <string>-D</string>
+    <string>STATE=@STATE@</string>
+    <string>-D</string>
+    <string>ENV_DIR=@ENV_DIR@</string>
+    <string>-D</string>
+    <string>NODE_BIN=@NODE_BIN@</string>
+    <string>-D</string>
+    <string>BREW=@BREW@</string>
+    <string>-D</string>
+    <string>API_PORT=@API_PORT@</string>
+    <string>-D</string>
+    <string>WEB_PORT=@WEB_PORT@</string>
+    <string>@NODE_BIN@</string>
+    <string>--env-file=@ENV_DIR@/web.env</string>
+    <string>@CURRENT@/launcher.mjs</string>
+    <string>--wait</string>
+    <string>tcp:127.0.0.1:@API_PORT@</string>
+    <string>--</string>
+    <string>@CURRENT@/scripts/deploy/serve.mjs</string>
+  </array>
+  <key>WorkingDirectory</key>
+  <string>@CURRENT@</string>
+  <!-- OPENSSL_CONF must be in the process environment: node loads OpenSSL before it reads env-file. -->
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>HOME</key>
+    <string>@STATE@/runtime</string>
+    <key>OPENSSL_CONF</key>
+    <string>@CURRENT@/openssl.cnf</string>
+    <key>SSL_CERT_FILE</key>
+    <string>@BREW@/etc/ca-certificates/cert.pem</string>
+  </dict>
+  <key>UserName</key>
+  <string>@DEMO_USER@</string>
+  <key>GroupName</key>
+  <string>@DEMO_GROUP@</string>
+  <key>Umask</key>
+  <integer>63</integer>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>KeepAlive</key>
+  <true/>
+  <key>ThrottleInterval</key>
+  <integer>10</integer>
+  <key>StandardOutPath</key>
+  <string>@STATE@/logs/web.log</string>
+  <key>StandardErrorPath</key>
+  <string>@STATE@/logs/web.err.log</string>
+</dict>
+</plist>
