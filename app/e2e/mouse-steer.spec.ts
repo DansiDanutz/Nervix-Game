@@ -187,7 +187,7 @@ test("steering keeps working with the cursor over a merchant door label", async 
   const before = await yaw(page);
   await page.evaluate(() => {
     window.addEventListener("pointermove", (e) => {
-      // On an in-world overlay (drei <Html>, portalled into R3F's canvas wrapper), not the canvas itself.
+      // On an in-world overlay (WorldLabel, portalled into R3F's canvas wrapper), not the canvas itself.
       const canvasEl = document.querySelector("canvas")!;
       const onLabel = e.target !== canvasEl && !!canvasEl.parentElement?.parentElement?.contains(e.target as Node);
       (window as unknown as { __steerOnLabel?: boolean }).__steerOnLabel = onLabel;

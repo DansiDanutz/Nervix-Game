@@ -79,12 +79,8 @@ const KNOWN_ERRORS: readonly { why: string; match: RegExp }[] = Object.freeze([
   // useWorldSession asks to provision a property for every session; a visitor gets 403 by design and
   // the app catches it, but Chromium still logs the failed request.
   { why: "visitor provision probe (403 by design)", match: /^console: Failed to load resource: .* 403 .*\/api\/merchants\/provision:/ },
-  // drei 10.7.9 <Html> unmounts its own React root in a layout-effect cleanup while the keyed
-  // per-place Canvas unmounts; React 19 warns. Upstream (vendored) code, harmless.
-  { why: "drei Html root unmount on place change", match: /^console: Attempted to synchronously unmount a root while React was already rendering/ },
-  // SkinnedAvatar.tsx plays a clip on a mixer whose bindings were already released (AnimationMixer
-  // _lendBinding). Avatar lane; open finding, remove once fixed there.
-  { why: "SkinnedAvatar AnimationMixer _cacheIndex (open, avatar lane)", match: /^pageerror: Cannot set properties of undefined \(setting '_cacheIndex'\)\n\s+at AnimationMixer\._lendBinding[\s\S]*SkinnedAvatar\.tsx/ },
+  // (Removed: the drei <Html> root-unmount warning, gone with scene/WorldLabel.tsx, and the
+  // SkinnedAvatar _cacheIndex page error, gone with world3d/avatarMixer.ts in AV1.)
 ]);
 const unexpected = (errors: readonly string[]) => errors.filter((e) => !KNOWN_ERRORS.some((k) => k.match.test(e)));
 
