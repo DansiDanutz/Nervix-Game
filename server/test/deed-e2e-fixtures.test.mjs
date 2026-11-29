@@ -35,6 +35,10 @@ it("the deed E2E fixture applies idempotently: a houseless member, an unverified
     assert.deepEqual(passport, { status: "ready", offer_listing_id: DEED_E2E.listing.id });
     const free = await pool.query("SELECT 1 FROM plots WHERE id = $1 AND street AND id NOT IN (SELECT plot_id FROM properties WHERE plot_id IS NOT NULL)", [DEED_E2E.plot]);
     assert.equal(free.rowCount, 1, "the plot the E2E holds is a free street plot");
+    const journey = await pool.query("SELECT 1 FROM plots WHERE id = $1 AND street AND id NOT IN (SELECT plot_id FROM properties WHERE plot_id IS NOT NULL) AND id NOT IN (SELECT slot_id FROM properties)", [DEED_E2E.journeyPlot]);
+    assert.equal(journey.rowCount, 1, "the starting-journey E2E's plot is a free street plot too");
+    const moved = (await pool.query("SELECT plot_id, owner_id FROM properties WHERE id = $1", [DEED_E2E.journeyPlotHouse])).rows[0];
+    assert.deepEqual(moved, { plot_id: null, owner_id: "usr_unverified" }, "the hidden house stays, off the street");
 
     // A previous run's leftovers (its closed shop on the plot, a hold, a cooldown) are cleared on the next apply (retry-safe).
     await pool.query(`INSERT INTO properties (id, owner_id, merchant_id, plot_id, slot_id, district, template, address, published, stage, slug, published_at)
