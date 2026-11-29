@@ -45,6 +45,7 @@ export const PUBLIC_DEMO_DISABLED = Object.freeze([
   "POST /memberships/demo/pay",
   // M14-lite Business Passport: merchant verification, admin decisions and
   // outbound website checks (SSRF surface). Its reads are in PUBLIC_DEMO_DISABLED_READS.
+  "POST /merchants/:merchantId/passport/name",
   "POST /merchants/:merchantId/passport/nervixpay",
   "POST /merchants/:merchantId/passport/website",
   "POST /merchants/:merchantId/passport/offer",

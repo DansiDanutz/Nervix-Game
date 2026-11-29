@@ -27,11 +27,13 @@ const SLUG_UNIQUE = "properties_slug_key";
 const MAX_ATTEMPTS = 4;
 
 export class DeedError extends Error {
-  constructor(code, status, message) {
+  /** `detail`: extra public fields for the response body (e.g. name_locked's lockedName). */
+  constructor(code, status, message, detail = null) {
     super(message);
     this.name = code;
     this.code = code;
     this.status = status;
+    this.detail = detail ? Object.freeze({ ...detail }) : null;
   }
 }
 

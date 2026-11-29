@@ -226,3 +226,20 @@ export const passportMethods = Object.freeze({
     }));
   },
 });
+
+/**
+ * Sets a pending merchant's name, the Business Passport's business name and
+ * the shop's name (starting-version B4), with its audit event. Only while the
+ * merchant is unverified and not suspended, checked in the same statement, so
+ * a name never changes after approval. Returns whether it was written.
+ */
+export async function setBusinessName(store, { merchantId, name, actorId }) {
+  return inTransaction(store.pool, async (client) => {
+    const { rowCount } = await client.query(
+      "UPDATE merchants SET name = $2 WHERE id = $1 AND verified_at IS NULL AND NOT suspended", [merchantId, name]);
+    if (rowCount === 0) return false;
+    await client.query("INSERT INTO audit_events (actor_id, action, subject, detail) VALUES ($1, 'passport.name', $2, $3)",
+      [actorId, merchantId, JSON.stringify({ name })]);
+    return true;
+  });
+}
