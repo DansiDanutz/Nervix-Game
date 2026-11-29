@@ -12,6 +12,7 @@ import { ARRIVAL_MATERIAL_GRADE } from "./materialGrade";
 import { gpuTierOf } from "../render/gpuTier";
 import { isNodeRenderer, nodeKit } from "../render/nodeKit";
 import { useQuality } from "../render/qualityStore";
+import { anisotropyLevel, anisotropyStats, rendererMaxAnisotropy, type AnisotropyRenderer, type AnisotropyStats, type TextureHost } from "../render/textureAnisotropy";
 
 export const ARRIVAL_ROOT = "arrival_square";
 export const arrivalUrl = (plaza: PlazaLayout) => `/slice/${plaza.glb}`;
@@ -150,6 +151,8 @@ export interface ArrivalProbeState {
   cafeScreen: { x: number; y: number } | null;
   sightline: string | null;
   alerts: string[];
+  /** Live sampler state of the drawn arrival GLB's image textures, and the level they should have. */
+  anisotropy: AnisotropyStats & { expected: number; rendererMax: number };
 }
 
 const round = (n: number) => +n.toFixed(3);
@@ -179,7 +182,7 @@ function visibleAlerts() {
  * Updated ~4x per second; nothing here runs in production builds.
  */
 export function ArrivalProbe({ fountain }: { fountain: PlazaLayout["fountain"] }) {
-  const { camera, scene } = useThree();
+  const { camera, scene, gl } = useThree();
   const last = useRef(-Infinity);
   const tools = useMemo(() => ({ ray: new THREE.Raycaster(), box: new THREE.Box3(), v: new THREE.Vector3() }), []);
 
@@ -228,13 +231,21 @@ export function ArrivalProbe({ fountain }: { fountain: PlazaLayout["fountain"] }
     ray.camera = camera;
     const first = ray.intersectObjects(scene.children, true).find(seen);
 
+    const arrival = scene.getObjectByName(ARRIVAL_ROOT);
+    const rendererMax = rendererMaxAnisotropy(gl as unknown as AnisotropyRenderer);
+    const anisotropy = {
+      ...(arrival ? anisotropyStats(arrival as unknown as TextureHost) : anisotropyStats({ children: [] })),
+      expected: anisotropyLevel(rendererMax),
+      rendererMax,
+    };
     const state: ArrivalProbeState = {
-      loaded: !!scene.getObjectByName(ARRIVAL_ROOT)?.children.length,
+      loaded: !!arrival?.children.length,
       fountainScreen,
       avatarScreen,
       cafeScreen,
       sightline: first ? hitName(first.object) : null,
       alerts: visibleAlerts(),
+      anisotropy,
     };
     (window as unknown as Record<string, unknown>).__nervixArrival = state;
   });
