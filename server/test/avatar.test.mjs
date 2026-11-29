@@ -6,7 +6,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
-import { PRESET_IDS, DEFAULT_PRESET, AvatarError, isPresetId, parseAvatarInput, avatarView } from "../src/avatar.mjs";
+import { PRESET_IDS, DEFAULT_PRESET, BODY_IDS, DEFAULT_BODY, AvatarError, isPresetId, isBodyId, parseAvatarInput, avatarView } from "../src/avatar.mjs";
 import { AVATARS } from "../seed/fixtures/avatars.mjs";
 import { USERS } from "../seed/fixtures/users.mjs";
 
@@ -62,10 +62,10 @@ test("parseAvatarInput rejects raw colours: players store a preset id, never a p
 });
 
 test("avatarView reports the stored preset, or the default when there is no row", () => {
-  assert.deepEqual(avatarView(null), { preset: DEFAULT_PRESET, source: "default" });
-  assert.deepEqual(avatarView({ preset: "burgundy" }), { preset: "burgundy", source: "saved" });
+  assert.deepEqual(avatarView(null), { preset: DEFAULT_PRESET, body: DEFAULT_BODY, source: "default" });
+  assert.deepEqual(avatarView({ preset: "burgundy" }), { preset: "burgundy", body: DEFAULT_BODY, source: "saved" });
   // A stored id that left the contract falls back instead of leaking an unknown id.
-  assert.deepEqual(avatarView({ preset: "retired" }), { preset: DEFAULT_PRESET, source: "default" });
+  assert.deepEqual(avatarView({ preset: "retired" }), { preset: DEFAULT_PRESET, body: DEFAULT_BODY, source: "default" });
 });
 
 test("every fixture user has a distinct contract preset", () => {
@@ -75,4 +75,54 @@ test("every fixture user has a distinct contract preset", () => {
   for (const p of presets) assert.ok(isPresetId(p), p);
   assert.equal(new Set(presets).size, presets.length);
   assert.ok(Object.isFrozen(AVATARS));
+});
+
+/* ---- AV2 hero bodies (shared/contracts/avatar-bodies.json) ---------------------------- */
+const BODIES = json("../../shared/contracts/avatar-bodies.json");
+const AV2 = json("../../app/public/kits/av2/manifest.json");
+
+test("the body ids are the contract's, frozen, and the default is the K1 body", () => {
+  assert.deepEqual([...BODY_IDS], BODIES.bodies.map((b) => b.id));
+  assert.ok(Object.isFrozen(BODY_IDS));
+  assert.equal(DEFAULT_BODY, "k1");
+  assert.equal(BODIES.default, DEFAULT_BODY);
+  assert.ok(BODY_IDS.includes("a13_merchant") && BODY_IDS.includes("a15_traveler"));
+});
+
+test("every hero body in the contract is an AV2 kit hero (the client can draw it)", () => {
+  const heroes = BODIES.bodies.filter((b) => b.kit === "av2").map((b) => b.id);
+  assert.deepEqual(heroes, AV2.heroes.map((h) => h.id));
+});
+
+test("isBodyId accepts contract ids only: never a path, URL or a differently cased id", () => {
+  for (const id of BODY_IDS) assert.equal(isBodyId(id), true, id);
+  for (const bad of ["a99", "A13_MERCHANT", "", null, undefined, 1, {}, ["k1"], "../kits/av2/a13_merchant.glb", "https://evil.example/x.glb", "toString", "__proto__"]) {
+    assert.equal(isBodyId(bad), false, String(bad));
+  }
+});
+
+test("parseAvatarInput accepts a hero body next to the preset and returns it frozen", () => {
+  const out = parseAvatarInput({ preset: "burgundy", body: "a13_merchant" });
+  assert.deepEqual(out, { preset: "burgundy", body: "a13_merchant" });
+  assert.ok(Object.isFrozen(out));
+  assert.deepEqual(parseAvatarInput({ preset: "teal", body: "k1" }), { preset: "teal", body: "k1" });
+});
+
+test("parseAvatarInput without a body leaves the stored body alone (an older client saves only the preset)", () => {
+  assert.deepEqual(parseAvatarInput({ preset: "teal" }), { preset: "teal" });
+  assert.equal("body" in parseAvatarInput({ preset: "teal" }), false);
+});
+
+test("parseAvatarInput rejects an unknown, forged or non-string body with AvatarError", () => {
+  for (const body of ["a99", "", null, 7, "A15_TRAVELER", "../a13.glb", "https://evil.example/x.glb", { id: "a13_merchant" }]) {
+    assert.throws(() => parseAvatarInput({ preset: "teal", body }), (e) => e instanceof AvatarError && e.name === "invalid_avatar", JSON.stringify(body));
+  }
+  assert.throws(() => parseAvatarInput({ body: "a13_merchant" }), AvatarError, "the preset is still required");
+});
+
+test("avatarView reports the stored body, and the K1 body for a missing or retired one", () => {
+  assert.deepEqual(avatarView({ preset: "sage", body: "a15_traveler" }), { preset: "sage", body: "a15_traveler", source: "saved" });
+  assert.deepEqual(avatarView({ preset: "sage", body: null }), { preset: "sage", body: "k1", source: "saved" });
+  assert.deepEqual(avatarView({ preset: "sage", body: "retired_hero" }), { preset: "sage", body: "k1", source: "saved" });
+  assert.ok(Object.isFrozen(avatarView({ preset: "sage", body: "a15_traveler" })));
 });

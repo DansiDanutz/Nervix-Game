@@ -64,7 +64,7 @@ it("each fixture session reads its own distinct preset", async () => {
   for (const [key, userId] of Object.entries(SESSION_OWNERS)) {
     const r = await call("GET", "/me/avatar", key);
     assert.equal(r.status, 200, key);
-    assert.deepEqual(r.body, { preset: AVATARS[userId], source: "saved" }, key);
+    assert.deepEqual(r.body, { preset: AVATARS[userId], body: "k1", source: "saved" }, key);
     seen.set(key, r.body.preset);
   }
   assert.equal(new Set(seen.values()).size, seen.size);
@@ -73,9 +73,9 @@ it("each fixture session reads its own distinct preset", async () => {
 it("PUT /me/avatar stores a contract preset on the caller's row and GET reads it back", async () => {
   const r = await call("PUT", "/me/avatar", "visitor", { preset: "linen" });
   assert.equal(r.status, 200);
-  assert.deepEqual(r.body, { preset: "linen", source: "saved" });
+  assert.deepEqual(r.body, { preset: "linen", body: "k1", source: "saved" });
   assert.equal(await storedPreset("usr_visitor"), "linen");
-  assert.deepEqual((await call("GET", "/me/avatar", "visitor")).body, { preset: "linen", source: "saved" });
+  assert.deepEqual((await call("GET", "/me/avatar", "visitor")).body, { preset: "linen", body: "k1", source: "saved" });
 });
 
 it("an invalid preset is rejected with 400 and leaves the row unchanged", async () => {
@@ -98,7 +98,7 @@ it("a user cannot write another user's avatar: a body userId is ignored", async 
 
 it("a signed-in user without a row gets the default preset", async () => {
   await pool.query("DELETE FROM avatars WHERE user_id = 'usr_sub'");
-  assert.deepEqual((await call("GET", "/me/avatar", "sub")).body, { preset: "teal", source: "default" });
+  assert.deepEqual((await call("GET", "/me/avatar", "sub")).body, { preset: "teal", body: "k1", source: "default" });
 });
 
 it("the fixture loader is idempotent and restores the fixture presets", async () => {
@@ -106,4 +106,28 @@ it("the fixture loader is idempotent and restores the fixture presets", async ()
   await applyAvatars((sql, args) => pool.query(sql, args));
   const { rows } = await pool.query("SELECT user_id, config->>'preset' AS preset FROM avatars ORDER BY user_id");
   assert.deepEqual(Object.fromEntries(rows.map((r) => [r.user_id, r.preset])), { ...AVATARS });
+});
+
+const storedBody = async (userId) =>
+  (await pool.query("SELECT config->>'body' AS body FROM avatars WHERE user_id = $1", [userId])).rows[0]?.body ?? null;
+
+it("AV2: PUT /me/avatar stores a hero body next to the preset; GET reads it back; a preset-only save keeps it", async () => {
+  const userId = "usr_visitor";
+  const r = await call("PUT", "/me/avatar", "visitor", { preset: "burgundy", body: "a13_merchant" });
+  assert.equal(r.status, 200);
+  assert.deepEqual(r.body, { preset: "burgundy", body: "a13_merchant", source: "saved" });
+  assert.deepEqual((await call("GET", "/me/avatar", "visitor")).body, { preset: "burgundy", body: "a13_merchant", source: "saved" });
+  const kept = await call("PUT", "/me/avatar", "visitor", { preset: "linen" });
+  assert.deepEqual(kept.body, { preset: "linen", body: "a13_merchant", source: "saved" });
+  assert.equal(await storedBody(userId), "a13_merchant");
+});
+
+it("AV2: an unknown or forged body is rejected with 400 and leaves the row unchanged", async () => {
+  const before = (await call("GET", "/me/avatar", "test")).body;
+  for (const body of ["a99", "https://evil.example/x.glb", "../a13.glb", 3]) {
+    const r = await call("PUT", "/me/avatar", "test", { preset: "sage", body });
+    assert.equal(r.status, 400, JSON.stringify(body));
+    assert.equal(r.body.error, "invalid_avatar");
+  }
+  assert.deepEqual((await call("GET", "/me/avatar", "test")).body, before);
 });

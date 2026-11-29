@@ -17,9 +17,9 @@ function fakeCtx(clock) {
   const store = {
     getSession: async (token) => USERS[token] ?? null,
     getAvatar: async () => null,
-    setAvatarPreset: async (userId, preset) => {
-      writes.push(Object.freeze({ userId, preset }));
-      return { preset };
+    setAvatarPreset: async (userId, preset, body) => {
+      writes.push(Object.freeze({ userId, preset, body }));
+      return { preset, body };
     },
   };
   return { ctx: Object.freeze({ db: { store }, clock }), writes };
@@ -47,9 +47,9 @@ test("another user keeps their own budget, and the window reopens after a minute
   const { ctx } = fakeCtx(clock);
   const put = createMeRoutes(ctx)["PUT /me/avatar"];
   for (let i = 0; i < AVATAR_WRITES_PER_WINDOW; i += 1) await put({ preset: "sage" }, params("tok_a"));
-  assert.deepEqual(await put({ preset: "teal" }, params("tok_b")), { preset: "teal", source: "saved" });
+  assert.deepEqual(await put({ preset: "teal" }, params("tok_b")), { preset: "teal", body: "k1", source: "saved" });
   clock.advance(AVATAR_WRITE_WINDOW_MS);
-  assert.deepEqual(await put({ preset: "linen" }, params("tok_a")), { preset: "linen", source: "saved" });
+  assert.deepEqual(await put({ preset: "linen" }, params("tok_a")), { preset: "linen", body: "k1", source: "saved" });
 });
 
 test("invalid bodies are rejected before the limiter and do not spend the budget", async () => {
@@ -59,6 +59,17 @@ test("invalid bodies are rejected before the limiter and do not spend the budget
   for (let i = 0; i < AVATAR_WRITES_PER_WINDOW + 2; i += 1) {
     await assert.rejects(put({ preset: "purple" }, params("tok_a")), { name: "invalid_avatar" });
   }
-  assert.deepEqual(await put({ preset: "sage" }, params("tok_a")), { preset: "sage", source: "saved" });
+  assert.deepEqual(await put({ preset: "sage" }, params("tok_a")), { preset: "sage", body: "k1", source: "saved" });
   assert.equal(writes.length, 1);
+});
+
+test("AV2: a hero body reaches the store with the preset; a preset-only save passes no body (the store keeps it)", async () => {
+  const clock = createFakeClock();
+  const { ctx, writes } = fakeCtx(clock);
+  const put = createMeRoutes(ctx)["PUT /me/avatar"];
+  assert.deepEqual(await put({ preset: "burgundy", body: "a13_merchant" }, params("tok_a")), { preset: "burgundy", body: "a13_merchant", source: "saved" });
+  await put({ preset: "sage" }, params("tok_a"));
+  assert.deepEqual(writes.map((w) => [w.preset, w.body]), [["burgundy", "a13_merchant"], ["sage", undefined]]);
+  await assert.rejects(put({ preset: "sage", body: "a99" }, params("tok_a")), { name: "invalid_avatar" });
+  assert.equal(writes.length, 2, "an invalid body never reaches the store");
 });
