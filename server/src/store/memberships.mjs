@@ -9,6 +9,8 @@
  */
 
 import { MEMBERSHIP_KINDS, nextWindowStart } from "../membership.mjs";
+import { memberMerchantId } from "../provision.mjs";
+import { ensureMemberMerchant } from "./deed.mjs";
 
 const DAY_MS = 86_400_000;
 const UNIQUE_VIOLATION = "23505";
@@ -63,7 +65,10 @@ async function audit(db, action, subject, detail) {
   await db.query("INSERT INTO audit_events (actor_id, action, subject, detail) VALUES (NULL, $1, $2, $3)", [action, subject, JSON.stringify(detail)]);
 }
 
-/** Inserts one window per grant kind, chained after the live windows with the same test flag. */
+/**
+ * Inserts one window per grant kind, chained after the live windows with the
+ * same test flag; a merchant grant also ensures the member's merchant record.
+ */
 async function insertWindows(client, { userId, planId, grants, rows, now, days, source, isTest, orderId = null, eventKey }) {
   const written = [];
   for (const kind of grants) {
@@ -76,6 +81,8 @@ async function insertWindows(client, { userId, planId, grants, rows, now, days, 
     );
     written.push({ kind, startsAt: new Date(start).toISOString(), endsAt: new Date(end).toISOString() });
   }
+  // Plan 2.2: a merchant membership grant gives a member without one a pending merchant record (M4).
+  if (grants.includes("merchant_membership")) await ensureMemberMerchant(client, userId, memberMerchantId(userId));
   return written;
 }
 

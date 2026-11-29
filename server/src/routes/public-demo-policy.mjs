@@ -8,6 +8,8 @@
  * - every Business Passport route (M14-lite), reads included, answers 403
  *   demo_disabled: no merchant can be verified and no outbound website check
  *   can be triggered from the internet;
+ * - every Deed flow write (M4: plot hold and release, the wizard's draft,
+ *   publish and unpublish) answers 403 demo_disabled;
  * - merchant-assistant messages are budgeted per client, since each one writes
  *   a conversation row;
  * - the public demo membership (POST /memberships/demo) is budgeted per client.
@@ -49,6 +51,13 @@ export const PUBLIC_DEMO_DISABLED = Object.freeze([
   "POST /merchants/:merchantId/passport/check",
   "POST /admin/passports/:merchantId/approve",
   "POST /admin/passports/:merchantId/reject",
+  // M4 Deed flow: holding a plot, writing the draft and opening a shop need a
+  // real merchant membership and passport, which the public demo never grants.
+  "POST /plots/:plotId/hold",
+  "DELETE /plots/:plotId/hold",
+  "PATCH /houses/:propertyId/draft",
+  "POST /houses/:propertyId/publish",
+  "POST /houses/:propertyId/unpublish",
 ]);
 
 /**

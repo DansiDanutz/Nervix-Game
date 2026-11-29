@@ -29,3 +29,14 @@ test("GET /world/houses is rate limited per client address (429 cap_reached), ot
   t += 1000;
   assert.deepEqual(await call("10.0.0.1"), { houses: [] });
 });
+
+test("GET /world/houses/:slug (M4 deep link): one shown house, else 404 unknown_house; no database fails closed", async () => {
+  const house = { propertyId: "prop_x", slug: "corner-shop", stage: "open" };
+  const store = {};
+  const routes = createWorldRoutes({ db: { store } }, { listWorldHouses: async () => [], findWorldHouse: async (s, slug) => (s === store && slug === "corner-shop" ? house : null) });
+  assert.deepEqual(await routes["GET /world/houses/:slug"]({}, { slug: "corner-shop" }), { house });
+  const missing = await routes["GET /world/houses/:slug"]({}, { slug: "nope" });
+  assert.deepEqual([missing.status, missing.body.error], [404, "unknown_house"]);
+  const offline = await createWorldRoutes({ db: { store: null } })["GET /world/houses/:slug"]({}, { slug: "corner-shop" });
+  assert.equal(offline.status, 404);
+});

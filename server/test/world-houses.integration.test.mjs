@@ -15,7 +15,7 @@ import { pickTestPort } from "./helpers/ports.mjs";
 import { startServer } from "./helpers/server.mjs";
 
 const PORT_SLOT = 10;
-const KEYS = ["accent", "merchantName", "plotId", "propertyId", "theme", "verified"];
+const KEYS = ["accent", "merchantName", "plotId", "propertyId", "slug", "stage", "theme", "verified"];
 const available = pgAvailable();
 let db;
 let pool;
@@ -65,16 +65,17 @@ it("fixtures give at least 6 verified merchants with houses (DEMO), and the unve
   assert.ok(!ids.includes("prop_unverified"));
 });
 
-it("is public, returns only the directory fields, and every entry is verified", async () => {
+it("is public, returns only the directory fields, and every open entry is verified", async () => {
   const r = await directory();
   for (const h of r.body.houses) {
     assert.deepEqual(Object.keys(h).sort(), KEYS);
+    assert.equal(h.stage, "open");
     assert.equal(h.verified, true);
     assert.match(h.accent, /^#[0-9a-f]{6}$/i);
     assert.equal(typeof h.merchantName, "string");
   }
   const dangg = r.body.houses.find((h) => h.propertyId === "prop_dangg");
-  assert.deepEqual(dangg, { plotId: "slot-11", propertyId: "prop_dangg", merchantName: "DanGG", verified: true, theme: "merchant_house", accent: "#e8dcc0" });
+  assert.deepEqual(dangg, { plotId: "slot-11", propertyId: "prop_dangg", slug: null, stage: "open", merchantName: "DanGG", verified: true, theme: "merchant_house", accent: "#e8dcc0" });
 });
 
 it("is ordered by plot order, then plot id, and is stable across calls", async () => {

@@ -9,6 +9,7 @@
  */
 
 import { PassportError } from "../passport.mjs";
+import { closeMerchantHouses } from "./deed.mjs";
 
 const COLUMNS = Object.freeze({
   nervixpayMerchantId: "nervixpay_merchant_id", nervixpayCheckedAt: "nervixpay_checked_at",
@@ -66,7 +67,9 @@ async function writeChecks(client, merchantId, checks) {
  * Approval verifies an unverified merchant and records that it did; leaving
  * `approved` (any revocation) removes exactly that verification, so a revoked
  * merchant loses what approval granted (products, orders, the public listing).
- * A merchant verified some other way before its passport keeps it.
+ * A merchant verified some other way before its passport keeps it. Either
+ * way its open house closes (stage 'closed'): it may open again only after a
+ * new approval.
  */
 async function syncVerification(client, current, decision) {
   const next = decision.patch?.status ?? current.status;
@@ -75,7 +78,10 @@ async function syncVerification(client, current, decision) {
     if (rowCount > 0) await client.query("UPDATE business_passports SET verified_by_passport = true WHERE merchant_id = $1", [current.merchantId]);
     return;
   }
-  if (current.status === "approved" && next !== "approved" && current.verifiedByPassport) {
+  if (current.status !== "approved" || next === "approved") return;
+  // A house opens only with an approved passport (authorizePublish), so leaving approved closes it (M4).
+  await closeMerchantHouses(client, current.merchantId, decision.audit?.actorId ?? null, "passport_revoked");
+  if (current.verifiedByPassport) {
     await client.query("UPDATE merchants SET verified_at = NULL WHERE id = $1", [current.merchantId]);
     await client.query("UPDATE business_passports SET verified_by_passport = false WHERE merchant_id = $1", [current.merchantId]);
   }
