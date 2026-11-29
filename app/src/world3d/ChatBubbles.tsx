@@ -5,7 +5,7 @@
  * (playerState). Display only: no interaction, nothing persisted.
  */
 import { useRef } from "react";
-import { Html } from "@react-three/drei";
+import { WorldLabel } from "../scene/WorldLabel";
 import { useFrame } from "@react-three/fiber";
 import type * as THREE from "three";
 import type { RemotePlayer } from "../net/presenceCore";
@@ -19,11 +19,11 @@ const BUBBLE_Y = 2.35;
 
 function Bubble({ anchor }: { anchor: BubbleAnchor }) {
   return (
-    <Html position={[0, BUBBLE_Y, 0]} center distanceFactor={10} zIndexRange={[20, 0]}>
+    <WorldLabel position={[0, BUBBLE_Y, 0]} center distanceFactor={10} zIndexRange={[20, 0]}>
       <div className="chat-bubble" data-testid={`chat-bubble-${anchor.key}`} data-self={anchor.self}>
         <small>{anchor.name}</small> {anchor.text}
       </div>
-    </Html>
+    </WorldLabel>
   );
 }
 

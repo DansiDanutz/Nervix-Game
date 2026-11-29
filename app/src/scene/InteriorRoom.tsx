@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState } from "react";
-import { Html } from "@react-three/drei";
+import { WorldLabel } from "./WorldLabel";
 import { useFrame } from "@react-three/fiber";
 import type { HouseDoor } from "./HouseDoors";
 import type { WorldHouse } from "../net/api/world";
@@ -43,12 +43,12 @@ function RoomShell({ accent, nearExit }: { accent: string; nearExit: boolean }) 
         <boxGeometry args={[1.8, 2.4, 0.12]} />
         <meshStandardMaterial color={accent} roughness={0.6} />
       </mesh>
-      <Html position={[0, 3.0, -ROOM.d / 2 + 0.3]} center distanceFactor={9}>
+      <WorldLabel position={[0, 3.0, -ROOM.d / 2 + 0.3]} center distanceFactor={9}>
         <div className="door-label">
           <strong>Exit to plaza</strong>
           <small>{nearExit ? "press E" : "walk here"}</small>
         </div>
-      </Html>
+      </WorldLabel>
     </>
   );
 }

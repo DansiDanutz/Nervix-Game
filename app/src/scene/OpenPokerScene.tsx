@@ -1,4 +1,5 @@
-import { useGLTF, Html } from "@react-three/drei";
+import { useGLTF } from "@react-three/drei";
+import { WorldLabel } from "./WorldLabel";
 import type { Anchor } from "./slice";
 import { useLitClone } from "./metalReflection";
 import { ARRIVAL_MATERIAL_GRADE } from "./materialGrade";
@@ -31,19 +32,19 @@ export function SalonScene({ exit, danggDoor, houseLabel }: { exit: Anchor; dang
       <pointLight position={[-4, 3, 4]} intensity={6} distance={9} color="#ffb766" />
       <pointLight position={[4, 3, -2]} intensity={6} distance={9} color="#ffb766" />
       {houseLabel && (
-        <Html position={[danggDoor.x, 3.1, danggDoor.z]} center distanceFactor={9}>
+        <WorldLabel position={[danggDoor.x, 3.1, danggDoor.z]} center distanceFactor={9}>
           <div className="door-label" data-testid="label-dangg-door">
             <strong>{houseLabel}</strong>
             <small>merchant house · E or click</small>
           </div>
-        </Html>
+        </WorldLabel>
       )}
-      <Html position={[exit.x, 2.6, exit.z]} center distanceFactor={9}>
+      <WorldLabel position={[exit.x, 2.6, exit.z]} center distanceFactor={9}>
         <div className="door-label">
           <strong>Plaza</strong>
           <small>exit</small>
         </div>
-      </Html>
+      </WorldLabel>
     </group>
   );
 }
@@ -67,12 +68,12 @@ export function FacadeModel({ door, onClickDoor }: { door: Anchor; onClickDoor: 
         <boxGeometry args={[2.4, 2.8, 0.6]} />
         <meshBasicMaterial transparent opacity={0} depthWrite={false} />
       </mesh>
-      <Html position={[door.x, 4.2, door.z]} center distanceFactor={11}>
+      <WorldLabel position={[door.x, 4.2, door.z]} center distanceFactor={11}>
         <div ref={label} className="door-label" data-testid="label-openpoker">
           <strong>OpenPoker</strong>
           <small>open platform venue · E or click</small>
         </div>
-      </Html>
+      </WorldLabel>
     </group>
   );
 }
