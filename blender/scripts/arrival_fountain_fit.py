@@ -11,9 +11,14 @@ basin or the stem a tower. So the fit is non-uniform and piecewise in source z:
     narrower for the stem, in between for the upper bowl and finial).
 
 SOURCE holds the landmarks measured on the decimated asset (radial max and downward raycasts).
+The water is attached to the fitted landmarks here too (water_layout, stream_points,
+curtain_sheets), so the attachment maths is tested without Blender.
 """
 
+import math
 from dataclasses import dataclass
+
+TAU = 2 * math.pi
 
 BASIN_R = 4.0               # octagon circumradius of the A01 basin
 WALL_T = 0.32
@@ -21,10 +26,13 @@ POOL_FLOOR = 0.42
 
 TARGET_LOWER_LIP_R = 2.3    # wide lower bowl: falls land in open water well inside the wall
 TARGET_LOWER_LIP_Z = 1.78   # same lip height as the former lathe bowl (frieze and urns stay in scale)
-STEM_Z_SCALE = 1.1          # baluster stem, squashed
-UPPER_Z_SCALE = 1.6         # upper bowl and finial
-STEM_R_SCALE = 2.4
-UPPER_R_SCALE = 2.8
+# Review r1: a 1.1 z scale against a 2.4 radial scale read as a squashed stem. The stem and the
+# upper bowl now keep a z/r aspect of about 0.75 (a uniform fit is 1.0). The lower section cannot
+# follow: its z scale is fixed by the pool floor and the 1.78 lip, its radial scale by the 2.30 lip.
+STEM_Z_SCALE = 1.5          # baluster stem
+UPPER_Z_SCALE = 1.8         # upper bowl and finial
+STEM_R_SCALE = 2.0
+UPPER_R_SCALE = 2.5
 LIP_BAND = (-0.22, -0.12)   # source z over which the lower-bowl radius scale eases into the stem's
 UPPER_BAND = (0.26, 0.32)   # source z over which the stem radius scale eases into the upper bowl's
 
@@ -41,6 +49,13 @@ class SourceProfile:
     upper_lip_r: float
     upper_inner_r: float
     top_z: float            # tip of the pinecone finial
+    # Water surfaces (downward raycasts): the lower bowl's rim top is flat from r 0.60 to 0.68 at
+    # z -0.251 and its floor drops below -0.29 inside r 0.55, so the surface sits just under the
+    # rim and its edge hides under it; the upper bowl is shallow (0.47 to 0.49), so it brims.
+    lower_water_z: float
+    lower_water_r: float
+    upper_water_z: float
+    upper_water_r: float
 
 
 SOURCE = SourceProfile(
@@ -49,7 +64,25 @@ SOURCE = SourceProfile(
     stem_top_z=0.30,
     upper_lip_z=0.489, upper_lip_r=0.285, upper_inner_r=0.21,
     top_z=0.9381,
+    lower_water_z=-0.27, lower_water_r=0.62,
+    upper_water_z=0.493, upper_water_r=0.26,
 )
+
+# Runtime mesh-name contract (export, bake and app/src/scene/fountainWater.ts match on these).
+MESH_BASIN = "fountain_basin"       # manifest fountain.radius
+MESH_TIERS = "fountain_tiers"       # manifest fountain.top_y
+MESH_WATER = "fountain_water"       # pool shader, never baked
+MESH_FALLS = "fountain_falls"       # stream shader, never baked
+MESH_CURTAIN = "fountain_falls_curtain"  # faint curtain shader (review r1), never baked
+MESH_SPLASH = "fountain_splash"     # foam shader, never baked
+URN_PREFIX = "fountain_urn_"
+
+CURTAIN_SHEETS = 8                  # review r1: a closed 360 deg curtain hid the lower bowl
+CURTAIN_SHEET_DEG = 18.0            # each sheet; 8 x 18 deg leaves 60% of the lip open
+CURTAIN_COLS = 3                    # quads across one sheet
+CURTAIN_OUT = 0.3                   # how far the sheet bows out from the lip (m)
+CURTAIN_ROWS = (0.0, 0.15, 0.3, 0.45, 0.6, 0.75, 0.9, 1.0)
+CROWN_FRACTION = 0.8                # crown arcs land at this fraction of the upper inner radius
 
 
 def piecewise(knots, x):
@@ -118,3 +151,53 @@ def landmarks(fit, src=SOURCE):
         upper_inner_r=r(src.upper_inner_r, src.upper_lip_z),
         top_z=fit.z(src.top_z),
     )
+
+
+@dataclass(frozen=True)
+class WaterLayout:
+    lower_z: float
+    lower_r: float
+    upper_z: float
+    upper_r: float
+    crown_r: float          # where the crown arcs land in the upper water
+
+
+def water_layout(fit, src=SOURCE):
+    marks = landmarks(fit, src)
+    return WaterLayout(
+        lower_z=fit.z(src.lower_water_z), lower_r=src.lower_water_r * fit.r_scale(src.lower_water_z),
+        upper_z=fit.z(src.upper_water_z), upper_r=src.upper_water_r * fit.r_scale(src.upper_water_z),
+        crown_r=CROWN_FRACTION * marks.upper_inner_r,
+    )
+
+
+def fall_point(lip_r, lip_z, land_z, out, t):
+    """(r, z) at t in [0, 1] of a fall that leaves the lip and lands out metres further out."""
+    return lip_r + out * t ** 0.6, lip_z - (lip_z - land_z) * t * t
+
+
+def stream_points(lip_r, lip_z, land_z, angle, out, n=8):
+    """Polyline (x, y, z) of a stream leaving the lip at angle and landing on land_z."""
+    pts = []
+    for k in range(n):
+        r, z = fall_point(lip_r, lip_z, land_z, out, k / (n - 1))
+        pts.append((r * math.cos(angle), r * math.sin(angle), z))
+    return tuple(pts)
+
+
+def curtain_sheets(lip_r, lip_z, land_z, sheets=CURTAIN_SHEETS, width_deg=CURTAIN_SHEET_DEG,
+                   cols=CURTAIN_COLS, out=CURTAIN_OUT, rows=CURTAIN_ROWS):
+    """Narrow sheets of falling water around the lip, with open gaps between them.
+
+    Returns a tuple of quads (four (x, y, z) points), grouped sheet by sheet."""
+    half = math.radians(width_deg) / 2
+    profile = [fall_point(lip_r, lip_z, land_z, out, t) for t in rows]
+    quads = []
+    for s in range(sheets):
+        mid = TAU * s / sheets
+        angles = [mid - half + 2 * half * c / cols for c in range(cols + 1)]
+        for (r0, z0), (r1, z1) in zip(profile, profile[1:]):
+            for a0, a1 in zip(angles, angles[1:]):
+                quads.append(((r0 * math.cos(a0), r0 * math.sin(a0), z0), (r0 * math.cos(a1), r0 * math.sin(a1), z0),
+                              (r1 * math.cos(a1), r1 * math.sin(a1), z1), (r1 * math.cos(a0), r1 * math.sin(a0), z1)))
+    return tuple(quads)

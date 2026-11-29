@@ -9,7 +9,7 @@
  * They honour scene fog, tone mapping and the output colour space like built-in materials.
  */
 import * as THREE from "three";
-import { WATER_LOOK, type WaterKind } from "./fountainWater";
+import { WATER_LOOK, streamAlpha, type WaterKind } from "./fountainWater";
 
 export interface WaterContext {
   /** Shared, advanced once per frame by the owner. */
@@ -163,7 +163,7 @@ export function waterMaterial(kind: WaterKind, ctx: WaterContext, sourceName: st
     uTime: ctx.time,
     uDensity: { value: WATER_LOOK.streakDensity * (foam ? 2 : 1) },
     uFall: { value: WATER_LOOK.fallSpeed * (foam ? -0.6 : 1) },
-    uAlpha: { value: foam ? 0.7 : 0.6 },
+    uAlpha: { value: streamAlpha(kind) },
     uFoam: { value: foam ? 0.55 : 0 },
     uCenter: { value: center },
     uColor: { value: linear(WATER_LOOK.shallow) },

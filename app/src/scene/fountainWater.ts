@@ -5,15 +5,18 @@
  *   scrolling wave normals and a sun glint.
  * - "stream": `fountain_falls*` / `fountain_jet*` (ar_water_fall): arcing jet ribbons with streaks
  *   running down them.
+ * - "curtain": `fountain_falls_curtain*` (ar_water_fall): the narrow sheets falling from the lower
+ *   bowl; the stream shader at a lower alpha so the bowl and pedestal read through them.
  * - "foam": `fountain_splash*` (ar_water_foam): white splash with fast flicker.
  *
  * No runtime imports: unit-tested with Node type stripping.
  */
 
-export type WaterKind = "pool" | "stream" | "foam";
+export type WaterKind = "pool" | "stream" | "curtain" | "foam";
 
 const BY_NODE: ReadonlyArray<[RegExp, WaterKind]> = [
   [/^fountain_water/i, "pool"],
+  [/^fountain_falls_curtain/i, "curtain"],
   [/^fountain_(falls|jet)/i, "stream"],
   [/^fountain_splash/i, "foam"],
 ];
@@ -51,7 +54,17 @@ export const WATER_LOOK = Object.freeze({
   /** Jet streak density (per metre) and fall speed (m/s). */
   streakDensity: 3.2,
   fallSpeed: 1.6,
+  /** Opacity of the falling-water kinds (review r1: the curtain stays faint so the bowl shows). */
+  alphaStream: 0.6,
+  alphaCurtain: 0.32,
+  alphaFoam: 0.7,
 });
+
+/** Opacity of a falling-water kind (stream, curtain or foam). */
+export function streamAlpha(kind: Exclude<WaterKind, "pool">): number {
+  if (kind === "foam") return WATER_LOOK.alphaFoam;
+  return kind === "curtain" ? WATER_LOOK.alphaCurtain : WATER_LOOK.alphaStream;
+}
 
 /** Unit vector toward the sun from a light position (the light targets the origin). */
 export function sunDirection(position: readonly [number, number, number]): [number, number, number] {
