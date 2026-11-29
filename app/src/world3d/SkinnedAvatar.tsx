@@ -24,7 +24,7 @@ import {
   K1_GAIT, advanceGaitPhase, clipRates, clipWeights, createLocomotion, gaitCycleRate, heroGait, stepLocomotion,
   type GaitProfile, type Locomotion, type LocomotionSample,
 } from "../world/locomotion";
-import { heroById, heroClipSpeeds, heroInRange, type Hero, type HeroKit } from "../world/heroKit";
+import { heroById, heroClipProblem, heroClipSpeeds, heroInRange, type Hero, type HeroKit } from "../world/heroKit";
 import { K1_KIT_DIR, dressK1, useK1Kit } from "./k1Dress";
 import { AV2_KIT_DIR, dressHero, heroClips, useHeroKit } from "./heroDress";
 import { actionWeights, bindClipActions, type BoundActions } from "./avatarMixer";
@@ -137,6 +137,9 @@ function HeroDressed({ hero, ...mixer }: HeroDressedProps) {
     return heroGait(walk, run);
   }, [hero]);
   useGaitMixer(dressed.root, clips, gait, hero.id, mixer);
+  // A GLB that does not match its manifest would stand in its bind pose: KitBoundary warns and draws K1.
+  const problem = useMemo(() => heroClipProblem(hero, animations), [hero, animations]);
+  if (problem) throw new Error(problem);
   return <primitive object={dressed.root} name={`hero_avatar_${hero.id}`} />;
 }
 

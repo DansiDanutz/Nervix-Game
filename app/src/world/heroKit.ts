@@ -71,6 +71,9 @@ function parseHero(h: Obj, i: number): Hero {
   const glb = str(h.glb, `${path}.glb`);
   if (!GLB_FILE.test(glb)) fail(`${path}.glb`, "must be a bare .glb file name");
   const clips = objects(h.clips, `${path}.clips`).map((c, j) => parseClip(c, `${path}.clips[${j}]`));
+  const names = clips.map((c) => c.name);
+  const dupClip = names.find((n, j) => names.indexOf(n) !== j);
+  if (dupClip) fail(`${path}.clips`, `has a duplicate clip: ${dupClip}`);
   if (!clips.some((c) => c.name === "idle")) fail(`${path}.clips`, "must include idle");
   for (const gait of GAIT_CLIPS) {
     const clip = clips.find((c) => c.name === gait);
@@ -108,6 +111,25 @@ export function isHeroBody(kit: HeroKit, id: string): boolean {
 export function heroClipSpeeds(hero: Hero): { readonly walk: number; readonly run: number } {
   const speed = (name: string) => hero.clips.find((c) => c.name === name)?.speedMps ?? 0;
   return Object.freeze({ walk: speed("walk"), run: speed("run") });
+}
+
+/** A GLB clip length may differ from the manifest's by this much (one frame at 30 fps, s). */
+const CLIP_DURATION_TOLERANCE_S = 1 / 30 + 1e-4;
+
+/**
+ * Why the loaded GLB's clips cannot drive this hero, or null when every manifest clip is there at
+ * its stated length. A renamed or missing clip would leave the hero frozen in its bind pose, so the
+ * caller falls back to K1 instead (and says why).
+ */
+export function heroClipProblem(hero: Hero, glbClips: readonly { readonly name: string; readonly duration: number }[]): string | null {
+  for (const clip of hero.clips) {
+    const found = glbClips.find((c) => c.name === clip.name);
+    if (!found) return `${hero.id}: clip ${clip.name} is missing from ${hero.glb}`;
+    if (!(Math.abs(found.duration - clip.durationS) <= CLIP_DURATION_TOLERANCE_S)) {
+      return `${hero.id}: clip ${clip.name} lasts ${found.duration.toFixed(3)} s in ${hero.glb}, manifest says ${clip.durationS} s`;
+    }
+  }
+  return null;
 }
 
 /** A hero past the LOD distance turns back into K1 only this much further out (m). */

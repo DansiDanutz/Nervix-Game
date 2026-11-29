@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { HERO_LOD_HYSTERESIS_M, heroById, heroClipSpeeds, heroInRange, isHeroBody, parseHeroKit } from "./heroKit.ts";
+import { HERO_LOD_HYSTERESIS_M, heroById, heroClipProblem, heroClipSpeeds, heroInRange, isHeroBody, parseHeroKit } from "./heroKit.ts";
 
 const load = (rel: string) => JSON.parse(readFileSync(new URL(rel, import.meta.url), "utf8"));
 const manifest = load("../../public/kits/av2/manifest.json");
@@ -70,6 +70,7 @@ test("parseHeroKit rejects bad manifests at the boundary", () => {
     [{ ...manifest, heroes: [{ ...hero, clips: hero.clips.filter((c: { name: string }) => c.name !== "walk") }] }, /walk/],
     [{ ...manifest, heroes: [{ ...hero, clips: hero.clips.map((c: { name: string }) => (c.name === "run" ? { ...c, speed_mps: 0 } : c)) }] }, /run/],
     [{ ...manifest, heroes: [{ ...hero, clips: hero.clips.map((c: { name: string }) => (c.name === "walk" ? { ...c, speed_mps: Number.NaN } : c)) }] }, /speed_mps/],
+    [{ ...manifest, heroes: [{ ...hero, clips: [...hero.clips, { name: "run", duration_s: 1, speed_mps: 9 }] }] }, /duplicate clip.*run/],
   ];
   for (const [json, rule] of bad) assert.throws(() => parseHeroKit(json), rule, JSON.stringify(json)?.slice(0, 80));
 });
@@ -81,4 +82,15 @@ test("heroInRange: hero inside the LOD distance, K1 beyond it, with hysteresis s
   assert.equal(heroInRange(true, lod + 0.1, lod), true, "already a hero: stays one just past the edge");
   assert.equal(heroInRange(true, lod + HERO_LOD_HYSTERESIS_M + 0.1, lod), false);
   for (const bad of [Number.NaN, -1, Infinity]) assert.equal(heroInRange(true, bad, lod), false, String(bad));
+});
+
+test("heroClipProblem: the GLB must carry every manifest clip at its stated length (±1 frame), or the hero falls back to K1", () => {
+  const a13 = heroById(kit, "a13_merchant")!;
+  const glb = a13.clips.map((c) => ({ name: c.name, duration: c.durationS }));
+  assert.equal(heroClipProblem(a13, glb), null);
+  assert.equal(heroClipProblem(a13, glb.map((c) => (c.name === "idle" ? { ...c, duration: c.duration + 0.02 } : c))), null, "within one frame");
+  assert.match(heroClipProblem(a13, glb.filter((c) => c.name !== "walk")) ?? "", /a13_merchant.*walk.*missing/);
+  assert.match(heroClipProblem(a13, glb.map((c) => (c.name === "run" ? { ...c, name: "Run" } : c))) ?? "", /run.*missing/);
+  assert.match(heroClipProblem(a13, glb.map((c) => (c.name === "run" ? { ...c, duration: 2 } : c))) ?? "", /run.*2\.000 s.*0\.8333 s/);
+  assert.equal(heroClipProblem(a13, [...glb, { name: "extra", duration: 1 }]), null, "extra GLB clips are fine");
 });
