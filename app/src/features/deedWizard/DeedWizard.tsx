@@ -10,7 +10,7 @@ import { THEMES, deedEndpoints, type Deed, type DeedCalls, type StreetPlot, type
 import { useEscapeLayer } from "../../input/useEscapeLayer";
 import { loadSliceLayout } from "../../scene/slice";
 import {
-  STEPS, STEP_TITLES, blockerNeedsMembership, blockerNeedsPassport, blockerText, draftLocked, holdText, loadErrorView, needsMembership,
+  STEPS, STEP_TITLES, blockerNeedsMembership, blockerNeedsPassport, blockerText, draftLocked, holdText, loadErrorView, nameLockNotice, needsMembership,
   plotMap, refusalText, shopPath, stepState, type MapPoint, type Step,
 } from "./deedModel";
 import "./DeedWizard.css";
@@ -88,8 +88,8 @@ function PlotStep({ deed, plots, busy, onHold, onRelease }: {
   );
 }
 
-function TextStep({ id, label, initial, max, busy, locked, button, onSave }: {
-  id: string; label: string; initial: string; max: number; busy: boolean; locked: boolean; button: string; onSave: (v: string) => void;
+function TextStep({ id, label, initial, max, busy, locked, button, notice = null, onSave }: {
+  id: string; label: string; initial: string; max: number; busy: boolean; locked: boolean; button: string; notice?: string | null; onSave: (v: string) => void;
 }) {
   const [value, setValue] = useState(initial);
   const submit = (e: FormEvent) => { e.preventDefault(); onSave(value.trim()); };
@@ -100,6 +100,7 @@ function TextStep({ id, label, initial, max, busy, locked, button, onSave }: {
         <input id={id} value={value} onChange={(e) => setValue(e.target.value)} maxLength={max} disabled={locked} autoComplete="off" required />
         <button type="submit" disabled={busy || locked || value.trim() === ""}>{button}</button>
       </div>
+      {notice && <p className="panel__hint deed__notice" data-testid={`${id}-notice`}>{notice}</p>}
     </form>
   );
 }
@@ -216,8 +217,8 @@ export function DeedWizard({ onClose, onOpenPassport, onOpenMembership }: DeedWi
                   onHold={(id) => void run(() => deeds.holdPlot(id))} onRelease={(id) => void run(() => deeds.releasePlot(id))} />
               )}
               {step === "name" && (
-                <TextStep id="deed-name" label="Shop name" initial={deed.merchant?.name ?? ""} max={60} busy={busy} locked={locked}
-                  button="Save name" onSave={(name) => void save({ name })} />
+                <TextStep key={deed.merchant?.name ?? ""} id="deed-name" label="Shop name" initial={deed.merchant?.name ?? ""} max={60} busy={busy}
+                  locked={locked || deed.nameLocked} notice={nameLockNotice(deed)} button="Save name" onSave={(name) => void save({ name })} />
               )}
               {step === "interior" && <InteriorStep deed={deed} busy={busy} locked={locked} onSave={(theme) => void save({ decor: { theme } })} />}
               {step === "welcome" && (

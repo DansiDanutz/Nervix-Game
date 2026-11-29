@@ -6,8 +6,10 @@ import { fileURLToPath } from "node:url";
 import type { Deed } from "../../net/api/deed.ts";
 import {
   STEPS, blockerNeedsMembership, blockerNeedsPassport, blockerText, draftLocked, holdText, loadErrorView, needsMembership, plotMap,
-  refusalText, shopPath, stepState,
+  nameLockNotice, refusalText, shopPath, stepState,
 } from "./deedModel.ts";
+import { nameLockedMessage as passportLockMessage } from "../../ui/passportModel.ts";
+import { nameLockedMessage } from "./deedModel.ts";
 
 const base: Deed = Object.freeze({
   member: true,
@@ -18,6 +20,7 @@ const base: Deed = Object.freeze({
   passportStatus: null,
   publishBlocker: "plot_required",
   holdTtlMinutes: 2880,
+  nameLocked: false,
 });
 const held: Deed = Object.freeze({
   ...base,
@@ -87,4 +90,17 @@ test("the wizard is a registered side panel that never opens by itself and sends
   assert.match(wizard, /useEscapeLayer\(true, onClose\)/);
   assert.doesNotMatch(wizard, /stage:|publishedBy|ownerId|verified:/, "the client never sends a stage, owner or verification");
   assert.match(wizard, /blockerText\(deed\.publishBlocker\)/);
+});
+
+test("B4: a locked name says so in the wizard, from the deed before saving and from the server's refusal after", () => {
+  const locked = { ...base, nameLocked: true, merchant: { id: "mer_a", name: "Walker Lamp Works", status: "verified" as const } };
+  assert.equal(nameLockNotice(locked), "Your shop name is locked to your verified business name: Walker Lamp Works. Contact support to change it.");
+  assert.equal(nameLockNotice(base), null);
+  const refused = Object.assign(new Error("Your shop name is locked to your verified business name: X. Contact support to change it."), { code: "name_locked" });
+  assert.equal(refusalText(refused), refused.message);
+  assert.equal(refusalText({ code: "name_locked", lockedName: "Y" }), "Your shop name is locked to your verified business name: Y. Contact support to change it.");
+});
+
+test("B4: the wizard and the passport word the lock the same way", () => {
+  assert.equal(nameLockedMessage("Shop A"), passportLockMessage("Shop A"));
 });
