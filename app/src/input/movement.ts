@@ -144,7 +144,10 @@ export function driveClock(initial: Drive, now: number) {
           cursor += ms;
         }
       };
-      for (const change of changes) {
+      // Edges stamped after this frame's time (handlers run after vsync) belong to the next frame.
+      const due = changes.filter((c) => c.at <= end);
+      const later = changes.filter((c) => c.at > end);
+      for (const change of due) {
         if (change.cancel) {
           // A lost input must not replay unrendered motion after focus/capture loss.
           cursor = Math.max(cursor, change.at);
@@ -152,8 +155,24 @@ export function driveClock(initial: Drive, now: number) {
         } else until(change.at);
         drive = change.drive;
       }
-      changes.length = 0;
+      changes.splice(0, changes.length, ...later);
       until(end);
     },
   };
+}
+
+/** Anything with a document timeline's currentTime (ms, same origin as performance.now()). */
+export interface FrameTimeline {
+  readonly currentTime: number | CSSNumberish | null;
+}
+
+/**
+ * The presented frame's time (ms): inside a requestAnimationFrame callback the document timeline
+ * holds that frame's vsync-aligned time, the same for every callback in the frame. Advancing the
+ * walk to it (not to performance.now() whenever the callback happens to run) makes each frame
+ * simulate exactly the interval it is shown for. Falls back to `now` without a timeline.
+ */
+export function frameTime(timeline: FrameTimeline | undefined, now: () => number): number {
+  const t = timeline?.currentTime;
+  return typeof t === "number" && Number.isFinite(t) ? t : now();
 }

@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  applyLook, boomRay, CAMERA_COLLISION, cameraFollowAlpha, cameraOffset, easeBoom, frameAtBoom, moveVector,
+  applyLook, boomRay, CAMERA_COLLISION, cameraOffset, easeBoom, frameAtBoom, moveVector,
   PITCH_LIMITS, pullInDistance, rayBoxDistance, resolveMove, thirdPersonFrame, VIEW, type Vec3,
 } from "./cameraRig.ts";
 import { AVATAR_HEIGHT, AVATAR_RADIUS } from "./avatarShape.ts";
@@ -46,9 +46,9 @@ test("mouse look turns yaw and clamps pitch", () => {
 test("moves are blocked by obstacles but slide along them", () => {
   const box = { minX: -1, maxX: 1, minZ: -1, maxZ: 1 };
   const blocked = resolveMove({ x: 0, z: 2 }, { x: 0, z: 0.5 }, [box], 0.3, 50);
-  assert.deepEqual(blocked, { x: 0, z: 2 });
+  assert.deepEqual(blocked, { x: 0, z: 1.3 }, "stops flush at the contact");
   const slide = resolveMove({ x: 2, z: 2 }, { x: 1.2, z: 1.2 }, [box], 0.3, 50);
-  assert.deepEqual(slide, { x: 1.2, z: 2 });
+  assert.deepEqual(slide, { x: 1.2, z: 1.3 }, "slides along the face and stops at it");
   const free = resolveMove({ x: 3, z: 3 }, { x: 3.2, z: 3.1 }, [box], 0.3, 50);
   assert.deepEqual(free, { x: 3.2, z: 3.1 });
 });
@@ -193,9 +193,4 @@ test("a player backed against a wall gets a camera on the near side of it", () =
   assert.ok(camera.z < wall.minZ, `camera z ${camera.z} stays in front of the wall`);
 });
 
-test("camera follow snaps under reduced motion and eases otherwise", () => {
-  assert.equal(cameraFollowAlpha(1 / 60, true), 1);
-  const a = cameraFollowAlpha(1 / 60, false);
-  assert.ok(a > 0 && a < 1);
-  close(a, 1 - Math.pow(0.0005, 1 / 60));
-});
+

@@ -136,7 +136,7 @@ function PlazaWorld({ props, plaza, far, onArrivalFailed }: { props: SceneProps;
   const hide = plaza ? [...plaza.replacesChunks, ...FACADE_REPLACES] : layout ? FACADE_REPLACES : [];
   return (
     <>
-      {plaza ? <ArrivalLighting lighting={plaza.lighting} far={far} /> : <LegacyPlazaLighting />}
+      {plaza ? <ArrivalLighting lighting={plaza.lighting} far={far} bounds={plaza.bounds} /> : <LegacyPlazaLighting />}
       {plaza && <ArrivalAmbientOcclusion lighting={plaza.lighting} />}
       <Suspense fallback={null}>
         <CityScene onMarkers={props.onMarkers} mode={props.mode} hide={hide} blockout={!plaza} />
@@ -256,6 +256,7 @@ export default function SceneView(props: SceneProps) {
         spawn={props.spawn}
         preset={preset}
         cameraBlockers={cameraBlockers}
+        waitForWorld={!!arrival}
       />
       {/* DEV only, after the rig: ?cam=a01 pins the judged A01 pose (blender/scripts/arrival_camera.py). */}
       {import.meta.env.DEV && <DevCamera />}
