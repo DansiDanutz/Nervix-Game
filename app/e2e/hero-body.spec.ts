@@ -17,6 +17,10 @@ const DISABLED = /\[avatar\] skinned avatar disabled/;
 /** Margin around the player's projected box for the close-up crop (px). */
 const CLOSE_UP_MARGIN_PX = 60;
 const HERO_HEIGHT_M = 1.8;
+/** The drawn hero's Hips may sit this far (x/z, m) from the player's position while it moves. */
+const MAX_BODY_OFFSET_M = 0.3;
+/** A live clip turns the thigh by more than this between two samples (quaternion 1 - |dot|). */
+const MIN_LEG_TURN = 1e-4;
 
 type AvatarView = { look: "pending" | "skinned" | "fallback"; preset: string; clip: string | null; body: string };
 
@@ -74,6 +78,61 @@ const playerBox = (page: Page) =>
     return { x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys) };
   }, HERO_HEIGHT_M);
 
+type HeroPose = { hipsX: number; hipsZ: number; px: number; pz: number; leg: number[]; sx: number; sy: number };
+
+/**
+ * The drawn hero, not the debug readout: the Hips bone's world x/z next to the player's position,
+ * the left thigh's local rotation (it changes while a clip is live) and the Hips projected to the
+ * viewport (0..1 when on screen).
+ */
+const heroPose = (page: Page, id: string) =>
+  page.evaluate((heroId) => {
+    type O = {
+      name: string;
+      matrixWorld: { elements: number[] };
+      quaternion: { x: number; y: number; z: number; w: number };
+      getObjectByName(n: string): O | undefined;
+    };
+    type M = { elements: number[] };
+    const w = window as unknown as {
+      __nervixScene?: { scene: O; camera: { matrixWorldInverse: M; projectionMatrix: M } };
+      __nervixPlayer?: { x: number; z: number };
+    };
+    const figure = w.__nervixScene?.scene.getObjectByName("player")?.getObjectByName(`hero_avatar_${heroId}`);
+    const hips = figure?.getObjectByName("Hips");
+    const leg = figure?.getObjectByName("LeftUpLeg");
+    const me = w.__nervixPlayer;
+    const cam = w.__nervixScene?.camera;
+    if (!hips || !leg || !me || !cam) return null;
+    const e = hips.matrixWorld.elements;
+    const apply = (m: number[], v: number[]) => [0, 1, 2, 3].map((r) => m[r] * v[0] + m[4 + r] * v[1] + m[8 + r] * v[2] + m[12 + r] * v[3]);
+    const clip = apply(cam.projectionMatrix.elements, apply(cam.matrixWorldInverse.elements, [e[12], e[13], e[14], 1]));
+    const q = leg.quaternion;
+    return {
+      hipsX: e[12], hipsZ: e[14], px: me.x, pz: me.z, leg: [q.x, q.y, q.z, q.w],
+      sx: (clip[0] / clip[3] + 1) / 2, sy: (1 - clip[1] / clip[3]) / 2,
+    };
+  }, id) as Promise<HeroPose | null>;
+
+const legTurn = (a: number[], b: number[]) => 1 - Math.abs(a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3]);
+
+/** The hero is drawn over the player, on screen, and its clip is animating the legs. */
+async function expectHeroLiveOverPlayer(page: Page, label: string) {
+  const a = await heroPose(page, HERO);
+  await page.waitForTimeout(200);
+  const b = await heroPose(page, HERO);
+  expect(a, `${label}: the hero's bones are in the scene`).not.toBeNull();
+  expect(b).not.toBeNull();
+  for (const p of [a!, b!]) {
+    expect(Math.hypot(p.hipsX - p.px, p.hipsZ - p.pz), `${label}: the hero body is drawn over the player`).toBeLessThan(MAX_BODY_OFFSET_M);
+    expect(p.sx, `${label}: the hero is on screen (x)`).toBeGreaterThan(0);
+    expect(p.sx).toBeLessThan(1);
+    expect(p.sy, `${label}: the hero is on screen (y)`).toBeGreaterThan(0);
+    expect(p.sy).toBeLessThan(1);
+  }
+  expect(legTurn(a!.leg, b!.leg), `${label}: the gait clip animates the legs`).toBeGreaterThan(MIN_LEG_TURN);
+}
+
 /** A full frame and a crop around the player. */
 async function closeUp(page: Page, name: string) {
   await page.screenshot({ path: `${EVIDENCE}/${name}.png` });
@@ -129,6 +188,7 @@ test("a fresh player picks the Merchant hero body in the creator and walks in it
     // CT1's 4.2 m/s plays the hero's jog at the rate its stride needs (heroGait, locomotion.test.ts).
     await expect.poll(async () => (await avatar(page))?.clip, { timeout: 5_000, message: "walking never played the gait clip" }).toBe("run");
     await page.waitForTimeout(500);
+    await expectHeroLiveOverPlayer(page, "walking");
     await closeUp(page, "after-player-walk");
     expect((await avatar(page))?.body, "still the hero while moving").toBe(HERO);
   } finally {
