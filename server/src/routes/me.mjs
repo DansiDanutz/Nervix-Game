@@ -79,9 +79,9 @@ export function createMeRoutes(ctx) {
 
     "PUT /me/avatar": async (body, params) => {
       const user = await requireSessionUser(ctx, params);
-      const { preset } = parseAvatarInput(body);
+      const { preset, body: heroBody } = parseAvatarInput(body);
       if (!avatarWrites.take(user.id)) throw new AccessError("too many appearance changes; try again in a minute", "cap_reached");
-      return avatarView(await db.store.setAvatarPreset(user.id, preset));
+      return avatarView(await db.store.setAvatarPreset(user.id, preset, heroBody));
     },
 
     "GET /me/privacy": async (_b, params) => {

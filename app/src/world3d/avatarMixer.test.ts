@@ -77,7 +77,8 @@ test("actionWeights counts a gait clip posed by hand at time scale 0, and nothin
 test("SkinnedAvatar binds its actions inside the effect, never in a memo that outlives the cleanup", async () => {
   const { readFileSync } = await import("node:fs");
   const source = readFileSync(new URL("./SkinnedAvatar.tsx", import.meta.url), "utf8");
-  assert.match(source, /useEffect\(\(\) => \{\s+const next = bindClipActions\(mixer, dressed\.root, animations, CLIPS\);/);
+  // One gait mixer hook serves the K1 and the AV2 hero figure: it binds on the figure root it is given.
+  assert.match(source, /useEffect\(\(\) => \{\s+const next = bindClipActions\(mixer, root, animations, CLIPS\);/);
   assert.match(source, /next\.release\(\);/);
   assert.doesNotMatch(source, /clipAction\(/, "actions are created only through bindClipActions");
 });

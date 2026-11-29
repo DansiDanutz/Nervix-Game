@@ -25,7 +25,16 @@ export interface AvatarPreset {
 /** GET/PUT /me/avatar response: `default` when the player has not chosen yet. */
 export interface MyAvatar {
   readonly preset: string;
+  /** Body id (AV2): k1, or a hero body. An older server omits it (the K1 body). */
+  readonly body?: string;
   readonly source: "saved" | "default";
+}
+
+/** A body the player can wear: the K1 kit body (dressed by the preset) or an AV2 hero. */
+export interface AvatarBody {
+  readonly id: string;
+  readonly label: string;
+  readonly kit: "k1" | "av2";
 }
 
 const preset = (id: string, label: string, palette: AvatarPalette): AvatarPreset =>
@@ -47,7 +56,24 @@ export function isAvatarPresetId(value: unknown): value is string {
   return typeof value === "string" && AVATAR_PRESETS.some((p) => p.id === value);
 }
 
+const body = (id: string, label: string, kit: AvatarBody["kit"]): AvatarBody => Object.freeze({ id, label, kit });
+
+/** Mirrors shared/contracts/avatar-bodies.json (v1); a test guards drift against it and the AV2 kit. */
+export const AVATAR_BODIES: readonly AvatarBody[] = Object.freeze([
+  body("k1", "Classic", "k1"),
+  body("a13_merchant", "Merchant", "av2"),
+  body("a15_traveler", "Traveler", "av2"),
+]);
+
+export const DEFAULT_BODY = AVATAR_BODIES[0].id;
+
+export function isAvatarBodyId(value: unknown): value is string {
+  return typeof value === "string" && AVATAR_BODIES.some((b) => b.id === value);
+}
+
 export const avatarEndpoints = (call: Call) => ({
   myAvatar: () => call<MyAvatar>("/me/avatar"),
-  saveAvatar: (presetId: string) => call<MyAvatar>("/me/avatar", { preset: presetId }, "PUT"),
+  /** The server validates both ids; without a body the stored one is kept. */
+  saveAvatar: (presetId: string, bodyId?: string) =>
+    call<MyAvatar>("/me/avatar", bodyId === undefined ? { preset: presetId } : { preset: presetId, body: bodyId }, "PUT"),
 });

@@ -29,8 +29,9 @@ test("ties go to the first clip, and no running clip is null", () => {
   assert.equal(dominantClip([{ name: "walk", weight: Number.NaN }]), null);
 });
 
-test("the debug view is frozen and carries no more than look, preset and clip", () => {
+test("the debug view is frozen and carries no more than look, preset, clip and the body drawn", () => {
   const view = avatarDebugView("skinned", "teal", "walk");
-  assert.deepEqual(view, { look: "skinned", preset: "teal", clip: "walk" });
+  assert.deepEqual(view, { look: "skinned", preset: "teal", clip: "walk", body: "k1" });
   assert.ok(Object.isFrozen(view));
+  assert.deepEqual(avatarDebugView("skinned", "burgundy", "run", "a13_merchant"), { look: "skinned", preset: "burgundy", clip: "run", body: "a13_merchant" });
 });

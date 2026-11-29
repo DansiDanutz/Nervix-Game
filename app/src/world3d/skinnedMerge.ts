@@ -42,6 +42,17 @@ export function shareSkeleton(root: THREE.Object3D): THREE.Skeleton | null {
   return shared;
 }
 
+/**
+ * Frees every Skeleton a copy's SkinnedMeshes use, once each: WebGL gives a skeleton a bone
+ * DataTexture the first time it is drawn, and only Skeleton.dispose() releases it. Call when the
+ * copy unmounts. Returns how many skeletons were disposed.
+ */
+export function disposeSkeletons(root: THREE.Object3D): number {
+  const skeletons = new Set(skinnedMeshes(root).map((m) => m.skeleton));
+  skeletons.forEach((s) => s.dispose());
+  return skeletons.size;
+}
+
 /** Attribute names every geometry carries (a renderer may add its own to a geometry it has drawn). */
 function sharedAttributes(geometries: readonly THREE.BufferGeometry[]): readonly string[] {
   const [first, ...rest] = geometries;

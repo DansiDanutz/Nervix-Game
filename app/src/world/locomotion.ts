@@ -112,26 +112,76 @@ export function nextState(state: LocomotionState, speed: number): LocomotionStat
 }
 
 /**
- * idle -> walk over 0..WALK_CLIP_SPEED, walk alone up to WALK_TOP_SPEED, walk -> run over
- * WALK_TOP_SPEED..RUN_CLIP_SPEED, run alone above it (CT1 walking and running both run).
+ * How a body's gait clips map onto ground speed: the speed each clip was authored at, where walk
+ * hands over to run, and the playback clamps. K1_GAIT is the K1 kit's; heroGait() builds one from a
+ * hero's measured clip speeds (kits/av2/manifest.json).
  */
-export function clipWeights(speed: number): ClipWeights {
+export interface GaitProfile {
+  readonly walkClipSpeed: number;
+  readonly runClipSpeed: number;
+  /** Walk plays alone from walkClipSpeed up to here, then blends into run... */
+  readonly blendStart: number;
+  /** ...which plays alone from here up. */
+  readonly blendEnd: number;
+  readonly walkMaxRate: number;
+  readonly runMaxRate: number;
+}
+
+export const K1_GAIT: GaitProfile = Object.freeze({
+  walkClipSpeed: WALK_CLIP_SPEED,
+  runClipSpeed: RUN_CLIP_SPEED,
+  blendStart: WALK_TOP_SPEED,
+  blendEnd: RUN_CLIP_SPEED,
+  walkMaxRate: WALK_MAX_PLAYBACK_RATE,
+  runMaxRate: MAX_PLAYBACK_RATE,
+});
+
+/** Narrowest walk -> run blend a hero gets (m/s), so a jog barely faster than the walk still eases in. */
+export const HERO_BLEND_WIDTH = 0.5;
+
+/**
+ * A hero's gait from its clips' authored ground speeds. Walk blends into run from the walk clamp (or
+ * the run's own speed, if lower) over at least HERO_BLEND_WIDTH. The rate clamps sit where each clip
+ * stops carrying weight (walk) or past any legal ground speed (run), so playback always follows the
+ * stride: the planted foot never slides. The Rodin jog is barely faster than its walk, so CT1's
+ * 4.2 m/s and 7.14 m/s play it at about 2.1x and 3.6x.
+ */
+export function heroGait(walkClipSpeed: number, runClipSpeed: number): GaitProfile {
+  const valid = (v: number) => Number.isFinite(v) && v > 0;
+  if (!valid(walkClipSpeed) || !valid(runClipSpeed)) throw new Error("hero gait: clip speeds must be finite and > 0");
+  const blendStart = Math.min(walkClipSpeed * WALK_MAX_PLAYBACK_RATE, runClipSpeed);
+  const blendEnd = Math.max(runClipSpeed, blendStart + HERO_BLEND_WIDTH);
+  return Object.freeze({
+    walkClipSpeed,
+    runClipSpeed,
+    blendStart,
+    blendEnd,
+    walkMaxRate: blendEnd / walkClipSpeed,
+    runMaxRate: Math.max(MAX_PLAYBACK_RATE, MAX_GROUND_SPEED / runClipSpeed),
+  });
+}
+
+/**
+ * idle -> walk over 0..walkClipSpeed, walk alone up to blendStart, walk -> run over
+ * blendStart..blendEnd, run alone above it (for K1: CT1 walking and running both run).
+ */
+export function clipWeights(speed: number, gait: GaitProfile = K1_GAIT): ClipWeights {
   const s = finiteSpeed(speed);
-  if (s < WALK_CLIP_SPEED) {
-    const t = s / WALK_CLIP_SPEED;
+  if (s < gait.walkClipSpeed) {
+    const t = s / gait.walkClipSpeed;
     return Object.freeze({ idle: 1 - t, walk: t, run: 0 });
   }
-  const t = clamp((s - WALK_TOP_SPEED) / (RUN_CLIP_SPEED - WALK_TOP_SPEED), 0, 1);
+  const t = clamp((s - gait.blendStart) / (gait.blendEnd - gait.blendStart), 0, 1);
   return Object.freeze({ idle: 0, walk: 1 - t, run: t });
 }
 
 /** Clip playback rates: walk and run follow ground speed inside the playback clamp. */
-export function clipRates(speed: number): ClipRates {
+export function clipRates(speed: number, gait: GaitProfile = K1_GAIT): ClipRates {
   const s = finiteSpeed(speed);
   return Object.freeze({
     idle: 1,
-    walk: clamp(s / WALK_CLIP_SPEED, MIN_PLAYBACK_RATE, WALK_MAX_PLAYBACK_RATE),
-    run: clamp(s / RUN_CLIP_SPEED, MIN_PLAYBACK_RATE, MAX_PLAYBACK_RATE),
+    walk: clamp(s / gait.walkClipSpeed, MIN_PLAYBACK_RATE, gait.walkMaxRate),
+    run: clamp(s / gait.runClipSpeed, MIN_PLAYBACK_RATE, gait.runMaxRate),
   });
 }
 

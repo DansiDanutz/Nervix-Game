@@ -19,7 +19,7 @@ async function openAs(browser: Browser, session: string): Promise<Page> {
   return page;
 }
 
-const myAvatar = async (page: Page) => (await page.request.get("/api/me/avatar")).json() as Promise<{ preset: string; source: string }>;
+const myAvatar = async (page: Page) => (await page.request.get("/api/me/avatar")).json() as Promise<{ preset: string; body: string; source: string }>;
 
 async function openPicker(page: Page) {
   await page.getByTestId("side-menu").click();
@@ -33,8 +33,8 @@ test("two fixture sessions show distinct presets in the API and the picker", asy
   const a = await openAs(browser, "sess_fixture_dangg");
   const b = await openAs(browser, "sess_fixture_test");
   const [pa, pb] = [await myAvatar(a), await myAvatar(b)];
-  expect(pa).toEqual({ preset: "burgundy", source: "saved" });
-  expect(pb).toEqual({ preset: "linen", source: "saved" });
+  expect(pa).toEqual({ preset: "burgundy", body: "k1", source: "saved" });
+  expect(pb).toEqual({ preset: "linen", body: "k1", source: "saved" });
 
   const pickerA = await openPicker(a);
   const pickerB = await openPicker(b);
@@ -50,14 +50,14 @@ test("choosing and saving a preset persists across a reload", async ({ browser }
   const page = await openAs(browser, "sess_fixture_visitor");
   // The visitor's fixture preset is teal, which is also the default: only
   // source "saved" proves the seed path wrote a row for this user.
-  expect(await myAvatar(page)).toEqual({ preset: "teal", source: "saved" });
+  expect(await myAvatar(page)).toEqual({ preset: "teal", body: "k1", source: "saved" });
   const picker = await openPicker(page);
   await expect(picker).toHaveAttribute("data-saved-preset", "teal");
   await picker.locator('[data-preset="sage"]').click();
   await picker.getByRole("button", { name: "Save appearance" }).click();
   await expect(picker).toHaveAttribute("data-saved-preset", "sage");
   await page.reload();
-  expect(await myAvatar(page)).toEqual({ preset: "sage", source: "saved" });
+  expect(await myAvatar(page)).toEqual({ preset: "sage", body: "k1", source: "saved" });
   // Restore the fixture so later specs see the seeded preset.
   await page.request.put("/api/me/avatar", { data: { preset: "teal" } });
   await page.context().close();

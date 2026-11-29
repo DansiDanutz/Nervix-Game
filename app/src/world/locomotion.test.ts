@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   IDLE_ENTER_SPEED, IDLE_EXIT_SPEED, MAX_GROUND_SPEED, MAX_PLAYBACK_RATE, MIN_PLAYBACK_RATE, RUN_ENTER_SPEED, RUN_EXIT_SPEED,
-  MAX_SMOOTH_STEP_S, RUN_CLIP_SPEED, RUN_SPEED, TURN_MAX_RATE, WALK_CLIP_SPEED, WALK_MAX_PLAYBACK_RATE, WALK_SPEED, WALK_TOP_SPEED, CROWD_GAIT_FRAMES, CROWD_POSES, advanceCrowdPhases, advanceGaitPhase, clipRates, crowdGaitClip, crowdPoseIndex, gaitCycleRate, clipWeights, createLocomotion, nextState, stepLocomotion, turnToward,
+  HERO_BLEND_WIDTH, K1_GAIT, heroGait, MAX_SMOOTH_STEP_S, RUN_CLIP_SPEED, RUN_SPEED, TURN_MAX_RATE, WALK_CLIP_SPEED, WALK_MAX_PLAYBACK_RATE, WALK_SPEED, WALK_TOP_SPEED, CROWD_GAIT_FRAMES, CROWD_POSES, advanceCrowdPhases, advanceGaitPhase, clipRates, crowdGaitClip, crowdPoseIndex, gaitCycleRate, clipWeights, createLocomotion, nextState, stepLocomotion, turnToward,
   type Locomotion, type LocomotionSample,
 } from "./locomotion.ts";
 import { RUN_MULTIPLIER, WALK_SPEED as CT1_WALK_SPEED, groundSpeed } from "../input/movement.ts";
@@ -269,4 +269,49 @@ test("crowd phases advance at the clip's cycle rate per player, stand still when
   assert.equal(prev.get("a"), 0.1, "input map untouched");
   const run = advanceCrowdPhases(new Map(), [{ id: "r", speed: WALK_SPEED }], 0.05, durations);
   close(run.get("r")!, (0.05 * clipRates(WALK_SPEED).run) / durations.run);
+});
+
+/* ---- AV2 hero gait: playback follows each hero clip's authored stride ------------------- */
+const A13 = heroGait(1.7782, 1.9902);
+
+test("K1_GAIT is the K1 profile the defaults use: clipWeights/clipRates are unchanged without a profile", () => {
+  for (const s of [0, 0.6, WALK_CLIP_SPEED, 1.7, 2.5, 3.6, WALK_SPEED, RUN_SPEED]) {
+    assert.deepEqual(clipWeights(s, K1_GAIT), clipWeights(s), `weights ${s}`);
+    assert.deepEqual(clipRates(s, K1_GAIT), clipRates(s), `rates ${s}`);
+  }
+  assert.ok(Object.isFrozen(K1_GAIT));
+});
+
+test("heroGait: walk alone at its own speed, run alone from the blend end up, weights sum to 1", () => {
+  assert.deepEqual(clipWeights(1.7782, A13), { idle: 0, walk: 1, run: 0 });
+  assert.deepEqual(clipWeights(A13.blendEnd, A13), { idle: 0, walk: 0, run: 1 });
+  assert.ok(A13.blendEnd - A13.blendStart >= HERO_BLEND_WIDTH - 1e-9);
+  for (let s = 0; s < 9; s += 0.07) {
+    const w = clipWeights(s, A13);
+    assert.ok(Math.abs(w.idle + w.walk + w.run - 1) < 1e-9, `sum at ${s}`);
+  }
+  assert.ok(Object.isFrozen(A13));
+});
+
+test("heroGait: no foot slide. Wherever walk or run carries weight above the playback floor, rate x clip speed = ground speed", () => {
+  for (let s = 0; s <= RUN_SPEED + 1; s += 0.05) {
+    const w = clipWeights(s, A13);
+    const r = clipRates(s, A13);
+    if (w.walk > 0 && s >= MIN_PLAYBACK_RATE * A13.walkClipSpeed) assert.ok(Math.abs(r.walk * A13.walkClipSpeed - s) < 1e-9, `walk at ${s}`);
+    if (w.run > 0 && s >= MIN_PLAYBACK_RATE * A13.runClipSpeed) assert.ok(Math.abs(r.run * A13.runClipSpeed - s) < 1e-9, `run at ${s}`);
+  }
+  // CT1 walking and running both play the jog at the rate its stride needs.
+  assert.ok(Math.abs(clipRates(WALK_SPEED, A13).run - WALK_SPEED / 1.9902) < 1e-9);
+  assert.ok(Math.abs(clipRates(RUN_SPEED, A13).run - RUN_SPEED / 1.9902) < 1e-9);
+});
+
+test("heroGait: a hero whose run is much faster than its walk blends like K1 (walk clamp, then run)", () => {
+  const g = heroGait(1.4, 3.6);
+  assert.equal(g.blendStart, WALK_TOP_SPEED);
+  assert.equal(g.blendEnd, RUN_CLIP_SPEED);
+  assert.deepEqual(clipWeights(2.5, g), clipWeights(2.5));
+});
+
+test("heroGait rejects speeds that are not positive and finite", () => {
+  for (const [w, r] of [[0, 2], [2, 0], [Number.NaN, 2], [2, Infinity], [-1, 2]]) assert.throws(() => heroGait(w, r), /gait/);
 });

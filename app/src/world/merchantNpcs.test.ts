@@ -109,3 +109,13 @@ test("debug view lists every NPC with its label and whether it is placed, and no
   ]);
   assert.doesNotMatch(JSON.stringify(view), /usr_|mer_/);
 });
+
+test("AV2: each named merchant wears a hero body, chosen deterministically from the property id; K1 without heroes", () => {
+  const HEROES = ["a13_merchant", "a15_traveler"] as const;
+  const a = merchantNpcs([DANGG, TEST], PRESETS, HEROES);
+  const b = merchantNpcs([TEST, DANGG], PRESETS, HEROES);
+  for (const n of a) assert.ok(HEROES.includes(n.body as (typeof HEROES)[number]), n.body);
+  assert.equal(a[0].body, b[1].body);
+  assert.deepEqual(a.map((n) => n.preset), merchantNpcs([DANGG, TEST], PRESETS).map((n) => n.preset), "the preset spread is unchanged");
+  assert.equal(merchantNpcs([DANGG], PRESETS).at(0)?.body, "k1", "no hero list: the K1 body");
+});

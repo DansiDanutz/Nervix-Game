@@ -24,6 +24,8 @@ export interface MerchantNpc {
   readonly accent: string;
   /** Avatar preset id (shared/contracts/avatar-presets.json). */
   readonly preset: string;
+  /** Body id (shared/contracts/avatar-bodies.json): an AV2 hero near the camera, "k1" without heroes. */
+  readonly body: string;
 }
 
 /** A house root pose (B4 placeHouse) plus its variant-local K2 station anchor. */
@@ -64,7 +66,14 @@ function hash(text: string): number {
 const presetFor = (propertyId: string, presets: readonly string[]) =>
   presets.length ? presets[hash(propertyId) % presets.length] : FALLBACK_PRESET;
 
-function toNpc(house: WorldHouse, presets: readonly string[]): MerchantNpc {
+/** The K1 body: the stylised kit body every figure can fall back to. */
+const K1_BODY = "k1";
+
+/** A hero body spread over the property ids on its own hash, so it does not follow the preset. */
+const bodyFor = (propertyId: string, heroes: readonly string[]) =>
+  heroes.length ? heroes[hash(`${propertyId}#body`) % heroes.length] : K1_BODY;
+
+function toNpc(house: WorldHouse, presets: readonly string[], heroes: readonly string[]): MerchantNpc {
   return Object.freeze({
     propertyId: house.propertyId,
     plotId: house.plotId,
@@ -73,14 +82,15 @@ function toNpc(house: WorldHouse, presets: readonly string[]): MerchantNpc {
     affiliation: VERIFIED_AFFILIATION,
     accent: house.accent,
     preset: presetFor(house.propertyId, presets),
+    body: bodyFor(house.propertyId, heroes),
   });
 }
 
 /** One NPC per verified directory house, in directory order; the first entry wins on a duplicate property. */
-export function merchantNpcs(houses: readonly WorldHouse[], presets: readonly string[]): readonly MerchantNpc[] {
+export function merchantNpcs(houses: readonly WorldHouse[], presets: readonly string[], heroes: readonly string[] = []): readonly MerchantNpc[] {
   const verified = houses.filter((h) => (h as { verified: unknown }).verified === true);
   const unique = verified.filter((h, i) => verified.findIndex((o) => o.propertyId === h.propertyId) === i);
-  return Object.freeze(unique.map((h) => toNpc(h, presets)));
+  return Object.freeze(unique.map((h) => toNpc(h, presets, heroes)));
 }
 
 /** The two label lines: the API name, then the role. */
