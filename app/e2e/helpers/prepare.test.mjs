@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { databaseUrl, recreateCommands, SOCKET_HOST } from "./database.mjs";
 import { migrationFiles, migrationCommands } from "./schema.mjs";
-import { fixtureCommand } from "./fixtures.mjs";
+import { fixtureCommand, passportFixtureCommand } from "./fixtures.mjs";
 import { preparePlan } from "./prepare.mjs";
 
 test("databaseUrl points at the throwaway database over the local socket", () => {
@@ -46,11 +46,19 @@ test("fixtureCommand runs the server slice seeder with the throwaway DATABASE_UR
   assert.deepEqual(env, { PATH: "/bin", DATABASE_URL: "postgres:///a_e2e?host=%2Ftmp" });
 });
 
+test("passportFixtureCommand runs the E2E-only passport seeder after the slice fixtures", () => {
+  const [cmd, args, env] = passportFixtureCommand("a_e2e", "/srv", { PATH: "/bin" });
+  assert.equal(cmd, process.execPath);
+  assert.deepEqual(args, ["/srv/seed/passport-e2e-fixtures.mjs"]);
+  assert.deepEqual(env, { PATH: "/bin", DATABASE_URL: "postgres:///a_e2e?host=%2Ftmp" });
+});
+
 test("preparePlan orders database, schema, then fixtures and reads E2E_DB", () => {
   const listMigrations = () => ["/srv/db/migrations/001.sql"];
   assert.throws(() => preparePlan({ E2E_DB: "prod" }, "/srv", listMigrations), /E2E_DB/);
   const plan = preparePlan({ E2E_DB: "nervix_world_e2e_f1" }, "/srv", listMigrations);
-  assert.deepEqual(plan.map((s) => s.domain), ["database", "database", "schema", "fixtures"]);
+  assert.deepEqual(plan.map((s) => s.domain), ["database", "database", "schema", "fixtures", "fixtures"]);
+  assert.deepEqual(plan.slice(-2).map((s) => s.command[1][0]), ["/srv/seed/slice-fixtures.mjs", "/srv/seed/passport-e2e-fixtures.mjs"]);
   assert.equal(plan.at(-1).command[2].DATABASE_URL, "postgres:///nervix_world_e2e_f1?host=%2Ftmp");
   assert.equal(Object.isFrozen(plan), true);
 });

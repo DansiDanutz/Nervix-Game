@@ -6,6 +6,8 @@ import { houseOfBuilder, houseOfOwner, bindBuilderMerchant, listVisibleBuilders 
 import { caller, requireStore, pickMerchant } from "./guards.mjs";
 import { newOffering, offeringPatch } from "./offering-input.mjs";
 import { readMe } from "./me.mjs";
+import { recheckOfferListing } from "../passport-checks.mjs";
+import { passportDepsOf } from "./passport-context.mjs";
 
 const BUILDER_ID_SUFFIX = 8;
 const NAME_MAX = 80;
@@ -81,12 +83,14 @@ export function createBuilderRoutes(ctx) {
     },
 
     "PATCH /builders/:id/offerings/:offeringId": async (body, params) => {
-      await requireBuilderOwner(ctx, params, params.id);
+      const { user } = await requireBuilderOwner(ctx, params, params.id);
       const { patch, error } = offeringPatch(body);
       if (error) return { error };
       // Bind to BOTH the listing and the builder: the offering must live in :id.
       const updated = await db.store.updateOffering({ offeringId: params.offeringId, builderId: params.id, patch });
       if (!updated) throw new AccessError("not your listing", "cross_owner");
+      // A passport's offer that stops qualifying fails now, not at the next re-check.
+      await recheckOfferListing(updated.id, passportDepsOf(ctx), user.id);
       return { offering: updated };
     },
   };

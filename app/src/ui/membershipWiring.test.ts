@@ -11,7 +11,7 @@ const read = (...parts: string[]) => readFileSync(join(SRC, ...parts), "utf8");
 test("the Membership panel is registered in the side menu and never opens by itself", () => {
   const side = read("features", "sidePanels.tsx");
   assert.match(side, /import \{ membershipPanel \} from "\.\/membershipPanel"/);
-  assert.match(side, /controlSettingsPanel, membershipPanel\]/);
+  assert.match(side, /controlSettingsPanel, membershipPanel[,\]]/);
   const feature = read("features", "membershipPanel.tsx");
   // Rendered only while the player has opened it (PanelHost starts with every panel closed).
   assert.match(feature, /isOpen\(MEMBERSHIP_PANEL_ID\) && <MembershipPanel/);
