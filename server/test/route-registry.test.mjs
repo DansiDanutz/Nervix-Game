@@ -21,7 +21,7 @@ test("every key belongs to exactly one route module", () => {
       owners.set(key, name);
     }
   }
-  assert.equal(owners.size, 91);
+  assert.equal(owners.size, 92);
 });
 
 test("the registry names the planned route modules", () => {
