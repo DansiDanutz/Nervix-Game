@@ -34,7 +34,7 @@ const PLOT = "slot-13";
 const PRESET = "burgundy";
 const ORIGIN = `https://walker-lamps-${RUN}.example.com`;
 const NERVIXPAY = `demo_walker_${RUN}`;
-const LISTING = Object.freeze({ name: "Brass Desk Lamp", description: "A hand-made brass desk lamp", price: "24.00" });
+const LISTING = Object.freeze({ name: `Brass Desk Lamp ${RUN}`, description: "A hand-made brass desk lamp", price: "24.00" });
 /**
  * slot-13's door is at (-10.594, 10.4), facing the square (-z). From the spawn the route keeps to
  * the clear lane between the fountain's benches and the planters (z 4.9), stands 5 m out for the
@@ -149,7 +149,26 @@ async function openWizard(page: Page): Promise<Locator> {
   return panel;
 }
 
-/** The fixture admin, signed in through the menu's email sign-in (devCode in test runs), as in passport.spec.ts. */
+/**
+ * What another signed-in user is served about the draft listing: whether it is in GET /builders
+ * (the catalogue list) or in GET /world/houses (the street). Read in that user's own page.
+ */
+const draftSeenBy = (page: Page) =>
+  page.evaluate(async (name) => {
+    // A refusal would hide the draft trivially: both reads must succeed for the check to mean anything.
+    const read = async (path: string) => {
+      const res = await fetch(path);
+      if (!res.ok) throw new Error(`${path}: ${res.status}`);
+      return JSON.stringify(await res.json());
+    };
+    return { builders: (await read("/api/builders")).includes(name), street: (await read("/api/world/houses")).includes(name) };
+  }, LISTING.name);
+
+/**
+ * The fixture admin, signed in through the menu's email sign-in (devCode in test runs), as in
+ * passport.spec.ts. The admin is not the owner: the draft listing stays hidden from them before
+ * and after the approval, until the shop opens (B1).
+ */
 async function approveAsAdmin(browser: Browser, merchantId: string) {
   // A small window: the admin's world renders beside the owner's on one machine.
   const page = await (await browser.newContext({ viewport: { width: 960, height: 600 } })).newPage();
@@ -167,6 +186,7 @@ async function approveAsAdmin(browser: Browser, merchantId: string) {
     await account.getByLabel("6-digit code").fill(code);
     await account.getByRole("button", { name: "Verify" }).click();
     await expect(account).toHaveCount(0);
+    expect(await draftSeenBy(page), "a draft listing is hidden from other users before approval").toEqual({ builders: false, street: false });
     await menuButton(page, "Passport queue");
     const queue = page.getByRole("dialog", { name: "Passport queue" });
     await expect(queue).toHaveAttribute("data-state", "ready", { timeout: 30_000 });
@@ -174,6 +194,7 @@ async function approveAsAdmin(browser: Browser, merchantId: string) {
     await expect(row).toContainText(BUSINESS);
     await row.getByRole("button", { name: `Approve ${merchantId}` }).click();
     await expect(queue.getByTestId("passport-queue-notice")).toHaveText(`${merchantId}: approved.`);
+    expect(await draftSeenBy(page), "approval alone publishes no listing: the shop is not open").toEqual({ builders: false, street: false });
   } finally {
     await page.context().close();
   }
@@ -251,7 +272,7 @@ test("a brand-new user goes from sign-up to an open shop without a reload or a d
   await shot("03-passport-ready");
   await panel.getByRole("button", { name: "Close" }).click();
 
-  // The draft stays hidden from everyone else until the shop opens (the server's rule).
+  // The draft stays hidden from everyone else until the shop opens (asserted in the admin's page).
   const merchantId = await page.evaluate(async () => ((await (await fetch("/api/me/passport")).json()) as { merchantId: string }).merchantId);
   expect(merchantId).toMatch(/^[A-Za-z0-9_:-]+$/);
 
@@ -273,6 +294,8 @@ test("a brand-new user goes from sign-up to an open shop without a reload or a d
   await faceYaw(page, Math.atan2(ox, oz));
   expect((await drawnSites(page)).map((s) => s.plotId)).not.toContain(PLOT);
   let wizard = await openWizard(page);
+  // B2: neither the membership nor the approval put the house on a plot; the hold below does.
+  await expect(wizard.getByTestId("deed-step-plot")).not.toHaveAttribute("data-state", "done");
   await wizard.getByLabel("Free plots").selectOption(PLOT);
   await wizard.getByRole("button", { name: "Hold this plot" }).click();
   await expect(wizard.getByTestId("deed-step-plot")).toHaveAttribute("data-state", "done", { timeout: 20_000 });
