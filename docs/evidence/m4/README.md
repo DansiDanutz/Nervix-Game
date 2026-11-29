@@ -49,3 +49,8 @@ for that member only, so release + hold cannot renew the window; any other membe
 - App: `net/api/deed.test.ts`, `net/api/world.test.ts`, `world/constructionSites.test.ts`, `features/deedWizard/deedModel.test.ts`,
   `features/discovery/deepLink.test.ts`.
 - E2E: `e2e/deed-flow.spec.ts` (this evidence); `e2e/world-houses.spec.ts` now expects `slug` and `stage` on directory entries.
+
+## Last full GPU E2E (after the review fixes)
+
+`run-e2e.sh` on `feat/m4-deed`: **85 passed, 3 skipped, 0 failed** (7.4 min), including `deed-flow.spec.ts`, which now also asserts
+the mounted scaffold (visible, its parts, the painted "Coming soon" sign). Server: 985 passed, 0 failed. App: 827 passed, `tsc --noEmit` clean.
