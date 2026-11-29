@@ -1,5 +1,5 @@
 /*
- * Open-source badge. Desktop: bottom-right corner, lifted above the door pad's Enter button when it shows.
+ * Open-source badge. Desktop: bottom-right corner, lifted above the whole door pad (turn buttons, Run, Enter) when it shows.
  * Phones (<= 900px, the same breakpoint as the side column and the name chip) and touch screens: two icon-only chips in the top
  * right, under the Seals pill (top 56px) and above the name chip (top 120px), clear of the touch pad, Menu and Run.
  * It sets no stacking order, so the menu's panels (later in the DOM) draw over it.
@@ -18,8 +18,10 @@
   bottom: max(12px, env(safe-area-inset-bottom));
 }
 
+/* At a door the fine-pointer pad shows both right-hand rows (turn buttons over Run/Enter):
+   48px + 6px + 48px above its 16px inset, so the badge sits 8px above that. */
 .repo-badge--corner.is-lifted {
-  bottom: calc(max(16px, env(safe-area-inset-bottom)) + 62px);
+  bottom: calc(max(16px, env(safe-area-inset-bottom)) + 110px);
 }
 
 .repo-badge__link,

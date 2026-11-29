@@ -1,7 +1,7 @@
 import { test, expect, devices, type BrowserContext, type Page } from "@playwright/test";
 import { walkOffSpawn, signUpThroughGate } from "./helpers/newVisitor";
 import { holdPad } from "./helpers/touchWalk";
-import { player } from "./helpers/walk";
+import { layout, player, signInAs, walkToTestBuilderDoor } from "./helpers/walk";
 
 /**
  * The open-source badge: visible on the landing card and in the world on desktop and both phone
@@ -30,13 +30,19 @@ const clearance = (page: Page) =>
       .filter((e) => !e.closest('[data-testid="repo-badge"]'))
       .filter((e) => boxes.some((b) => overlaps(b, e.getBoundingClientRect())))
       .map((e) => e.getAttribute("data-testid") ?? e.getAttribute("aria-label") ?? e.className);
+    // How many visible controls were measured: guards against a selector list that matches nothing.
+    const measured = [...document.querySelectorAll<HTMLElement>(others)].filter((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; }).length;
     const onTop = links.every((l) => {
       const r = l.getBoundingClientRect();
       return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)?.closest("a") === l;
     });
     const inView = boxes.every((b) => b.x >= 0 && b.y >= 0 && b.right <= window.innerWidth && b.bottom <= window.innerHeight);
-    return { count: links.length, onTop, inView, covered };
+    return { count: links.length, onTop, inView, covered, measured };
   }, OTHERS);
+
+/** Both links drawn on top, inside the viewport, overlapping nothing, with at least a few other controls actually measured. */
+const CLEAR = { count: 2, onTop: true, inView: true, covered: [], measured: expect.any(Number) };
+const expectMeasured = async (page: Page, atLeast: number) => expect((await clearance(page)).measured).toBeGreaterThanOrEqual(atLeast);
 
 async function expectLinks(page: Page) {
   for (const id of ["repo-badge-open", "repo-badge-star"]) {
@@ -72,7 +78,8 @@ test.describe("on a desktop", () => {
     await expect(badge).toBeVisible();
     await expect(page.getByTestId("repo-badge-count")).toHaveText("1.2k");
     await expectLinks(page);
-    await expect.poll(() => clearance(page)).toEqual({ count: 2, onTop: true, inView: true, covered: [] });
+    await expect.poll(() => clearance(page)).toMatchObject(CLEAR);
+    await expectMeasured(page, 4);
     await page.screenshot({ path: `${EVIDENCE}/02-world-desktop.png` });
 
     // Keyboard focus reaches the badge and shows a focus ring.
@@ -83,6 +90,19 @@ test.describe("on a desktop", () => {
     expect(popup.url()).toBe(`${REPO}`);
     expect(await popup.evaluate(() => window.opener)).toBeNull();
     await popup.close();
+  });
+
+  test("at a door the lifted badge stays clear of the door pad (Enter, Run and the turn buttons)", async ({ page }) => {
+    test.setTimeout(150_000);
+    await mockMeta(page, { url: REPO, stars: 7, license: "AGPL-3.0" });
+    await signInAs(page, "sess_fixture_visitor");
+    await page.mouse.move(640, 360);
+    await walkToTestBuilderDoor(page, await layout(page));
+    await expect(page.getByTestId("touch-controls").getByRole("button", { name: "Enter" })).toBeVisible();
+    await expect(page.getByTestId("repo-badge")).toHaveClass(/is-lifted/);
+    await expect.poll(() => clearance(page)).toMatchObject(CLEAR);
+    await expectMeasured(page, 6);
+    await page.screenshot({ path: `${EVIDENCE}/05-world-desktop-door.png` });
   });
 
   test("without a count the badge still shows Star, and a failing route does not break it", async ({ page }) => {
@@ -127,7 +147,8 @@ test.describe("on a phone", () => {
       // Compact: the words are hidden, the links keep their accessible names.
       await expect(page.getByTestId("repo-badge-open").locator(".repo-badge__text")).toBeHidden();
       await expectLinks(page);
-      await expect.poll(() => clearance(page), { message: `${width}x${height}` }).toEqual({ count: 2, onTop: true, inView: true, covered: [] });
+      await expect.poll(() => clearance(page), { message: `${width}x${height}` }).toMatchObject(CLEAR);
+      await expectMeasured(page, 8);
       await page.screenshot({ path: `${EVIDENCE}/0${name === "portrait" ? 3 : 4}-world-phone-${name}.png` });
     }
   });
