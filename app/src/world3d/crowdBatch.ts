@@ -9,6 +9,7 @@ import { CROWD_LIMITS, type CrowdEntry } from "../world/remoteCrowd";
 import { crowdPoseIndex } from "../world/locomotion";
 import { variantOf, type K1CrowdFigure } from "./RemoteCrowdK1";
 import { noRaycast, presetSlotColour, type PresetColours } from "./RemoteCrowdParts";
+import { addHiddenInstances } from "./batchInstances";
 
 export interface SlotBatch {
   readonly slot: string;
@@ -36,7 +37,7 @@ export function createSlotBatches(figure: K1CrowdFigure, capacity: number = CROW
       mesh.raycast = noRaycast;
       const ids = slot.geometries.map((g) => (g ? mesh.addGeometry(g) : -1));
       const first = ids.find((id) => id >= 0) ?? 0;
-      for (let i = 0; i < capacity; i++) mesh.setVisibleAt(mesh.addInstance(first), false);
+      addHiddenInstances(mesh, first, capacity);
       return Object.freeze({ slot: slot.slot, mesh, ids: Object.freeze(ids) });
     }),
   );
