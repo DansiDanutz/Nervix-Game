@@ -8,17 +8,25 @@
  *
  * The outer group turns smoothly toward the direction of travel, so the parent must not set
  * rotation.y itself. Until the kit loads, or if it fails, `fallback` is drawn inside the same
- * turning group. Not mounted yet: the lead applies the hookup in the scene wave.
+ * turning group.
+ *
+ * AV2: `body` may name a hero (kits/av2: the A13 merchant or A15 traveler). The hero GLB plays the
+ * same locomotion with its own gait profile (heroGait: playback follows its authored stride), and
+ * idle_happy as the talk clip. While the hero GLB loads, if it fails, or (with `heroLod`) beyond the
+ * kit's LOD distance from the camera, the figure is drawn as K1 in the hero's stand-in preset.
  */
-import { Component, Suspense, useEffect, useMemo, useRef, type ReactNode } from "react";
+import { Component, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useFrame } from "@react-three/fiber";
 import { useGLTF } from "@react-three/drei";
 import * as THREE from "three";
 import { resolvePreset, type K1Kit } from "../world/locomotionKit";
 import {
-  advanceGaitPhase, createLocomotion, gaitCycleRate, stepLocomotion, type Locomotion, type LocomotionSample,
+  K1_GAIT, advanceGaitPhase, clipRates, clipWeights, createLocomotion, gaitCycleRate, heroGait, stepLocomotion,
+  type GaitProfile, type Locomotion, type LocomotionSample,
 } from "../world/locomotion";
+import { heroById, heroClipSpeeds, heroInRange, type Hero, type HeroKit } from "../world/heroKit";
 import { K1_KIT_DIR, dressK1, useK1Kit } from "./k1Dress";
+import { AV2_KIT_DIR, dressHero, heroClips, useHeroKit } from "./heroDress";
 import { actionWeights, bindClipActions, type BoundActions } from "./avatarMixer";
 import { avatarDebugView, avatarLook, dominantClip, type AvatarDebugView } from "../world/avatarLook";
 import { easeTalk, nextTalking, withTalk } from "../world/npcTalk";
@@ -46,43 +54,45 @@ interface NumberRef {
   current: number;
 }
 
-interface DressedProps {
-  kit: K1Kit;
-  preset: string;
+interface MixerProps {
   loco: LocoRef;
   bound: BoundRef;
   /** 0..1 share of idle handed to the talk clip (world/npcTalk.ts). */
   talk: NumberRef;
+  /** The body this figure draws once mounted ("k1" or a hero id), for the debug readout. */
+  drawn: { current: string | null };
 }
 
-function Dressed({ kit, preset, loco, bound, talk }: DressedProps) {
-  const { scene, animations } = useGLTF(`${K1_KIT_DIR}/${kit.glb}`);
-  const presetId = resolvePreset(kit, preset);
-  const dressed = useMemo(() => dressK1(scene, kit, presetId), [scene, kit, presetId]);
-  const mixer = useMemo(() => new THREE.AnimationMixer(dressed.root), [dressed]);
+/**
+ * One AnimationMixer on `root` driven by the locomotion machine: weights and playback rates come
+ * from the body's gait profile at the smoothed ground speed, walk and run share one gait phase.
+ */
+function useGaitMixer(root: THREE.Object3D, animations: readonly THREE.AnimationClip[], gait: GaitProfile, body: string, { loco, bound, talk, drawn }: MixerProps) {
+  const mixer = useMemo(() => new THREE.AnimationMixer(root), [root]);
   // Actions live only between an effect mount and its cleanup (see avatarMixer.ts): a StrictMode
   // remount after uncacheRoot() gets fresh ones instead of replaying stale bindings. `bound` is
   // owned by SkinnedAvatar, so its DEV hook can tell a mounted skinned figure from the fallback.
   useEffect(() => {
-    const next = bindClipActions(mixer, dressed.root, animations, CLIPS);
+    const next = bindClipActions(mixer, root, animations, CLIPS);
     bound.current = next;
+    drawn.current = body;
     return () => {
       if (bound.current === next) bound.current = null;
       next.release();
     };
-  }, [animations, mixer, dressed]);
-  useEffect(() => () => dressed.dispose(), [dressed]);
+  }, [animations, mixer, root, body]);
 
   const durations = useMemo(() => {
-    const length = (name: string) => THREE.AnimationClip.findByName(animations, name)?.duration ?? 0;
+    const length = (name: string) => THREE.AnimationClip.findByName(animations as THREE.AnimationClip[], name)?.duration ?? 0;
     return Object.freeze({ walk: length("walk"), run: length("run") });
   }, [animations]);
   const phase = useRef(0);
 
   useFrame((_, delta) => {
     const dt = Math.min(delta, MAX_MIXER_STEP_S);
-    const { rates } = loco.current;
-    const weights = withTalk(loco.current.weights, talk.current);
+    const { speed } = loco.current;
+    const rates = clipRates(speed, gait);
+    const weights = withTalk(clipWeights(speed, gait), talk.current);
     phase.current = advanceGaitPhase(phase.current, dt, gaitCycleRate(weights, rates, durations));
     for (const { name, action } of bound.current?.actions ?? []) {
       action.setEffectiveWeight(weights[name]);
@@ -97,8 +107,36 @@ function Dressed({ kit, preset, loco, bound, talk }: DressedProps) {
     }
     mixer.update(dt);
   });
+}
 
+interface DressedProps extends MixerProps {
+  kit: K1Kit;
+  preset: string;
+}
+
+function Dressed({ kit, preset, ...mixer }: DressedProps) {
+  const { scene, animations } = useGLTF(`${K1_KIT_DIR}/${kit.glb}`);
+  const presetId = resolvePreset(kit, preset);
+  const dressed = useMemo(() => dressK1(scene, kit, presetId), [scene, kit, presetId]);
+  useEffect(() => () => dressed.dispose(), [dressed]);
+  useGaitMixer(dressed.root, animations, K1_GAIT, "k1", mixer);
   return <primitive object={dressed.root} name={`skinned_avatar_${presetId}`} />;
+}
+
+interface HeroDressedProps extends MixerProps {
+  hero: Hero;
+}
+
+function HeroDressed({ hero, ...mixer }: HeroDressedProps) {
+  const { scene, animations } = useGLTF(`${AV2_KIT_DIR}/${hero.glb}`);
+  const dressed = useMemo(() => dressHero(scene), [scene]);
+  const clips = useMemo(() => heroClips(animations), [animations]);
+  const gait = useMemo(() => {
+    const { walk, run } = heroClipSpeeds(hero);
+    return heroGait(walk, run);
+  }, [hero]);
+  useGaitMixer(dressed.root, clips, gait, hero.id, mixer);
+  return <primitive object={dressed.root} name={`hero_avatar_${hero.id}`} />;
 }
 
 /** A broken kit GLB falls back to `fallback`, never an empty player. */
@@ -145,6 +183,10 @@ function leadingClip(bound: BoundActions<ClipName> | null): string | null {
 export interface SkinnedAvatarProps {
   /** Avatar preset id (shared/contracts/avatar-presets.json). */
   readonly preset: string;
+  /** Body id (shared/contracts/avatar-bodies.json): "k1" (default) or an AV2 hero. */
+  readonly body?: string;
+  /** Draw the hero only within the kit's LOD distance of the camera (NPCs); K1 beyond it. */
+  readonly heroLod?: boolean;
   readonly source: LocomotionSource;
   /** Initial rotation.y before the first movement (0 faces +z). */
   readonly initialHeading?: number;
@@ -155,17 +197,44 @@ export interface SkinnedAvatarProps {
   readonly fallback?: ReactNode;
 }
 
-export function SkinnedAvatar({ preset, source, initialHeading = 0, debug = false, listener, fallback = null }: SkinnedAvatarProps) {
+/** The hero this figure should draw now, or null for K1 (no hero body, kit not ready, out of range). */
+function useHeroChoice(heroKit: HeroKit | null, body: string, heroLod: boolean, facing: { current: THREE.Group | null }): Hero | null {
+  const hero = heroKit ? heroById(heroKit, body) : null;
+  const [near, setNear] = useState(!heroLod);
+  const nearRef = useRef(near);
+  const here = useMemo(() => new THREE.Vector3(), []);
+  useFrame(({ camera }) => {
+    if (!heroLod || !hero || !heroKit || !facing.current) return;
+    facing.current.getWorldPosition(here);
+    const next = heroInRange(nearRef.current, camera.position.distanceTo(here), heroKit.lodDistanceM);
+    if (next === nearRef.current) return;
+    nearRef.current = next;
+    setNear(next);
+  });
+  return hero && (near || !heroLod) ? hero : null;
+}
+
+export function SkinnedAvatar({
+  preset, body = "k1", heroLod = false, source, initialHeading = 0, debug = false, listener, fallback = null,
+}: SkinnedAvatarProps) {
   const { kit, status } = useK1Kit();
+  const wantsHero = body !== "k1";
+  const { kit: heroKit } = useHeroKit(wantsHero);
   const loco = useRef<Locomotion>(createLocomotion(initialHeading));
   const facing = useRef<THREE.Group | null>(null);
   const lastDebug = useRef(0);
   const bound = useRef<BoundActions<ClipName> | null>(null);
+  const drawn = useRef<string | null>(null);
   const failed = useRef(false);
+  const heroFailed = useRef(false);
   const talking = useRef(false);
   const talk = useRef(0);
   const here = useMemo(() => new THREE.Vector3(), []);
-  const presetId = kit ? resolvePreset(kit, preset) : preset;
+  const hero = useHeroChoice(heroKit, body, heroLod, facing);
+  // The K1 stand-in: the hero's own look-alike preset while it loads, fails or is far away.
+  const standIn = heroKit && wantsHero ? heroById(heroKit, body)?.k1Preset ?? preset : preset;
+  const presetId = kit ? resolvePreset(kit, standIn) : standIn;
+  const mixer = { loco, bound, talk, drawn };
 
   useFrame((_, delta) => {
     loco.current = stepLocomotion(loco.current, source.current);
@@ -181,22 +250,33 @@ export function SkinnedAvatar({ preset, source, initialHeading = 0, debug = fals
     if (now - lastDebug.current <= DEBUG_EVERY_MS) return;
     lastDebug.current = now;
     const look = avatarLook({ kit: status, boundaryFailed: failed.current, mounted: bound.current !== null });
-    const view = avatarDebugView(look, presetId, look === "skinned" ? leadingClip(bound.current) : null);
+    const skinned = look === "skinned";
+    const view = avatarDebugView(look, presetId, skinned ? leadingClip(bound.current) : null, skinned ? drawn.current ?? "k1" : "k1");
     // Scene-graph readout for every skinned figure (E2E reads it through the DEV scene hook).
     if (group) group.userData.avatar = view;
     if (debug) publishDebug(loco.current, view);
   });
 
+  const k1Figure = kit ? (
+    <KitBoundary fallback={fallback} onFail={() => (failed.current = true)}>
+      <Suspense fallback={fallback}>
+        <Dressed kit={kit} preset={standIn} {...mixer} />
+      </Suspense>
+    </KitBoundary>
+  ) : (
+    fallback
+  );
+
   return (
     <group ref={facing} name="skinned_avatar">
-      {kit ? (
-        <KitBoundary fallback={fallback} onFail={() => (failed.current = true)}>
-          <Suspense fallback={fallback}>
-            <Dressed kit={kit} preset={preset} loco={loco} bound={bound} talk={talk} />
+      {hero && !heroFailed.current ? (
+        <KitBoundary key={hero.id} fallback={k1Figure} onFail={() => (heroFailed.current = true)}>
+          <Suspense fallback={k1Figure}>
+            <HeroDressed hero={hero} {...mixer} />
           </Suspense>
         </KitBoundary>
       ) : (
-        fallback
+        k1Figure
       )}
     </group>
   );

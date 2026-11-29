@@ -7,7 +7,7 @@
 import { useEffect, useState } from "react";
 import * as THREE from "three";
 import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
-import { createK1KitLoader } from "../world/k1KitCache";
+import { createK1KitLoader, type K1KitLoader } from "../world/k1KitCache";
 import { parseK1Kit, presetDressing, type K1Kit } from "../world/locomotionKit";
 import type { KitStatus } from "../world/avatarLook";
 import { mergeByMaterial, shareSkeleton } from "./skinnedMerge";
@@ -17,34 +17,51 @@ export const K1_KIT_DIR = "/kits/k1";
 /** Module-level: nine avatars mean one manifest fetch and one parse. */
 export const loadK1Kit = createK1KitLoader(K1_KIT_DIR, (url) => fetch(url), parseK1Kit);
 
-export interface K1KitState {
+export interface KitState<Kit> {
   /** The parsed kit once loaded, else null. */
-  readonly kit: K1Kit | null;
+  readonly kit: Kit | null;
   readonly status: KitStatus;
 }
 
-const LOADING: K1KitState = Object.freeze({ kit: null, status: "loading" });
+export type K1KitState = KitState<K1Kit>;
 
-/** The K1 kit and its load status ("failed", with a warning, when it is unavailable). */
-export function useK1Kit(): K1KitState {
-  const [state, setState] = useState<K1KitState>(() => {
-    const kit = loadK1Kit.peek();
+const LOADING = Object.freeze({ kit: null, status: "loading" as const });
+const IDLE = Object.freeze({ kit: null, status: "loading" as const });
+
+/**
+ * A shared kit manifest load and its status ("failed", with a warning, when it is unavailable).
+ * `enabled: false` starts nothing (a K1-only figure never fetches the hero manifest).
+ */
+export function useKitState<Kit>(loader: K1KitLoader<Kit>, label: string, enabled = true): KitState<Kit> {
+  const [state, setState] = useState<KitState<Kit>>(() => {
+    const kit = loader.peek();
     return kit ? Object.freeze({ kit, status: "ready" }) : LOADING;
   });
   useEffect(() => {
-    if (loadK1Kit.peek()) return undefined; // started dressed from the cache
+    if (!enabled) return undefined;
+    const cached = loader.peek();
+    if (cached) {
+      // Started dressed from the cache, or enabled after another figure loaded the kit.
+      setState((s) => (s.kit ? s : Object.freeze({ kit: cached, status: "ready" })));
+      return undefined;
+    }
     let live = true;
-    loadK1Kit()
+    loader()
       .then((kit) => live && setState(Object.freeze({ kit, status: "ready" })))
       .catch((e: unknown) => {
-        console.warn(`[avatar] K1 kit unavailable: ${e instanceof Error ? e.message : String(e)}`);
+        console.warn(`[avatar] ${label} kit unavailable: ${e instanceof Error ? e.message : String(e)}`);
         if (live) setState(Object.freeze({ kit: null, status: "failed" }));
       });
     return () => {
       live = false;
     };
-  }, []);
-  return state;
+  }, [enabled, loader, label]);
+  return enabled || state.kit ? state : IDLE;
+}
+
+/** The K1 kit and its load status. */
+export function useK1Kit(): K1KitState {
+  return useKitState(loadK1Kit, "K1");
 }
 
 export interface DressedK1 {

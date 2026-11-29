@@ -52,3 +52,17 @@
 .avatar-picker__label {
   line-height: 1.15;
 }
+
+/* AV2 body choice: label over a one-line hint. */
+.avatar-picker__heading {
+  margin: 0.4rem 0 0;
+  font-size: 0.72rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.avatar-picker__hint {
+  display: block;
+  font-size: 0.68rem;
+  opacity: 0.7;
+}
