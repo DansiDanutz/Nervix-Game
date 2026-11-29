@@ -10,6 +10,7 @@ import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js
 import { createK1KitLoader } from "../world/k1KitCache";
 import { parseK1Kit, presetDressing, type K1Kit } from "../world/locomotionKit";
 import type { KitStatus } from "../world/avatarLook";
+import { mergeByMaterial, shareSkeleton } from "./skinnedMerge";
 
 export const K1_KIT_DIR = "/kits/k1";
 
@@ -48,8 +49,12 @@ export function useK1Kit(): K1KitState {
 
 export interface DressedK1 {
   readonly root: THREE.Object3D;
-  /** Materials created for this copy; the caller disposes them on unmount. */
+  /** Materials created for this copy (disposed by dispose()). */
   readonly created: readonly THREE.Material[];
+  /** Merged geometries created for this copy (disposed by dispose()). */
+  readonly geometries: readonly THREE.BufferGeometry[];
+  /** Frees what this copy created; the kit's own geometry and materials stay. Call on unmount. */
+  dispose(): void;
 }
 
 function recolourer(colours: ReadonlyMap<string, string>) {
@@ -68,7 +73,11 @@ function recolourer(colours: ReadonlyMap<string, string>) {
   return { recolour, created: () => [...recoloured.values()] };
 }
 
-/** A skinned copy of the kit scene dressed as `presetId`. The source scene is never modified. */
+/**
+ * A skinned copy of the kit scene dressed as `presetId`: one skeleton for the whole copy and one
+ * skinned mesh per material (skinnedMerge.ts), so a figure costs at most 8 draw calls and one bone
+ * palette. The source scene is never modified.
+ */
 export function dressK1(scene: THREE.Object3D, kit: K1Kit, presetId: string): DressedK1 {
   const root = cloneSkinned(scene);
   const { partNodes, shown, colours } = presetDressing(kit, presetId);
@@ -82,5 +91,12 @@ export function dressK1(scene: THREE.Object3D, kit: K1Kit, presetId: string): Dr
     mesh.frustumCulled = false; // skinned bounds follow the bind pose, not the animation
     mesh.material = Array.isArray(mesh.material) ? mesh.material.map(recolour) : recolour(mesh.material);
   });
-  return Object.freeze({ root, created: Object.freeze(created()) });
+  shareSkeleton(root);
+  const { geometries } = mergeByMaterial(root);
+  const materials = Object.freeze(created());
+  const dispose = () => {
+    materials.forEach((m) => m.dispose());
+    geometries.forEach((g) => g.dispose());
+  };
+  return Object.freeze({ root, created: materials, geometries, dispose });
 }

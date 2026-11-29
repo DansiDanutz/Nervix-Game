@@ -71,7 +71,7 @@ function Dressed({ kit, preset, loco, bound, talk }: DressedProps) {
       next.release();
     };
   }, [animations, mixer, dressed]);
-  useEffect(() => () => dressed.created.forEach((m) => m.dispose()), [dressed]);
+  useEffect(() => () => dressed.dispose(), [dressed]);
 
   const durations = useMemo(() => {
     const length = (name: string) => THREE.AnimationClip.findByName(animations, name)?.duration ?? 0;

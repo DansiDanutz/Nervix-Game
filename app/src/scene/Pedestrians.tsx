@@ -37,7 +37,7 @@ function Walker({ plan, kit }: { plan: WalkerPlan; kit: K1Kit }) {
       mixer.uncacheRoot(dressed.root);
     };
   }, [animations, mixer, plan.clip, plan.offset, dressed]);
-  useEffect(() => () => dressed.created.forEach((m) => m.dispose()), [dressed]);
+  useEffect(() => () => dressed.dispose(), [dressed]);
 
   useFrame((_, delta) => {
     const dt = Math.min(delta, 0.1);

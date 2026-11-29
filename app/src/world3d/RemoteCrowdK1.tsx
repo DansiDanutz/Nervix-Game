@@ -31,7 +31,7 @@ export function createK1Figure(scene: THREE.Object3D, animations: readonly THREE
   } finally {
     mixer.stopAllAction();
     mixer.uncacheRoot(dressed.root);
-    dressed.created.forEach((m) => m.dispose());
+    dressed.dispose();
   }
 }
 
