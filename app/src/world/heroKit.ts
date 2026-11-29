@@ -109,3 +109,12 @@ export function heroClipSpeeds(hero: Hero): { readonly walk: number; readonly ru
   const speed = (name: string) => hero.clips.find((c) => c.name === name)?.speedMps ?? 0;
   return Object.freeze({ walk: speed("walk"), run: speed("run") });
 }
+
+/** A hero past the LOD distance turns back into K1 only this much further out (m). */
+export const HERO_LOD_HYSTERESIS_M = 2;
+
+/** Should a figure at `distanceM` from the camera draw its hero body? Invalid distances say no (K1). */
+export function heroInRange(wasHero: boolean, distanceM: number, lodDistanceM: number): boolean {
+  if (!Number.isFinite(distanceM) || distanceM < 0) return false;
+  return distanceM < lodDistanceM + (wasHero ? HERO_LOD_HYSTERESIS_M : 0);
+}

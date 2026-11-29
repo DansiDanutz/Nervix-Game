@@ -40,8 +40,10 @@ export interface AvatarDebugView {
   readonly look: AvatarLook;
   readonly preset: string;
   readonly clip: string | null;
+  /** The body drawn right now: "k1", or an AV2 hero id once its GLB has mounted. */
+  readonly body: string;
 }
 
-export function avatarDebugView(look: AvatarLook, preset: string, clip: string | null): AvatarDebugView {
-  return Object.freeze({ look, preset, clip });
+export function avatarDebugView(look: AvatarLook, preset: string, clip: string | null, body = "k1"): AvatarDebugView {
+  return Object.freeze({ look, preset, clip, body });
 }

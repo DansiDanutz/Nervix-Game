@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import type { Call } from "./http.ts";
-import { AVATAR_PRESETS, DEFAULT_PRESET, avatarEndpoints, isAvatarPresetId } from "./avatar.ts";
+import { AVATAR_BODIES, AVATAR_PRESETS, DEFAULT_BODY, DEFAULT_PRESET, avatarEndpoints, isAvatarBodyId, isAvatarPresetId } from "./avatar.ts";
 
 const load = (rel: string) => JSON.parse(readFileSync(fileURLToPath(new URL(rel, import.meta.url)), "utf8"));
 type ContractPreset = { id: string; label: string; palette: Record<string, string> };
@@ -39,4 +39,26 @@ test("avatar endpoints: GET /me/avatar and PUT /me/avatar with the preset only (
   assert.deepEqual(await a.myAvatar(), { preset: "sage", source: "saved" });
   await a.saveAvatar("linen");
   assert.deepEqual(calls, [["/me/avatar", undefined, undefined], ["/me/avatar", { preset: "linen" }, "PUT"]]);
+});
+
+test("AVATAR_BODIES mirrors shared/contracts/avatar-bodies.json (ids, labels, kits); the default is K1", () => {
+  const contract = load("../../../../shared/contracts/avatar-bodies.json") as { default: string; bodies: { id: string; label: string; kit: string }[] };
+  assert.deepEqual(AVATAR_BODIES.map((b) => [b.id, b.label, b.kit]), contract.bodies.map((b) => [b.id, b.label, b.kit]));
+  assert.equal(DEFAULT_BODY, contract.default);
+  assert.ok(Object.isFrozen(AVATAR_BODIES) && AVATAR_BODIES.every(Object.isFrozen));
+});
+
+test("isAvatarBodyId accepts contract body ids only", () => {
+  assert.equal(isAvatarBodyId("a13_merchant"), true);
+  for (const bad of ["a99", "", null, 1, undefined, "../a13_merchant.glb"]) assert.equal(isAvatarBodyId(bad), false);
+});
+
+test("saveAvatar sends the body next to the preset when one is chosen", async () => {
+  const calls: unknown[] = [];
+  const call = (async (path: string, body?: unknown, method?: string) => {
+    calls.push([path, body, method]);
+    return { preset: "teal", body: "a13_merchant", source: "saved" };
+  }) as Call;
+  await avatarEndpoints(call).saveAvatar("teal", "a13_merchant");
+  assert.deepEqual(calls, [["/me/avatar", { preset: "teal", body: "a13_merchant" }, "PUT"]]);
 });

@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { heroById, heroClipSpeeds, isHeroBody, parseHeroKit } from "./heroKit.ts";
+import { HERO_LOD_HYSTERESIS_M, heroById, heroClipSpeeds, heroInRange, isHeroBody, parseHeroKit } from "./heroKit.ts";
 
 const load = (rel: string) => JSON.parse(readFileSync(new URL(rel, import.meta.url), "utf8"));
 const manifest = load("../../public/kits/av2/manifest.json");
@@ -72,4 +72,13 @@ test("parseHeroKit rejects bad manifests at the boundary", () => {
     [{ ...manifest, heroes: [{ ...hero, clips: hero.clips.map((c: { name: string }) => (c.name === "walk" ? { ...c, speed_mps: Number.NaN } : c)) }] }, /speed_mps/],
   ];
   for (const [json, rule] of bad) assert.throws(() => parseHeroKit(json), rule, JSON.stringify(json)?.slice(0, 80));
+});
+
+test("heroInRange: hero inside the LOD distance, K1 beyond it, with hysteresis so a figure on the edge never flickers", () => {
+  const lod = kit.lodDistanceM;
+  assert.equal(heroInRange(false, lod - 0.1, lod), true);
+  assert.equal(heroInRange(false, lod + 0.1, lod), false);
+  assert.equal(heroInRange(true, lod + 0.1, lod), true, "already a hero: stays one just past the edge");
+  assert.equal(heroInRange(true, lod + HERO_LOD_HYSTERESIS_M + 0.1, lod), false);
+  for (const bad of [Number.NaN, -1, Infinity]) assert.equal(heroInRange(true, bad, lod), false, String(bad));
 });

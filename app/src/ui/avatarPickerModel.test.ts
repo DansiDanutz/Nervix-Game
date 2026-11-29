@@ -1,20 +1,20 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { INITIAL_PICKER, createPickerReducer, canSave, radioKeyTarget, radioTabIndex, type PickerState } from "./avatarPickerModel.ts";
-import { AVATAR_PRESETS } from "../net/api/avatar.ts";
+import { AVATAR_BODIES, AVATAR_PRESETS } from "../net/api/avatar.ts";
 
-const pickerReducer = createPickerReducer(AVATAR_PRESETS.map((p) => p.id));
+const pickerReducer = createPickerReducer(AVATAR_PRESETS.map((p) => p.id), AVATAR_BODIES.map((b) => b.id));
 
 const run = (events: Parameters<typeof pickerReducer>[1][], from: PickerState = INITIAL_PICKER) => events.reduce(pickerReducer, from);
 
 test("starts loading with nothing chosen", () => {
-  assert.deepEqual(INITIAL_PICKER, { status: "loading", saved: null, chosen: null, error: null });
+  assert.deepEqual(INITIAL_PICKER, { status: "loading", saved: null, chosen: null, savedBody: null, chosenBody: null, error: null });
   assert.equal(canSave(INITIAL_PICKER), false);
 });
 
 test("loaded sets both the saved and the chosen preset", () => {
   const s = run([{ type: "loaded", preset: "burgundy" }]);
-  assert.deepEqual(s, { status: "ready", saved: "burgundy", chosen: "burgundy", error: null });
+  assert.deepEqual(s, { status: "ready", saved: "burgundy", chosen: "burgundy", savedBody: "k1", chosenBody: "k1", error: null });
   assert.equal(canSave(s), false, "nothing changed yet");
 });
 
@@ -30,12 +30,12 @@ test("save then saved records the server's preset", () => {
   assert.equal(s.status, "saving");
   assert.equal(canSave(s), false, "no double submit");
   const done = pickerReducer(s, { type: "saved", preset: "linen" });
-  assert.deepEqual(done, { status: "ready", saved: "linen", chosen: "linen", error: null });
+  assert.deepEqual(done, { status: "ready", saved: "linen", chosen: "linen", savedBody: "k1", chosenBody: "k1", error: null });
 });
 
 test("a failed save keeps the choice and shows the error", () => {
   const s = run([{ type: "loaded", preset: "teal" }, { type: "choose", preset: "linen" }, { type: "save" }, { type: "failed", error: "sign in first" }]);
-  assert.deepEqual(s, { status: "ready", saved: "teal", chosen: "linen", error: "sign in first" });
+  assert.deepEqual(s, { status: "ready", saved: "teal", chosen: "linen", savedBody: "k1", chosenBody: "k1", error: "sign in first" });
   assert.equal(canSave(s), true);
 });
 
@@ -82,4 +82,28 @@ test("roving tabindex: only the chosen radio is tabbable, or the first when none
   assert.deepEqual(IDS.map((id) => radioTabIndex(IDS, "terracotta", id)), [-1, 0, -1]);
   assert.deepEqual(IDS.map((id) => radioTabIndex(IDS, null, id)), [0, -1, -1]);
   assert.deepEqual(IDS.map((id) => radioTabIndex(IDS, "unknown", id)), [0, -1, -1]);
+});
+
+/* ---- AV2 hero bodies ------------------------------------------------------------------ */
+test("loaded and saved carry the body; a response without one is the K1 body", () => {
+  const s = run([{ type: "loaded", preset: "teal", body: "a15_traveler" }]);
+  assert.equal(s.savedBody, "a15_traveler");
+  assert.equal(s.chosenBody, "a15_traveler");
+  assert.equal(run([{ type: "loaded", preset: "teal" }]).chosenBody, "k1");
+  assert.equal(run([{ type: "loaded", preset: "teal", body: "retired" }]).chosenBody, "k1", "an unknown body from the server is the K1 body");
+});
+
+test("choosing a hero body alone enables save; unknown bodies and choices while not ready are ignored", () => {
+  const s = run([{ type: "loaded", preset: "teal" }, { type: "chooseBody", body: "a13_merchant" }]);
+  assert.equal(s.chosenBody, "a13_merchant");
+  assert.equal(s.chosen, "teal");
+  assert.equal(canSave(s), true);
+  assert.equal(pickerReducer(s, { type: "chooseBody", body: "a99" }), s);
+  assert.equal(pickerReducer(INITIAL_PICKER, { type: "chooseBody", body: "a13_merchant" }), INITIAL_PICKER);
+  assert.equal(canSave(pickerReducer(s, { type: "chooseBody", body: "k1" })), false, "back to the saved body: nothing to save");
+});
+
+test("saving a body records the server's answer", () => {
+  const s = run([{ type: "loaded", preset: "teal" }, { type: "chooseBody", body: "a13_merchant" }, { type: "save" }, { type: "saved", preset: "teal", body: "a13_merchant" }]);
+  assert.deepEqual(s, { status: "ready", saved: "teal", chosen: "teal", savedBody: "a13_merchant", chosenBody: "a13_merchant", error: null });
 });
