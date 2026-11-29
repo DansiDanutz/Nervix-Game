@@ -1,22 +1,25 @@
 import { useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import { nearFadeOpacity } from "./nearFade";
+import { createElementSlot } from "./elementSlot";
 
 /**
- * Ref for an Html label's element: its opacity follows the camera's ground distance to
+ * Callback ref for a WorldLabel's element: its opacity follows the camera's ground distance to
  * (x, z). Written straight to the element style each frame (no React re-render).
+ * The slot survives a label remount (elementSlot.ts), and the cache is per element: a remounted
+ * label is a new element with no style yet, so it is written even when the opacity is unchanged.
  */
 export function useNearFade<T extends HTMLElement>(x: number, z: number) {
-  const ref = useRef<T>(null);
-  const last = useRef(-1);
+  const slot = useRef(createElementSlot<T>()).current;
+  const last = useRef<{ el: T | null; opacity: number }>({ el: null, opacity: -1 });
   useFrame(({ camera }) => {
-    const el = ref.current;
+    const el = slot.current();
     if (!el) return;
     const opacity = +nearFadeOpacity(Math.hypot(camera.position.x - x, camera.position.z - z)).toFixed(2);
-    if (opacity === last.current) return;
-    last.current = opacity;
+    if (el === last.current.el && opacity === last.current.opacity) return;
+    last.current = { el, opacity };
     el.style.opacity = String(opacity);
     el.style.visibility = opacity === 0 ? "hidden" : "visible";
   });
-  return ref;
+  return slot.ref;
 }
