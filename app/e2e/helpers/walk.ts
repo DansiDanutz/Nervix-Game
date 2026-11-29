@@ -45,6 +45,17 @@ export async function dragLook(page: Page, dx: number, dy = 0) {
   await page.mouse.up();
 }
 
+/** Turn on the spot until the player faces `yaw` (0 faces -z). */
+export async function faceYaw(page: Page, yaw: number) {
+  for (let i = 0; i < 4; i++) {
+    const p = (await player(page))!;
+    const diff = Math.atan2(Math.sin(yaw - p.yaw), Math.cos(yaw - p.yaw));
+    if (Math.abs(diff) < 0.05) return;
+    await dragLook(page, -diff / LOOK_SENSITIVITY);
+    await page.waitForTimeout(150);
+  }
+}
+
 export async function walkTo(page: Page, tx: number, tz: number, reach = 1.6) {
   for (let leg = 0; leg < 12; leg++) {
     const p = (await player(page))!;
