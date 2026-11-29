@@ -14,63 +14,127 @@ from k1_common import FPS
 from k1_rig import SHIN_LENGTH, THIGH_LENGTH
 
 CLIPS = {
-    # name: (duration in seconds, metres per second the clip is tuned for)
+    # name: (duration in seconds, metres per second the clip is tuned for). Walk and run are
+    # authored so a planted foot moves backward at exactly this speed (see _gait), so at that
+    # ground speed, or a playback rate of ground / speed_mps, the planted foot does not slide.
     "idle": (3.0, 0.0),
-    "walk": (1.0, 1.4),
-    "run": (0.6, 3.6),
+    "walk": (22 / FPS, 1.4),
+    "run": (18 / FPS, 3.6),
     "talk": (2.4, 0.0),
 }
 
+# Leg geometry of the rest pose (k1_rig.BONES).
+HIP_JOINT_Z = 0.90
+ANKLE_REST_Z = 0.10
+SHIN_REST_LEAN = math.atan2(0.02, 0.40)
 
-def _leg_drop(thigh_l, shin_l, thigh_r, shin_r):
-    """How far the hips must sink so the longer-reaching leg still touches the ground."""
-    def reach(t, s):
-        return THIGH_LENGTH * math.cos(t) + SHIN_LENGTH * math.cos(t + s)
-    return (THIGH_LENGTH + SHIN_LENGTH) - max(reach(thigh_l, shin_l), reach(thigh_r, shin_r))
+# Gait shape. duty: share of the cycle a foot is on the ground (walk > 0.5: double support;
+# run < 0.5: flight). reach: hip-to-ankle length kept on a planted leg (< thigh + shin, so the
+# knee never locks). lift: ankle rise at mid-swing (m). bob: run hip dip at mid-stance and rise
+# in flight (m); the walk vaults over the planted leg instead.
+GAITS = {
+    "walk": {"duty": 0.6, "reach": 0.785, "lift": 0.09, "toe": 0.25, "dip": 0.0, "rise": 0.0},
+    "run": {"duty": 0.3, "reach": 0.76, "lift": 0.2, "toe": 0.4, "dip": 0.02, "rise": 0.035},
+}
 
 
-def _legs(pose, p, swing, bias, knee_rest, knee_lift):
-    thigh_l = bias - swing * math.sin(p)
-    thigh_r = bias + swing * math.sin(p)
-    shin_l = knee_rest + knee_lift * max(0.0, math.cos(p)) ** 1.5
-    shin_r = knee_rest + knee_lift * max(0.0, -math.cos(p)) ** 1.5
-    pose["thigh_L"], pose["shin_L"] = (thigh_l, 0, 0), (shin_l, 0, 0)
-    pose["thigh_R"], pose["shin_R"] = (thigh_r, 0, 0), (shin_r, 0, 0)
-    pose["foot_L"] = (-0.85 * (thigh_l + shin_l), 0, 0)
-    pose["foot_R"] = (-0.85 * (thigh_r + shin_r), 0, 0)
-    return _leg_drop(thigh_l, shin_l, thigh_r, shin_r)
+def _stride(name):
+    duration, speed = CLIPS[name]
+    return speed * duration * GAITS[name]["duty"]
+
+
+def _foot(u, stride, gait):
+    """Ankle at cycle fraction u: (forward offset from the hip, lift, planted, swing fraction).
+    Planted, it moves backward at constant speed (stride over the stance time); in swing it eases
+    forward again on a lifted arc."""
+    duty = gait["duty"]
+    if u < duty:
+        return stride / 2 - stride * u / duty, 0.0, True, 0.0
+    w = (u - duty) / (1 - duty)
+    return -stride / 2 + stride * (1 - math.cos(math.pi * w)) / 2, gait["lift"] * math.sin(math.pi * w), False, w
+
+
+def _leg_limit(forward, reach):
+    """Highest hip joint that still lets a planted ankle at `forward` reach the ground."""
+    return ANKLE_REST_Z + math.sqrt(max(0.0, reach * reach - forward * forward))
+
+
+def _hip_height(feet, stride, gait, u):
+    edge = _leg_limit(stride / 2, gait["reach"])
+    planted = [f for f in feet if f[2]]
+    if gait["dip"] == 0.0:
+        return min(_leg_limit(f[0], gait["reach"]) for f in planted) if planted else edge
+    duty = gait["duty"]
+    # Run: one foot at a time. Dip through stance, rise through flight, both from the edge height.
+    half = (u % 0.5) / 0.5
+    stance_share = duty / 0.5
+    if half < stance_share:
+        return edge - gait["dip"] * math.sin(math.pi * half / stance_share)
+    return edge + gait["rise"] * math.sin(math.pi * (half - stance_share) / (1 - stance_share))
+
+
+def _leg_ik(forward, ankle_z, hip_z):
+    """Thigh and shin X rotations that put the ankle at (forward, ankle_z) below a hip at hip_z,
+    knee forward. Angles from straight down, positive backward (k1_rig sign convention)."""
+    dy, dz = -forward, ankle_z - hip_z
+    length = min(math.hypot(dy, dz), THIGH_LENGTH + SHIN_LENGTH - 1e-4)
+    alpha = math.atan2(dy, -dz)
+
+    def corner(a, b, c):
+        return math.acos(max(-1.0, min(1.0, (a * a + b * b - c * c) / (2 * a * b))))
+
+    thigh = alpha - corner(THIGH_LENGTH, length, SHIN_LENGTH)
+    shin_abs = alpha + corner(SHIN_LENGTH, length, THIGH_LENGTH)
+    return thigh, shin_abs - thigh - SHIN_REST_LEAN
+
+
+def _gait(name, p):
+    """Legs and hips of walk or run at phase p: (pose, hips offset). The hips bone only moves
+    up and down (no twist or tilt), so the planted ankle follows _foot exactly."""
+    gait = GAITS[name]
+    stride = _stride(name)
+    u = p / (2 * math.pi)
+    feet = {side: _foot((u + offset) % 1.0, stride, gait) for side, offset in (("L", 0.0), ("R", 0.5))}
+    hip_z = _hip_height(list(feet.values()), stride, gait, u)
+    pose = {}
+    for side, (forward, lift, planted, w) in feet.items():
+        thigh, shin = _leg_ik(forward, ANKLE_REST_Z + lift, hip_z)
+        toe = 0.0 if planted else gait["toe"] * math.sin(math.pi * w) ** 2
+        pose[f"thigh_{side}"] = (thigh, 0, 0)
+        pose[f"shin_{side}"] = (shin, 0, 0)
+        # Cancel the leg's rotation so a planted foot stays flat on the ground.
+        pose[f"foot_{side}"] = (-(thigh + shin) + toe, 0, 0)
+    return pose, (0.0, hip_z - HIP_JOINT_Z, 0.0)
 
 
 def walk(p):
-    pose = {}
-    drop = _legs(pose, p, swing=0.4, bias=-0.03, knee_rest=0.08, knee_lift=0.62)
-    pose["upper_arm_L"] = (0.34 * math.sin(p), 0, 0.04)
-    pose["upper_arm_R"] = (-0.34 * math.sin(p), 0, -0.04)
-    pose["forearm_L"] = (-0.22 - 0.2 * max(0.0, -math.sin(p)), 0, 0)
-    pose["forearm_R"] = (-0.22 - 0.2 * max(0.0, math.sin(p)), 0, 0)
-    pose["hips"] = (0.0, 0.09 * math.sin(p), 0.03 * math.cos(2 * p))
-    pose["spine"] = (0.04, -0.05 * math.sin(p), 0)
-    pose["chest"] = (0.0, -0.06 * math.sin(p), 0)
-    pose["head"] = (-0.03, 0.04 * math.sin(p), 0)
-    return pose, (0.0, -drop - 0.008 * math.cos(2 * p), 0.0)
+    pose, hips = _gait("walk", p)
+    # Each arm swings back while the leg on its side is forward (that foot plants at p = 0).
+    swing = math.cos(p)
+    pose["upper_arm_L"] = (0.34 * swing, 0, 0.04)
+    pose["upper_arm_R"] = (-0.34 * swing, 0, -0.04)
+    pose["forearm_L"] = (-0.22 - 0.2 * max(0.0, -swing), 0, 0)
+    pose["forearm_R"] = (-0.22 - 0.2 * max(0.0, swing), 0, 0)
+    pose["spine"] = (0.04, -0.07 * swing, 0.02 * math.cos(2 * p))
+    pose["chest"] = (0.0, -0.06 * swing, 0)
+    pose["head"] = (-0.03, 0.04 * swing, 0)
+    return pose, hips
 
 
 def run(p):
-    pose = {}
-    drop = _legs(pose, p, swing=0.66, bias=-0.18, knee_rest=0.3, knee_lift=1.25)
-    flight = 0.035 * max(0.0, math.cos(2 * p + 0.6))
-    pose["upper_arm_L"] = (0.6 * math.sin(p), 0, 0.08)
-    pose["upper_arm_R"] = (-0.6 * math.sin(p), 0, -0.08)
-    pose["forearm_L"] = (-1.35 + 0.25 * math.sin(p), 0, 0)
-    pose["forearm_R"] = (-1.35 - 0.25 * math.sin(p), 0, 0)
+    pose, hips = _gait("run", p)
+    swing = math.cos(p)
+    pose["upper_arm_L"] = (0.6 * swing, 0, 0.08)
+    pose["upper_arm_R"] = (-0.6 * swing, 0, -0.08)
+    pose["forearm_L"] = (-1.35 + 0.25 * swing, 0, 0)
+    pose["forearm_R"] = (-1.35 - 0.25 * swing, 0, 0)
     pose["hand_L"] = (-0.2, 0, 0)
     pose["hand_R"] = (-0.2, 0, 0)
-    pose["hips"] = (0.0, 0.14 * math.sin(p), 0.04 * math.cos(2 * p))
-    pose["spine"] = (0.16, -0.08 * math.sin(p), 0)
-    pose["chest"] = (0.04, -0.1 * math.sin(p), 0)
+    pose["spine"] = (0.16, -0.12 * swing, 0.03 * math.cos(2 * p))
+    pose["chest"] = (0.04, -0.1 * swing, 0)
     pose["neck"] = (-0.12, 0, 0)
-    pose["head"] = (-0.06, 0.05 * math.sin(p), 0)
-    return pose, (0.0, -drop + flight - 0.02, 0.0)
+    pose["head"] = (-0.06, 0.05 * swing, 0)
+    return pose, hips
 
 
 def idle(p):

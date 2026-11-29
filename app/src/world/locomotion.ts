@@ -24,12 +24,31 @@ export const RUN_SPEED = WALK_SPEED * RUN_MULTIPLIER;
 /** A step faster than this is a teleport or door transition (player/playerState.ts). */
 export const MAX_GROUND_SPEED = 20;
 
+/** Ground speed the K1 clips were authored at (kits/k1/manifest.json clips[].speed_mps): at this
+ * speed and playback rate 1 a planted foot moves backward exactly as fast as the body moves on
+ * (blender/scripts/k1_anim.py _gait; k1Gait.test.ts measures it from the GLB). */
+export const WALK_CLIP_SPEED = 1.4;
+export const RUN_CLIP_SPEED = 3.6;
+/** Playback clamp: limits foot slide without turning the stride into a blur. */
+export const MIN_PLAYBACK_RATE = 0.5;
+/** Run clamp (7.14 / 3.6 = 1.98 at RUN_SPEED, so run never clamps at its own speed). */
+export const MAX_PLAYBACK_RATE = 2;
+/**
+ * Walk clamp. Past it the walk would scurry (CT1's 4.2 m/s is three walk strides a second), so the
+ * gait hands over to the run clip instead: walk plays alone up to WALK_TOP_SPEED, blends into run
+ * up to RUN_CLIP_SPEED, and run carries every faster speed, CT1 walking (4.2) and running (7.14)
+ * included, at a rate that keeps its planted foot still.
+ */
+export const WALK_MAX_PLAYBACK_RATE = 1.3;
+/** Fastest ground speed the walk clip covers without sliding (1.82 m/s). */
+export const WALK_TOP_SPEED = WALK_CLIP_SPEED * WALK_MAX_PLAYBACK_RATE;
+
 /** Walk starts above this smoothed speed (m/s)... */
 export const IDLE_EXIT_SPEED = 0.8;
 /** ...and stops only below this one, so a slow drift never flickers between clips. */
 export const IDLE_ENTER_SPEED = 0.4;
-/** Half way between walk and run, with RUN_HYSTERESIS either side. */
-const RUN_MIDPOINT = (WALK_SPEED + RUN_SPEED) / 2;
+/** Half way through the walk-to-run blend, with RUN_HYSTERESIS either side. */
+const RUN_MIDPOINT = (WALK_TOP_SPEED + RUN_CLIP_SPEED) / 2;
 const RUN_HYSTERESIS = 0.25;
 export const RUN_ENTER_SPEED = RUN_MIDPOINT + RUN_HYSTERESIS;
 export const RUN_EXIT_SPEED = RUN_MIDPOINT - RUN_HYSTERESIS;
@@ -44,20 +63,6 @@ export const TURN_MAX_RATE = 9;
 export const HEADING_MIN_STEP = 0.002;
 /** Longest step (s) the smoothing integrates; a longer gap between samples re-syncs instead. */
 export const MAX_SMOOTH_STEP_S = 0.25;
-
-/** Ground speed the K1 clips were authored at (kits/k1/manifest.json clips[].speed_mps). */
-export const WALK_CLIP_SPEED = 1.4;
-export const RUN_CLIP_SPEED = 3.6;
-/** Playback clamp: limits foot slide without turning the stride into a blur. */
-export const MIN_PLAYBACK_RATE = 0.5;
-/** Run clamp (7.14 / 3.6 = 1.98 at RUN_SPEED, so run never clamps at its own speed). */
-export const MAX_PLAYBACK_RATE = 2;
-/**
- * Walk clamp. The K1 walk is authored at 1.4 m/s but CT1 walks at 4.2 m/s, so walk must play at 3x
- * for the stride to cover the ground; 3.2 leaves that unclamped (no foot slide) with a little margin.
- * Re-authoring the clip near 4.2 m/s (K1) would let this drop back toward 2.
- */
-export const WALK_MAX_PLAYBACK_RATE = 3.2;
 
 const MS_PER_S = 1000;
 
@@ -106,14 +111,17 @@ export function nextState(state: LocomotionState, speed: number): LocomotionStat
   return s < RUN_EXIT_SPEED ? "walk" : "run";
 }
 
-/** idle -> walk over 0..WALK_SPEED, walk -> run over WALK_SPEED..RUN_SPEED. */
+/**
+ * idle -> walk over 0..WALK_CLIP_SPEED, walk alone up to WALK_TOP_SPEED, walk -> run over
+ * WALK_TOP_SPEED..RUN_CLIP_SPEED, run alone above it (CT1 walking and running both run).
+ */
 export function clipWeights(speed: number): ClipWeights {
   const s = finiteSpeed(speed);
-  if (s < WALK_SPEED) {
-    const t = s / WALK_SPEED;
+  if (s < WALK_CLIP_SPEED) {
+    const t = s / WALK_CLIP_SPEED;
     return Object.freeze({ idle: 1 - t, walk: t, run: 0 });
   }
-  const t = clamp((s - WALK_SPEED) / (RUN_SPEED - WALK_SPEED), 0, 1);
+  const t = clamp((s - WALK_TOP_SPEED) / (RUN_CLIP_SPEED - WALK_TOP_SPEED), 0, 1);
   return Object.freeze({ idle: 0, walk: 1 - t, run: t });
 }
 
