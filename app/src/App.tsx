@@ -22,6 +22,7 @@ import { useWorldKeys } from "./shell/useWorldKeys";
 import { HintStack } from "./shell/HintStack";
 import { A11yLayer } from "./ui/LiveRegion";
 import { useWorldDirectory } from "./world/useWorldDirectory";
+import { useDeepLink } from "./features/discovery/useDeepLink";
 import { houseSnapshot } from "./world/useHouseSnapshot";
 import { ProfileCard } from "./ui/ProfileCard";
 import { useProfilePrompt } from "./profile/useProfilePrompt";
@@ -135,6 +136,8 @@ export function App() {
     if (t) void go(destinationOf(t, place));
   }, [go, place]);
   const goPlaza = useCallback(() => void go(PLAZA), [go]);
+  // M4: /h/<slug> opens that shop once the world is in.
+  const deepLinkNotice = useDeepLink(entered && layout !== null, directory, go);
   const toggleGuide = useCallback(() => setShowGuide((v) => !v), []);
   const closeGuide = useCallback(() => setShowGuide(false), []);
 
@@ -203,6 +206,7 @@ export function App() {
       {entered && <HintStack place={place} target={target} settled={hintsSettled} />}
       {entered && layoutError && <div className="app__notice" role="alert">{layoutError}</div>}
       {entered && arrivalError && place.kind === "plaza" && <div className="app__notice" role="alert">{arrivalError}</div>}
+      {entered && deepLinkNotice && place.kind === "plaza" && <div className="app__notice" role="status" data-testid="deep-link-notice">{deepLinkNotice}</div>}
       {entered && layout && !layout.plaza && place.kind === "plaza" && (
         <div className="app__notice" role="status" data-testid="arrival-missing">
           Arrival square not exported yet (no runtime_layout.plaza in /slice/manifest.json): showing the legacy district.
