@@ -51,7 +51,8 @@ test("parseWorldHouses returns an empty list for a body without a houses array",
 });
 
 // M4: construction sites and the /h/:slug deep link.
-const site = { plotId: "slot-14", propertyId: "prop_site", slug: "corner-shop", stage: "construction", merchantName: null, verified: false, theme: "merchant_house", accent: "#e8dcc0" };
+// A construction site's address is not published before approval (M4 review R5): slug null.
+const site = { plotId: "slot-14", propertyId: "prop_site", slug: null, stage: "construction", merchantName: null, verified: false, theme: "merchant_house", accent: "#e8dcc0" };
 const open = { ...entry, slug: "merchant-a", stage: "open" };
 
 test("a construction site is never an open house, and an open house never a site", () => {
@@ -74,7 +75,9 @@ test("worldDirectory reads /world/houses once and returns houses and sites", asy
 
 test("the deep link parses one house, open (verified) or under construction; anything else is null", async () => {
   assert.deepEqual(parseWorldHouseLink({ house: open }), { plotId: "plot_a", propertyId: "prop_a", slug: "merchant-a", stage: "open" });
-  assert.deepEqual(parseWorldHouseLink({ house: site })?.stage, "construction");
+  // The server no longer resolves construction slugs; an older server's answer is still understood.
+  assert.deepEqual(parseWorldHouseLink({ house: { ...site, slug: "corner-shop" } })?.stage, "construction");
+  assert.equal(parseWorldHouseLink({ house: site }), null, "a site without an address is no link");
   for (const bad of [null, {}, { house: { ...open, verified: false } }, { house: { ...open, slug: "Bad Slug" } }, { house: { ...open, stage: "closed" } }, { house: { ...open, propertyId: "x y" } }]) {
     assert.equal(parseWorldHouseLink(bad), null);
   }

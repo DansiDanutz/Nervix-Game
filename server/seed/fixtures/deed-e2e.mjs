@@ -68,8 +68,20 @@ async function applyPassport(q) {
     [F.merchant, F.user, p.nervixpay, p.origin, p.token, F.listing.id]);
 }
 
-/** Applies the fixture (idempotent); the slice fixtures must be applied first (the district and plots). */
+/**
+ * No house, hold or cooldown is left from an earlier run (a retry on the same
+ * database starts again from "no house", not already_housed). Runs before the
+ * merchant is reset; only the fixture user's own rows are touched.
+ */
+async function clearDeedHouse(q) {
+  await q("DELETE FROM plot_holds WHERE user_id = $1", [F.user]);
+  await q("DELETE FROM plot_hold_cooldowns WHERE user_id = $1", [F.user]);
+  await q("DELETE FROM house_profiles WHERE property_id IN (SELECT id FROM properties WHERE owner_id = $1)", [F.user]);
+  await q("DELETE FROM properties WHERE owner_id = $1", [F.user]);
+}
+
+/** Applies the fixture (idempotent, and resets the fixture user's house); the slice fixtures must be applied first (the district and plots). */
 export async function applyDeedE2eFixtures(pool) {
   const q = (sql, args) => pool.query(sql, args);
-  for (const step of [applyUser, applyMerchant, applyPassport]) await step(q);
+  for (const step of [applyUser, clearDeedHouse, applyMerchant, applyPassport]) await step(q);
 }

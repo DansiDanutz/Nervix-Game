@@ -4,9 +4,12 @@
  * <ConstructionSites>); the sites come from the world directory read
  * (constructionSiteStore), so no extra fetch and no scene-shell prop.
  * Plain meshes and one canvas texture per site; nothing here is enterable.
- * In DEV, window.__nervixConstruction lists the drawn sites (E2E).
+ * In DEV, window.__nervixConstruction lists the sites actually mounted in the
+ * scene (E2E): each entry is written by the mounted group itself, with its
+ * part count, whether the sign texture was painted (and its text), and whether
+ * the group and all its ancestors are visible.
  */
-import { useEffect, useMemo, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import * as THREE from "three";
 import type { SlicePlot } from "../world/houseDirectory";
 import {
@@ -54,12 +57,46 @@ function Part({ part, color, roll = 0 }: { part: Box; color: string; roll?: numb
   );
 }
 
+interface DrawnSite {
+  readonly plotId: string;
+  readonly propertyId: string;
+  readonly parts: number;
+  readonly sign: string | null;
+  readonly visible: boolean;
+}
+
+/** DEV only: what is mounted now, keyed by plot. */
+const mounted = new Map<string, DrawnSite>();
+
+function publishDebug() {
+  if (!import.meta.env.DEV) return;
+  (window as unknown as Record<string, unknown>).__nervixConstruction = Object.freeze([...mounted.values()]);
+}
+
+function shownInScene(object: THREE.Object3D): boolean {
+  for (let o: THREE.Object3D | null = object; o; o = o.parent) if (!o.visible) return false;
+  return true;
+}
+
 function Site({ plot, propertyId }: { plot: SlicePlot; propertyId: string }) {
   const texture = useMemo(paintSign, []);
+  const group = useRef<THREE.Group>(null);
   useEffect(() => () => texture?.dispose(), [texture]);
+  useEffect(() => {
+    const node = group.current;
+    if (!import.meta.env.DEV || !node) return undefined;
+    mounted.set(plot.id, Object.freeze({
+      plotId: plot.id, propertyId, parts: node.children.length, sign: texture ? COMING_SOON.title : null, visible: shownInScene(node),
+    }));
+    publishDebug();
+    return () => {
+      mounted.delete(plot.id);
+      publishDebug();
+    };
+  }, [plot.id, propertyId, texture]);
   const { board, posts } = LAYOUT.sign;
   return (
-    <group name={constructionSiteName(plot.id)} position={[plot.door.x, 0, plot.door.z]} rotation={[0, plot.door.yaw, 0]} userData={{ propertyId }}>
+    <group ref={group} name={constructionSiteName(plot.id)} position={[plot.door.x, 0, plot.door.z]} rotation={[0, plot.door.yaw, 0]} userData={{ propertyId }}>
       {LAYOUT.poles.map((p, i) => <Part key={`pole${i}`} part={p} color={COLOURS.pole} />)}
       {LAYOUT.planks.map((p, i) => <Part key={`plank${i}`} part={p} color={COLOURS.plank} />)}
       {LAYOUT.braces.map((b, i) => <Part key={`brace${i}`} part={b} roll={b.roll} color={COLOURS.pole} />)}
@@ -77,16 +114,11 @@ function Site({ plot, propertyId }: { plot: SlicePlot; propertyId: string }) {
   );
 }
 
-function publishDebug(drawn: readonly { plotId: string; propertyId: string }[]) {
-  if (!import.meta.env.DEV) return;
-  (window as unknown as Record<string, unknown>).__nervixConstruction = Object.freeze(drawn.map((d) => Object.freeze({ ...d })));
-}
-
 /** One scaffold per held plot in this layout (including plots Blender already built: it stands in front of the facade). */
 export function ConstructionSites({ plots }: { plots: readonly SlicePlot[] }) {
   const sites = useSyncExternalStore(constructionSiteStore.subscribe, constructionSiteStore.get, constructionSiteStore.get);
   const pairs = useMemo(() => sitesOnPlots(sites, plots), [sites, plots]);
-  useEffect(() => publishDebug(pairs.map(({ site, plot }) => ({ plotId: plot.id, propertyId: site.propertyId }))), [pairs]);
+  useEffect(publishDebug, [pairs]);
   return (
     <group name="construction_sites">
       {pairs.map(({ site, plot }) => <Site key={site.propertyId} plot={plot} propertyId={site.propertyId} />)}

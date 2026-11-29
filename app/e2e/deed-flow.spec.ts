@@ -64,8 +64,10 @@ async function openWizard(page: Page): Promise<Locator> {
 }
 
 const stepOf = (panel: Locator, step: string) => panel.getByTestId(`deed-step-${step}`);
-const constructionSites = (page: Page) =>
-  page.evaluate(() => ((window as unknown as { __nervixConstruction?: { plotId: string }[] }).__nervixConstruction ?? []).map((s) => s.plotId));
+interface DrawnSite { plotId: string; parts: number; sign: string | null; visible: boolean }
+const drawnSites = (page: Page) =>
+  page.evaluate(() => (window as unknown as { __nervixConstruction?: DrawnSite[] }).__nervixConstruction ?? []);
+const constructionSites = async (page: Page) => (await drawnSites(page)).map((s) => s.plotId);
 
 async function standAt(page: Page, at: { x: number; z: number }, yaw: number) {
   await walkRoute(page, at.x, at.z, 0.8, await layout(page));
@@ -115,6 +117,10 @@ test("a member holds a plot, a visitor sees the scaffold, the admin approves, th
 
     // 2. The visitor sees the construction site on the held plot.
     await expect.poll(() => constructionSites(visitor), { timeout: 20_000 }).toContain(PLOT);
+    // Mounted in the scene, visible, with its parts and the painted "Coming soon" sign.
+    const drawn = (await drawnSites(visitor)).find((d) => d.plotId === PLOT);
+    expect(drawn).toMatchObject({ sign: "Coming soon", visible: true });
+    expect(drawn?.parts ?? 0).toBeGreaterThan(4);
     const world = (await visitor.evaluate(async () => (await fetch("/api/world/houses")).json())) as { houses: { plotId: string; stage: string; merchantName: string | null }[] };
     expect(world.houses.find((h) => h.plotId === PLOT)).toMatchObject({ stage: "construction", merchantName: null });
     await standAt(visitor, SCAFFOLD_VIEW, 0);
