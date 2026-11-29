@@ -25,6 +25,15 @@ depend on, alter or conflict with anything 024 creates or changes
 `payment_events` and `entitlements` columns and indexes), and 024 does not
 touch avatars. If M2 needs any of that, it takes the next free number instead.
 
+**Out-of-order exception: 025.** M14-lite's 026 exists before 025 (M3/M4
+merchant onboarding), so every database built today applies 026 first, and an
+existing database will apply 025 *after* 026 once M4 adds it. The same rule
+holds: 025 must not depend on, alter or conflict with anything 026 creates
+(`business_passports`, `passport_checks`), and 026 does not touch
+`merchants.status`, `merchant_verifications`, `plot_holds` or the house slug
+and stage (passport approval writes `merchants.verified_at` from 015). If M4
+needs to change the passport tables, it takes the next free number instead.
+
 **This table is the single source of migration numbers.** Plans and other
 docs (`docs/BUILD_PLAN.md`, `docs/architecture/world-platform.md`) mirror it;
 when they disagree, this table wins and the doc is corrected. Numbers are
@@ -59,7 +68,7 @@ change.
 | 023 | `023_avatar_specs.sql` | **reserved: M2** | Avatar specs (`world-platform.md` §4) |
 | 024 | `024_memberships.sql` | applied by M3 (branch `feat/m3-memberships`; reserved until merged) | Membership plans, `membership_orders` (one pending per buyer), `world_payment_links`, `payment_events` for non-goods subjects, entitlement windows (`starts_at`, `ends_at`, `revoked_at`, `source`, `is_test`, `source_event_id` UNIQUE, one trial per kind and test flag), plus `entitlements.cancelled_at` and one public demo grant per user and kind (`world-platform.md` §4.1). Applied before 023 on existing databases: see the out-of-order note above |
 | 025 | `025_merchant_onboarding.sql` | **reserved: M3/M4** | Merchant status, verifications, plot holds, house slug and stage |
-| 026 | `026_business_passport.sql` | **reserved: M14-lite (with M4)** | Business Passport (`world-platform.md` §7A) |
+| 026 | `026_business_passport.sql` | applied by M14-lite (branch `feat/m14-passport`; reserved until merged) | Business Passport (`world-platform.md` §7A): `business_passports` (merchant_id PK, composite FK `(merchant_id, owner_id)` to `merchants (id, owner_id)`, `nervixpay_merchant_id` unique among approved passports (partial index), random `website_token`, `website_method` dns_txt/meta_tag, `offer_listing_id`, `offer_checked_at`, `last_checked_at`, status incomplete/ready/approved/rejected/revoked, decision columns with consistency checks, `rejected_version`, `revoke_cause`, `verified_by_passport`) and `passport_checks` (kind, pass/fail, detail, at). Applied before 025 on existing databases: see the out-of-order note above |
 | 027 | `027_house_designs.sql` | **reserved: M5** | House designs |
 | 028 | `028_catalog_parts.sql` | **reserved: M6** | Catalogue parts |
 | 029 | `029_product_media.sql` | **reserved: M7** | Product media and quarantine |

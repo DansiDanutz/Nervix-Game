@@ -12,7 +12,7 @@ import { createRequestHandler } from "../src/routes/dispatch.mjs";
 import { rawBodyRoute } from "../src/routes/write-guard.mjs";
 import { createRoutes } from "../src/routes/index.mjs";
 import { createContext } from "../src/routes/context.mjs";
-import { applyPublicDemoPolicy, PUBLIC_DEMO_ALLOWED, PUBLIC_DEMO_DISABLED, PUBLIC_DEMO_LIMITED } from "../src/routes/public-demo-policy.mjs";
+import { applyPublicDemoPolicy, PUBLIC_DEMO_ALLOWED, PUBLIC_DEMO_DISABLED, PUBLIC_DEMO_DISABLED_READS, PUBLIC_DEMO_LIMITED } from "../src/routes/public-demo-policy.mjs";
 
 const calls = [];
 const ROUTES = Object.freeze({
@@ -89,7 +89,7 @@ test("a disabled raw-body route answers demo_disabled, not the JSON rule's 415",
 
 test("a rate-limited raw-body route keeps its marker through the public demo policy", () => {
   const stub = async () => ({ ok: true });
-  const keys = [...PUBLIC_DEMO_ALLOWED, ...PUBLIC_DEMO_DISABLED, ...Object.keys(PUBLIC_DEMO_LIMITED)];
+  const keys = [...PUBLIC_DEMO_ALLOWED, ...PUBLIC_DEMO_DISABLED, ...PUBLIC_DEMO_DISABLED_READS, ...Object.keys(PUBLIC_DEMO_LIMITED)];
   const table = Object.fromEntries(keys.map((key) => [key, stub]));
   const [limitedKey] = Object.keys(PUBLIC_DEMO_LIMITED);
   const marked = { ...table, [limitedKey]: rawBodyRoute(stub) };

@@ -13,6 +13,7 @@ import { COMPRESSIBLE, precompressDir } from "../../scripts/deploy/precompress.m
 const listen = (server) => new Promise((done) => server.listen(0, "127.0.0.1", () => done(server.address().port)));
 const close = (server) => new Promise((done) => { server.closeAllConnections?.(); server.close(() => done()); });
 const INSTALL = readFileSync(new URL("../../scripts/deploy/install.sh", import.meta.url), "utf8");
+const DEPLOY_LIB = readFileSync(new URL("../../scripts/deploy/lib.sh", import.meta.url), "utf8");
 
 /** Compressible, repetitive payloads well above the size floor. */
 const GLB = Buffer.from("glTF".padEnd(64, "x").repeat(400));
@@ -163,7 +164,12 @@ test("without precompressed files the server still serves the original", async (
 });
 
 test("install.sh precompresses the built client right after the build", () => {
-  const build = INSTALL.indexOf("vite build");
-  const compress = INSTALL.indexOf("precompress.mjs\" \"$CHECKOUT/app/dist\"");
-  assert.ok(build > 0 && compress > build, "precompress runs after vite build");
+  // The build and the precompress step live in deploy_build (scripts/deploy/lib.sh), which install.sh calls.
+  assert.match(INSTALL, /^deploy_build "\$CHECKOUT"$/m, "install.sh runs deploy_build");
+  const body = DEPLOY_LIB.slice(DEPLOY_LIB.indexOf("deploy_build() {"));
+  const fnEnd = body.indexOf("\n}\n");
+  const fn = body.slice(0, fnEnd);
+  const build = fn.indexOf("vite build");
+  const compress = fn.indexOf("precompress.mjs\" \"$checkout/app/dist\"");
+  assert.ok(build > 0 && compress > build, "precompress runs after vite build inside deploy_build");
 });

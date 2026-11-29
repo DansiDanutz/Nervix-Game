@@ -12,6 +12,7 @@ import { createProvider, createSpeechProvider } from "../provider.mjs";
 import { PostgresStore } from "../store.mjs";
 import { publicDemoEnabled } from "../public-demo.mjs";
 import { loadMembershipConfig } from "../membership-config.mjs";
+import { testZoneWebsiteDeps } from "../passport-test-zone.mjs";
 
 /** Public demo: paid providers, email and payments are built from an empty env, so they always fall back. */
 const NO_PROVIDERS = Object.freeze({});
@@ -45,6 +46,8 @@ function createDb(env, publicDemo) {
 /** The route context. `db` is mutable server state by design (demo, in-memory). */
 export function createContext({ env = process.env } = {}) {
   const publicDemo = publicDemoEnabled(env);
+  // Test runs only (E2E): the passport website check reads a zone file and never reaches the network.
+  const testWebsite = testZoneWebsiteDeps(env);
   return Object.freeze({
     publicDemo,
     // Test runs may name their demo session user (POST /session); nothing else may.
@@ -53,5 +56,6 @@ export function createContext({ env = process.env } = {}) {
     // Validated once here; an invalid override stops startup (index.mjs).
     membershipConfig: loadMembershipConfig(env),
     registry: linkRegistry(env.WORLD_REGISTRY_URL),
+    ...(testWebsite ? { passport: Object.freeze({ website: testWebsite }) } : {}),
   });
 }

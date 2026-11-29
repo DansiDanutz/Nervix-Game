@@ -26,6 +26,7 @@ import { campaignMethods } from "./store/campaigns.mjs";
 import { auditMethods } from "./store/audit.mjs";
 import { avatarMethods } from "./store/avatars.mjs";
 import { membershipMethods } from "./store/memberships.mjs";
+import { passportMethods } from "./store/passports.mjs";
 
 const { Pool } = pg;
 
@@ -45,6 +46,7 @@ export const STORE_MODULES = Object.freeze({
   audit: auditMethods,
   avatars: avatarMethods,
   memberships: membershipMethods,
+  passports: passportMethods,
 });
 
 export class PostgresStore {

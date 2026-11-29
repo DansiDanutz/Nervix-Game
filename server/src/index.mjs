@@ -23,6 +23,7 @@ import { parseOrigins } from "./presence-origin.mjs";
 import { assertPublicDemoEnv, PUBLIC_DEMO_HOST, PUBLIC_DEMO_PRESENCE } from "./public-demo.mjs";
 import { assertSafeStartup, listenHost, trustedHosts } from "./startup-guard.mjs";
 import { loadMembershipConfig } from "./membership-config.mjs";
+import { loadPassportConfig } from "./passport-config.mjs";
 
 const DEFAULT_PORT = 8787;
 const PORT = Number(process.env.PORT ?? DEFAULT_PORT);
@@ -34,6 +35,8 @@ try {
   assertSafeStartup(process.env);
   // Membership prices and windows are config: an invalid override refuses to start.
   loadMembershipConfig(process.env);
+  // So are the Business Passport defaults (verification strictness, re-check interval, approval mode).
+  loadPassportConfig(process.env);
 } catch (error) {
   console.error(error.message);
   process.exit(1);
