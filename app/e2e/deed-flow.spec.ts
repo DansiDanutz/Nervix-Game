@@ -106,6 +106,7 @@ test("a member holds a plot, a visitor sees the scaffold, the admin approves, th
     await expect(panel.getByTestId("deed-blocker")).toHaveText("Your Business passport must be approved first.");
     await expect(panel.getByRole("button", { name: "Open my shop" })).toBeDisabled();
     await panel.screenshot({ path: join(EVIDENCE, "01-wizard-held.png") });
+    await stepOf(panel, "open").screenshot({ path: join(EVIDENCE, "01b-wizard-blocker.png") });
 
     // The server, not the button, is the rule: a direct publish is refused, and another player cannot take the plot.
     expect((await api(owner, `/houses/${propertyId}/publish`, {})).status).toBe(403);
@@ -138,7 +139,7 @@ test("a member holds a plot, a visitor sees the scaffold, the admin approves, th
     await expect(again.getByTestId("deed-open")).toBeVisible();
     await expect(again.getByTestId("deed-link")).toHaveAttribute("href", `/h/${SLUG}`);
     await expect(stepOf(again, "open")).toHaveAttribute("data-state", "done");
-    await again.screenshot({ path: join(EVIDENCE, "03-wizard-open.png") });
+    await stepOf(again, "open").screenshot({ path: join(EVIDENCE, "03-wizard-open.png") });
 
     // 5. The visitor reloads: the scaffold is gone, the door is there, and the visitor walks in.
     await visitor.reload();
