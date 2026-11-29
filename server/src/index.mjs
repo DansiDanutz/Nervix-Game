@@ -24,6 +24,7 @@ import { assertPublicDemoEnv, PUBLIC_DEMO_HOST, PUBLIC_DEMO_PRESENCE } from "./p
 import { assertSafeStartup, listenHost, trustedHosts } from "./startup-guard.mjs";
 import { loadMembershipConfig } from "./membership-config.mjs";
 import { loadPassportConfig } from "./passport-config.mjs";
+import { loadDeedConfig } from "./deed-config.mjs";
 
 const DEFAULT_PORT = 8787;
 const PORT = Number(process.env.PORT ?? DEFAULT_PORT);
@@ -37,6 +38,8 @@ try {
   loadMembershipConfig(process.env);
   // So are the Business Passport defaults (verification strictness, re-check interval, approval mode).
   loadPassportConfig(process.env);
+  // And the Deed flow's (plot hold length and hold budget).
+  loadDeedConfig(process.env);
 } catch (error) {
   console.error(error.message);
   process.exit(1);
