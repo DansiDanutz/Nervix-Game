@@ -1,0 +1,138 @@
+✔ playwright.config takes its ports and database from e2ePorts, so E2E_* overrides apply (0.311375ms)
+✔ playwright.config hard-codes none of the default ports or the default database (0.07425ms)
+✔ the A01 baselines are never lowered (0.360667ms)
+✔ webgpu: the accepted A1 + A2 frame passes its clarity floors (0.315833ms)
+✔ webgpu: every recorded regression fails the clarity gate (0.1015ms)
+✔ webgpu: reverting anisotropy alone fails the sharpness floors, not only the luma band (0.068917ms)
+✔ webgl: the accepted A1 + A2 frame passes its clarity floors (0.032334ms)
+✔ webgl: every recorded regression fails the clarity gate (0.0495ms)
+✔ webgl: reverting anisotropy alone fails the sharpness floors, not only the luma band (0.05625ms)
+✔ negative control: the main-branch WebGPU Ultra pool (black with red patches) is flagged (5.299041ms)
+✔ the fixed pool passes, and a sudden brightness jump between frames is flagged as flicker (4.656291ms)
+✔ a saturated red region is flagged and region boxes are fractions of the frame (0.104833ms)
+✔ negative control: a red cast that does not darken is flagged in the pool and at the start pose's sky and middle (135.137375ms)
+✔ the walk's frames with the plaza's crimson banners pass the coarse walk limits (5.101042ms)
+✔ databaseUrl points at the throwaway database over the local socket (0.129875ms)
+✔ recreateCommands drops then creates only the named throwaway database (0.174375ms)
+✔ recreateCommands refuses a database that is not a throwaway *_e2e* name (0.20575ms)
+✔ migrationFiles lists only .sql files in lexical order (0.438791ms)
+✔ migrationCommands runs each file with ON_ERROR_STOP against the database (0.041917ms)
+✔ fixtureCommand runs the server slice seeder with the throwaway DATABASE_URL (0.0735ms)
+✔ preparePlan orders database, schema, then fixtures and reads E2E_DB (0.095084ms)
+✔ preparePlan defaults to the shared slice database (0.038917ms)
+✔ defaults are the shared slice ports and database (0.167417ms)
+✔ env overrides give a run its own ports and database (0.1555ms)
+✔ empty strings fall back to the defaults (0.041458ms)
+✔ peer service ports are refused (0.065875ms)
+✔ malformed or out-of-range ports are refused (0.069166ms)
+✔ the API and web ports must differ (0.031458ms)
+✔ database names are restricted to safe identifiers (0.049416ms)
+✔ isThrowawayDb accepts only *_e2e* names (0.125834ms)
+
+Running 95 tests using 1 worker
+
+[1/95] e2e/a01-camera.spec.ts:49:1 › A01 camera: the game frame matches CAM_A01 within 1 cm and 0.5 degrees
+[2/95] e2e/a11y.spec.ts:47:1 › the live region is a polite atomic status, present before anything is announced
+[3/95] e2e/a11y.spec.ts:55:1 › reaching the OpenPoker doors announces Enter OpenPoker, then the salon on entry
+[4/95] e2e/a11y.spec.ts:69:1 › every visible control has a role name and ids are unique (manual check, no axe)
+[5/95] e2e/a11y.spec.ts:81:1 › the settings panel takes focus on open and Esc hands it back to the opener
+[6/95] e2e/a11y.spec.ts:91:1 › settings persist in this browser across a reload
+[7/95] e2e/a11y.spec.ts:103:1 › storage that throws falls back to defaults and the world still loads
+[8/95] e2e/a11y.spec.ts:118:1 › reduced motion follows the OS under 'system' and the setting overrides it
+[9/95] e2e/arrival.spec.ts:81:1 › first view is pedestrian eye level on the street, facing Fountain Square
+[10/95] e2e/avatar.spec.ts:32:1 › two fixture sessions show distinct presets in the API and the picker
+[11/95] e2e/avatar.spec.ts:49:1 › choosing and saving a preset persists across a reload
+[12/95] e2e/avatar.spec.ts:66:1 › an invalid preset and a cross-user write are refused
+[13/95] e2e/avatar.spec.ts:78:1 › arrow keys move the appearance choice inside the radio group
+[14/95] e2e/campaign-auth.spec.ts:22:1 › AdsPanel shows the refusal when a non-owner creates a campaign
+[15/95] e2e/campaign-auth.spec.ts:38:1 › campaign writes need the owner, and pay never trusts verified:true
+[16/95] e2e/campaign-auth.spec.ts:50:1 › form posts get 415 and cross-site cookie writes get 403
+[17/95] e2e/controls.spec.ts:33:1 › Shift+W covers 1.6-1.8 times the distance of W
+[18/95] e2e/controls.spec.ts:46:1 › holding Q or R for 1 s turns about ±1.8 rad
+[19/95] e2e/controls.spec.ts:58:1 › dragging on the canvas orbits the camera; a click without travel does not
+[20/95] e2e/controls.spec.ts:69:1 › Meta, window blur and a hidden tab clear held movement keys
+[21/95] e2e/controls.spec.ts:94:1 › typing in a field never moves the player
+[22/95] e2e/controls.spec.ts:108:1 › Enter on a focused menu button does not enter the door; E still does
+[23/95] e2e/controls.spec.ts:124:1 › Esc while typing in the house editor does not leave the house
+[24/95] e2e/controls.spec.ts:143:1 › Esc closes the open side menu before it leaves OpenPoker
+[25/95] e2e/crowd.spec.ts:131:3 › crowd: desktop › 100 bots stay inside the LOD caps; FPS and draw calls recorded
+e2e/crowd.spec.ts:131:3 › crowd: desktop › 100 bots stay inside the LOD caps; FPS and draw calls recorded
+[crowd] {"label":"desktop","bots":100,"fps":60.3,"total":100,"full":30,"impostor":70,"labels":12,"shadows":8,"crowdCalls":54,"crowdShadowCalls":6,"frameCalls":1479,"frameTriangles":346271}
+
+[26/95] e2e/crowd.spec.ts:139:3 › crowd: mobile emulation › 100 bots on a phone-sized view; FPS and draw calls recorded
+e2e/crowd.spec.ts:139:3 › crowd: mobile emulation › 100 bots on a phone-sized view; FPS and draw calls recorded
+[crowd] {"label":"mobile","bots":100,"fps":60.2,"total":100,"full":30,"impostor":70,"labels":12,"shadows":8,"crowdCalls":51,"crowdShadowCalls":6,"frameCalls":1279,"frameTriangles":320985}
+
+[27/95] e2e/first-frame-quality.spec.ts:131:3 › first untouched frame on webgpu scores at least its A01 baseline
+[28/95] e2e/first-frame-quality.spec.ts:131:3 › first untouched frame on webgl scores at least its A01 baseline
+[29/95] e2e/first-visit-fallbacks.spec.ts:17:1 › a hung arrival download offers Enter now, which mounts the scene with a status line
+[30/95] e2e/first-visit-fallbacks.spec.ts:39:1 › dismissing the card while its save is in flight keeps the explorer outside
+[31/95] e2e/first-visit-fallbacks.spec.ts:67:1 › on phones the card fits the screen and stays clear of the touch pad
+[32/95] e2e/first-visit-fallbacks.spec.ts:105:3 › on a phone › the name chip stays clear of the touch pad and the HUD, and a tap opens the card
+[33/95] e2e/house-catalogue.spec.ts:35:1 › each house's merchant agent answers from its own visible listings only
+[34/95] e2e/membership.spec.ts:58:1 › a fresh player chooses Merchant, pays through the demo adapter, cannot forge a price, and cancels
+[WebServer] [webhook] rejected: missing_signature
+
+[35/95] e2e/merchant-houses.spec.ts:23:1 › each listed merchant house is drawn once with exactly one painted sign mesh
+[36/95] e2e/mouse-steer.spec.ts:66:1 › moving the cursor right while walking turns right toward where it points; further turns further; left turns left
+[37/95] e2e/mouse-steer.spec.ts:78:1 › a cursor held still at 0.3 settles facing the spot it pointed at instead of circling
+[38/95] e2e/mouse-steer.spec.ts:96:1 › a cursor resting off centre walks straight, and so does a cursor in the dead zone
+[39/95] e2e/mouse-steer.spec.ts:112:1 › letting go of W stops the turn at once
+[40/95] e2e/mouse-steer.spec.ts:128:1 › over the HUD, with the menu open or with a button held it does not steer
+[41/95] e2e/mouse-steer.spec.ts:154:1 › drag-look still orbits the camera, and walking after the drag goes straight
+[42/95] e2e/mouse-steer.spec.ts:168:1 › steering keeps working with the cursor over a merchant door label
+[43/95] e2e/mouse-steer.spec.ts:212:1 › the Controls setting turns steering off, and the choice survives a reload
+[44/95] e2e/new-visitor.spec.ts:71:1 › a new visitor signs up, sees the arrival load, finishes the profile and enters a shop
+[45/95] e2e/new-visitor.spec.ts:91:1 › an explorer who skipped the card gets it at the door, and finishing it takes them inside
+[46/95] e2e/new-visitor.spec.ts:107:1 › Esc closes the profile card and the explorer stays outside
+[47/95] e2e/npcs.spec.ts:35:1 › one AI representative per directory house, named from the API, never for the unverified merchant
+[48/95] e2e/npcs.spec.ts:54:1 › every street house with a manifest plot has its NPC in the scene at the station
+[49/95] e2e/npcs.spec.ts:66:1 › suspend, reload: the merchant's NPC is gone; reinstate brings it back
+[50/95] e2e/player-chat.spec.ts:28:1 › B hears A's line in the same place, in the log and as a bubble
+[51/95] e2e/player-chat.spec.ts:50:1 › typing w into the chat does not move the avatar, and Esc gives the keys back
+[52/95] e2e/player-chat.spec.ts:78:1 › a moderated line is refused with a notice and reaches nobody
+[53/95] e2e/player-chat.spec.ts:94:1 › a line said inside DanGG's house never reaches the plaza
+[54/95] e2e/presence-place.spec.ts:40:1 › a player in DanGG's house leaves plaza presence and comes back on exit
+[55/95] e2e/presence-place.spec.ts:71:1 › no self ghost while the session is still resolving
+[56/95] e2e/presence-place.spec.ts:95:1 › a move into a prop_demo_ house the server may refuse never leaves a plaza ghost
+[57/95] e2e/presence-transport.spec.ts:38:1 › deltas keep a two-player room in sync and a closed tab leaves it
+[58/95] e2e/privacy-settings.spec.ts:46:1 › hide my name persists and other players see Anonymous
+[59/95] e2e/privacy-settings.spec.ts:70:1 › a malformed privacy write is refused with 400
+[60/95] e2e/product-edit.spec.ts:46:1 › the owner adds a categorised listing and it appears as a product only in their room
+[61/95] e2e/product-edit.spec.ts:74:1 › the owner deactivates a listing and visitors no longer see it
+[62/95] e2e/product-edit.spec.ts:93:1 › a visitor sees no edit controls; clicking a product opens a read-only card
+[63/95] e2e/product-edit.spec.ts:127:1 › cross-owner and subscription-only listing edits through the API are 403
+[64/95] e2e/product-edit.spec.ts:144:1 › the owner's invalid listing input is a 400 and adds nothing
+[65/95] e2e/products.spec.ts:34:1 › DanGG's room shows only DanGG's listings as product objects
+[66/95] e2e/products.spec.ts:42:1 › Test Builder's room shows only Test Builder's listings as product objects
+[67/95] e2e/products.spec.ts:55:1 › the K3 kit and its manifest are served
+[68/95] e2e/route.spec.ts:176:1 › street → Fountain Square → OpenPoker → DanGG → plaza with keyboard and mouse
+[69/95] e2e/route.spec.ts:204:1 › Test Builder house stays independent on the plaza
+[70/95] e2e/route.spec.ts:226:1 › owner edits their own house in the UI; the edit is visible to visitors
+[71/95] e2e/route.spec.ts:256:1 › cross-owner edit is denied from the browser
+[72/95] e2e/street-walk.spec.ts:126:3 › walking the street on webgpu is steady and the sky and middle never go dark, red or flicker
+[73/95] e2e/street-walk.spec.ts:126:3 › walking the street on webgl is steady and the sky and middle never go dark, red or flicker
+[74/95] e2e/talk-merchant.spec.ts:58:1 › a visitor walks into Test Builder, talks, and gets a grounded, private reply
+[75/95] e2e/talk-merchant.spec.ts:88:1 › only the verified owner sees the merchant workspace inside their house
+[76/95] e2e/talk-merchant.spec.ts:102:1 › Esc closes the chat first and the player stays in the house; a second Esc leaves
+[77/95] e2e/talk-merchant.spec.ts:116:1 › a support request is proposed, then confirmed by proposal id, with no payment link
+[78/95] e2e/talk-merchant.spec.ts:138:1 › no speech: the merchant panel renders captions only
+[79/95] e2e/webgpu-places.spec.ts:136:3 › the OpenPoker venue and a merchant house draw on webgpu with MSAA and no console errors
+[80/95] e2e/webgpu-places.spec.ts:136:3 › the OpenPoker venue and a merchant house draw on webgl with MSAA and no console errors
+[81/95] e2e/world-houses.spec.ts:54:1 › the directory lists at least 6 verified houses, never the unverified one, with public fields only
+[82/95] e2e/world-houses.spec.ts:65:1 › suspend, reload: the house leaves the directory and its door is gone; reinstate brings it back
+[83/95] e2e/world-houses.spec.ts:94:1 › no fixture merchant name is baked into app/src (identity loads at runtime)
+[84/95] e2e/zoom-gestures.spec.ts:5:1 › wheel, double-click and two-finger spread change world zoom
+[85/95] e2e/zoom.spec.ts:27:1 › arrival is at the default zoom; the wheel over the canvas zooms out and in
+[86/95] e2e/zoom.spec.ts:40:1 › Z and a double-click reset the zoom; turning with R keeps it
+[87/95] e2e/zoom.spec.ts:56:1 › Z typed into the chat does not reset the zoom
+[88/95] e2e/touch.spec.ts:20:1 › the pad is mounted in the world with no door in reach
+[89/95] e2e/touch.spec.ts:28:1 › holding the forward pad moves more than 1 m
+[90/95] e2e/touch.spec.ts:37:1 › pointercancel stops movement
+[91/95] e2e/touch.spec.ts:50:1 › the run toggle covers 1.6-1.8 times the walking distance
+[92/95] e2e/touch.spec.ts:69:1 › holding a turn button for 1 s turns about +-1.8 rad
+[93/95] e2e/touch.spec.ts:78:1 › a touch drag on the canvas changes yaw without scrolling the page
+[94/95] e2e/touch.spec.ts:95:1 › the OpenPoker route can be finished by touch only
+[95/95] e2e/touch.spec.ts:103:1 › holding Forward while dragging the canvas turns smoothly and the pad lift keeps the drag
+  3 skipped
+  92 passed (8.9m)

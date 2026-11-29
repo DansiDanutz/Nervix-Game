@@ -56,3 +56,23 @@ the same every run, so they get tight limits. The walk's own frames change with 
 coarse limits. `frameRegions.test.ts` scales green and blue by 0.85, which gives a red cast that is
 not darker, and checks that the pool and the start pose's sky and middle are flagged for red and
 not for darkness.
+
+## Verification after merging main (6ddd8cf)
+
+`compare.png` (WebGPU on Metal, 1280x720, fixture session on a private E2E stack, before = origin/main 6ddd8cf):
+
+- Street sky, Low tier (far 552 m), camera at x = -42.5 looking east: on main the origin-centred
+  513 m dome is clipped past the far plane, which leaves a flat background wedge on the horizon
+  between the end buildings (zoomed row). After: the dome stays inside the far plane. 60.2 fps both.
+- Mouse steering, Ultra, W held and the cursor moved to 0.6 right: after, the yaw turns
+  -16.4, -24.2, -24.7, -24.8, -24.8, -24.8 degrees over 2.7 s and settles; before, it stays 0.0.
+  60.4 fps walking after, 60.3 before.
+
+| Check | Result |
+|---|---|
+| typecheck (`app`) | clean |
+| app unit tests (`pnpm test`) | 823 passed, 0 failed |
+| server suite | 809 passed, 0 failed (the install.sh precompress check now reads `lib.sh deploy_build`) |
+| full GPU E2E (`e2e.log`) | 92 passed, 3 skipped, 0 failed (8.9 min) |
+| crowd, 100 bots | desktop 60.3 fps, mobile emulation 60.2 fps |
+| first frame (Q1) | WebGPU score 0.2431, WebGL 0.2474 |
