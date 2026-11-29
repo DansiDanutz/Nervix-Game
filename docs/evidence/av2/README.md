@@ -27,7 +27,10 @@ vs 0.275 run, was 0.292 vs 0.800), planted slide at CT1 running 7.14 m/s median 
 GLBs: A13 and A15 sizes in `manifest.json`.
 The run checks: speed at least 3.4 m/s, stride within 0.1 m/s, planted slide p10 < 0.15 and median
 < 0.25 m/s (`av2Gait.test.ts`); cadence at run speed at most 1.7 cycles/s and a continuous walk-to-run
-blend (`locomotion.test.ts`), plus walk/run phase match and cadence at CT1 walking 4.2 m/s (>= 1.0 cycles/s). Not yet checked in a browser.
+blend (`locomotion.test.ts`), plus walk/run phase match and cadence at CT1 walking 4.2 m/s (>= 1.0 cycles/s). Checked in the browser by the full GPU E2E (110 passed, 3 skipped): `hero-body.spec.ts`
+holds `w` and sees clip "run". Frames: `before-run*.png` (old jog) and `after-player-walk*.png` (new run).
+Crowd fps with 100 bots after the change: 59.9 desktop, 60.3 mobile (vsync cap 60). The A01 camera view does
+not show the hero, so its score is unchanged (0.247 before, 0.245 after, run-to-run noise).
 
 Checked on the shipped GLBs by `app/src/world3d/av2Gait.test.ts`: every manifest clip is present once at
 its stated length, every clip's Hips x/z stays within 5 cm (mean) of the rest pose, every leg bone swings
