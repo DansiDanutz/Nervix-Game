@@ -109,6 +109,26 @@ export function authorizePlotHold({ user, level, merchant }) {
 }
 
 /**
+ * Editing a catalogue (builder and its listings; starting-version B1). A
+ * verified merchant edits its own. A pending merchant whose owner has a
+ * merchant membership (build level) edits it as a draft while its Business
+ * Passport is not approved (none yet counts as incomplete), so the passport's
+ * offer step has a real listing: approval is what verifies the merchant. A
+ * draft is never on a live house: an unverified merchant's published house
+ * needs verification first. `house` is the merchant's house, or null before a
+ * plot is held; when given it must be the caller's, bound to this merchant.
+ * Drafts stay hidden from everyone else (listVisibleBuilders, publiclyListed).
+ */
+export function authorizeCatalogueEdit({ user, level, merchant, house = null, passport = null }) {
+  authorizePlotHold({ user, level, merchant });
+  if (house && (house.ownerId !== user.id || house.merchantId !== merchant.id)) deny("not your house", "cross_owner");
+  if (merchant.verified) return true;
+  if (house?.published) deny("merchant is not verified", "unverified_merchant");
+  if (passport?.status === "approved") deny("merchant is not verified", "unverified_merchant");
+  return true;
+}
+
+/**
  * Editing a house's draft (M4, plan 2.2): what a plot hold needs, on the
  * caller's own house bound to that merchant. Never a live house (T7): an
  * open house is edited through authorizeHouseEdit, which needs verification.

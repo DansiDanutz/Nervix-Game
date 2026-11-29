@@ -184,10 +184,12 @@ it("builder catalogue edits check the merchant bound to the house, not any verif
   assert.equal((await sql("SELECT price_minor FROM builder_offerings WHERE id = 'off_s1_split'"))[0].price_minor, 100);
 });
 
-it("a catalogue whose owner has no house cannot be edited", async () => {
-  const res = await call("POST", "/builders/bld_s1_nohouse/offerings", "nohouse", { name: "x", priceMinor: 100 });
-  assert.equal(res.status, 403);
-  assert.equal(res.body.error, "unknown_house");
+it("a verified owner with no house yet edits their catalogue as a draft nobody else sees (B1)", async () => {
+  // Before B1 this was refused (unknown_house); the Deed flow verifies merchants before any plot is held.
+  const res = await call("POST", "/builders/bld_s1_nohouse/offerings", "nohouse", { name: "S1 no-house draft", priceMinor: 100 });
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  const listed = await call("GET", "/builders", "visitor");
+  assert.ok(!listed.body.builders.some((b) => b.id === "bld_s1_nohouse"), "a catalogue without a published house stays hidden");
 });
 
 it("the verified owner still edits their own catalogue; other owners cannot", async () => {
