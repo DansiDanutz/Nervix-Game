@@ -2,7 +2,9 @@ import { test, expect, type CDPSession, type Page } from "@playwright/test";
 import { writeFileSync, mkdirSync } from "node:fs";
 import { PNG } from "pngjs";
 import { dragLook, layout, player, walkRoute } from "./helpers/walk";
-import { colourProblems, regionStats, type Region, type RegionStats } from "./helpers/frameRegions";
+import { colourProblems, RED_LIMITS, REGIONS, START_LIMITS, regionStats, type RegionStats } from "./helpers/frameRegions";
+
+const { pool: POOL, sky: SKY, middle: MIDDLE } = REGIONS;
 
 /**
  * Regression for Dan's 2026-11 report ("a lot of inconsistency in the walking on the street"; "the
@@ -22,15 +24,6 @@ const BACKENDS = ["webgpu", "webgl"] as const;
 const EVIDENCE = new URL("../../docs/evidence/ws/", import.meta.url);
 /** Hide every HTML overlay so screencast frames are the canvas pixels only. */
 const CANVAS_ONLY_STYLE = "* { visibility: hidden !important } canvas { visibility: visible !important }";
-/** The fountain pool at the pose after 3 s of W from the spawn (diagnosis stills, 1280x720 crop 330,340-840,470). */
-const POOL: Region = Object.freeze({ x0: 330 / 1280, y0: 340 / 720, x1: 840 / 1280, y1: 470 / 720 });
-const SKY: Region = Object.freeze({ x0: 0.3, y0: 0, x1: 0.7, y1: 0.1 });
-/**
- * The middle of the view at and above the horizon. Below it, the street's planters pass right beside
- * the camera at z = 5 and fill the lower middle with dark foliage for half a second (real content, the
- * same on both backends: docs/evidence/ws/street-walk-darkest-middle-*.png).
- */
-const MIDDLE: Region = Object.freeze({ x0: 0.35, y0: 0.28, x1: 0.65, y1: 0.5 });
 /** A straight, obstacle-free line west along the plaza (manifest collision, radius 0.35). */
 const STREET_START = Object.freeze({ x: 12.5, z: 5 });
 const WALK_MS = 10_000;
@@ -152,7 +145,7 @@ for (const backend of BACKENDS) {
     const poolFrames = await poolStop();
     const pool: RegionStats[] = poolFrames.map((f) => regionStats(f, POOL));
     expect(poolFrames.length, "pool frames captured").toBeGreaterThan(10);
-    expect(colourProblems(pool), "fountain pool (middle of the view)").toEqual([]);
+    expect(colourProblems(pool, RED_LIMITS.pool), "fountain pool (middle of the view)").toEqual([]);
     await style.evaluate((el) => el.remove());
 
     // 2. The street: to the start of a clear line, face west, then 10 s of W.
@@ -166,6 +159,14 @@ for (const backend of BACKENDS) {
     const idleDistance = Math.hypot(still.cx - still.x, still.cz - still.z);
 
     await page.addStyleTag({ content: CANVAS_ONLY_STYLE });
+    // The still start pose is the same every run: its sky and middle are held to the clean reference.
+    const startStop = await screencast(cdp, 1280);
+    await page.waitForTimeout(600);
+    const startFrames = await startStop();
+    expect(startFrames.length, "start pose frames captured").toBeGreaterThan(3);
+    const startSky = startFrames.map((f) => regionStats(f, SKY));
+    const startMiddle = startFrames.map((f) => regionStats(f, MIDDLE));
+    writeFileSync(new URL(`street-start-${backend}.png`, EVIDENCE), PNG.sync.write(startFrames.at(-1) as PNG));
     await startSampler(page);
     const streetStop = await screencast(cdp, 320);
     const t0 = await page.evaluate(() => document.timeline.currentTime as number);
@@ -180,7 +181,15 @@ for (const backend of BACKENDS) {
     const m = walkMetrics(walking, idleDistance, box.width);
     const sky = streetFrames.map((f) => regionStats(f, SKY));
     const middle = streetFrames.map((f) => regionStats(f, MIDDLE));
-    const report = { backend, tier: tierAtStart, pose, pool: { frames: pool.length, worst: pool.reduce((w, s) => (s.dark > w.dark ? s : w), pool[0]) }, street: m, screencastFrames: streetFrames.length };
+    const maxRed = (v: readonly RegionStats[]) => Math.max(...v.map((f) => f.red));
+    const maxWarmth = (v: readonly RegionStats[]) => Math.max(...v.map((f) => f.warmth));
+    const report = {
+      backend, tier: tierAtStart, pose, pool: { frames: pool.length, worst: pool.reduce((w, s) => (s.dark > w.dark ? s : w), pool[0]) }, street: m,
+      maxRed: { pool: maxRed(pool), sky: maxRed(sky), middle: maxRed(middle) },
+      maxWarmth: { pool: maxWarmth(pool), sky: maxWarmth(sky), middle: maxWarmth(middle) },
+      start: { red: { sky: maxRed(startSky), middle: maxRed(startMiddle) }, warmth: { sky: maxWarmth(startSky), middle: maxWarmth(startMiddle) } },
+      screencastFrames: streetFrames.length,
+    };
     mkdirSync(EVIDENCE, { recursive: true });
     writeFileSync(new URL(`street-walk-${backend}.json`, EVIDENCE), `${JSON.stringify(report, null, 2)}\n`);
     // The frame whose middle is darkest, for review next to the numbers.
@@ -199,7 +208,9 @@ for (const backend of BACKENDS) {
     expect(m.tiers, "no quality tier change while walking").toEqual([tierAtStart]);
     expect(await page.locator("canvas").getAttribute("data-quality")).toBe(tierAtStart);
     expect(streetFrames.length, "street frames captured").toBeGreaterThan(100);
-    expect(colourProblems(sky), "sky band").toEqual([]);
-    expect(colourProblems(middle), "middle of the view").toEqual([]);
+    expect(colourProblems(startSky, START_LIMITS.sky), "sky band at the start pose").toEqual([]);
+    expect(colourProblems(startMiddle, START_LIMITS.middle), "middle of the view at the start pose").toEqual([]);
+    expect(colourProblems(sky, RED_LIMITS.sky), "sky band").toEqual([]);
+    expect(colourProblems(middle, RED_LIMITS.middle), "middle of the view").toEqual([]);
   });
 }

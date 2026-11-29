@@ -44,3 +44,15 @@ The 0.51 m is the anticipated boom pull-in, eased over several frames.
 `street-walk-darkest-middle-*.png` is the frame whose lower middle was darkest. It shows a street
 planter passing beside the camera: real content, identical on both backends. That is why the
 spec's middle region starts at the horizon.
+
+## Red checks
+
+`e2e/helpers/frameRegions.ts` measures two kinds of red per region: the share of strongly red
+pixels, and the colour cast (the median of R − G, which the plaza's crimson banners barely move).
+The broken pool was caught by darkness, not by red (its red share was 3.7% against 6.5% when fixed),
+so the red limits are set from the clean maxima in `street-walk-*.json` (`maxRed`, `maxWarmth`,
+`start`) plus a margin. The pool and the still start pose of the street (`street-start-*.png`) are
+the same every run, so they get tight limits. The walk's own frames change with the pose and keep
+coarse limits. `frameRegions.test.ts` scales green and blue by 0.85, which gives a red cast that is
+not darker, and checks that the pool and the start pose's sky and middle are flagged for red and
+not for darkness.
