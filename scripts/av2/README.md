@@ -15,4 +15,13 @@ Turns a Hyper3D Rodin rigged GLB (generated from a Nervix reference sheet) into 
    KHR_mesh_quantization (decoded by three's GLTFLoader without a decoder). It prints the clip
    speeds that go into `manifest.json` (`clips[].speed_mps`).
 
+   The Rodin "run" is a jog (about 1.9 m/s, 0.833 s), which at the game's run speed (7.14 m/s) played
+   at about 3.6x. `finish.mjs` therefore rebuilds it as a real run with `runSynth.mjs` (`RUN_DESIGN`):
+   a 1.2 s cycle at 3.75 m/s (cadence 1.59 cycles/s at 7.14 m/s), each foot planted flat for 16 % of the
+   cycle and moving backward at exactly the clip speed, a Hermite swing arc, 55 % flight, Hips bob
+   and forward lean, legs solved by 2-bone IK (reach capped below full extension), and the jog's upper
+   body phase-matched to the new foot contacts with 1.5x arm swing. The walk is untouched.
+   `RUN_DUMP=1 node scripts/av2/finish.mjs ...` prints one `FRAME` JSON line per run frame (Hips and
+   ankle positions, reach) to check the arc, flight and reach.
+
 Never touches `blender/scenes/nervix_city_district_01.blend`.

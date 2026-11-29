@@ -15,6 +15,17 @@ Pipeline: `scripts/av2/README.md`. Credits: `ASSET_CREDITS.md`.
 Root travel stripped (clips play in place); measured clip speeds: A13 walk 1.778 m/s, jog 1.990 m/s;
 A15 walk 1.652 m/s, jog 1.849 m/s. The jog was trimmed to one 0.833 s cycle in step with the walk.
 
+Real run (replaces the jog, `scripts/av2/runSynth.mjs`): both heroes' "run" is now a synthesized 1.2 s
+cycle at 3.75 m/s, so at the game's 7.14 m/s run speed it plays at 1.9x (1.59 cycles/s) instead of 3.6x.
+Measured on the shipped GLBs: least-slide stride speed 3.775 m/s for both; planted slide at 3.75 m/s
+A13 p10 0.010 / median 0.044 m/s, A15 p10 0.008 / median 0.050 m/s. From the per-frame dump: flight
+(both soles above 2 cm) 57 % / 55 % of the cycle, lowest sole point -5 mm / -7 mm, Hips height range
+0.915-0.985 m / 0.833-0.903 m, max leg reach 0.986 / 0.993 of full extension, knee flexion 63-69 deg in
+mid-stance and up to 128-138 deg in recovery. Walk unchanged. GLBs: A13 804,560 B, A15 825,640 B.
+The run checks: speed at least 3.4 m/s, stride within 0.1 m/s, planted slide p10 < 0.15 and median
+< 0.25 m/s (`av2Gait.test.ts`); cadence at run speed at most 1.7 cycles/s and a continuous walk-to-run
+blend (`locomotion.test.ts`). Not yet checked in a browser.
+
 Checked on the shipped GLBs by `app/src/world3d/av2Gait.test.ts`: every manifest clip is present once at
 its stated length, every clip's Hips x/z stays within 5 cm (mean) of the rest pose, every leg bone swings
 in walk and run, each manifest speed is within 0.1 m/s of the speed at which the planted foot slides
