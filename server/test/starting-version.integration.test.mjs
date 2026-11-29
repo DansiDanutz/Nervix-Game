@@ -209,3 +209,40 @@ h.it("B4 the business name is plain text of 2 to 60 characters, and only the own
   assert.deepEqual(errorOf(await h.call("POST", passportPath(m, "name"), "stranger", { businessName: "Mine Now" })), [403, "cross_owner"]);
   assert.equal((await h.sql("SELECT name FROM merchants WHERE id = $1", [m.merchantId]))[0].name, "Mara Walker");
 });
+
+// ---- Review: the name lock cannot be raced or slipped past the admin
+
+h.it("B4 a rename after the admin read the queue makes that review stale: approval never locks a name the admin did not see", async () => {
+  const m = await newcomer("stalename");
+  assert.equal((await h.call("POST", passportPath(m, "name"), m.key, { businessName: "Seen Lamps" })).status, 200);
+  const { listingId } = await draftCatalogue(m);
+  await completeWith(m, listingId);
+  const reviewed = await h.queued(m);
+  assert.equal(reviewed.merchantName, "Seen Lamps");
+  assert.equal((await h.call("POST", passportPath(m, "name"), m.key, { businessName: "Unseen Lamps" })).status, 200);
+  const stale = await h.call("POST", `/admin/passports/${m.merchantId}/approve`, "admin", { version: reviewed.version });
+  assert.deepEqual(errorOf(stale), [409, "review_stale"], JSON.stringify(stale.body));
+  assert.equal(await h.merchantVerified(m), false, "a stale review verifies nothing");
+  const fresh = await h.approve(m);
+  assert.equal(fresh.status, 200, JSON.stringify(fresh.body));
+  assert.equal((await h.sql("SELECT name FROM merchants WHERE id = $1", [m.merchantId]))[0].name, "Unseen Lamps");
+});
+
+h.it("B4 the store itself refuses a verified merchant's rename or readdress (no check-then-write gap after approval)", async () => {
+  const m = await newcomer("storelock");
+  assert.equal((await h.call("POST", passportPath(m, "name"), m.key, { businessName: "Store Lamps" })).status, 200);
+  const held = await h.hold(m, "slot-17");
+  assert.equal(held.status, 200, JSON.stringify(held.body));
+  await approved(m);
+  const { saveDeedDraft } = await import("../src/store/deed.mjs");
+  const propertyId = held.body.house.propertyId;
+  for (const change of [{ name: "Raced Name" }, { slug: "raced-address" }]) {
+    await assert.rejects(saveDeedDraft(h.ctx.db.store, { propertyId, merchantId: m.merchantId, userId: m.owner, ...change }),
+      (e) => e.code === "name_locked" && e.detail?.lockedName === "Store Lamps", JSON.stringify(change));
+  }
+  const same = await saveDeedDraft(h.ctx.db.store, { propertyId, merchantId: m.merchantId, userId: m.owner, name: "Store Lamps", slug: held.body.house.slug });
+  assert.equal(same.slug, held.body.house.slug);
+  assert.deepEqual(await h.sql("SELECT m.name, p.slug FROM merchants m JOIN properties p ON p.merchant_id = m.id WHERE m.id = $1", [m.merchantId]),
+    [{ name: "Store Lamps", slug: held.body.house.slug }]);
+  assert.equal((await h.release(m, "slot-17")).status, 200);
+});

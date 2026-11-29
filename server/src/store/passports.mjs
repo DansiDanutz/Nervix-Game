@@ -17,7 +17,9 @@ const COLUMNS = Object.freeze({
   websiteVerifiedAt: "website_verified_at", offerListingId: "offer_listing_id", offerCheckedAt: "offer_checked_at",
   status: "status", decidedBy: "decided_by", decidedAt: "decided_at", rejectReason: "reject_reason", rejectedVersion: "rejected_version", revokeCause: "revoke_cause", lastCheckedAt: "last_checked_at",
 });
-const SELECT = `SELECT merchant_id, owner_id, verified_by_passport, updated_at, ${Object.values(COLUMNS).join(", ")} FROM business_passports`;
+// merchant_name: the business name the admin reviews and approval locks (B4), part of the review version.
+const SELECT = `SELECT merchant_id, owner_id, verified_by_passport, updated_at, ${Object.values(COLUMNS).join(", ")},
+  (SELECT m.name FROM merchants m WHERE m.id = business_passports.merchant_id) AS merchant_name FROM business_passports`;
 const UNIQUE_VIOLATION = "23505";
 const NERVIXPAY_UNIQUE = "business_passports_nervixpay_approved_key";
 const LIST_MAX = 200;
@@ -28,7 +30,7 @@ const iso = (v) => (v instanceof Date ? v.toISOString() : v ?? null);
 function passportOf(r) {
   if (!r) return null;
   return Object.freeze({
-    merchantId: r.merchant_id, ownerId: r.owner_id, verifiedByPassport: r.verified_by_passport === true,
+    merchantId: r.merchant_id, ownerId: r.owner_id, verifiedByPassport: r.verified_by_passport === true, merchantName: r.merchant_name ?? null,
     ...Object.fromEntries(Object.entries(COLUMNS).map(([key, col]) => [key, iso(r[col])])),
   });
 }
@@ -74,8 +76,15 @@ async function writeChecks(client, merchantId, checks) {
 async function syncVerification(client, current, decision) {
   const next = decision.patch?.status ?? current.status;
   if (decision.verifyMerchant && next === "approved") {
-    const { rowCount } = await client.query("UPDATE merchants SET verified_at = now() WHERE id = $1 AND verified_at IS NULL", [current.merchantId]);
-    if (rowCount > 0) await client.query("UPDATE business_passports SET verified_by_passport = true WHERE merchant_id = $1", [current.merchantId]);
+    // Only under the business name this decision was made on (B4): a rename that committed since is a stale review.
+    const { rowCount } = await client.query(
+      "UPDATE merchants SET verified_at = now() WHERE id = $1 AND verified_at IS NULL AND name IS NOT DISTINCT FROM $2", [current.merchantId, current.merchantName]);
+    if (rowCount > 0) {
+      await client.query("UPDATE business_passports SET verified_by_passport = true WHERE merchant_id = $1", [current.merchantId]);
+      return;
+    }
+    const { rows } = await client.query("SELECT verified_at FROM merchants WHERE id = $1", [current.merchantId]);
+    if (rows[0] && rows[0].verified_at === null) throw new PassportError("review_stale", 409, "the business name changed since you reviewed it; reload the queue");
     return;
   }
   if (current.status !== "approved" || next === "approved") return;
@@ -142,7 +151,7 @@ export const passportMethods = Object.freeze({
    */
   async listPassports(status, limit = LIST_MAX) {
     const { rows } = await this.pool.query(
-      `SELECT p.*, m.name AS merchant_name,
+      `SELECT p.*,
               o.id AS o_id, o.name AS o_name, o.price_minor AS o_price, o.currency AS o_currency, o.active AS o_active, o.description AS o_description,
               (SELECT count(*)::int FROM business_passports c
                 WHERE c.nervixpay_merchant_id = p.nervixpay_merchant_id AND c.merchant_id <> p.merchant_id) AS nervixpay_claims

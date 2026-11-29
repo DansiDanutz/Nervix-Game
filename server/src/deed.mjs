@@ -7,7 +7,7 @@
 
 import { HouseProfileError, validateHouseProfile } from "./house-authority.mjs";
 import { cleanSlug } from "./house-slug.mjs";
-import { DeedError } from "./store/deed.mjs";
+import { nameLockedError } from "./store/deed.mjs";
 import { PassportError } from "./passport.mjs";
 
 const NAME_MIN = 2;
@@ -59,11 +59,7 @@ export function validateDraft(body) {
 }
 
 
-/** The refusal for a change to a verified merchant's name or address, naming the locked name. */
-export function nameLockedError(lockedName) {
-  return new DeedError("name_locked", 409,
-    `Your shop name is locked to your verified business name: ${lockedName}. Contact support to change it.`, { lockedName });
-}
+export { nameLockedError };
 
 /**
  * The shop's name and address are the merchant's to choose until the Business

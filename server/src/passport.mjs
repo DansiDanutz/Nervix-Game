@@ -181,9 +181,12 @@ export function applyChecks(current, { inputs, results = {}, now, resubmit = fal
  * it and a decision sends it back, so a decision applies only to the inputs
  * the admin reviewed. Verdict timestamps are not part of it (a re-check of the
  * same inputs keeps the version); the token goes in hashed, never shown.
+ * The business name (the merchant's name, `merchantName`) is part of it too:
+ * approval locks that name as the shop's (B4), so a rename after the admin
+ * read the queue makes that review stale.
  */
 export function passportVersion(p) {
-  const inputs = INPUT_FIELDS.map((k) => p?.[k] ?? null);
+  const inputs = [...INPUT_FIELDS.map((k) => p?.[k] ?? null), p?.merchantName ?? null];
   return createHash("sha256").update(JSON.stringify(inputs)).digest("hex");
 }
 
