@@ -21,6 +21,7 @@ import type { HouseDoor } from "../scene/HouseDoors";
 import { danggDoor, testBuilderDoor, type SliceLayout } from "../scene/slice";
 import { joinHouseDirectory, loadWorldHouses, type SlicePlot } from "./houseDirectory";
 import { builtPlotIds, clearOfSightline } from "./plotGuards";
+import { constructionSiteStore } from "./constructionSites";
 
 export interface WorldDirectory {
   /** The directory; null until loaded, [] after a failure (every door closed). */
@@ -64,7 +65,13 @@ export function useWorldDirectory(layout: SliceLayout | null): WorldDirectory {
   const [houses, setHouses] = useState<readonly WorldHouse[] | null>(null);
   useEffect(() => {
     let live = true;
-    void loadWorldHouses(api.worldHouses, (e) => console.error("[world] house directory unavailable; merchant doors closed", e)).then((list) => {
+    // One read: open houses become doors; construction sites (M4) go to the house layer's store.
+    const read = async () => {
+      const directory = await api.worldDirectory();
+      if (live) constructionSiteStore.set(directory.sites);
+      return directory.houses;
+    };
+    void loadWorldHouses(read, (e) => console.error("[world] house directory unavailable; merchant doors closed", e)).then((list) => {
       if (live) setHouses(list);
     });
     return () => {

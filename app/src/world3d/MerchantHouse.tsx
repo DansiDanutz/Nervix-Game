@@ -17,6 +17,7 @@ import { parseK2, placeHouse, selectVariant, type K2Kit, type K2Variant } from "
 import { paintSignboard, signboardSpec } from "../world/signboard";
 import { housesOnPlots, merchantHouseName } from "../world/merchantHousePlan";
 import { k2OptionVisible, SIGN_BOARD_MATERIAL, signSurfaceMeshes } from "../world/signboardSurface";
+import { ConstructionSites } from "./ConstructionSite";
 
 export const K2_DIR = "/kits/k2";
 
@@ -155,16 +156,20 @@ interface HousesProps {
   readonly builtPlotIds?: ReadonlySet<string>;
 }
 
-/** One house per listed house whose plot is in the manifest and not already built; empty plots draw nothing. */
+/**
+ * One house per listed (open) house whose plot is in the manifest and not
+ * already built; empty plots draw nothing. Held plots get a construction site
+ * (M4) instead, whether or not Blender built the facade.
+ */
 export function MerchantHouses({ houses, plots, builtPlotIds }: HousesProps) {
   const kit = useK2Kit();
   const pairs = useMemo(() => housesOnPlots(houses, plots, builtPlotIds), [houses, plots, builtPlotIds]);
-  if (!kit) return null;
   return (
     <group name="merchant_houses">
-      {pairs.map(({ house, plot }) => (
+      {kit && pairs.map(({ house, plot }) => (
         <MerchantHouse key={house.propertyId} house={house} plot={plot} kit={kit} />
       ))}
+      <ConstructionSites plots={plots} />
     </group>
   );
 }
