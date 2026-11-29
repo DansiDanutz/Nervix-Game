@@ -9,6 +9,7 @@ import { call } from "../../net/api/http";
 import { THEMES, deedEndpoints, type Deed, type DeedCalls, type StreetPlot, type Theme } from "../../net/api/deed";
 import { useEscapeLayer } from "../../input/useEscapeLayer";
 import { loadSliceLayout } from "../../scene/slice";
+import { worldRefresh } from "../../world/worldRefresh";
 import {
   STEPS, STEP_TITLES, blockerNeedsMembership, blockerNeedsPassport, blockerText, draftLocked, holdText, loadErrorView, nameLockNotice, needsMembership,
   plotMap, refusalText, shopPath, stepState, type MapPoint, type Step,
@@ -170,12 +171,17 @@ export function DeedWizard({ onClose, onOpenPassport, onOpenMembership }: DeedWi
     return () => { live = false; };
   }, [load.state]);
 
-  /** Every write is followed by a fresh read: the wizard shows the server's deed, never a guess. */
-  async function run(action: () => Promise<unknown>) {
+  /**
+   * Every write is followed by a fresh read: the wizard shows the server's deed, never a guess.
+   * A write that changes the street (hold, open, close, release) also refreshes the world's
+   * directory, so the scaffold and the door show without a reload (B3/B5).
+   */
+  async function run(action: () => Promise<unknown>, changesStreet = false) {
     setBusy(true);
     setError(null);
     try {
       await action();
+      if (changesStreet) worldRefresh.request();
     } catch (e) {
       setError(refusalText(e));
     } finally {
@@ -214,7 +220,7 @@ export function DeedWizard({ onClose, onOpenPassport, onOpenMembership }: DeedWi
             <StepItem key={step} deed={deed} step={step} index={index}>
               {step === "plot" && (
                 <PlotStep deed={deed} plots={load.plots} busy={busy}
-                  onHold={(id) => void run(() => deeds.holdPlot(id))} onRelease={(id) => void run(() => deeds.releasePlot(id))} />
+                  onHold={(id) => void run(() => deeds.holdPlot(id), true)} onRelease={(id) => void run(() => deeds.releasePlot(id), true)} />
               )}
               {step === "name" && (
                 <TextStep key={deed.merchant?.name ?? ""} id="deed-name" label="Shop name" initial={deed.merchant?.name ?? ""} max={60} busy={busy}
@@ -227,7 +233,7 @@ export function DeedWizard({ onClose, onOpenPassport, onOpenMembership }: DeedWi
               )}
               {step === "open" && (
                 <OpenStep deed={deed} busy={busy} onPassport={onOpenPassport} onMembership={onOpenMembership}
-                  onPublish={() => void run(() => deeds.publish(propertyId))} onUnpublish={() => void run(() => deeds.unpublish(propertyId))} />
+                  onPublish={() => void run(() => deeds.publish(propertyId), true)} onUnpublish={() => void run(() => deeds.unpublish(propertyId), true)} />
               )}
             </StepItem>
           ))}

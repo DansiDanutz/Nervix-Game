@@ -1,6 +1,6 @@
 /**
  * B3/B4 scene hookup: the world house directory (GET /world/houses, loaded
- * once per page) joined with the doors this layout has. Door labels and NPC
+ * once per page and again on each worldRefresh request) joined with the doors this layout has. Door labels and NPC
  * names come from the directory, never from client code.
  *
  * - With manifest plots (B2, runtime_layout.plots) every plaza door is a plot
@@ -15,13 +15,14 @@
  *   Blender already built (a plot not marked built: false, or one on a Blender
  *   door) and those on the spawn-to-fountain sightline.
  */
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { api, type WorldHouse } from "../net/api";
 import type { HouseDoor } from "../scene/HouseDoors";
 import { danggDoor, testBuilderDoor, type SliceLayout } from "../scene/slice";
 import { joinHouseDirectory, loadWorldHouses, type SlicePlot } from "./houseDirectory";
 import { builtPlotIds, clearOfSightline } from "./plotGuards";
 import { constructionSiteStore } from "./constructionSites";
+import { worldRefresh } from "./worldRefresh";
 
 export interface WorldDirectory {
   /** The directory; null until loaded, [] after a failure (every door closed). */
@@ -63,6 +64,8 @@ export function directoryHouse(directory: WorldDirectory, propertyId: string): W
 
 export function useWorldDirectory(layout: SliceLayout | null): WorldDirectory {
   const [houses, setHouses] = useState<readonly WorldHouse[] | null>(null);
+  // B3/B5: the deed wizard asks for a fresh read after a hold, an opening, a closing or a release.
+  const version = useSyncExternalStore(worldRefresh.subscribe, worldRefresh.version, worldRefresh.version);
   useEffect(() => {
     let live = true;
     // One read: open houses become doors; construction sites (M4) go to the house layer's store.
@@ -77,6 +80,6 @@ export function useWorldDirectory(layout: SliceLayout | null): WorldDirectory {
     return () => {
       live = false;
     };
-  }, []);
+  }, [version]);
   return useMemo(() => worldDirectory(houses, layout), [houses, layout]);
 }
