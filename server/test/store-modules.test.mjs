@@ -15,7 +15,10 @@ test("no method name is defined by two store modules", () => {
       seen.set(name, mod);
     }
   }
-  // 62 domain methods (58 from F0, C5 getAvatar and setAvatarPreset, C9 getPresenceSettings and setPresenceSettings) plus close(), which stays on the class.
-  assert.equal(seen.size, 62);
+  // 67 domain methods (58 from F0, C5 getAvatar and setAvatarPreset, C9 getPresenceSettings and setPresenceSettings,
+  // M1 getPlacement, getMerchantVisibility, getMerchantAgentConfig, setMerchantAgentConfig and recordFailedCode,
+  // M3 13 membership methods in store/memberships.mjs, M14-lite 9 passport methods in store/passports.mjs)
+  // plus close(), which stays on the class.
+  assert.equal(seen.size, 89);
   assert.ok(!seen.has("close"));
 });

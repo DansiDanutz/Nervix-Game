@@ -1,0 +1,5 @@
+# Minimal OpenSSL config for the sandboxed demo services (OPENSSL_CONF).
+# Homebrew's own openssl.cnf lives in a directory only its owner can read.
+openssl_conf = openssl_init
+
+[openssl_init]

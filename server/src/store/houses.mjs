@@ -156,20 +156,39 @@ export async function bindBuilderMerchant(store, builderId, merchantId) {
 export const WORLD_HOUSES_LIMIT = 200;
 
 /**
- * B3 world directory: published houses on a plot, bound to a verified,
- * non-suspended merchant with the house's owner, in plot order (at most
- * WORLD_HOUSES_LIMIT). Public fields only; owner and merchant ids never leave the server.
+ * Houses the street shows (B3, M4): open houses on a plot, bound to a verified,
+ * non-suspended merchant with the house's owner; and construction sites, an
+ * unopened house whose owner holds its plot now (merchant not suspended).
  */
+const WORLD_HOUSE_ROWS = `
+  SELECT p.id, p.plot_id, p.template, p.palette, p.slug, p.stage, m.name, pl.sort_order
+    FROM properties p
+    JOIN plots pl ON pl.id = p.plot_id
+    JOIN merchants m ON m.id = p.merchant_id AND m.owner_id = p.owner_id
+   WHERE NOT m.suspended
+     AND ((p.stage = 'open' AND m.verified_at IS NOT NULL)
+       OR (p.stage = 'construction' AND EXISTS (
+             SELECT 1 FROM plot_holds h WHERE h.property_id = p.id AND h.user_id = p.owner_id AND h.expires_at > now())))`;
+
+/**
+ * A directory entry: public fields only; owner and merchant ids never leave
+ * the server. A construction site shows neither name nor address (its sign
+ * says "Coming soon"): an unverified merchant's chosen name and slug are not
+ * published before approval, so its slug is null and does not resolve.
+ */
+const worldHouseOf = (r) => Object.freeze(r.stage === "open"
+  ? { plotId: r.plot_id, propertyId: r.id, slug: r.slug, stage: "open", merchantName: r.name, verified: true, theme: r.template, accent: r.palette }
+  : { plotId: r.plot_id, propertyId: r.id, slug: null, stage: "construction", merchantName: null, verified: false, theme: r.template, accent: r.palette });
+
+/** The world directory in plot order (at most WORLD_HOUSES_LIMIT). */
 export async function listWorldHouses(store) {
-  const { rows } = await store.pool.query(
-    `SELECT p.id, p.plot_id, p.template, p.palette, m.name
-       FROM properties p
-       JOIN plots pl ON pl.id = p.plot_id
-       JOIN merchants m ON m.id = p.merchant_id AND m.owner_id = p.owner_id
-      WHERE p.published AND m.verified_at IS NOT NULL AND NOT m.suspended
-      ORDER BY pl.sort_order, pl.id, p.id
-      LIMIT $1`, [WORLD_HOUSES_LIMIT]);
-  return Object.freeze(rows.map((r) => Object.freeze({
-    plotId: r.plot_id, propertyId: r.id, merchantName: r.name, verified: true, theme: r.template, accent: r.palette,
-  })));
+  const { rows } = await store.pool.query(`${WORLD_HOUSE_ROWS} ORDER BY pl.sort_order, pl.id, p.id LIMIT $1`, [WORLD_HOUSES_LIMIT]);
+  return Object.freeze(rows.map(worldHouseOf));
+}
+
+/** The open shop with this slug (the /h/:slug deep link), or null when it is not shown. Construction slugs never resolve. */
+export async function findWorldHouse(store, slug) {
+  if (typeof slug !== "string" || slug.length > 64) return null;
+  const { rows } = await store.pool.query(`${WORLD_HOUSE_ROWS} AND p.stage = 'open' AND p.slug = $1`, [slug]);
+  return rows[0] ? worldHouseOf(rows[0]) : null;
 }

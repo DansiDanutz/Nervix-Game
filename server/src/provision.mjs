@@ -28,6 +28,9 @@ function stableId(prefix, userId) {
   return `${prefix}_${digest}`;
 }
 
+/** The stable id of the merchant record a merchant membership grant creates for `userId` (M4). */
+export const memberMerchantId = (userId) => stableId("mer", userId);
+
 /** The allocation for a business type; throws for an unknown one. */
 export function allocationFor(businessType) {
   const allocation = ALLOCATION[businessType];

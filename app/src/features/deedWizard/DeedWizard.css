@@ -1,0 +1,23 @@
+/* Deed wizard (M4). Uses the shared panel tokens from styles.css with local fallbacks. */
+.deed { max-height: 70vh; overflow-y: auto; }
+.deed__title { margin: 0; font-size: 1rem; }
+.deed__title:focus-visible { outline: 2px solid var(--plum, #5b3a5e); outline-offset: 2px; }
+.deed__steps { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.deed__step { display: grid; gap: 6px; padding: 8px 10px; border-radius: 10px; background: #f7f2e8; }
+.deed__step[data-state="locked"] { opacity: 0.6; }
+.deed__step-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.deed__step-title { margin: 0; font-size: 0.85rem; }
+.deed__badge { padding: 1px 8px; border-radius: 999px; font-size: 0.7rem; background: #ece4d4; }
+.deed__badge--done { background: #e3f0ee; }
+.deed__form { display: grid; gap: 6px; font-size: 0.8rem; }
+.deed__form input:not([type]), .deed__form select { flex: 1; min-width: 0; }
+.panel .deed__step button { padding: 6px 10px; font-size: 0.8rem; }
+.deed__themes { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; border: 0; padding: 0; }
+.deed__theme { display: flex; align-items: center; gap: 4px; }
+.deed__map { width: 100%; max-width: 220px; aspect-ratio: 1; border-radius: 8px; background: #efe7d6; }
+.deed__dot { stroke: #3b2f25; stroke-width: 0.6; }
+.deed__dot--free { fill: #6aa36f; cursor: pointer; }
+.deed__dot--mine { fill: #d9822b; }
+.deed__dot--taken { fill: #b9ad99; }
+.deed__blocker { margin: 0; color: #8a4b1f; font-size: 0.8rem; }
+.deed__held p, .deed__open p { margin: 0; font-size: 0.8rem; }

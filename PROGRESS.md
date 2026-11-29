@@ -19,11 +19,45 @@ Omit secrets. Record evidence, not intentions.
 | Email | Resend, from nervix.space | sends when `RESEND_API_KEY` is set, otherwise a labelled `devCode` |
 | Public demo | live | https://dans-mac-studio.tailc56ca0.ts.net:10000, launchd + Tailscale Funnel, deployed from `12aaa77`; see `DEPLOY.md` |
 
+## Walk, pool and mouse steering (branch `fix/walk-sky-mouse-steer`, 2026-11-29)
+
+This branch answers Dan's demo report.
+
+- **Uneven walking.** Walking now advances on the presented frame time. The camera follows a lag-free pivot, and the boom eases in ahead of walls instead of snapping. Collision moves the player to the contact. On first visit the arrival GLB is preloaded at the gate, and walking is held until it has drawn.
+- **Red, dark and flickering "middle weather".** This was the fountain pool on WebGPU Ultra: SSR was alpha-blended using its hit distance. It is now additive, and the pool writes depth.
+- **Mouse steering.** New, on by default; see `docs/CONTROLS.md`.
+
+Evidence, with before and after strips and walk numbers, is in [docs/evidence/ws/](docs/evidence/ws/README.md).
+
+Verification:
+
+- `pnpm test`: all tests pass.
+- Full E2E with `PW_GL=metal`: 80 passed and 3 skipped. One street-walk red threshold was then corrected, and street-walk, mouse-steer, controls and route were re-run: 18 passed, 1 skipped.
+- The first-frame A01 gates pass: WebGPU 0.2336 and WebGL 0.2365, both within tolerance. The baselines are unchanged.
+- The crowd ran at 60.3 fps with 100 bots.
+
+Open items:
+
+- The WebGPU first-draw compile stall (5 s on the live demo) is now hidden behind the walking hold but not removed. No `compileAsync` precompile was added.
+- The live demo still runs main and needs a redeploy.
+
 ## Issue 4 — camera recovery
 
 Recovered eased movement and collision-aware zoom. Input listeners and zoom state belong to the keyed place canvas, not the document. The offline [walkthrough](docs/prototypes/Nervix-Walkthrough.html) and archived visual notes are prototypes, not game assets.
 
 Verified in the recovery worktree with frozen app dependencies via `xs1000 run`: `pnpm test` passed 597/597; `pnpm build` typechecked and bundled 776 modules. Headless Chrome walked to the market in the offline prototype, entered, toggled overview and exited. The database-backed Playwright suite was not run: its setup recreates a PostgreSQL database outside the worktree.
+
+## M3 memberships — server side (branch `feat/m3-memberships`, 2026-11-28)
+
+Migration `024_memberships.sql` (lands before M2's 023; see the migrations README), plans as config (`membership-config.mjs`, validated at startup), membership state and level (`membership.mjs`, `entitlement.mjs`), the single signed webhook dispatcher with real status codes (`payments-webhook.mjs`), membership routes and the local demo adapter (`routes/memberships.mjs`), an opt-in public demo membership (`NERVIX_PUBLIC_DEMO_MEMBERSHIPS=1`, default off, threat T24). Demo adapter only; live membership checkout is refused. Server suite: 792 tests, 0 failures, 0 skipped. Client: the Membership panel from the Menu (`ui/MembershipPanel.tsx`, `net/api/membership.ts`) and `app/e2e/membership.spec.ts`. Open: 025 merchant status and `ensureMerchant` (M4), grace/lapse job, campaign pay via the dispatcher, the NervixPay test-mode round trip. Details: `docs/architecture/world-platform.md` 4.1 and 10.
+
+## M14-lite Business Passport — client (branch `feat/m14-passport`, 2026-11-29)
+
+The "Business passport" menu panel (three steps, each with the server's state; the website token with DNS TXT and meta-tag instructions and a Check button; the first offer from the merchant's own listings; overall status incomplete, ready and waiting for approval, approved, rejected with the reason, revoked) and the admin "Passport queue" panel (approve, reject with a reason). Typed client with strict parsers (`app/src/net/api/passport.ts`), pure model (`app/src/ui/passportModel.ts`). Server additions: `GET /me/passport` (demo-disabled), the merchant's listings with the server's offer verdict in every owner response, and a test-only DNS zone file for the website check (`NERVIX_PASSPORT_TEST_ZONE`, `NODE_ENV=test` only). E2E `app/e2e/passport.spec.ts` (approve and reject paths), screenshots in `docs/evidence/m14/`. Server suite 895/0/0; app unit suite 736/0/0; full GPU E2E 77 passed, 3 skipped, 0 failed. Open: the publish step (M4), a re-check scheduler.
+
+## M14-lite Business Passport — server side (branch `feat/m14-passport`, 2026-11-29)
+
+Migration `026_business_passport.sql` (lands before 025; see the migrations README), the pure passport state machine (`passport.mjs`), the SSRF-guarded website proof by DNS TXT or homepage meta tag with a random per-passport token (`passport-address.mjs`, `passport-fetch.mjs`), the NervixPay account adapter (demo adapter in tests and demo runs; live lookup off unless `NERVIX_PASSPORT_NERVIXPAY_LOOKUP=live`), the offer check, owner and admin routes (`routes/passport.mjs`, every one disabled on the public demo), admin approval that verifies the merchant, revocation on a failed re-check or suspension, `authorizePublish` / `requirePublish` for M4's publish route, `scripts/passport-recheck.mjs`. Business defaults are config (`passport-config.mjs`). Server suite: 888 tests, 0 failures, 0 skipped. Open: client checklist and E2E, admin queue screen, re-check scheduler, closing the house on revoke (M4), NervixPay account control (T27). Details: `docs/architecture/world-platform.md` 7A.
 
 ## Current milestone
 
@@ -132,7 +166,7 @@ None external. The 2026-11-27 blockers are resolved: Blender 5.3.0 is installed,
 4. **V4 density:** stalls, awnings, bunting and a draw-call budget, plus an E2E frame-time check (no hitch over 100 ms).
 5. **B5:** a second street or district (migration 020, chunk load/unload per district, an E2E walk to a new door and back).
 6. **V5:** final judged A01 sign-off with the city populated.
-7. **Measure crowd draw calls.** The crowd E2E results (100 bots at about 60 FPS, every LOD tier at its cap) are in `docs/PERF.md`. Its `calls`/`triangles` read the post-processing output pass (always 1), so read `renderer.info` before post-processing to confirm the 25-call budget.
+7. **Instance the crowd contact-shadow decals.** Crowd draw calls are now measured (`docs/PERF.md`): with 100 bots, 54 per frame on WebGPU (the default) and 96 on WebGL, of which the 30 one-mesh decals are 30 and 60. Instancing them brings the crowd to about 26 (WebGPU) or 40 (WebGL). The whole frame is about 1,480 calls on WebGPU (2,920 on WebGL), which is the larger V4 target.
 
 ## Two walk-in houses (done)
 

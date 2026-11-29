@@ -90,6 +90,9 @@ test("install.sh removes the installed plists when the health check fails, so a 
 });
 
 test("install.sh applies a migration and records it in one psql invocation", () => {
-  assert.match(INSTALL, /psql_demo -f "\$file" -c "INSERT INTO nervix_deploy_migrations/);
-  assert.doesNotMatch(INSTALL, /^\s*psql_demo -f "\$file"\s*$/m);
+  // The loop lives in scripts/deploy/lib.sh (shared with the isolated installer); the file goes in on stdin.
+  const LIB = readFileSync(new URL("../../scripts/deploy/lib.sh", import.meta.url), "utf8");
+  assert.match(INSTALL, /deploy_apply_migrations "\$CHECKOUT" psql /);
+  assert.match(LIB, /"\$\{psql_cmd\[@\]\}" -f - -c "INSERT INTO \$\{DEPLOY_LEDGER_TABLE\}/);
+  assert.doesNotMatch(LIB, /^\s*"\$\{psql_cmd\[@\]\}" -f -\s*(<.*)?$/m);
 });

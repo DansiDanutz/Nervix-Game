@@ -1,24 +1,39 @@
 /**
  * Demo sessions and email-code sign-in.
  *
+ * In every mode the three auth routes are rate limited per client and, for
+ * verify, per email (valid emails only), and a code is burnt after
+ * MAX_CODE_ATTEMPTS wrong tries (H1). A test run (NODE_ENV=test) gets wider
+ * per-client budgets (TEST_AUTH_RATES): its E2E visitors share one client.
+ *
  * Public demo mode (ctx.publicDemo, see ../public-demo.mjs) tightens every
  * route here: POST /session never writes and ignores the body's userId; signup
  * creates only fresh `usr_pub_` explorer accounts and never claims an existing
- * or reserved (.invalid) email; login and verify serve only those accounts; and
- * all three auth routes are rate limited per client and, for verify, per email
- * (valid emails only). A request the proxy did not attribute to a client fails
- * closed (503 client_unattributed).
+ * or reserved (.invalid) email; and login and verify serve only those
+ * accounts. A request the proxy did not attribute to a client fails closed
+ * (503 client_unattributed).
+ *
+ * A devCode run (no email provider, not the public demo) answers sign-in only
+ * for this machine (H2): a request that came through a proxy (X-Forwarded-For
+ * or Forwarded) or from a page whose Origin is not loopback is refused (403
+ * devcode_local_only) before any code is issued.
+ *
+ * Outside the public demo, POST /session takes a body userId only in a test
+ * run (ctx.testMode, NODE_ENV=test); otherwise it is refused (400
+ * user_id_not_allowed) before any user row is written (M1, T3). Without a
+ * body userId it answers a display-only demo id and writes nothing (L2).
  */
 
 import { createHash, randomBytes } from "node:crypto";
 import { verificationEmail } from "../email.mjs";
-import { newCodeRecord, verifyCode, normalizeEmail, isValidEmail } from "../auth.mjs";
+import { newCodeRecord, verifyCode, normalizeEmail, isValidEmail, hashCode, MAX_CODE_ATTEMPTS } from "../auth.mjs";
 import { cookie } from "./http.mjs";
 import { resolveUser } from "./guards.mjs";
 import { validateDisplayName } from "../display-name.mjs";
 import { AccessError } from "../entitlement.mjs";
 import { clientKey, createClientLimiter, isLoopbackAddress } from "../client-limiter.mjs";
 import { PUBLIC_USER_PREFIX, isPublicAccount, isReservedEmail } from "../public-demo.mjs";
+import { notFromThisMachine } from "../local-only.mjs";
 
 const SESSION_DAYS = 7;
 const DAY_MS = 86400000;
@@ -29,13 +44,36 @@ const GUEST_ID_BYTES = 6;
 const UNIQUE_VIOLATION = "23505";
 const PER_MINUTE = 1 / 60;
 
-/** Public demo budgets. Verify is also bounded per email, so a code cannot be brute-forced from many clients. */
+/** Sign-in budgets (every mode). Verify is also bounded per email, so a code cannot be brute-forced from many clients. */
 export const AUTH_RATES = Object.freeze({
   signup: Object.freeze({ burst: 5, perSecond: PER_MINUTE }),
   login: Object.freeze({ burst: 5, perSecond: PER_MINUTE }),
   verify: Object.freeze({ burst: 10, perSecond: 2 * PER_MINUTE }),
   verifyPerEmail: Object.freeze({ burst: 5, perSecond: PER_MINUTE / 2 }),
 });
+
+/**
+ * Test runs only (ctx.testMode, NODE_ENV=test): the E2E suite signs every
+ * visitor up from one loopback client, so the per-client budgets are wider.
+ * They stay bounded, and the per-email verify budget is the production one.
+ */
+export const TEST_AUTH_RATES = Object.freeze({
+  signup: Object.freeze({ burst: 60, perSecond: 1 }),
+  login: Object.freeze({ burst: 60, perSecond: 1 }),
+  verify: Object.freeze({ burst: 120, perSecond: 2 }),
+  verifyPerEmail: AUTH_RATES.verifyPerEmail,
+});
+
+/** The sign-in budgets for this run. */
+export const authRatesFor = ({ testMode = false } = {}) => (testMode ? TEST_AUTH_RATES : AUTH_RATES);
+
+/** A client tried to choose its own user id outside a test run; the dispatcher answers 400. */
+export class UserIdNotAllowedError extends Error {
+  constructor() {
+    super("a session's user id is chosen by the server");
+    this.name = "user_id_not_allowed";
+  }
+}
 
 /** The name stored when none is given or the given one fails the policy (C9); never the email's local part. */
 export const NEUTRAL_DISPLAY_NAME = "Traveler";
@@ -48,13 +86,13 @@ const storableName = (raw) => {
 
 const emailHash = (email) => createHash("sha256").update(email).digest("hex");
 
-function createAuthLimits(now) {
+function createAuthLimits(rates, now) {
   const message = "too many sign-in attempts, retry shortly";
   return Object.freeze({
-    signup: createClientLimiter(AUTH_RATES.signup, now, message),
-    login: createClientLimiter(AUTH_RATES.login, now, message),
-    verify: createClientLimiter(AUTH_RATES.verify, now, message),
-    verifyEmail: createClientLimiter(AUTH_RATES.verifyPerEmail, now, message),
+    signup: createClientLimiter(rates.signup, now, message),
+    login: createClientLimiter(rates.login, now, message),
+    verify: createClientLimiter(rates.verify, now, message),
+    verifyEmail: createClientLimiter(rates.verifyPerEmail, now, message),
   });
 }
 
@@ -76,8 +114,8 @@ async function createPublicAccount(store, email, displayName) {
 }
 
 export function createSessionRoutes(ctx) {
-  const { db, publicDemo = false } = ctx;
-  const limits = publicDemo ? createAuthLimits(ctx.clock?.now ?? Date.now) : null;
+  const { db, publicDemo = false, testMode = false } = ctx;
+  const limits = createAuthLimits(authRatesFor({ testMode }), ctx.clock?.now ?? Date.now);
 
   /**
    * The client key for an auth limit. In the public demo a loopback key means
@@ -85,7 +123,12 @@ export function createSessionRoutes(ctx) {
    * from tailscaled); sign-in then fails closed instead of every visitor
    * sharing one budget.
    */
+  const devCodeRun = !publicDemo && !db.email?.available;
+
   const authKey = (params) => {
+    if (devCodeRun && notFromThisMachine(params?.req)) {
+      throw new AccessError("sign-in codes are shown only to this machine; configure an email provider to sign in remotely", "devcode_local_only");
+    }
     const key = clientKey(params);
     if (publicDemo && isLoopbackAddress(key)) throw new AccessError("sign-in is unavailable: client address unknown", "client_unattributed");
     return key;
@@ -107,18 +150,18 @@ export function createSessionRoutes(ctx) {
         if (user) return { userId: user.id, displayName: user.displayName, role: "player", demo: true };
         return { userId: `guest_${randomBytes(GUEST_ID_BYTES).toString("hex")}`, displayName: storableName(body.displayName), role: "player", demo: true };
       }
-      const session = {
-        userId: body.userId ?? `demo_${Math.random().toString(36).slice(2, 10)}`,
-        displayName: storableName(body.displayName),
-        role: "player",
-        demo: true,
-      };
-      await db.store?.ensureUser(session.userId, session.displayName);
-      return session;
+      if (body.userId !== undefined && !testMode) throw new UserIdNotAllowedError();
+      const displayName = storableName(body.displayName);
+      // An anonymous session is display-only and writes no row (L2): its id is
+      // never bound to a cookie, so a stored row would only grow the users table.
+      if (body.userId === undefined) return { userId: `demo_${randomBytes(GUEST_ID_BYTES).toString("hex")}`, displayName, role: "player", demo: true };
+      // Test runs only: the named user row must exist for the routes it is used with.
+      await db.store?.ensureUser(body.userId, displayName);
+      return { userId: body.userId, displayName, role: "player", demo: true };
     },
 
     "POST /auth/signup": async (body, params) => {
-      limits?.signup(authKey(params));
+      limits.signup(authKey(params));
       if (!db.store) return { error: "identity_requires_database" };
       const email = normalizeEmail(body.email);
       if (!isValidEmail(email)) return { error: "invalid_email" };
@@ -136,7 +179,7 @@ export function createSessionRoutes(ctx) {
     },
 
     "POST /auth/login": async (body, params) => {
-      limits?.login(authKey(params));
+      limits.login(authKey(params));
       if (!db.store) return { error: "identity_requires_database" };
       const email = normalizeEmail(body.email);
       const user = await db.store.findUserByEmail(email);
@@ -147,16 +190,26 @@ export function createSessionRoutes(ctx) {
 
     "POST /auth/verify": async (body, params) => {
       const email = normalizeEmail(body.email);
-      limits?.verify(authKey(params));
+      limits.verify(authKey(params));
       // Only a valid, length-capped email becomes a per-email limiter key.
       if (!isValidEmail(email)) return { error: "invalid_email" };
-      limits?.verifyEmail(email);
+      limits.verifyEmail(email);
       if (!db.store) return { error: "identity_requires_database" };
       if (publicDemo && !isPublicAccount(await db.store.findUserByEmail(email))) return { error: "no_such_user" };
       const record = await db.store.latestCode(email);
-      const check = verifyCode({ record, code: String(body.code ?? "") });
+      const code = String(body.code ?? "");
+      const check = verifyCode({ record, code });
+      // Counted in the code's row, so restarts share one budget.
+      if (check.reason === "mismatch") await db.store.recordFailedCode(record.id, MAX_CODE_ATTEMPTS);
       if (!check.ok) return { error: check.reason };
-      await db.store.consumeCode(record.id);
+      // The check above read the row before any parallel guess counted; the
+      // consume re-checks budget, use and hash atomically (R2), so a correct
+      // guess that lost the race to the last allowed miss fails here.
+      const consumed = await db.store.consumeCode(record.id, { codeHash: hashCode(code), maxAttempts: MAX_CODE_ATTEMPTS });
+      if (!consumed) {
+        const attempts = await db.store.recordFailedCode(record.id, MAX_CODE_ATTEMPTS);
+        return { error: attempts >= MAX_CODE_ATTEMPTS ? "too_many_attempts" : "already_used" };
+      }
       const user = await db.store.findUserByEmail(email);
       if (!user) return { error: "no_such_user" };
       await db.store.markVerified(user.id);

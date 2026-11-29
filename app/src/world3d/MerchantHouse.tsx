@@ -4,10 +4,12 @@
  * anchor sits on the plot threshold, and the blank sign surface gets a canvas
  * texture painted from the merchant record at runtime (identity is never baked).
  *
- * NOT MOUNTED. The scene wave mounts <MerchantHouses> (see the B4 hand-off).
+ * Mounted by scene/SceneView.tsx: <MerchantHouses> draws every directory house
+ * on its street plot (checked by world/sceneHookups.test.ts).
  */
 import { Component, Suspense, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useGLTF } from "@react-three/drei";
+import { useAnisotropy, useSharpTextures } from "../render/useTextureAnisotropy";
 import * as THREE from "three";
 import type { WorldHouse } from "../net/api/world";
 import type { SlicePlot } from "../world/houseDirectory";
@@ -15,6 +17,7 @@ import { parseK2, placeHouse, selectVariant, type K2Kit, type K2Variant } from "
 import { paintSignboard, signboardSpec } from "../world/signboard";
 import { housesOnPlots, merchantHouseName } from "../world/merchantHousePlan";
 import { k2OptionVisible, SIGN_BOARD_MATERIAL, signSurfaceMeshes } from "../world/signboardSurface";
+import { ConstructionSites } from "./ConstructionSite";
 
 export const K2_DIR = "/kits/k2";
 
@@ -34,13 +37,13 @@ export function useK2Kit(): K2Kit | null {
   return kit;
 }
 
-function signTexture(house: WorldHouse, variant: K2Variant): THREE.CanvasTexture | null {
+function signTexture(house: WorldHouse, variant: K2Variant, anisotropy: number): THREE.CanvasTexture | null {
   const canvas = document.createElement("canvas");
   const spec = signboardSpec(house, { size: variant.sign.size });
   if (!paintSignboard(canvas, spec)) return null;
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
-  texture.anisotropy = 4;
+  texture.anisotropy = anisotropy;
   return texture;
 }
 
@@ -100,7 +103,9 @@ interface HouseProps {
 function HouseModel({ house, plot, kit }: HouseProps) {
   const variant = useMemo(() => selectVariant(kit, house.propertyId, plot.sizeClass), [kit, house.propertyId, plot.sizeClass]);
   const { scene } = useGLTF(`${K2_DIR}/${variant.file}`);
-  const texture = useMemo(() => signTexture(house, variant), [house, variant]);
+  useSharpTextures(scene);
+  const anisotropy = useAnisotropy();
+  const texture = useMemo(() => signTexture(house, variant, anisotropy), [house, variant, anisotropy]);
   const dressed = useMemo(() => dressHouse(scene, variant, texture), [scene, variant, texture]);
   const pose = useMemo(() => placeHouse(plot, variant), [plot, variant]);
 
@@ -151,16 +156,20 @@ interface HousesProps {
   readonly builtPlotIds?: ReadonlySet<string>;
 }
 
-/** One house per listed house whose plot is in the manifest and not already built; empty plots draw nothing. */
+/**
+ * One house per listed (open) house whose plot is in the manifest and not
+ * already built; empty plots draw nothing. Held plots get a construction site
+ * (M4) instead, whether or not Blender built the facade.
+ */
 export function MerchantHouses({ houses, plots, builtPlotIds }: HousesProps) {
   const kit = useK2Kit();
   const pairs = useMemo(() => housesOnPlots(houses, plots, builtPlotIds), [houses, plots, builtPlotIds]);
-  if (!kit) return null;
   return (
     <group name="merchant_houses">
-      {pairs.map(({ house, plot }) => (
+      {kit && pairs.map(({ house, plot }) => (
         <MerchantHouse key={house.propertyId} house={house} plot={plot} kit={kit} />
       ))}
+      <ConstructionSites plots={plots} />
     </group>
   );
 }

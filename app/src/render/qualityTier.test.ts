@@ -113,3 +113,26 @@ test("a 30 Hz rAF cap (Low Power Mode) is not GPU cost: the probe keeps the tier
   for (let i = 0; i < 15 * 10; i++) g = stepTierGuard(g, 1 / 15, guardMinFps(capped));
   assert.notEqual(g.tier, "ultra", "half the capped rate is still load");
 });
+
+test("hysteresis: brief dips shorter than the hold never shed a tier, and the tier never flip-flops", () => {
+  let g = { ...TIER_GUARD_START, tier: "ultra" as const };
+  const tiers: string[] = [];
+  // 60 s of 1 s at 30 fps then 1 s at 60 fps: each dip is shorter than LOW_HOLD_S.
+  for (let s = 0; s < 60; s++) {
+    const dt = s % 2 ? 1 / 60 : 1 / 30;
+    for (let i = 0; i < 1 / dt; i++) {
+      g = stepTierGuard(g, dt);
+      tiers.push(g.tier);
+    }
+  }
+  assert.ok(tiers.every((t) => t === "ultra"), "a dip under the hold never sheds");
+  // A sustained drop sheds monotonically: a rank sequence that never rises (no rebuild flashes back up).
+  for (let i = 0; i < 30 * 30; i++) {
+    g = stepTierGuard(g, 1 / 30);
+    tiers.push(g.tier);
+  }
+  const rank = tiers.map((t) => QUALITY_TIERS.indexOf(t as never));
+  assert.ok(rank.every((r, i) => i === 0 || r >= rank[i - 1]), "the tier only ever steps down");
+  const changes = rank.filter((r, i) => i > 0 && r !== rank[i - 1]).length;
+  assert.ok(changes <= QUALITY_TIERS.length - 1, `${changes} tier changes`);
+});

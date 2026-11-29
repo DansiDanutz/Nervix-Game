@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { e2ePorts } from "../ports.ts";
 import { recreateCommands } from "./database.mjs";
 import { migrationFiles, migrationCommands } from "./schema.mjs";
-import { fixtureCommand } from "./fixtures.mjs";
+import { deedFixtureCommand, fixtureCommand, passportFixtureCommand } from "./fixtures.mjs";
 
 const step = (domain, command) => Object.freeze({ domain, command });
 
@@ -15,6 +15,8 @@ export function preparePlan(env, serverDir, listMigrations = migrationFiles) {
     ...recreateCommands(db).map((c) => step("database", c)),
     ...migrationCommands(db, files).map((c) => step("schema", c)),
     step("fixtures", fixtureCommand(db, serverDir, env)),
+    step("fixtures", passportFixtureCommand(db, serverDir, env)),
+    step("fixtures", deedFixtureCommand(db, serverDir, env)),
   ]);
 }
 

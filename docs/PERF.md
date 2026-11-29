@@ -76,18 +76,57 @@ Screenshots: `crowd-labelled-desktop.png`, `crowd-labelled-mobile.png`.
 
 How to read it:
 - Every tier sits exactly on its cap (30 full, 12 labels, 8 shadow casters), and full + impostor = total.
-- FPS is the vsync cap. The logs do not record which renderer ran. 60 FPS matches the GPU (Metal)
-  path, since SwiftShader runs the district at 22–27 FPS.
+- FPS is the vsync cap. These runs used the GPU (Metal) path: the post chain only mounts on a hardware
+  GPU, and its output pass is what produced the `calls: 1` readings below. SwiftShader runs the
+  district at 22–27 FPS.
 - "Mobile emulation" is a phone-sized viewport with touch on the Mac Studio's GPU. It is **not** a phone
   measurement, so it does not settle the mobile frame-rate floor (decision D14).
-- **Draw calls and triangles were not measured.** Every run reports `calls: 1, triangles: 1`. The hook
-  reads `renderer.info` after the frame's last render pass. On the plaza that is the EffectComposer
-  output pass in `scene/ArrivalAmbientOcclusion.tsx` (GTAO, bloom, output), which draws one full-screen
-  triangle.
-  The bounded-calls budget below (at most 25 crowd calls plus 6 shadow calls) is still unconfirmed. To
-  measure it, read `renderer.info` before post-processing, or turn post-processing off for the run.
 
-The budget below is what the code is designed to hold.
+### Crowd draw calls, measured 2026-11-28
+
+The runs above report `calls: 1, triangles: 1`, which is not a measurement. The hook read
+`renderer.info` after the frame's last render pass: the EffectComposer output pass in
+`scene/ArrivalAmbientOcclusion.tsx`, which draws one full-screen triangle. The hook now counts real
+draws. `world/drawCounter.ts` wraps each crowd object's `onAfterRender`/`onAfterShadow`, and
+`renderer.info` accumulates over the whole frame in DEV (`autoReset` off, reset once per frame).
+
+Measured with 100 bots on the GPU on both backends. WebGPU is the default on a hardware GPU since #14
+(`render/backend.ts`); WebGL is the fallback and the pre-#14 path.
+
+| Backend (log in `docs/evidence/slice/`) | View | FPS | Crowd main-pass calls | Crowd shadow calls | Whole-frame calls | Whole-frame triangles |
+|---|---|---|---|---|---|---|
+| WebGPU, three 0.187 (`e2e-crowd-calls-webgpu-green.log`, suite 69 passed / 3 skipped) | desktop 1280×800 | 60.3 | 54 | 6 | 1,479 | 346,271 |
+| WebGPU | mobile emulation 390×844 @2x | 60.2 | 51 | 6 | 1,279 | 320,985 |
+| WebGL, three 0.170 (`e2e-crowd-calls-green.log`, suite 67 passed / 3 skipped) | desktop | 60.3 | 96 | 12 | 2,920 | 717,440 |
+| WebGL | mobile emulation | 60.3 | 90 | 12 | 2,524 | 666,188 |
+
+On WebGPU the frame figure is `info.render.drawCalls`. Its `info.render.calls` counts `render()` calls
+since start and is never reset (`world/drawCounter.ts` `frameDrawCalls` picks the right field). WebGPU
+draws the scene once (its post pipeline needs no second scene pass) and uses one shadow map. The WebGL
+post chain draws the scene twice (scene pass + GTAO normal pass) and uses two shadow maps.
+
+Where the 96 WebGL desktop crowd calls come from (one-off per-object breakdown over two frames). On WebGPU the same objects are drawn in one pass: 13 + 30 + 11 labels = 54.
+
+| Objects | Count | Passes | Calls per frame |
+|---|---|---|---|
+| Instanced parts (near 6, mid 6) and the impostor | 13 meshes | 2 (scene pass + GTAO normal pass) | 26 |
+| Contact-shadow decals (`RemoteCrowdShadows.tsx`) | 30 meshes, one per full-detail figure | 2 | 60 |
+| Name labels (sprites) | 10 of 12 drawn (frustum-culled) | 1 | 10 |
+| Shadow maps: near parts | 6 meshes | 2 shadow maps | 12 (shadow) |
+
+How it compares with the design budget below:
+- **The crowd is bounded**, since none of these numbers grows with the room. `crowd.spec.ts` asserts
+  `crowdCalls ≤ 2 × (13 + 30) + 12 = 98` and `crowdShadowCalls ≤ 2 × 6 = 12` with 100 bots. That is the
+  two-pass WebGL bound, so it also holds for the one-pass WebGPU path.
+- **The original "at most 25" budget left out two costs.** Every mesh is drawn twice under the post
+  chain, and the contact-shadow decals are one mesh each. The decals are 60 of the 96 calls. Instancing
+  them (one mesh, 30 instances) would bring the crowd to about 2 × 14 + 12 = 40 on WebGL, or 14 + 12 = 26
+  on WebGPU.
+- **The crowd is 3–4% of the frame.** The frame itself is about 1,480 calls on WebGPU (2,920 on WebGL,
+  about 1,460 per pass). The scene, not the crowd, is the draw-call cost to address in V4 (draw-call
+  budget, instancing).
+
+The budget below is what the code was designed to hold. The measured numbers above take precedence.
 
 Code: `app/src/world/remoteCrowd.ts` (pure: interpolation and LOD plan, 21 unit tests) and
 `app/src/world3d/RemoteCrowd.tsx` with `RemoteCrowdParts.tsx` and `RemoteCrowdLabels.tsx` (three.js).
@@ -113,9 +152,17 @@ Level of detail, decided every frame from the camera position, nearest first:
 | Labels | full-detail players within 15 m, at most 12 | 1 sprite each (canvas text, one texture per name) | — |
 
 - Thresholds hold a 1 m hysteresis, so a player standing on a boundary does not flicker between tiers.
-- **Crowd draw calls are bounded**, whatever the room size (cap 200): at most 8 skinned near figures x 8
-  materials = 64, 8 batched mid meshes, 1 impostor mesh and 12 labels (85), plus the near figures' shadow
-  passes (at most 64). With the pawn stand-in: 13 meshes + 12 labels and 6 shadow calls. The old `RemotePlayers.tsx` drew 8 meshes per player with
+- **Crowd draw calls are bounded**, whatever the room size (cap 200). Per main pass, with the K1 kit: at
+  most 8 skinned near figures x 8 materials = 64, 8 batched mid meshes, 1 impostor mesh, one
+  contact-shadow decal per full-detail figure (30) and 12 labels, plus the near figures' shadow passes
+  (at most 64 per shadow map). With the pawn stand-in: 13 meshes + 30 decals + 12 labels per pass and 6
+  shadow calls per shadow map (see "Crowd draw calls, measured" above, which predates AV1's K1 crowd).
+  Measured after merging main into AV1 (2026-11-29, WebGPU Ultra, 100 bots, `e2e/crowd.spec.ts`): 160-170
+  crowd main-pass calls and 58-63 crowd shadow calls (8 skinned near figures, about 7.5 meshes each).
+  WebGPU draws each near skinned K1 mesh twice in its one scene pass (per-object count; the K1 glTF
+  materials are double-sided), and everything else once. The spec bounds it at 2 x (64 + 8 + 1 + 30) + 12
+  = 218 main and 2 x 64 = 128 shadow calls, which also covers WebGL's two passes and two shadow maps.
+  The old `RemotePlayers.tsx` drew 8 meshes per player with
   their own geometry and materials, all casting shadows: 800 calls (and 600 shadow calls) at 100 players.
 - Mid-tier geometry is baked once per kit: 6 preset shapes (the distinct part lists of the 6 presets) x
   11 poses (idle, 6 walk frames, 4 run frames, `CROWD_POSES` in `world/locomotion.ts`), one indexed
@@ -161,7 +208,7 @@ renders several passes, read it as a lower bound.
   merged geometries are created per avatar and disposed on unmount (`DressedK1.dispose`).
 - Mounted cap: the local player plus the 8 nearest remote players skinned (the C6 near/shadow tier, 8 m);
   the rest stay batched and impostors (at most 64 extra calls).
-- To measure after mounting: read `__nervixCrowd.calls` with and without the skinned near tier.
+- To measure after mounting: read `__nervixCrowd.crowdCalls` with and without the skinned near tier.
 
 ### Fixture walkers and merchant NPCs (C8) — budget, mounted, not measured separately, 2026-11-28
 
@@ -178,7 +225,7 @@ renders several passes, read it as a lower bound.
   about 36 calls with 6 street NPCs. NPCs stand inside their houses, so most are occluded from the plaza;
   if the budget is tight the scene wave can mount them only near the player or only inside the house room
   (`InteriorMerchantNpc`, one NPC).
-- To measure after mounting: `__nervixCrowd.calls` and `renderer.info.render.calls` with and without
+- To measure after mounting: `__nervixCrowd.crowdCalls` and `__nervixCrowd.frameCalls` with and without
   `<MerchantNpcs>`, with the walkers running.
 
 ### WebGPU Ultra reflections (SSR) on the fountain pool, 2026-11-29
@@ -194,10 +241,16 @@ pixels in the walker capture.
 | Ultra with SSR computed but not blended | 114 | 0 |
 | Composited, misses gated by luminance | 33 | 0.48 |
 | Same, also masked by the full-resolution pool metalness | 60 | 0.37 |
-| **Added (colour × alpha × pool mask), shipped** | **156** | **0** |
+| Added (colour × alpha × pool mask), AV1's fix before the merge | 156 | 0 |
+| **Added (colour only, main's PR #24 fix), shipped after merging main** | **129.9** | **0** |
 
 Cause: SSRNode's half-resolution alpha is blurred well past the pixels its rays hit, and its colour
 there is black. These are the rays under the transparent pool, which writes no depth of its own,
-and the misses. `blendColor` composited that black over the lit water. The reflection is now added
-inside the opt-in mask (`postPipeline.ts`, `blendReflections`), so it can only brighten the water.
+and the misses. `blendColor` composited that black over the lit water. Main fixed the same pool
+independently (PR #24, `2a768cd`): three 0.187's SSRNode alpha is the hit distance in metres, not an
+opacity, so the reflection's already weighted colour is added (`postPipeline.ts`,
+`ssrComposite.test.ts`) and the pool writes depth so SSR traces from the water surface. Merging main
+into AV1 kept main's fix and dropped AV1's `blendReflections` (colour × alpha × full-resolution pool
+mask): with main's fix the avatar-look fountain check reads luma 129.9 with no dark pixels, and
+`e2e/street-walk.spec.ts` passes its pool dark/red/flicker check on both backends.
 The spec's limits are mean luma ≥ 45 and a dark share ≤ 0.2.

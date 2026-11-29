@@ -31,7 +31,6 @@ test("street posts, bollards and benches never pull the camera into the avatar's
 test("facade walls still stop the camera: back to the OpenPoker front wall", () => {
   const s = step(0, -7.5, Math.PI, blockers);
   assert.equal(s.pulledIn, true);
-  assert.equal(s.alpha, 1);
 });
 
 test("the fountain basin box is not a blocker and the blocker list is frozen", () => {

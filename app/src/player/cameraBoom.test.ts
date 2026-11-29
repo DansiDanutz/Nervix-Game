@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { CAMERA_COLLISION, cameraFollowAlpha, pulledInCamera, roomWalls, thirdPersonFrame, VIEW, type Box } from "./cameraRig.ts";
+import { CAMERA_COLLISION, frameAtBoom, pulledInCamera, roomWalls, thirdPersonFrame, VIEW, type Box } from "./cameraRig.ts";
 
 const manifest = JSON.parse(readFileSync(new URL("../../public/slice/manifest.json", import.meta.url), "utf8"));
 const plaza = manifest.runtime_layout.plaza as { spawn: { x: number; z: number; yaw: number }; obstacles: Box[] };
@@ -38,13 +38,16 @@ test("inside a house the camera stops in front of the wall behind the player", (
   assert.equal(step.pulledIn, true);
   // The margin is measured along the (slanted) boom, so the gap to the wall face is a little under it.
   assert.ok(step.camera.z < ROOM_BOUNDS.maxZ - CAMERA_COLLISION.margin / 2, `camera z ${step.camera.z}`);
-  assert.equal(step.alpha, 1, "a pulled-in camera snaps, never lags behind the wall");
 });
 
-test("an unobstructed camera follows with the normal lerp, and reduced motion snaps", () => {
-  const args = { at: { x: 0, z: 0 }, look: { yaw: 0, pitch: 0.1 }, view: VIEW.exterior, blockers: [], boom: Number.NaN, delta: 0.016 };
-  close(pulledInCamera({ ...args, reducedMotion: false }).alpha, cameraFollowAlpha(0.016, false));
-  assert.equal(pulledInCamera({ ...args, reducedMotion: true }).alpha, 1);
+test("pull-in only shortens the boom of the given pivot: the camera never jumps across a follow gap", () => {
+  // The old rig lerped toward this point and snapped (alpha 1) once pulled in: a 3.3 m one-frame jump.
+  const at = { x: 0, z: 3.2 };
+  const look = { yaw: 0, pitch: VIEW.interior.pitch };
+  const step = pulledInCamera({ at, look, view: VIEW.interior, blockers: roomWalls(ROOM_BOUNDS), boom: Number.NaN, delta: 1 / 60, reducedMotion: false });
+  const onBoom = frameAtBoom(at, look, VIEW.interior, step.boom);
+  assert.deepEqual(step.camera, onBoom.camera);
+  assert.equal("alpha" in step, false, "no follow share: the pivot (cameraFollow.ts) does the smoothing");
 });
 
 test("after the wall is gone the boom eases back out instead of jumping", () => {

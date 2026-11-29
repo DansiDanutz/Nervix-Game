@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  bindZoom, clampZoom, DEFAULT_ZOOM, lerpZoom, pinchedZoom, wheelZoomFactor, ZOOM_LIMITS,
+  bindZoom, clampZoom, DEFAULT_ZOOM, lerpZoom, pinchedZoom, WHEEL_ZOOM_PER_PX, wheelZoomFactor, ZOOM_LIMITS,
 } from "./zoom.ts";
 import { isZoomResetKey } from "./keys.ts";
 import { bindPinchZoom } from "./pinchZoom.ts";
@@ -27,11 +27,33 @@ test("clampZoom keeps the level inside the limits and treats non-finite input as
 });
 
 test("wheel down zooms out, wheel up zooms in by the same factor; line and page modes scale to pixels", () => {
-  assert.ok(Math.abs(wheelZoomFactor(100) - Math.exp(0.2)) < 1e-12);
+  assert.ok(Math.abs(wheelZoomFactor(100) - Math.exp(100 * WHEEL_ZOOM_PER_PX)) < 1e-12);
   assert.ok(Math.abs(wheelZoomFactor(100) * wheelZoomFactor(-100) - 1) < 1e-12);
   assert.equal(wheelZoomFactor(3, 1), wheelZoomFactor(48, 0));
   assert.equal(wheelZoomFactor(1, 2), wheelZoomFactor(800, 0));
   assert.equal(wheelZoomFactor(Number.NaN), 1);
+});
+
+test("a huge wheel delta stays finite and never exceeds one full sweep of the zoom range", () => {
+  const sweep = ZOOM_LIMITS.max / ZOOM_LIMITS.min;
+  for (const [deltaY, deltaMode] of [[1e6, 0], [1e308, 0], [1e5, 1], [500, 2]]) {
+    const out = wheelZoomFactor(deltaY, deltaMode), inn = wheelZoomFactor(-deltaY, deltaMode);
+    assert.ok(Number.isFinite(out) && out > 0, `zoom-out factor for ${deltaY}/${deltaMode} is ${out}`);
+    assert.ok(Math.abs(out - sweep) < 1e-9, `zoom-out factor ${out} is one full sweep`);
+    assert.ok(inn > 0 && Math.abs(inn - 1 / sweep) < 1e-12, `zoom-in factor ${inn} is one full sweep`);
+  }
+});
+
+test("a huge wheel delta clamps the bound level to the limits instead of resetting it", () => {
+  const canvas = new EventTarget(), win = new EventTarget(), levels: number[] = [];
+  const off = bindZoom(canvas, win, z => levels.push(z), INPUTS);
+  send(canvas, "wheel", { deltaY: 1e6, deltaMode: 0 });
+  assert.deepEqual(levels, [ZOOM_LIMITS.max]);
+  send(canvas, "wheel", { deltaY: 500, deltaMode: 2 });
+  assert.deepEqual(levels, [ZOOM_LIMITS.max], "already at the max: no change, no reset to the default");
+  send(canvas, "wheel", { deltaY: -1e6, deltaMode: 0 });
+  assert.deepEqual(levels, [ZOOM_LIMITS.max, ZOOM_LIMITS.min]);
+  off();
 });
 
 test("a pinch spread brings the camera closer, a squeeze moves it out, bad scales are ignored", () => {

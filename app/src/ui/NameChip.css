@@ -1,0 +1,32 @@
+.name-chip {
+  align-self: flex-end;
+  min-height: 44px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 999px;
+  background: #fffdf8;
+  color: var(--plum);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  box-shadow: 0 4px 14px rgba(43, 33, 24, 0.2);
+  cursor: pointer;
+}
+
+.name-chip:focus-visible {
+  outline: 2px solid var(--plum);
+  outline-offset: 2px;
+}
+
+/*
+ * Phones: the side column drops to the bottom, where the touch pad's turn and Run buttons
+ * sit over it, so the chip moves to the top right, under the Seals pill and below the
+ * collapsed quest card (wordmark row + quest row, about 108px), clear of both and of the pad.
+ */
+@media (max-width: 900px) {
+  .name-chip {
+    position: fixed;
+    top: calc(env(safe-area-inset-top, 0px) + 120px);
+    right: max(16px, env(safe-area-inset-right));
+  }
+}

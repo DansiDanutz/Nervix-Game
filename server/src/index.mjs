@@ -6,6 +6,9 @@
  * Routes live in ./routes/*.mjs (registry: ./routes/index.mjs).
  *
  *   PORT=8787 node src/index.mjs
+ *
+ * Listens on loopback unless HOST says otherwise; a non-loopback HOST needs an
+ * email provider (see startup-guard.mjs).
  */
 
 import http from "node:http";
@@ -16,29 +19,44 @@ import { presenceSessionResolver } from "./routes/presence.mjs";
 import { presenceStoreResolvers } from "./presence-resolvers.mjs";
 import { createRoutes } from "./routes/index.mjs";
 import { createRequestHandler } from "./routes/dispatch.mjs";
+import { parseOrigins } from "./presence-origin.mjs";
 import { assertPublicDemoEnv, PUBLIC_DEMO_HOST, PUBLIC_DEMO_PRESENCE } from "./public-demo.mjs";
+import { assertSafeStartup, listenHost, trustedHosts } from "./startup-guard.mjs";
+import { loadMembershipConfig } from "./membership-config.mjs";
+import { loadPassportConfig } from "./passport-config.mjs";
+import { loadDeedConfig } from "./deed-config.mjs";
 
 const DEFAULT_PORT = 8787;
 const PORT = Number(process.env.PORT ?? DEFAULT_PORT);
 
-// Public demo boot guard: refuse to start on an unsafe environment (see public-demo.mjs).
+// Boot guards: refuse to start on an unsafe environment (see public-demo.mjs and startup-guard.mjs).
 let publicDemo = false;
 try {
   publicDemo = assertPublicDemoEnv(process.env);
+  assertSafeStartup(process.env);
+  // Membership prices and windows are config: an invalid override refuses to start.
+  loadMembershipConfig(process.env);
+  // So are the Business Passport defaults (verification strictness, re-check interval, approval mode).
+  loadPassportConfig(process.env);
+  // And the Deed flow's (plot hold length and hold budget).
+  loadDeedConfig(process.env);
 } catch (error) {
   console.error(error.message);
   process.exit(1);
 }
 // The public demo is reached only through the local proxy (scripts/deploy/serve.mjs), never directly.
-const HOST = publicDemo ? PUBLIC_DEMO_HOST : undefined;
+const HOST = publicDemo ? PUBLIC_DEMO_HOST : listenHost(process.env);
 
 // A stray rejected promise is logged, never fatal: one bad request must not take the API down.
 process.on("unhandledRejection", (reason) => console.error(`unhandled rejection: ${reason?.stack ?? reason}`));
 
 const ctx = createContext();
-const server = http.createServer(createRequestHandler(createRoutes(ctx)));
+const allowedOrigins = parseOrigins(process.env.PRESENCE_ALLOWED_ORIGINS);
+const hosts = trustedHosts(process.env);
+const server = http.createServer(createRequestHandler(createRoutes(ctx), { allowedOrigins, trustedHosts: hosts }));
 
 attachPresence(server, {
+  trustedHosts: hosts,
   resolveSession: presenceSessionResolver(ctx),
   ...presenceStoreResolvers(ctx),
   ...(publicDemo ? PUBLIC_DEMO_PRESENCE : {}),
@@ -50,7 +68,7 @@ async function boot() {
     db.campaigns = await db.store.listCampaigns();
     console.log(`loaded ${db.campaigns.length} campaigns from Postgres`);
   }
-  server.listen(PORT, HOST, () => console.log(`nervix-world demo API on ${HOST ?? ""}:${PORT} (demo=${DEMO_MODE}, publicDemo=${publicDemo})`));
+  server.listen(PORT, HOST, () => console.log(`nervix-world demo API on ${HOST}:${PORT} (demo=${DEMO_MODE}, publicDemo=${publicDemo})`));
 }
 
 boot();

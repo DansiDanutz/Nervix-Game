@@ -35,6 +35,7 @@ Scroll down over the world to pull the camera back; scroll up or spread two fing
   while ⌘ is held). A key held into a text field still releases.
 - **Modifiers**: ⌘/Ctrl/Alt + a shell key (E, Enter, Esc, G) does nothing, so
   browser shortcuts never walk through a door.
+- Walking advances to the presented frame's time (`document.timeline.currentTime`), so every frame moves the player by exactly the interval it is shown for; an input edge stamped after that time counts from the next frame.
 - Input changes are timed between render frames. Movement is collision-checked in steps of at most 0.05 s (`MAX_FRAME_DELTA`), with at most 0.25 s of catch-up after a stall. Blur, Meta, a hidden tab or cancelled pad input stops coasting.
 
 ### Hookup status
@@ -50,10 +51,45 @@ typing filter and the no-stuck-keys rules for movement are already live.
 
 | Input | Action | Notes |
 |---|---|---|
-| Drag on the world (any button) | Orbit the camera: horizontal turns, vertical pitches | 0.005 rad per px; dragging right turns right; pitch clamped |
+| Point while walking forward (W, Shift+W) | Steer: the cursor's distance left or right of the view centre sets the turn rate | On by default (Controls → "Steer with the mouse while walking", saved in this browser). See [Mouse steering](#mouse-steering) |
+| Drag on the world (any button) | Orbit the camera: horizontal turns, vertical pitches | 0.005 rad per px; dragging right turns right; pitch clamped. Steering pauses while a button is held |
 | Click a door (press and release within 6 px) | Enter that door | `CLICK_MAX_TRAVEL_PX` |
 | Wheel over the world | Zoom the camera: down moves out, up moves in | Multiplicative: a 100 px notch scales the level by e^0.2 ≈ 1.22 (`WHEEL_ZOOM_PER_PX`), level 0.35–3.5; page scroll elsewhere is untouched |
 | Double-click the world | Reset the zoom | |
+
+### Mouse steering
+
+With W or Shift+W held and the cursor over the world, moving the cursor turns
+the player toward the spot it points at: move it a little right and the player
+turns a little right, then settles facing that spot as the view catches up
+(no circling, no constant turn rate). Only real cursor movement while walking
+steers. A cursor resting off centre (after a door, the HUD or a drag-look) and
+the point where a drag-look is released are neutral, so holding W keeps the
+heading the player chose. Cursor offsets `x` run from −1 at the left edge of
+the view to +1 at the right; a move from `x₀` to `x₁` banks a turn of
+`(h(x₁) − h(x₀))` × half the horizontal field of view, where `h` removes the
+dead zone. Pure maths and tuning live in `app/src/input/mouseSteer.ts` (unit
+tests `mouseSteer.test.ts`, E2E `app/e2e/mouse-steer.spec.ts`).
+
+| Constant | Value | Meaning |
+|---|---|---|
+| `DEAD_ZONE` | 0.05 | \|x\| up to 5% of the half-width maps to no heading, so small moves near the centre never steer |
+| `MAX_GAP` | 1 half-width | The most turn cursor moves can bank: never past the edge of the view |
+| `STEER_TAU` | 0.18 s | The banked turn closes exponentially, so the turn eases out as the view reaches the cursor |
+| `MAX_STEER_RATE` | 1.6 rad/s | Fastest steering turn (under the Q/R 1.8 rad/s), × look sensitivity |
+
+Steering adds to Q/R turning and applies only while walking forward: never when
+standing, walking back or only strafing, and cursor moves made then are not
+saved for later. Letting go of W stops the turn at once. It never applies while
+the cursor is over the HUD, the side menu, chat or a panel, while any panel or
+the menu is open, while a mouse button is held (drag-look owns the mouse),
+under pointer lock (which already looks), after the cursor leaves the world,
+the window loses focus or the tab is hidden. In-world labels over the canvas,
+such as merchant door labels, count as the world. Touch and pen are ignored, so
+the touch pad and pinch are unchanged. Keyboard-only play is unchanged: the
+E2E walking helpers hold W with the cursor wherever the last drag left it.
+Turn it off in Controls; the choice is stored with the other control settings
+(`nervix.controls.v1`, guarded storage).
 
 ### Camera zoom (CT6)
 

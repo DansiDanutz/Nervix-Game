@@ -1,11 +1,12 @@
 /** Walk-in houses: read for visitors, profile and listing edits for the verified owner. */
 
 import { LEVELS, requireLevel, AccessError } from "../entitlement.mjs";
-import { authorizeHouseEdit, canEditHouse, validateHouseProfile, checkFeaturedListings } from "../house-authority.mjs";
+import { canEditHouse, validateHouseProfile, checkFeaturedListings } from "../house-authority.mjs";
 import { visibleListings } from "../listing-display.mjs";
 import { houseEditContext } from "./guards.mjs";
 import { newOffering, offeringPatch } from "./offering-input.mjs";
 import { readMe } from "./me.mjs";
+import { guardedBy } from "./deed-authority.mjs";
 
 /**
  * An owner's listing input the server refuses (invalid_category, invalid_slot,
@@ -75,36 +76,31 @@ export function createHouseRoutes(ctx) {
       };
     },
 
-    "PATCH /houses/:propertyId/profile": async (body, params) => {
-      const edit = await houseEditContext(ctx, params, params.propertyId);
-      authorizeHouseEdit(edit);
+    // Live edits of a verified owner's house (authorizeHouseEdit, never the draft authority: T7).
+    "PATCH /houses/:propertyId/profile": guardedBy(ctx, "authorizeHouseEdit", async (body, _params, edit) => {
       const patch = validateHouseProfile(body);
       checkFeaturedListings(patch.display, edit.house.listings.map((l) => l.id));
       const profile = await db.store.saveHouseProfile(edit.house.propertyId, patch, edit.user.id);
       await db.store.addAudit({ actorId: edit.user.id, action: "house.profile", subject: edit.house.propertyId, detail: { fields: Object.keys(patch) } });
       return { profile };
-    },
+    }),
 
-    "POST /houses/:propertyId/listings": async (body, params) => {
-      const edit = await houseEditContext(ctx, params, params.propertyId);
-      authorizeHouseEdit(edit);
+    "POST /houses/:propertyId/listings": guardedBy(ctx, "authorizeHouseEdit", async (body, _params, edit) => {
       if (!edit.house.builderId) refuseListing("no_catalogue");
       const made = newOffering(body, edit.house.builderId);
       if (made.error) refuseListing(made.error);
       await db.store.addOffering(made.offering);
       await db.store.addAudit({ actorId: edit.user.id, action: "house.listing.add", subject: edit.house.propertyId, detail: { listing: made.offering.id } });
       return { offering: made.offering };
-    },
+    }),
 
-    "PATCH /houses/:propertyId/listings/:listingId": async (body, params) => {
-      const edit = await houseEditContext(ctx, params, params.propertyId);
-      authorizeHouseEdit(edit);
+    "PATCH /houses/:propertyId/listings/:listingId": guardedBy(ctx, "authorizeHouseEdit", async (body, params, edit) => {
       const { patch, error } = offeringPatch(body);
       if (error) refuseListing(error);
       const updated = await db.store.updateOffering({ offeringId: params.listingId, builderId: edit.house.builderId, patch });
       if (!updated) throw new AccessError("not your listing", "cross_owner");
       await db.store.addAudit({ actorId: edit.user.id, action: "house.listing.edit", subject: edit.house.propertyId, detail: { listing: params.listingId } });
       return { offering: updated };
-    },
+    }),
   };
 }

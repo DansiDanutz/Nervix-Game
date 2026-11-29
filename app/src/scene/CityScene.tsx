@@ -1,6 +1,7 @@
 import { Suspense, useEffect, useMemo, useState } from "react";
 import { useGLTF } from "@react-three/drei";
 import { applyPlacement, placeMarker } from "./placement";
+import { useSharpTextures } from "../render/useTextureAnisotropy";
 
 export interface Marker {
   id: string;
@@ -44,6 +45,7 @@ export function useManifest() {
 
 function AssetModel({ file }: { file: string }) {
   const { scene } = useGLTF(file);
+  useSharpTextures(scene);
   applyPlacement(scene);
   return <primitive object={scene} />;
 }

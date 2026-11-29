@@ -22,19 +22,33 @@ import { useWorldKeys } from "./shell/useWorldKeys";
 import { HintStack } from "./shell/HintStack";
 import { A11yLayer } from "./ui/LiveRegion";
 import { useWorldDirectory } from "./world/useWorldDirectory";
+import { useDeepLink } from "./features/discovery/useDeepLink";
 import { houseSnapshot } from "./world/useHouseSnapshot";
+import { ProfileCard } from "./ui/ProfileCard";
+import { useProfilePrompt } from "./profile/useProfilePrompt";
+import { canEnterBusinesses, needsProfile, showsNameChip } from "./profile/access";
+import { NameChip } from "./ui/NameChip";
+import { ArrivalLoader } from "./loading/ArrivalLoader";
+import { arrivalGlbUrl, downloadSettled, markArrivalFailed, markArrivalPrepared, startArrivalLoad, useArrivalLoad } from "./loading/arrivalStore";
 import { useQuality } from "./render/qualityStore";
 
-const SceneView = lazy(() => import("./scene/SceneView"));
+const loadSceneView = () => import("./scene/SceneView");
+const SceneView = lazy(loadSceneView);
+const ArrivalPreload = lazy(() => import("./loading/ArrivalPreload"));
 
-/** Walking this far from the arrival spawn ends the arrival shot (quest card opens). */
+/** Walking this far from the arrival spawn ends the arrival shot (quest card and name chip appear). */
 const EXPLORE_DISTANCE = 1.0;
-const PROFILE_REQUIRED = "A completed profile is required to enter a business.";
+const SIGN_IN_REQUIRED = "Sign in to step inside businesses.";
 const NO_SESSION: Session = { userId: "", displayName: "", role: "player", demo: true };
 
 export function App() {
   const [entered, setEntered] = useState(false);
-  const { session, setSession, propertyId, status, quest, setQuest } = useWorldSession(() => setEntered(true));
+  const profile = useProfilePrompt();
+  const { session, setSession, propertyId, status, quest, setQuest } = useWorldSession(() => {
+    setEntered(true);
+    void profile.checkAfterSignIn();
+  });
+  const arrivalLoad = useArrivalLoad();
   const [markers, setMarkers] = useState<Marker[]>([]);
   const [nearby, setNearby] = useState<Marker | null>(null);
   const [fps, setFps] = useState(0);
@@ -65,9 +79,14 @@ export function App() {
   const directory = useWorldDirectory(layout);
 
   useEffect(() => {
+    // Lets the arrival overlay wait until every scene asset is in (loading/sceneAssets.ts).
+    void import("./loading/watchLoadingManager").then((m) => m.watchLoadingManager()).catch(() => undefined);
     loadSliceLayout()
       .then((l) => {
         setLayout(l);
+        // Fetch the arrival square and the 3D code while the gate is still open (ArrivalLoader shows the rest).
+        if (l.plaza) startArrivalLoad(arrivalGlbUrl(l.plaza));
+        void loadSceneView();
         // Arrive where the Blender camera study put the street spawn, when exported.
         setSpawn(streetSpawn(l));
       })
@@ -88,8 +107,10 @@ export function App() {
       if (next.kind !== "plaza") {
         // Entering any business needs a completed profile; the server re-checks every read.
         const me = await api.me().catch(() => null);
-        if (!me || (me.level !== "browse" && me.level !== "build")) {
-          setAuthError(PROFILE_REQUIRED);
+        if (!canEnterBusinesses(me?.level)) {
+          // An explorer finishes the profile on the spot; the card then continues through this door.
+          if (needsProfile(me?.level)) profile.askForDoor(next);
+          else setAuthError(SIGN_IN_REQUIRED);
           return;
         }
       }
@@ -101,13 +122,22 @@ export function App() {
       setNearby(null);
       placeStore.set(next);
     },
-    [layout, place],
+    [layout, place, profile.askForDoor],
   );
+  const { prompt: profilePrompt, named: profileNamed } = profile;
+  const onProfileDone = useCallback((displayName: string) => {
+    profileNamed();
+    setSession((s) => (s ? { ...s, displayName } : s));
+    if (profilePrompt?.next) void go(profilePrompt.next);
+  }, [profileNamed, setSession, profilePrompt, go]);
+  const nameChip = showsNameChip({ needsName: profile.needsName, arrivalShotOver: exploring, cardOpen: profilePrompt !== null });
 
   const activate = useCallback((t: Target | null) => {
     if (t) void go(destinationOf(t, place));
   }, [go, place]);
   const goPlaza = useCallback(() => void go(PLAZA), [go]);
+  // M4: /h/<slug> opens that shop once the world is in.
+  const deepLinkNotice = useDeepLink(entered && layout !== null, directory, go);
   const toggleGuide = useCallback(() => setShowGuide((v) => !v), []);
   const closeGuide = useCallback(() => setShowGuide(false), []);
 
@@ -127,17 +157,23 @@ export function App() {
     openGuide: () => setShowGuide(true),
     onSignedIn: (s) => {
       setSession(s);
+      void profile.checkAfterSignIn();
       void api.progress(s.userId).then((r) => setQuest(r.progress));
     },
-  }), [session, propertyId, entered, showGuide, setSession, setQuest]);
+  }), [session, propertyId, entered, showGuide, setSession, setQuest, profile.checkAfterSignIn]);
+  const arrivalExpected = !!layout?.plaza;
 
   return (
     <div className="app">
       {/* CT5: always mounted, so the live region exists before the first announcement ("Enter OpenPoker"). */}
       <A11yLayer place={place} target={target} />
-      {!entered && <AccessGate onEnter={() => setEntered(true)} />}
-      {/* The scene mounts once the layout is known, so the first frame is the real arrival. */}
-      {entered && (layout || layoutError) && <Suspense fallback={null}>
+      {!entered && <AccessGate onEnter={() => { setEntered(true); void profile.checkAfterSignIn(); }} />}
+      {/* Parses the downloaded square into the loader cache the scene reads, even behind the gate. */}
+      {layout?.plaza && arrivalLoad.phase === "preparing" && <Suspense fallback={null}>
+        <ArrivalPreload url={arrivalGlbUrl(layout.plaza)} onReady={markArrivalPrepared} onError={markArrivalFailed} />
+      </Suspense>}
+      {/* The scene mounts once the layout is known and the square downloaded, so the first frame is the real arrival. */}
+      {entered && (layout || layoutError) && (!arrivalExpected || downloadSettled(arrivalLoad)) && <Suspense fallback={null}>
         <SceneView
           markers={districtMarkers}
           onMarkers={onMarkers}
@@ -159,12 +195,18 @@ export function App() {
         />
       </Suspense>}
 
+      <ArrivalLoader active={entered && arrivalExpected && place.kind === "plaza"} />
+      {entered && profilePrompt && (
+        <ProfileCard key={`${profilePrompt.reason}:${placeKey(profilePrompt.next ?? PLAZA)}`} reason={profilePrompt.reason}
+          onDone={onProfileDone} onDismiss={profile.close} />
+      )}
       {interior && <InteriorCatalog door={interior} onHouse={houseSnapshot.set} />}
       {entered && <InteriorPanelHost ctx={shellCtx} />}
       {entered && <PlayerChat enterFocuses={target === null} />}
       {entered && <HintStack place={place} target={target} settled={hintsSettled} />}
       {entered && layoutError && <div className="app__notice" role="alert">{layoutError}</div>}
       {entered && arrivalError && place.kind === "plaza" && <div className="app__notice" role="alert">{arrivalError}</div>}
+      {entered && deepLinkNotice && place.kind === "plaza" && <div className="app__notice" role="status" data-testid="deep-link-notice">{deepLinkNotice}</div>}
       {entered && layout && !layout.plaza && place.kind === "plaza" && (
         <div className="app__notice" role="status" data-testid="arrival-missing">
           Arrival square not exported yet (no runtime_layout.plaza in /slice/manifest.json): showing the legacy district.
@@ -194,6 +236,7 @@ export function App() {
         )}
         {authError && <div className="app__notice">{authError}</div>}
         <PanelHost registry={sidePanels} ctx={shellCtx} />
+        {entered && nameChip && place.kind === "plaza" && <NameChip onOpen={profile.askForName} />}
         {/* G toggles the guide even while the menu is closed. */}
         {entered && showGuide && <GuidePanel markers={districtMarkers} onClose={() => setShowGuide(false)} />}
       </div>

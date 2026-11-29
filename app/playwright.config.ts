@@ -1,8 +1,10 @@
 import { defineConfig } from "@playwright/test";
+import { e2ePorts } from "./e2e/ports";
+import { passportZonePath } from "./e2e/helpers/passportZone";
 
-const API_PORT = 28797;
-const WEB_PORT = 25183;
-const DB = "nervix_world_slice_e2e";
+// E2E_API_PORT, E2E_WEB_PORT and E2E_DB give a run its own ports and database (e2e/ports.ts);
+// prepare-db.mjs reads the same variables, so the server always uses the database it prepared.
+const { apiPort: API_PORT, webPort: WEB_PORT, db: DB } = e2ePorts(process.env);
 
 /**
  * Slice E2E: real server (NODE_ENV=test, fixture subscribers) against a fresh
@@ -37,6 +39,10 @@ export default defineConfig({
         NERVIX_WORLD_TEST_SUBSCRIBER: "usr_dangg,usr_test,usr_sub,usr_unverified",
         NERVIXPAY_AGENT_TOKEN: "",
         RESEND_API_KEY: "",
+        // Business Passport website checks read this test-only zone file and never reach the network.
+        NERVIX_PASSPORT_TEST_ZONE: passportZonePath(API_PORT),
+        // The shortest owner-check interval the config allows, so a later check in one test can refill its budget.
+        NERVIX_PASSPORT_CHECK_INTERVAL_SECONDS: "10",
       },
     },
     {

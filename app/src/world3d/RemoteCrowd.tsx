@@ -17,7 +17,7 @@
  * sprites, and on the baked arrival square one contact-shadow decal per full-detail figure
  * (RemoteCrowdShadows.tsx). React re-renders only when the presence list or the near set changes.
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import type { RemotePlayer } from "../net/presenceCore";
@@ -34,6 +34,7 @@ import { createSlotBatches, disposeSlotBatches, writeSlotBatches } from "./crowd
 import { CrowdLabels } from "./RemoteCrowdLabels";
 import { CrowdContactShadows, placeContactShadows, type ShadowSlots } from "./RemoteCrowdShadows";
 import { SkinnedAvatar } from "./SkinnedAvatar";
+import { createDrawCounter, frameDrawCalls, type DrawCounts } from "../world/drawCounter";
 
 /** Longest frame step (s) the gait phases integrate: a stalled tab resumes mid-stride. */
 const MAX_GAIT_STEP_S = 0.1;
@@ -41,13 +42,55 @@ const MAX_GAIT_STEP_S = 0.1;
 /** DEV hook refresh interval for E2E (ms). */
 const DEBUG_EVERY_MS = 500;
 
-/** DEV-only test hook (E2E crowd.spec.ts): tier counts and the renderer's draw calls. */
-function publishDebug(plan: CrowdPlan, gl: THREE.WebGLRenderer, skinned: number): void {
-  if (!import.meta.env?.DEV) return;
+type FrameDraws = Readonly<{ crowd: DrawCounts; calls: number; triangles: number }>;
+
+/**
+ * DEV-only test hook (E2E crowd.spec.ts, avatar-look.spec.ts): tier counts, the skinned near
+ * figures mounted, and the last whole frame's draws.
+ * `crowdCalls`/`crowdShadowCalls` are the crowd's own draws over every pass of the frame;
+ * `frameCalls`/`frameTriangles` are the whole frame (all passes, the shadow maps included).
+ */
+function publishDebug(plan: CrowdPlan, draws: FrameDraws, skinned: number): void {
   const stats = crowdStats(plan);
   (window as unknown as Record<string, unknown>).__nervixCrowd = Object.freeze({
-    ...stats, skinned, calls: gl.info.render.calls, triangles: gl.info.render.triangles,
+    ...stats,
+    skinned,
+    crowdCalls: draws.crowd.main,
+    crowdShadowCalls: draws.crowd.shadow,
+    frameCalls: draws.calls,
+    frameTriangles: draws.triangles,
   });
+}
+
+const isDrawable = (o: THREE.Object3D): boolean =>
+  (o as THREE.Mesh).isMesh === true || (o as THREE.Sprite).isSprite === true;
+
+/**
+ * DEV only: counts the frame that has just been drawn. Runs in useFrame, before this frame renders,
+ * so it reads the previous frame. renderer.info is accumulated over the whole frame (autoReset off)
+ * instead of being cleared by every pass of the post chain.
+ */
+function useFrameDraws(root: RefObject<THREE.Group | null>): () => FrameDraws | null {
+  const gl = useThree((s) => s.gl);
+  const counter = useMemo(createDrawCounter, []);
+  useEffect(() => {
+    if (!import.meta.env?.DEV) return undefined;
+    const previous = gl.info.autoReset;
+    gl.info.autoReset = false;
+    gl.info.reset();
+    return () => {
+      gl.info.autoReset = previous;
+    };
+  }, [gl]);
+  return () => {
+    if (!import.meta.env?.DEV) return null;
+    root.current?.traverse((o) => {
+      if (isDrawable(o)) counter.attach(o);
+    });
+    const draws = Object.freeze({ crowd: counter.take(), calls: frameDrawCalls(gl.info.render), triangles: gl.info.render.triangles });
+    gl.info.reset();
+    return draws;
+  };
 }
 
 interface NearPlayer {
@@ -116,7 +159,8 @@ function PartSet({ parts, shadow, meshes }: { parts: readonly CrowdPart[]; shado
 
 /** Other players. Presence already excludes this player and anyone outside the current place. */
 export function RemoteCrowd({ players }: { players: readonly RemotePlayer[] }) {
-  const gl = useThree((s) => s.gl);
+  const root = useRef<THREE.Group | null>(null);
+  const frameDraws = useFrameDraws(root);
   const pawn = useMemo(createPawnFigure, []);
   const [k1, setK1] = useState<K1CrowdFigure | null>(null);
   const onK1 = useCallback((next: K1CrowdFigure) => setK1(next), []);
@@ -192,6 +236,7 @@ export function RemoteCrowd({ players }: { players: readonly RemotePlayer[] }) {
   }
 
   useFrame(({ camera }, delta) => {
+    const draws = frameDraws();
     const now = performance.now();
     const next = planCrowd(crowd.current, now, { x: camera.position.x, z: camera.position.z }, plan.current);
     plan.current = next;
@@ -204,9 +249,9 @@ export function RemoteCrowd({ players }: { players: readonly RemotePlayer[] }) {
     placeNear(k1 ? tiers.near : [], now);
     placeContactShadows(shadowSlots.current, next);
     labels.current?.update(next);
-    if (now - lastDebug.current >= DEBUG_EVERY_MS) {
+    if (draws && now - lastDebug.current >= DEBUG_EVERY_MS) {
       lastDebug.current = now;
-      publishDebug(next, gl, nearGroups.current.size);
+      publishDebug(next, draws, nearGroups.current.size);
     }
   });
 
@@ -216,7 +261,7 @@ export function RemoteCrowd({ players }: { players: readonly RemotePlayer[] }) {
     shapes: k1?.shapes.map((s) => ({ key: s.key, parts: s.parts, presets: s.presets })) ?? [],
   };
   return (
-    <group name="remote_crowd" userData={{ figure: readout }}>
+    <group ref={root} name="remote_crowd" userData={{ figure: readout }}>
       <K1CrowdFigureLoader onReady={onK1} />
       {!k1 && <PartSet key="near_pawn" parts={pawn.parts} shadow meshes={near.current} />}
       {!k1 && <PartSet key="mid_pawn" parts={pawn.parts} shadow={false} meshes={mid.current} />}

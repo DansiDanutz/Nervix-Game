@@ -46,10 +46,15 @@ export default defineConfig(({ command }) => {
     optimizeDeps: { include: THREE_ENTRIES },
     server: {
       port: 5173,
+      // xfwd: changeOrigin rewrites Host to the API's own, so the API can tell
+      // a client on another machine (a Vite server reached over the LAN or
+      // Funnel) only from the X-Forwarded-For hop the proxy appends. A devCode
+      // API refuses sign-in and demo payments to any non-loopback hop.
       proxy: {
         "/api": {
           target,
           changeOrigin: true,
+          xfwd: true,
           cookieDomainRewrite: "localhost",
           rewrite: (p: string) => p.replace(/^\/api/, ""),
         },
@@ -59,6 +64,7 @@ export default defineConfig(({ command }) => {
           target,
           ws: true,
           changeOrigin: true,
+          xfwd: true,
         },
       },
     },

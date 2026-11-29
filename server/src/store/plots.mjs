@@ -58,11 +58,16 @@ async function ownedProperty(q, userId) {
   return rows[0] ? mapProperty(rows[0]) : null;
 }
 
-/** The first free plot, preferring the wanted template; locked rows are skipped, never waited on. */
+/**
+ * The first free plot, preferring the wanted template; locked rows are skipped,
+ * never waited on. Street plots (migration 025) are never allocated here: they
+ * are taken only through a plot hold (store/deed.mjs), with its TTL.
+ */
 async function lockCandidatePlot(q, template) {
   const { rows } = await q.query(
     `SELECT pl.id, pl.district, pl.template FROM plots pl
-      WHERE NOT EXISTS (SELECT 1 FROM properties p WHERE p.plot_id = pl.id OR p.slot_id = pl.id)
+      WHERE NOT pl.street
+        AND NOT EXISTS (SELECT 1 FROM properties p WHERE p.plot_id = pl.id OR p.slot_id = pl.id)
       ORDER BY (pl.template = $1) DESC, pl.sort_order, pl.id
       LIMIT 1
       FOR UPDATE OF pl SKIP LOCKED`, [template]);

@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import type { Call } from "./http.ts";
@@ -40,13 +41,27 @@ test("auth endpoints keep their paths and bodies", async () => {
   const a = authEndpoints(call);
   await a.me(); await a.health();
   await a.authSignup("e@x", "Dan"); await a.authLogin("e@x"); await a.authVerify("e@x", "123");
-  await a.session("usr_1"); await a.session();
+  await a.session();
   assert.deepEqual(calls, [
     ["/me", undefined, undefined], ["/health", undefined, undefined],
     ["/auth/signup", { email: "e@x", displayName: "Dan" }, undefined], ["/auth/login", { email: "e@x" }, undefined],
     ["/auth/verify", { email: "e@x", code: "123" }, undefined],
-    ["/session", { userId: "usr_1" }, undefined], ["/session", { userId: undefined }, undefined],
+    ["/session", {}, undefined],
   ]);
+  // M1 (T3): the server picks the session's user id; the client never sends one.
+  assert.equal(a.session.length, 0);
+});
+
+test("sign-up without a chosen name sends no display name (never the email handle, C9)", async () => {
+  const { calls, call } = recorder();
+  await authEndpoints(call).authSignup("jane.doe@x");
+  assert.deepEqual(calls, [["/auth/signup", { email: "jane.doe@x" }, undefined]]);
+});
+
+test("sign-in forms never derive a name from the email address", () => {
+  for (const file of ["src/ui/AccessGate.tsx", "src/ui/AuthPanel.tsx"]) {
+    assert.doesNotMatch(readFileSync(file, "utf8"), /split\(["']@["']\)/, file);
+  }
 });
 
 test("provision no longer sends a userId: the server uses the session", async () => {

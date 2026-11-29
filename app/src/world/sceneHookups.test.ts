@@ -52,7 +52,7 @@ test("the shell mounts the a11y layer and the always-on pad, and registers priva
   assert.match(app, /targetAt\(place, layout, x, z, directory\)/);
   assert.doesNotMatch(app, /\{entered && target && \(\s*<TouchControls/);
   const panels = read("features", "sidePanels.tsx");
-  assert.match(panels, /avatarPanel, privacyPanel, controlSettingsPanel\]/);
+  assert.match(panels, /avatarPanel, privacyPanel, controlSettingsPanel(, \w+)*\]/);
 });
 
 test("remote players and street NPCs lay contact shadows on the baked square (the paving gets no shadow map)", () => {
@@ -70,4 +70,11 @@ test("on the plaza only wall-scale boxes stop the camera boom; the house keeps i
   assert.match(scene, /plazaCameraBlockers\(plazaLayout\.obstacles, plazaLayout\.fountain\)/);
   assert.match(scene, /place\.kind === "house" \? ROOM_WALLS/);
   assert.match(scene, /cameraBlockers=\{cameraBlockers\}/);
+});
+
+test("MerchantHouse's header matches its mounting: SceneView mounts it, so it never claims NOT MOUNTED", () => {
+  const house = read("world3d", "MerchantHouse.tsx");
+  assert.match(read("scene", "SceneView.tsx"), /<MerchantHouses\b/);
+  assert.doesNotMatch(house, /NOT MOUNTED/);
+  assert.match(house, /Mounted by scene\/SceneView\.tsx/);
 });
