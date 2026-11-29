@@ -1,0 +1,52 @@
+{
+  "kit": "av2",
+  "category": "character",
+  "version": 1,
+  "description": "Hero bodies for the local player and the near merchant NPCs, matching the A13 and A15 reference sheets. Far figures and the crowd keep the K1 kit.",
+  "credit": "3D models generated with Hyper3D Rodin from Nervix reference art",
+  "units": "metres",
+  "up": "+Y",
+  "forward": "+Z",
+  "fps": 30,
+  "lod_distance_m": 25,
+  "skeleton": { "rig_node": "av2_rig", "joints": 52, "style": "Mixamo-style human" },
+  "heroes": [
+    {
+      "id": "a13_merchant",
+      "label": "Merchant",
+      "reference": "assets/references/A13-merchant.png",
+      "glb": "a13_merchant.glb",
+      "height_m": 1.8,
+      "triangles": 14000,
+      "bytes": 842336,
+      "k1_preset": "burgundy",
+      "clips": [
+        { "name": "idle", "duration_s": 8.3, "loop": true, "speed_mps": 0 },
+        { "name": "idle_happy", "duration_s": 2.9333, "loop": true, "speed_mps": 0 },
+        { "name": "walk", "duration_s": 1.0333, "loop": true, "speed_mps": 1.7782 },
+        { "name": "run", "duration_s": 0.8333, "loop": true, "speed_mps": 1.9902 }
+      ]
+    },
+    {
+      "id": "a15_traveler",
+      "label": "Traveler",
+      "reference": "assets/references/A15-traveler.png",
+      "glb": "a15_traveler.glb",
+      "height_m": 1.8,
+      "triangles": 13999,
+      "bytes": 863728,
+      "k1_preset": "traveller",
+      "clips": [
+        { "name": "idle", "duration_s": 8.3, "loop": true, "speed_mps": 0 },
+        { "name": "idle_happy", "duration_s": 2.9333, "loop": true, "speed_mps": 0 },
+        { "name": "walk", "duration_s": 1.0333, "loop": true, "speed_mps": 1.652 },
+        { "name": "run", "duration_s": 0.8333, "loop": true, "speed_mps": 1.8489 }
+      ]
+    }
+  ],
+  "source": {
+    "rodin": "Hyper3D Rodin Gen-2.5 rigged GLBs (base_basic_pbr.glb), generated from the reference sheets above",
+    "optimize": "blender/scripts/av2_optimize.py",
+    "finish": "scripts/av2/finish.mjs"
+  }
+}
