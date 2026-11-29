@@ -20,6 +20,7 @@ import { createCampaignRoutes } from "./campaigns.mjs";
 import { createMembershipRoutes } from "./memberships.mjs";
 import { createWebhookRoutes } from "./webhooks.mjs";
 import { createPassportRoutes } from "./passport.mjs";
+import { createDeedRoutes } from "./deed.mjs";
 import { applyPublicDemoPolicy } from "./public-demo-policy.mjs";
 
 export const ROUTE_MODULES = Object.freeze({
@@ -38,6 +39,7 @@ export const ROUTE_MODULES = Object.freeze({
   memberships: createMembershipRoutes,
   webhooks: createWebhookRoutes,
   passport: createPassportRoutes,
+  deed: createDeedRoutes,
   presence: createPresenceRoutes,
 });
 
