@@ -86,6 +86,10 @@ const stopSampler = (page: Page) =>
     return w.__walkRows;
   }) as Promise<Row[]>;
 
+/** Two presented frames after a style change, so the first screencast frame already shows it. */
+const nextPaint = (page: Page) =>
+  page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
+
 /** Canvas-only PNG frames from the compositor (every presented frame, scaled to `width`). */
 async function screencast(cdp: CDPSession, width: number) {
   const frames: Buffer[] = [];
@@ -140,6 +144,7 @@ for (const backend of BACKENDS) {
     expect(pose.x, "the pool pose matches the diagnosis stills").toBeGreaterThan(6);
     expect(pose.x).toBeLessThan(7.5);
     const style = await page.addStyleTag({ content: CANVAS_ONLY_STYLE });
+    await nextPaint(page);
     const poolStop = await screencast(cdp, 1280);
     await page.waitForTimeout(1000);
     const poolFrames = await poolStop();
@@ -159,6 +164,7 @@ for (const backend of BACKENDS) {
     const idleDistance = Math.hypot(still.cx - still.x, still.cz - still.z);
 
     await page.addStyleTag({ content: CANVAS_ONLY_STYLE });
+    await nextPaint(page);
     // The still start pose is the same every run: its sky and middle are held to the clean reference.
     const startStop = await screencast(cdp, 1280);
     await page.waitForTimeout(600);
