@@ -87,6 +87,15 @@ const stopSampler = (page: Page) =>
   }) as Promise<Row[]>;
 
 /** Canvas-only PNG frames from the compositor (every presented frame, scaled to `width`). */
+/** Hides the HTML overlays and waits until a canvas-only frame has been composited, so the
+ * first screencast frame never shows a toast or HUD that was still on screen. */
+async function hideOverlays(page: Page) {
+  const style = await page.addStyleTag({ content: CANVAS_ONLY_STYLE });
+  await page.evaluate(() => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))));
+  await page.waitForTimeout(100);
+  return style;
+}
+
 async function screencast(cdp: CDPSession, width: number) {
   const frames: Buffer[] = [];
   const onFrame = (f: { data: string; sessionId: number }) => {
@@ -139,7 +148,7 @@ for (const backend of BACKENDS) {
     const pose = (await player(page))!;
     expect(pose.x, "the pool pose matches the diagnosis stills").toBeGreaterThan(6);
     expect(pose.x).toBeLessThan(7.5);
-    const style = await page.addStyleTag({ content: CANVAS_ONLY_STYLE });
+    const style = await hideOverlays(page);
     const poolStop = await screencast(cdp, 1280);
     await page.waitForTimeout(1000);
     const poolFrames = await poolStop();
@@ -158,7 +167,7 @@ for (const backend of BACKENDS) {
     const still = (await player(page))!;
     const idleDistance = Math.hypot(still.cx - still.x, still.cz - still.z);
 
-    await page.addStyleTag({ content: CANVAS_ONLY_STYLE });
+    await hideOverlays(page);
     // The still start pose is the same every run: its sky and middle are held to the clean reference.
     const startStop = await screencast(cdp, 1280);
     await page.waitForTimeout(600);

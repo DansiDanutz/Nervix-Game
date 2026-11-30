@@ -32,13 +32,15 @@ def _save_grey(name, g):
     return _save(name, np.repeat(np.clip(g, 0.0, 1.0)[..., None], 3, axis=2))
 
 
-def make_cobbles(name, colours, grout_hex, seed, size=1024, cells=18, grout=0.07, macro=0.09):
-    """Irregular setts. cells per tile edge; grout in cell units of (F2 - F1)."""
+def make_cobbles(name, colours, grout_hex, seed, size=1024, cells=18, grout=0.07, macro=0.09,
+                 stone_gain=1.0):
+    """Irregular setts. cells per tile edge; grout in cell units of (F2 - F1).
+    stone_gain lifts the stone tone (clipped on save) so a darker grout keeps the mean brightness."""
     pal = np.array([_hex(c) for c in colours])
     ident, f1, f2 = _voronoi(size, cells, seed)
     rng = np.random.default_rng(seed + 1)
     n = cells * cells
-    base = pal[rng.integers(0, len(pal), n)] * rng.uniform(0.88, 1.08, (n, 1))
+    base = pal[rng.integers(0, len(pal), n)] * rng.uniform(0.88, 1.08, (n, 1)) * stone_gain
     base = base + rng.normal(0.0, 0.025, (n, 3))          # per-stone hue drift
     tone = base[ident]
     edge = f2 - f1
@@ -120,9 +122,10 @@ def _save_rgba(name, rgba):
     os.makedirs(TEX_DIR, exist_ok=True)
     path = os.path.join(TEX_DIR, name)
     h, w, _ = rgba.shape
-    img = bpy.data.images.get(name) or bpy.data.images.new(name, w, h, alpha=True)
-    if tuple(img.size) != (w, h):
-        img.scale(w, h)
+    stale = bpy.data.images.get(name)   # a saved .blend may hold it with another machine's path
+    if stale is not None:
+        bpy.data.images.remove(stale)
+    img = bpy.data.images.new(name, w, h, alpha=True)
     img.alpha_mode = "STRAIGHT"
     img.pixels.foreach_set(np.clip(rgba[::-1], 0, 1).astype(np.float32).ravel())
     img.filepath_raw = path

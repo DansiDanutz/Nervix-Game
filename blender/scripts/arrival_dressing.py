@@ -142,8 +142,8 @@ def _portal(kit, m):
 
 def _arcade_dress(kit, m):
     """Plum shell banners on the end arch piers and warm hanging lanterns down the back street."""
-    for y in (-6.6, -4.9, 4.4, 6.1):   # on the piers of the r2 grand arch (opening y -3.75..3.75)
-        banner(kit, "street_arch_banners", m, ARCH_X + 1.25, y, 7.6, 3.6, 1.0, axis="x", width=0.95)
+    for y in (-8.0, -3.0, 2.5, 7.5):   # one per pier of the three-bay gate (piers ~1.27 m wide)
+        banner(kit, "street_arch_banners", m, ARCH_X + 1.0, y, 6.3, 3.55, 1.0, axis="x", width=0.95)
     x0, x1 = ARCADE_X                 # r2: one plum shell banner on every arcade pier (A01)
     step = (x1 - x0) / ARCADE_BAYS
     for i in range(ARCADE_BAYS + 1):
@@ -158,7 +158,7 @@ def _arcade_dress(kit, m):
 
 def _density(kit, m):
     """A01 greenery and clutter: olives, bougainvillea, urns, crates and benches on the edges."""
-    for i, (x, y, s) in enumerate(((-11.3, -7.6, 1.1), (11.8, 11.6, 1.0), (-11.8, 6.8, 1.0), (-10.9, -3.6, 0.9))):
+    for i, (x, y, s) in enumerate(((-11.3, -8.0, 0.8), (11.8, 11.6, 1.0), (-11.8, 6.8, 1.0), (-10.9, -1.5, 0.9))):
         potted_olive(kit, f"square_olive_{i + 1}", m, x, y, s)
         kit.tag(f"square_olive_{i + 1}", arrival_obstacle=True)
     for i, ang in enumerate((160.0, 200.0, 20.0, -20.0)):   # flower urns on the pale ring band

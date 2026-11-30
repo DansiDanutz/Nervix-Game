@@ -85,8 +85,9 @@ def _glazed(name, hex_c, rough=0.22):
 
 
 def build_fid_materials():
-    # r2: stones about 0.6x r1's size (cells up), darker recessed grout.
-    warm = make_cobbles("ar_cobble_warm.png", COBBLE_WARM, "#6A5040", 13, cells=26, grout=0.085)
+    # Warm field: r1-sized setts with near-black joints so they still read when minified far off.
+    warm = make_cobbles("ar_cobble_warm.png", COBBLE_WARM, "#2A1A12", 13, cells=18, grout=0.11,
+                        stone_gain=1.12)
     plum = make_cobbles("ar_cobble_plum.png", COBBLE_PLUM, "#2C0C18", 31, cells=22, grout=0.08)
     cream = make_cobbles("ar_cobble_cream.png", COBBLE_CREAM, "#8A6E52", 41, cells=16, grout=0.07)
     olive_card = make_leaf_card("ar_card_olive.png", "olive", 5)

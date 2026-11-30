@@ -28,9 +28,10 @@ def _save(name, rgb):
     path = os.path.join(TEX_DIR, name)
     h, w, _ = rgb.shape
     rgba = np.concatenate([np.clip(rgb, 0, 1), np.ones((h, w, 1))], axis=2)[::-1]
-    img = bpy.data.images.get(name) or bpy.data.images.new(name, w, h, alpha=False)
-    if tuple(img.size) != (w, h):
-        img.scale(w, h)
+    stale = bpy.data.images.get(name)   # a saved .blend may hold it with another machine's path
+    if stale is not None:
+        bpy.data.images.remove(stale)
+    img = bpy.data.images.new(name, w, h, alpha=False)
     img.pixels.foreach_set(rgba.astype(np.float32).ravel())
     img.filepath_raw = path
     img.file_format = "PNG"
