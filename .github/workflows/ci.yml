@@ -121,9 +121,6 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - uses: pnpm/action-setup@v4
-        with:
-          version: ${{ env.PNPM_VERSION }}
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ env.NODE_VERSION }}
@@ -135,3 +132,19 @@ jobs:
         run: node --test scripts/*.test.mjs
       - name: check-world (manifest and GLBs against the district spec)
         run: node scripts/check-world.mjs
+      - name: check-world known drift may not grow past the PR base
+        # A known-drift entry the base commit does not list fails the run (known-drift.added).
+        # A base without the file counts as an empty list; a failed fetch fails the step.
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          DRIFT_PATH: shared/contracts/districts/known-drift.json
+        run: |
+          git fetch --no-tags --depth=1 origin "$BASE_SHA"
+          base="$RUNNER_TEMP/known-drift.base.json"
+          if git cat-file -e "FETCH_HEAD:$DRIFT_PATH" 2>/dev/null; then
+            git show "FETCH_HEAD:$DRIFT_PATH" > "$base"
+          else
+            echo '{"contract":"known-drift","version":1,"entries":[]}' > "$base"
+          fi
+          node scripts/check-world.mjs --known-drift-base "$base"
