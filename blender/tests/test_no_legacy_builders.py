@@ -8,6 +8,7 @@ Run:  python3 -m unittest discover -s blender/tests -p 'test_no_legacy_builders.
 """
 
 import os
+import re
 import unittest
 
 ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
@@ -25,6 +26,10 @@ RUNBOOKS = ("BLENDER_GUIDE.md", "README.md", os.path.join("docs", "ENVIRONMENT.m
 CODE_DIRS = ("scripts", ".github", os.path.join("blender", "scripts"), os.path.join("blender", "tests"))
 CODE_EXT = (".py", ".mjs", ".js", ".ts", ".yml", ".yaml", ".json", ".sh")
 THIS_FILE = os.path.abspath(__file__)
+SCRIPT_REF = re.compile(r"(?:blender/)?scripts/[\w.-]+\.(?:py|mjs)")
+# Named by a runbook ahead of its PR. scripts/build-district.mjs lands with Step B (PR #36);
+# remove it from this tuple once that merges.
+PENDING_SCRIPTS = ("scripts/build-district.mjs",)
 
 
 def _code_files():
@@ -59,6 +64,18 @@ class LegacyBuildersRetired(unittest.TestCase):
     def test_no_code_or_ci_references_a_retired_script(self):
         hits = {os.path.relpath(p, ROOT): _mentions(p) for p in _code_files() if _mentions(p)}
         self.assertEqual(hits, {}, "code or CI still names retired builders")
+
+    def test_every_script_a_runbook_names_exists(self):
+        named = set()
+        for runbook in RUNBOOKS:
+            path = os.path.join(ROOT, runbook)
+            if os.path.exists(path):
+                with open(path, encoding="utf-8") as fh:
+                    named.update(SCRIPT_REF.findall(fh.read()))
+        missing = sorted(
+            n for n in named if n not in PENDING_SCRIPTS and not os.path.exists(os.path.join(ROOT, n))
+        )
+        self.assertEqual(missing, [], "runbooks name scripts that do not exist")
 
 
 if __name__ == "__main__":
