@@ -112,12 +112,20 @@ def dict_ids(script):
     return ids
 
 
+def by_id(kind, spec_id):
+    """The spec's kind entry with this id, or a test failure that names it (not StopIteration)."""
+    found = [x for x in SPEC[kind] if x["id"] == spec_id]
+    if len(found) != 1:
+        raise AssertionError(f"spec {kind} must hold exactly one {spec_id!r}, found {len(found)}")
+    return found[0]
+
+
 def door(spec_id):
-    return next(d for d in SPEC["doors"] if d["id"] == spec_id)
+    return by_id("doors", spec_id)
 
 
 def venue(spec_id):
-    return next(v for v in SPEC["venues"] if v["id"] == spec_id)
+    return by_id("venues", spec_id)
 
 
 class DriftCase(unittest.TestCase):

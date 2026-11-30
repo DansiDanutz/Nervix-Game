@@ -34,10 +34,28 @@ test("migration 025 seeds exactly the spec street plots, in the spec's plot dist
   assert.deepEqual(ids(street[1]), spec.plots.map((p) => p.id));
 });
 
-test("the demo seed's presence district row is the spec's presence alias", () => {
-  const seed = read("../seed/demo-merchants.mjs");
-  assert.ok(seed.includes(`('${aliasesFor("presence")[0]}', `), "demo seed inserts the presence district");
-  assert.equal(aliasesFor("presence").length, 1);
+/** The id of each (id, name, slot_count) tuple in the seed's districts INSERT. */
+function seedDistrictIds(seed) {
+  const block = /INSERT INTO districts \(id, name, slot_count\) VALUES([\s\S]*?)ON CONFLICT/.exec(seed);
+  assert.ok(block, "the demo seed inserts districts");
+  const rows = [...block[1].matchAll(/\(\s*'([^']+)'\s*,\s*'(?:[^']|'')*'\s*,\s*(\d+)\s*\)/g)];
+  const tuples = block[1].split("\n").filter((line) => line.trim().startsWith("("));
+  assert.equal(rows.length, tuples.length, "every districts VALUES tuple parses as (id, name, slot_count)");
+  return rows.map((r) => r[1]);
+}
+
+test("the demo seed's districts rows hold the spec's presence and plot districts exactly once", () => {
+  const ids = seedDistrictIds(read("../seed/demo-merchants.mjs"));
+  for (const scope of ["presence", "plots"]) assert.equal(aliasesFor(scope).length, 1, `one ${scope} alias`);
+  for (const id of [aliasesFor("presence")[0], spec.plot_district]) {
+    assert.equal(ids.filter((x) => x === id).length, 1, `seed districts row ${id}: ${JSON.stringify(ids)}`);
+  }
+});
+
+test("the seed district parser counts every tuple and rejects a missing row", () => {
+  const seed = "INSERT INTO districts (id, name, slot_count) VALUES\n  ('a', 'A''s', 0),\n  ('b', 'B', 8)\nON CONFLICT (id) DO NOTHING;";
+  assert.deepEqual(seedDistrictIds(seed), ["a", "b"]);
+  assert.throws(() => seedDistrictIds("INSERT INTO districts (id, name) VALUES ('a', 'A')"), /inserts districts/);
 });
 
 test("every spec place id is a contract place id; the district's place is the default place", () => {

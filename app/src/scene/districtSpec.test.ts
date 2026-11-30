@@ -10,6 +10,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { STREET_SPAWN, TEST_BUILDER_DOOR, parseSliceManifest, testBuilderDoor } from "./slice.ts";
 import { KNOWN_PLACE_IDS } from "../world/place.ts";
+import { DEFAULT_PRESENCE_PLACE, presencePlaceId } from "../net/presencePlace.ts";
+import { VIEW, thirdPersonFrame } from "../player/cameraRig.ts";
 
 const TOL = 1e-6;
 const read = (rel: string): string => readFileSync(new URL(rel, import.meta.url), "utf8");
@@ -21,6 +23,7 @@ interface Spec {
   plot_district: string;
   place_id: string;
   bounds: { blender: { x0: number; x1: number; y0: number; y1: number }; runtime: { minX: number; maxX: number; minZ: number; maxZ: number } };
+  coordinates: { precision: { point: number; direction: number; yaw: number } };
   spawn: { blender: Vec; runtime: Vec; yaw: number };
   plots: { id: string; size_class: string; door_blender: Vec; outward_blender: Vec; door_runtime: Vec; outward_runtime: Vec; yaw: number }[];
   doors: { id: string; place_id: string; position_blender: Vec; outward_blender: Vec; runtime: { x: number; z: number; yaw: number } }[];
@@ -32,13 +35,19 @@ interface Spec {
 const spec = JSON.parse(read("../../../shared/contracts/districts/nervix_city_district_01.json")) as Spec;
 const layout = parseSliceManifest(JSON.parse(read("../../public/slice/manifest.json")), "public/slice/manifest.json");
 
-const close = (got: Vec, want: Vec, what: string) => {
+const closeWithin = (got: Vec, want: Vec, tol: number, what: string) => {
   assert.equal(got.length, want.length, what);
-  got.forEach((g, i) => assert.ok(Math.abs(g - want[i]) <= TOL, `${what}: [${got}] != [${want}]`));
+  got.forEach((g, i) => assert.ok(Math.abs(g - want[i]) <= tol, `${what}: [${got}] != [${want}] within ${tol}`));
 };
-// Spec runtime points carry 3 decimals (spec.coordinates.precision.point), as the exporter rounds them.
-const r3 = (v: number) => Math.round(v * 1000) / 1000 + 0;
-const point = (b: Vec): Vec => [r3(b[0]), r3(b[2]), r3(-b[1])];
+const close = (got: Vec, want: Vec, what: string) => closeWithin(got, want, TOL, what);
+// Spec runtime values are the exact conversion rounded to coordinates.precision decimals. Python
+// round (half to even), toFixed and Math.round split binary ties such as -37.8125 differently, so
+// the checks never round: they compare against the unrounded conversion within half a unit.
+const FLOAT_SLACK = 1e-9;
+const halfUnit = (digits: number) => 0.5 * 10 ** -digits + FLOAT_SLACK;
+const P = spec.coordinates.precision;
+const closePoint = (got: Vec, want: Vec, what: string) => closeWithin(got, want, halfUnit(P.point), what);
+const point = (b: Vec): Vec => [b[0], b[2], -b[1]];
 const dir = (b: Vec): Vec => [b[0], -b[1]];
 const yawOf = (out: Vec) => Math.atan2(out[0], out[1]);
 
@@ -46,20 +55,27 @@ test("the spec runtime values are the Blender values after the runtime conversio
   const b = spec.bounds.blender;
   const r = spec.bounds.runtime;
   close([r.minX, r.maxX, r.minZ, r.maxZ], [b.x0, b.x1, -b.y1, -b.y0], "bounds");
-  close(spec.spawn.runtime, point(spec.spawn.blender), "spawn");
+  closePoint(spec.spawn.runtime, point(spec.spawn.blender), "spawn");
   for (const p of spec.plots) {
-    close(p.door_runtime, point(p.door_blender), `${p.id} door`);
-    close(p.outward_runtime, dir(p.outward_blender), `${p.id} outward`);
-    close([p.yaw], [yawOf(p.outward_runtime)], `${p.id} yaw`);
+    closePoint(p.door_runtime, point(p.door_blender), `${p.id} door`);
+    closeWithin(p.outward_runtime, dir(p.outward_blender), halfUnit(P.direction), `${p.id} outward`);
+    closeWithin([p.yaw], [yawOf(dir(p.outward_blender))], halfUnit(P.yaw), `${p.id} yaw`);
   }
   for (const d of spec.doors) {
     const rt = point(d.position_blender);
-    close([d.runtime.x, d.runtime.z, d.runtime.yaw], [rt[0], rt[2], yawOf(dir(d.outward_blender))], d.id);
+    closePoint([d.runtime.x, d.runtime.z], [rt[0], rt[2]], d.id);
+    closeWithin([d.runtime.yaw], [yawOf(dir(d.outward_blender))], halfUnit(P.yaw), `${d.id} yaw`);
   }
   for (const v of spec.venues) {
-    close(v.threshold_runtime, point(v.threshold_blender), `${v.id} threshold`);
-    close([v.yaw], [yawOf(dir(v.outward_blender))], `${v.id} yaw`);
+    closePoint(v.threshold_runtime, point(v.threshold_blender), `${v.id} threshold`);
+    closeWithin([v.yaw], [yawOf(dir(v.outward_blender))], halfUnit(P.yaw), `${v.id} yaw`);
   }
+});
+
+test("a binary rounding tie passes whichever way it was rounded", () => {
+  // -37.8125 is exact in binary: Python round gives -37.812, toFixed(3) gives -37.813.
+  for (const rounded of [-37.812, -37.813]) closePoint([rounded], [-37.8125], `tie ${rounded}`);
+  assert.throws(() => closePoint([-37.814], [-37.8125], "more than half a unit off"));
 });
 
 test("slice.ts STREET_SPAWN is the spec spawn", () => {
@@ -109,4 +125,27 @@ test("App.tsx presence district is the spec's presence alias", () => {
 test("every spec place id is a known app place id", () => {
   const used = [spec.place_id, ...spec.doors.map((d) => d.place_id), ...spec.venues.map((v) => v.place_id)];
   assert.deepEqual(used.filter((id) => !KNOWN_PLACE_IDS.includes(id)), []);
+});
+
+test("presencePlace.ts: the default presence place is the spec place, and every spec place id is a valid room", () => {
+  assert.equal(DEFAULT_PRESENCE_PLACE, spec.place_id);
+  const used = [spec.place_id, ...spec.doors.map((d) => d.place_id), ...spec.venues.map((v) => v.place_id)];
+  assert.deepEqual(used.filter((id) => presencePlaceId(id) !== id), []);
+});
+
+test("build_arrival_slice.py CAM_EYE and CAM_TARGET are the cameraRig exterior frame at the spec spawn", () => {
+  const src = read("../../../blender/scripts/build_arrival_slice.py");
+  const tuple = (name: string): Vec => {
+    const m = new RegExp(`^${name} = \\(([^)]+)\\)`, "m").exec(src);
+    assert.ok(m, `build_arrival_slice.py defines ${name}`);
+    return m[1].split(",").map(Number);
+  };
+  // The constants are Blender (x, y, z) written to 2 decimals; thirdPersonFrame is runtime.
+  const CAM_DECIMALS = 2;
+  const tol = halfUnit(CAM_DECIMALS);
+  const at = { x: spec.spawn.runtime[0], z: spec.spawn.runtime[2] };
+  const frame = thirdPersonFrame(at, { yaw: spec.spawn.yaw, pitch: VIEW.exterior.pitch }, VIEW.exterior);
+  const xyz = (v: { x: number; y: number; z: number }): Vec => [v.x, v.y, v.z];
+  closeWithin(point(tuple("CAM_EYE")), xyz(frame.camera), tol, "CAM_EYE");
+  closeWithin(point(tuple("CAM_TARGET")), xyz(frame.target), tol, "CAM_TARGET");
 });
