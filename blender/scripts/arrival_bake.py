@@ -34,14 +34,15 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from arrival_materials import TEX_DIR  # noqa: E402
 from build_arrival_slice import ARRIVAL, sha256  # noqa: E402
 from lightmap_fingerprint import check_reusable, uv_fingerprint  # noqa: E402
-from openpoker_common import DISTRICT_BLEND, SLICE_BLEND  # noqa: E402
+from openpoker_common import DISTRICT_BLEND, EXPORT_DIR, SLICE_BLEND  # noqa: E402
 from render_arrival_slice import isolate  # noqa: E402
 
 LM_UV = "LightmapUV"
 LM_IMAGE = "ar_lightmap"
 LM_JPG = os.path.join(TEX_DIR, "ar_lightmap.jpg")
 LM_META = os.path.join(TEX_DIR, "ar_lightmap.json")
-LM_RAW = os.path.join(TEX_DIR, "ar_lightmap_raw.exr")
+# the float atlas between bake parts: a git-ignored intermediate, outside the stamped texture dir
+LM_RAW = os.path.join(EXPORT_DIR, "ar_lightmap_raw.exr")
 NEAR_X, NEAR_Y, MAX_SPAN = (-48.0, 36.0), 30.0, 150.0
 DYNAMIC_MATS = {"ar_water", "ar_water_fall", "ar_water_foam", "ar_lantern_glow", "ar_lamp_glass",
                 "ar_window_glow", "ar_interior_warm", "ar_cloud", "ar_cloud_shade", "ar_pool_floor"}
@@ -145,6 +146,7 @@ def _atlas(size, fresh):
 
 
 def save_raw(img):
+    os.makedirs(os.path.dirname(LM_RAW), exist_ok=True)
     img.filepath_raw = LM_RAW
     img.file_format = "OPEN_EXR"
     img.save()
@@ -203,6 +205,17 @@ def read_meta():
         return json.load(fh)
 
 
+def write_meta(meta):
+    """Write LM_META whole (temp file, then rename): a reader sees the old meta or the new one."""
+    tmp = os.path.join(TEX_DIR, ".ar_lightmap.json.tmp")   # dot name: never stamped if left behind
+    with open(tmp, "w") as fh:
+        json.dump(meta, fh, indent=2)
+        fh.write("\n")
+        fh.flush()
+        os.fsync(fh.fileno())
+    os.replace(tmp, LM_META)
+
+
 def layout_fingerprint(objs):
     """uv_fingerprint of every baked object's LM_UV loop UVs: the layout the atlas is valid for."""
     named = []
@@ -217,7 +230,7 @@ def layout_fingerprint(objs):
 def reuse(objs):
     """--reuse: the state a bake leaves on objs, with the committed atlas's scale; returns (img, scale)."""
     meta = read_meta()
-    check_reusable(meta, [o.name for o in objs], layout_fingerprint(objs), LM_META)
+    check_reusable(meta, [o.name for o in objs], layout_fingerprint(objs), sha256(LM_JPG), LM_META)
     img = _atlas(meta["size"], fresh=True)   # stands in for the bake target; removed in finish()
     assign_materials(objs, img)
     mark_dynamic(objs)
@@ -254,11 +267,13 @@ def encode(img):
     out = bpy.data.images.new("ar_lightmap_srgb", w, h, alpha=False)
     out.colorspace_settings.name = "Non-Color"     # bytes are written as given (already sRGB)
     out.pixels.foreach_set(np.concatenate([enc, np.ones((h, w, 1))], axis=2).astype(np.float32).ravel())
-    out.filepath_raw = LM_JPG
+    tmp = os.path.join(TEX_DIR, ".ar_lightmap.tmp.jpg")   # renamed into place whole: no half-written atlas
+    out.filepath_raw = tmp
     out.file_format = "JPEG"
     bpy.context.scene.render.image_settings.quality = 90
     out.save()
     bpy.data.images.remove(out)
+    os.replace(tmp, LM_JPG)
     return scale, float(lit.size) / lum.size
 
 
@@ -290,13 +305,10 @@ def main():
     if os.path.exists(LM_RAW):
         os.remove(LM_RAW)
     finish(img, scale, hidden)
-    with open(LM_META, "w") as fh:
-        json.dump({"image": os.path.basename(LM_JPG), "size": args.size, "samples": args.samples,
-                   "parts": args.parts,
-                   "scale": round(scale, 5), "encoding": "srgb", "coverage": round(coverage, 3),
-                   "objects": sorted(o.name for o in objs), "uv_sha256": layout_fingerprint(objs)},
-                  fh, indent=2)
-        fh.write("\n")
+    write_meta({"image": os.path.basename(LM_JPG), "image_sha256": sha256(LM_JPG),
+                "size": args.size, "samples": args.samples, "parts": args.parts,
+                "scale": round(scale, 5), "encoding": "srgb", "coverage": round(coverage, 3),
+                "objects": sorted(o.name for o in objs), "uv_sha256": layout_fingerprint(objs)})
     bpy.ops.wm.save_as_mainfile(filepath=SLICE_BLEND)
     after = sha256(DISTRICT_BLEND)
     print("LIGHTMAP", LM_JPG, "scale", round(scale, 4), "coverage", round(coverage, 3))

@@ -1,5 +1,6 @@
 {
   "image": "ar_lightmap.jpg",
+  "image_sha256": "9664f69dedb5ebaf2061b12dcd667230f24c1d83df35a064d921e1004a259859",
   "size": 2048,
   "samples": 48,
   "parts": 8,

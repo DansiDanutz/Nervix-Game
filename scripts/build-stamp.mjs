@@ -17,6 +17,8 @@ import { join, relative, sep } from "node:path";
 export const STAMP_CONTRACT = "district-build-stamp";
 export const STAMP_VERSION = 1;
 export const STAMP_PATH = "app/public/slice/build-stamp.json";
+/** The Blender the committed binaries are built with; other versions export different bytes. */
+export const REQUIRED_BLENDER = "5.3.0";
 
 /** The pipeline, in order: [script, extra args]. Each runs as `blender -b [file] --python <script> -- <args>`. */
 export const BUILD_STEPS = [
@@ -39,7 +41,6 @@ export const OUTPUTS = [
   "app/public/slice/nervix_arrival_square.glb",
   "app/public/slice/nervix_openpoker_facade.glb",
   "app/public/slice/nervix_openpoker_salon.glb",
-  "exports/manifest.json",
 ];
 const IMPORT_LINE = /^\s*(?:from\s+([A-Za-z_]\w*)|import\s+([A-Za-z_]\w*))/gm;
 
@@ -108,8 +109,8 @@ export const serializeStamp = (stamp) => `${JSON.stringify(stamp, null, 2)}\n`;
 const finding = (check, subject, message) => ({ check, subject, message, observed: null, expected: null });
 
 /**
- * Findings for a committed stamp against the tree: build-stamp.invalid (unreadable or wrong
- * contract), build-stamp.stale (an input was added, removed or changed since the build) and
+ * Findings for a committed stamp against the tree: build-stamp.invalid (unreadable, wrong
+ * contract or output list, or built with another Blender than REQUIRED_BLENDER), build-stamp.stale (an input was added, removed or changed since the build) and
  * build-stamp.output (an output differs from what the build wrote).
  */
 export function verifyStamp(root, stamp) {
@@ -119,6 +120,9 @@ export function verifyStamp(root, stamp) {
   const stamped = stamp.outputs.map((o) => o.path).sort();
   if (JSON.stringify(stamped) !== JSON.stringify([...OUTPUTS].sort())) {
     return [finding("build-stamp.invalid", STAMP_PATH, `outputs must be exactly ${OUTPUTS.join(", ")}`)];
+  }
+  if (stamp.blender_version !== REQUIRED_BLENDER) {
+    return [finding("build-stamp.invalid", STAMP_PATH, `built with Blender ${stamp.blender_version}, not ${REQUIRED_BLENDER}: rebuild`)];
   }
   let current;
   try {

@@ -67,27 +67,34 @@ class FingerprintTest(unittest.TestCase):
 
 class CheckReusableTest(unittest.TestCase):
     FP = uv_fingerprint(LAYOUT)
-    META = {"objects": ["arch", "wall"], "uv_sha256": FP}
+    IMG = "ab" * 32
+    META = {"objects": ["arch", "wall"], "uv_sha256": FP, "image_sha256": IMG}
 
     def test_same_set_and_layout_is_reusable(self) -> None:
-        self.assertIsNone(check_reusable(self.META, ["wall", "arch"], self.FP, "meta.json"))
+        self.assertIsNone(check_reusable(self.META, ["wall", "arch"], self.FP, self.IMG, "meta.json"))
 
     def test_another_layout_is_refused(self) -> None:
         moved = uv_fingerprint([("wall", [0.3, 0.4, 0.1, 0.2]), LAYOUT[1]])
         with self.assertRaises(SystemExit) as caught:
-            check_reusable(self.META, ["arch", "wall"], moved, "meta.json")
+            check_reusable(self.META, ["arch", "wall"], moved, self.IMG, "meta.json")
         self.assertIn("layout differs", str(caught.exception))
         self.assertIn(moved, str(caught.exception))
 
     def test_meta_without_a_fingerprint_is_refused(self) -> None:
         with self.assertRaises(SystemExit) as caught:
-            check_reusable({"objects": ["arch", "wall"]}, ["arch", "wall"], self.FP, "meta.json")
+            check_reusable({"objects": ["arch", "wall"]}, ["arch", "wall"], self.FP, self.IMG, "meta.json")
         self.assertIn("records no uv_sha256", str(caught.exception))
 
     def test_another_bake_set_is_refused(self) -> None:
         with self.assertRaises(SystemExit) as caught:
-            check_reusable(self.META, ["arch", "wall", "door"], self.FP, "meta.json")
+            check_reusable(self.META, ["arch", "wall", "door"], self.FP, self.IMG, "meta.json")
         self.assertIn("extra ['door']", str(caught.exception))
+
+    def test_another_atlas_image_is_refused(self) -> None:
+        # a JPEG swapped or half-written after the bake must not be applied as if the meta described it
+        with self.assertRaises(SystemExit) as caught:
+            check_reusable(self.META, ["arch", "wall"], self.FP, "cd" * 32, "meta.json")
+        self.assertIn("atlas image is not the one", str(caught.exception))
 
 
 class BakeRecordsLayoutTest(unittest.TestCase):
@@ -95,11 +102,16 @@ class BakeRecordsLayoutTest(unittest.TestCase):
         return [ast.unparse(n) for n in ast.walk(_function(fn)) if isinstance(n, ast.Call)]
 
     def test_bake_writes_the_fingerprint_into_the_meta(self) -> None:
-        dumps = [c for c in self._calls("main") if c.startswith("json.dump(")]
-        self.assertTrue(any("'uv_sha256': layout_fingerprint(objs)" in c for c in dumps), dumps)
+        writes = [c for c in self._calls("main") if c.startswith("write_meta(")]
+        self.assertTrue(any("'uv_sha256': layout_fingerprint(objs)" in c for c in writes), writes)
+        self.assertTrue(any("'image_sha256': sha256(LM_JPG)" in c for c in writes), writes)
+
+    def test_meta_and_atlas_are_replaced_atomically(self) -> None:
+        for fn in ("write_meta", "encode"):
+            self.assertTrue(any(c.startswith("os.replace(") for c in self._calls(fn)), f"{fn} must rename a finished file into place")
 
     def test_reuse_checks_meta_against_the_fresh_layout(self) -> None:
-        self.assertIn("check_reusable(meta, [o.name for o in objs], layout_fingerprint(objs), LM_META)",
+        self.assertIn("check_reusable(meta, [o.name for o in objs], layout_fingerprint(objs), sha256(LM_JPG), LM_META)",
                       self._calls("reuse"))
 
     def test_reuse_checks_before_touching_materials(self) -> None:
@@ -119,6 +131,13 @@ class CommittedMetaTest(unittest.TestCase):
         fp = meta.get("uv_sha256", "")
         self.assertEqual(len(fp), 64, "ar_lightmap.json must record uv_sha256: rebake the atlas")
         int(fp, 16)
+
+    def test_committed_meta_binds_the_committed_atlas(self) -> None:
+        import hashlib
+        with open(META) as fh:
+            meta = json.load(fh)
+        with open(os.path.join(os.path.dirname(META), meta["image"]), "rb") as fh:
+            self.assertEqual(meta.get("image_sha256"), hashlib.sha256(fh.read()).hexdigest())
 
 
 if __name__ == "__main__":

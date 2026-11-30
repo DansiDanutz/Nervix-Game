@@ -5,11 +5,18 @@ One command rebuilds the runtime slice from committed sources:
 ```sh
 node scripts/build-district.mjs nervix_city_district_01            # build, reuse the committed lightmap atlas
 node scripts/build-district.mjs nervix_city_district_01 --rebake   # full Cycles bake in 8 parts (about an hour)
-node scripts/build-district.mjs nervix_city_district_01 --check    # build again, write nothing, exit 1 if any output differs
+node scripts/build-district.mjs nervix_city_district_01 --check    # rebuild, compare with the committed stamp, restore the tree
 ```
 
-Blender is `$BLENDER` or `blender` on `PATH`; the build needs Blender 5.3.0. Blender's temporary
-files go to `$TMPDIR`, so point it at a disk with room.
+Blender is `$BLENDER` or `blender` on `PATH`. The build refuses any Blender other than
+`REQUIRED_BLENDER` (5.3.0) in `scripts/build-stamp.mjs`, and CI rejects a stamp from another version.
+Every step runs with `--python-exit-code 1`, because Blender otherwise exits 0 when a script raises.
+Blender's temporary files go to `$TMPDIR`, so point it at a disk with room.
+
+`--check` needs `app/public/slice`, `blender/textures` and `blender/assets` clean in git. It rebuilds,
+compares the whole fresh stamp with the committed one, then restores those directories from git. It
+exits 0 when reproducible, 1 when an output differs or an input changed since the stamp, and 2 when
+the stamp came from another Blender. It cannot be combined with `--rebake`.
 
 ## What it does
 
@@ -33,15 +40,17 @@ Inputs (computed by `stampInputs` in `scripts/build-stamp.mjs`):
 
 A missing input is an error. It never yields a silently smaller stamp.
 
-Outputs: `app/public/slice/manifest.json`, the three slice GLBs, and `exports/manifest.json`.
-`exports/slice/` is an intermediate and is git-ignored.
+Outputs: `app/public/slice/manifest.json` and the three slice GLBs.
+`exports/slice/` holds the intermediates, including the raw float lightmap `ar_lightmap_raw.exr`. It is
+git-ignored and never stamped.
 
 ## How CI uses the stamp
 
 CI has no Blender. `node scripts/check-world.mjs` reads the committed stamp and fails with:
 
 - `build-stamp.missing` when there is no stamp;
-- `build-stamp.invalid` when the file has the wrong contract or version, or the wrong output list;
+- `build-stamp.invalid` when the file has the wrong contract or version, the wrong output list, or
+  was built with another Blender;
 - `build-stamp.stale` when an input was added, removed or changed since the build. The fix is to rebuild;
 - `build-stamp.output` when a committed output differs from what the build wrote, which means it was
   edited by hand. The fix is to rebuild, never to edit the stamp.
@@ -52,13 +61,15 @@ CI has no Blender. `node scripts/check-world.mjs` reads the committed stamp and 
 
 The build is reproducible, and three things make it so:
 
-- `mesh_canon.py` sorts faces and vertices into a canonical order before export, so bmesh operations
-  that iterate in hash order cannot reorder the GLB;
+- `mesh_canon.py` sorts faces (`bm.faces.sort`) into a canonical order before export, so bmesh
+  operations that iterate in hash order cannot reorder the GLB;
 - generated names and materials come from stable keys. For example, `arrival_people.people_material_name`
   gives one shared material per colour, which also keeps the material count within the 140 budget;
 - the lightmap step reuses the committed atlas unless `--rebake` is given. The bake records a
   fingerprint of the LightmapUV layout (`uv_sha256` in `ar_lightmap.json`); `--reuse` stops when the
-  rebuilt slice's object set or UV layout differs, because the old atlas would land on new UVs
+  rebuilt slice's object set or UV layout differs, or when `ar_lightmap.jpg` is not the image the
+  meta's `image_sha256` records. The atlas and its meta are written to a temporary file and renamed
+  into place, so an interrupted bake leaves the old pair intact. It stops on a layout change because the old atlas would land on new UVs
   (the first frame went about 7 luma points darker when it did).
 
 `blender/tests/test_build_determinism.py` and `test_arrival_bake_reuse.py` cover these. The end-to-end

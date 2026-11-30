@@ -52,8 +52,10 @@ class ReuseModeTest(unittest.TestCase):
 
     def test_reuse_branch_never_renders_or_writes_the_atlas(self) -> None:
         callees = _callees(_reuse_branch())
-        for forbidden in ("bake", "bpy.ops.object.bake", "encode", "open", "json.dump"):
-            self.assertNotIn(forbidden, callees, f"--reuse must not call {forbidden}")
+        reached = callees | _callees(_function("reuse")) | _callees(_function("finish"))
+        for forbidden in ("bake", "bpy.ops.object.bake", "encode", "save_raw", "json.dump", "write_meta"):
+            self.assertNotIn(forbidden, reached, f"--reuse must not call {forbidden}")
+        self.assertNotIn("open", callees)
         self.assertIn("reuse", callees)
         self.assertIn("finish", callees)
         self.assertIn("bpy.ops.wm.save_as_mainfile", callees)

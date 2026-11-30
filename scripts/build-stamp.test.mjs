@@ -10,8 +10,8 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
-import { BUILD_STEPS, OUTPUTS, STAMP_PATH, computeStamp, scriptClosure, stampInputs, verifyStamp } from "./build-stamp.mjs";
-import { parseArgs, plan } from "./build-district.mjs";
+import { BUILD_STEPS, OUTPUTS, REQUIRED_BLENDER, STAMP_PATH, computeStamp, scriptClosure, stampInputs, verifyStamp } from "./build-stamp.mjs";
+import { compareStamps, parseArgs, plan } from "./build-district.mjs";
 
 const DISTRICT = "d_test";
 const tempDirs = [];
@@ -114,6 +114,33 @@ test("a stamp missing an output path, or of the wrong contract, is invalid", () 
   assert.deepEqual(checks(verifyStamp(root, null)), [`build-stamp.invalid ${STAMP_PATH}`]);
 });
 
+test("a stamp built with another Blender is invalid", () => {
+  const root = fixtureTree();
+  const stamp = stampOf(root);
+  assert.equal(stamp.blender_version, REQUIRED_BLENDER);
+  assert.deepEqual(checks(verifyStamp(root, { ...stamp, blender_version: "4.2.0" })), [`build-stamp.invalid ${STAMP_PATH}`]);
+});
+
+test("every Blender step fails the build when its script raises", () => {
+  for (const rebake of [false, true]) {
+    for (const s of plan({ rebake })) assert.equal(s[s.indexOf("--python-exit-code") + 1], "1", s.join(" "));
+  }
+});
+
+test("--check compares the whole stamp: toolchain, inputs, then outputs", () => {
+  const root = fixtureTree();
+  const stamp = stampOf(root);
+  assert.deepEqual(compareStamps(stamp, stamp), { code: 0, lines: ["reproducible"] });
+  assert.equal(compareStamps(null, stamp).code, 1);
+  assert.equal(compareStamps({ ...stamp, blender_version: "4.2.0" }, stamp).code, 2);
+  const oldInput = { ...stamp, input_sha256: "x", inputs: stamp.inputs.map((i, n) => (n ? i : { ...i, sha256: "x" })) };
+  const inputs = compareStamps(oldInput, stamp);
+  assert.equal(inputs.code, 1);
+  assert.ok(inputs.lines.some((l) => l.includes(stamp.inputs[0].path) && l.includes("changed")), inputs.lines.join("\n"));
+  const oldOutput = { ...stamp, outputs: stamp.outputs.map((o, n) => (n ? o : { ...o, sha256: "x" })) };
+  assert.deepEqual(compareStamps(oldOutput, stamp), { code: 1, lines: [`${OUTPUTS[0]} differs from ${STAMP_PATH}`, "NOT reproducible"] });
+});
+
 test("the build plan reuses the atlas by default and bakes only with --rebake", () => {
   const steps = plan(parseArgs(["nervix_city_district_01"]));
   assert.equal(steps.length, BUILD_STEPS.length);
@@ -131,4 +158,5 @@ test("the build CLI rejects unknown districts and flags", () => {
   assert.throws(() => parseArgs([]), /usage/);
   assert.throws(() => parseArgs(["nervix_city_district_01", "--fast"]), /usage/);
   assert.throws(() => parseArgs(["district_02"]), /no build pipeline/);
+  assert.throws(() => parseArgs(["nervix_city_district_01", "--check", "--rebake"]), /cannot be combined/);
 });

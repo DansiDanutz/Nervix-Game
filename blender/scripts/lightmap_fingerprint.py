@@ -25,8 +25,9 @@ def uv_fingerprint(named_uvs: Iterable[Tuple[str, Sequence[float]]]) -> str:
     return digest.hexdigest()
 
 
-def check_reusable(meta: Mapping, names: Sequence[str], fingerprint: str, source: str) -> None:
-    """SystemExit unless the atlas described by meta was baked for exactly these objects and layout."""
+def check_reusable(meta: Mapping, names: Sequence[str], fingerprint: str, image_sha256: str, source: str) -> None:
+    """SystemExit unless the atlas described by meta was baked for exactly these objects and layout,
+    and the atlas image on disk is the one that bake wrote (image_sha256 of the JPEG)."""
     if sorted(names) != meta["objects"]:
         missing = sorted(set(meta["objects"]) - set(names))
         extra = sorted(set(names) - set(meta["objects"]))
@@ -39,3 +40,6 @@ def check_reusable(meta: Mapping, names: Sequence[str], fingerprint: str, source
     if recorded != fingerprint:
         raise SystemExit(f"lightmap UV layout differs from the one {source} was baked against "
                          f"(recorded {recorded}, current {fingerprint}): rebake without --reuse")
+    if meta.get("image_sha256") != image_sha256:
+        raise SystemExit(f"atlas image is not the one {source} describes (recorded "
+                         f"{meta.get('image_sha256')}, on disk {image_sha256}): rebake without --reuse")
