@@ -2,8 +2,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  arrival, parsePlaza, parseSliceManifest, streetSpawn, testBuilderDoor,
-  STREET_SPAWN, TEST_BUILDER_DOOR, type Place,
+  arrival, districtAssetUrl, loadSliceLayout, parsePlaza, parseSliceManifest, streetSpawn, testBuilderDoor,
+  DEFAULT_SLICE_BASE, STREET_SPAWN, TEST_BUILDER_DOOR, type Place,
 } from "./slice.ts";
 
 const LEGACY = {
@@ -246,4 +246,66 @@ test("leaving any plaza house steps back from its own threshold, whatever its id
   close(back.x, -14.781);
   close(back.z, 10.4 - 2.6);
   close(back.yaw!, Math.PI);
+});
+
+/* ------------------------------------------------------- district loading */
+
+test("schema_version: only 1 is read; anything else is a clear error after the runtime_layout check", () => {
+  assert.throws(() => parseSliceManifest({ ...LEGACY, schema_version: 2 }, "m.json"), /m\.json has schema_version 2; this app reads schema_version 1 only/);
+  assert.throws(() => parseSliceManifest({ ...LEGACY, schema_version: undefined }, "m.json"), /schema_version undefined/);
+  assert.throws(() => parseSliceManifest({ schema_version: 2 }, "m.json"), /has no runtime_layout/, "the runtime_layout check comes first");
+});
+
+test("expectedDistrict is checked only when given", () => {
+  assert.doesNotThrow(() => parseSliceManifest(LEGACY, "m.json"), "LEGACY has no district and no expectation");
+  const mine = { ...LEGACY, district: "nervix_city_district_01" };
+  assert.doesNotThrow(() => parseSliceManifest(mine, "m.json", "nervix_city_district_01"));
+  assert.throws(() => parseSliceManifest(mine, "m.json", "test_annex"), /m\.json is for district "nervix_city_district_01", not "test_annex"/);
+  assert.throws(() => parseSliceManifest(LEGACY, "m.json", "test_annex"), /m\.json is for district "\(none\)", not "test_annex"/);
+});
+
+test("districtAssetUrl joins a district base and a file name", () => {
+  assert.equal(DEFAULT_SLICE_BASE, "/slice/");
+  assert.equal(districtAssetUrl("/slice/", "nervix_arrival_square.glb"), "/slice/nervix_arrival_square.glb");
+  assert.equal(districtAssetUrl("/districts/test_annex/", "a.glb"), "/districts/test_annex/a.glb");
+});
+
+type FetchStub = { calls: string[]; restore: () => void };
+function stubFetch(body: unknown, ok = true, type = "application/json"): FetchStub {
+  const calls: string[] = [];
+  const original = globalThis.fetch;
+  globalThis.fetch = (async (url: string) => {
+    calls.push(url);
+    return { ok, headers: new Headers({ "content-type": type }), json: async () => body } as Response;
+  }) as typeof fetch;
+  return { calls, restore: () => { globalThis.fetch = original; } };
+}
+
+test("loadSliceLayout() keeps the old default: /slice/manifest.json, no district check", async () => {
+  const f = stubFetch(LEGACY);
+  try {
+    const layout = await loadSliceLayout();
+    assert.deepEqual(f.calls, ["/slice/manifest.json"]);
+    assert.equal(layout.source, "/slice/manifest.json");
+  } finally { f.restore(); }
+});
+
+test("loadSliceLayout reads the district base and checks the district id", async () => {
+  const f = stubFetch({ ...LEGACY, district: "test_annex" });
+  try {
+    const layout = await loadSliceLayout({ base: "/districts/test_annex/", district: "test_annex" });
+    assert.deepEqual(f.calls, ["/districts/test_annex/manifest.json"]);
+    assert.equal(layout.source, "/districts/test_annex/manifest.json");
+    await assert.rejects(loadSliceLayout({ base: "/districts/test_annex/", district: "nervix_city_district_01" }), /is for district "test_annex"/);
+  } finally { f.restore(); }
+});
+
+test("a missing manifest names the base it looked in", async () => {
+  const f = stubFetch(null, false, "text/html");
+  try {
+    await assert.rejects(loadSliceLayout(), {
+      message: "OpenPoker venue not exported yet: run the Blender slice export (app/public/slice/manifest.json is missing).",
+    });
+    await assert.rejects(loadSliceLayout({ base: "/districts/test_annex/", district: "test_annex" }), /app\/public\/districts\/test_annex\/manifest\.json is missing/);
+  } finally { f.restore(); }
 });

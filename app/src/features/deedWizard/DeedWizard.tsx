@@ -9,6 +9,7 @@ import { call } from "../../net/api/http";
 import { THEMES, deedEndpoints, type Deed, type DeedCalls, type StreetPlot, type Theme } from "../../net/api/deed";
 import { useEscapeLayer } from "../../input/useEscapeLayer";
 import { loadSliceLayout } from "../../scene/slice";
+import type { District } from "../../scene/districts";
 import { worldRefresh } from "../../world/worldRefresh";
 import {
   STEPS, STEP_TITLES, blockerNeedsMembership, blockerNeedsPassport, blockerText, draftLocked, holdText, loadErrorView, nameLockNotice, needsMembership,
@@ -50,17 +51,18 @@ function PlotMap({ points, chosen, onChoose }: { points: readonly MapPoint[]; ch
   );
 }
 
-function PlotStep({ deed, plots, busy, onHold, onRelease }: {
-  deed: Deed; plots: readonly StreetPlot[]; busy: boolean; onHold: (id: string) => void; onRelease: (id: string) => void;
+function PlotStep({ deed, plots, district, busy, onHold, onRelease }: {
+  deed: Deed; plots: readonly StreetPlot[]; district: District; busy: boolean; onHold: (id: string) => void; onRelease: (id: string) => void;
 }) {
   const [chosen, setChosen] = useState(plots[0]?.plotId ?? "");
   const [points, setPoints] = useState<readonly MapPoint[]>([]);
   const mine = deed.hold?.plotId ?? null;
   useEffect(() => {
     let live = true;
-    loadSliceLayout().then((layout) => live && setPoints(plotMap(layout.plots ?? [], plots, mine))).catch(() => live && setPoints([]));
+    loadSliceLayout({ base: district.base, district: district.id })
+      .then((layout) => live && setPoints(plotMap(layout.plots ?? [], plots, mine))).catch(() => live && setPoints([]));
     return () => { live = false; };
-  }, [plots, mine]);
+  }, [plots, mine, district]);
   if (deed.hold) {
     return (
       <div className="deed__held">
@@ -149,12 +151,14 @@ function OpenStep({ deed, busy, onPublish, onUnpublish, onPassport, onMembership
 }
 
 export interface DeedWizardProps {
+  /** The district whose plot map is drawn (App's ?district=). */
+  readonly district: District;
   readonly onClose: () => void;
   readonly onOpenPassport: () => void;
   readonly onOpenMembership: () => void;
 }
 
-export function DeedWizard({ onClose, onOpenPassport, onOpenMembership }: DeedWizardProps) {
+export function DeedWizard({ district, onClose, onOpenPassport, onOpenMembership }: DeedWizardProps) {
   const [load, setLoad] = useState<Load>({ state: "loading" });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -219,7 +223,7 @@ export function DeedWizard({ onClose, onOpenPassport, onOpenMembership }: DeedWi
           {STEPS.map((step, index) => (
             <StepItem key={step} deed={deed} step={step} index={index}>
               {step === "plot" && (
-                <PlotStep deed={deed} plots={load.plots} busy={busy}
+                <PlotStep deed={deed} plots={load.plots} district={district} busy={busy}
                   onHold={(id) => void run(() => deeds.holdPlot(id), true)} onRelease={(id) => void run(() => deeds.releasePlot(id), true)} />
               )}
               {step === "name" && (

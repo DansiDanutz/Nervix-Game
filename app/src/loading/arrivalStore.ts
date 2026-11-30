@@ -4,14 +4,14 @@
  * ready before the player enters.
  */
 import { useSyncExternalStore } from "react";
-import type { PlazaLayout } from "../scene/slice";
+import { districtAssetUrl, type PlazaLayout } from "../scene/slice";
 import { createArrivalStore, downloaded, failed, prepared, received, skipWait, started, type ArrivalLoad } from "./arrivalLoad";
 import { prefetchWithProgress } from "./prefetch";
 
 export const arrivalStore = createArrivalStore();
 
 /** Same URL as scene/ArrivalSquare.tsx arrivalUrl (not imported: that module pulls three.js into the shell). */
-export const arrivalGlbUrl = (plaza: PlazaLayout) => `/slice/${plaza.glb}`;
+export const arrivalGlbUrl = (base: string, plaza: PlazaLayout) => districtAssetUrl(base, plaza.glb);
 
 let startedUrl: string | null = null;
 
