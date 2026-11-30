@@ -64,7 +64,7 @@ class ReuseModeTest(unittest.TestCase):
     def test_reuse_gives_objects_the_bake_materials(self) -> None:
         callees = _callees(_function("reuse"))
         self.assertTrue({"read_meta", "assign_materials", "mark_dynamic", "_atlas"} <= callees)
-        self.assertIn("SystemExit", ast.unparse(_function("reuse")), "a changed bake set must fail loudly")
+        self.assertIn("check_reusable", callees, "a changed bake set or layout must fail loudly")
 
     def test_bake_and_reuse_share_the_material_finish(self) -> None:
         # the scale props and visibility restore are written once, for both paths

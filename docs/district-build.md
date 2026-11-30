@@ -56,7 +56,10 @@ The build is reproducible, and three things make it so:
   that iterate in hash order cannot reorder the GLB;
 - generated names and materials come from stable keys. For example, `arrival_people.people_material_name`
   gives one shared material per colour, which also keeps the material count within the 140 budget;
-- the lightmap step reuses the committed atlas unless `--rebake` is given.
+- the lightmap step reuses the committed atlas unless `--rebake` is given. The bake records a
+  fingerprint of the LightmapUV layout (`uv_sha256` in `ar_lightmap.json`); `--reuse` stops when the
+  rebuilt slice's object set or UV layout differs, because the old atlas would land on new UVs
+  (the first frame went about 7 luma points darker when it did).
 
 `blender/tests/test_build_determinism.py` and `test_arrival_bake_reuse.py` cover these. The end-to-end
 check is: build, commit, then run `--check`. It must print `build-district: reproducible`.

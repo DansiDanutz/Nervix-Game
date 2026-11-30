@@ -14,7 +14,8 @@ Dynamic surfaces (water, lamp glow, people, far skyline, clouds) are never baked
 
 --reuse (what scripts/build-district.mjs runs): keep the committed atlas and its metadata, and give
 the freshly built objects the same LightmapUV layer and "_lm" materials a bake would, without
-rendering. It fails when the bake set differs from the one the atlas was baked for: rebake then.
+rendering. It fails when the bake set or the LightmapUV layout (uv_sha256 in ar_lightmap.json, see
+lightmap_fingerprint.py) differs from the one the atlas was baked for: rebake then.
 The district .blend is never opened; its sha256 is checked before and after.
 """
 
@@ -32,6 +33,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from arrival_materials import TEX_DIR  # noqa: E402
 from build_arrival_slice import ARRIVAL, sha256  # noqa: E402
+from lightmap_fingerprint import check_reusable, uv_fingerprint  # noqa: E402
 from openpoker_common import DISTRICT_BLEND, SLICE_BLEND  # noqa: E402
 from render_arrival_slice import isolate  # noqa: E402
 
@@ -201,15 +203,21 @@ def read_meta():
         return json.load(fh)
 
 
+def layout_fingerprint(objs):
+    """uv_fingerprint of every baked object's LM_UV loop UVs: the layout the atlas is valid for."""
+    named = []
+    for o in objs:
+        layer = o.data.uv_layers[LM_UV].data
+        flat = np.empty(len(layer) * 2, dtype=np.float32)
+        layer.foreach_get("uv", flat)
+        named.append((o.name, flat.tolist()))
+    return uv_fingerprint(named)
+
+
 def reuse(objs):
     """--reuse: the state a bake leaves on objs, with the committed atlas's scale; returns (img, scale)."""
     meta = read_meta()
-    names = sorted(o.name for o in objs)
-    if names != meta["objects"]:
-        missing = sorted(set(meta["objects"]) - set(names))
-        extra = sorted(set(names) - set(meta["objects"]))
-        raise SystemExit(f"bake set differs from {LM_META} (missing {missing[:5]}, extra {extra[:5]}): "
-                         "rebake without --reuse")
+    check_reusable(meta, [o.name for o in objs], layout_fingerprint(objs), LM_META)
     img = _atlas(meta["size"], fresh=True)   # stands in for the bake target; removed in finish()
     assign_materials(objs, img)
     mark_dynamic(objs)
@@ -286,7 +294,8 @@ def main():
         json.dump({"image": os.path.basename(LM_JPG), "size": args.size, "samples": args.samples,
                    "parts": args.parts,
                    "scale": round(scale, 5), "encoding": "srgb", "coverage": round(coverage, 3),
-                   "objects": sorted(o.name for o in objs)}, fh, indent=2)
+                   "objects": sorted(o.name for o in objs), "uv_sha256": layout_fingerprint(objs)},
+                  fh, indent=2)
         fh.write("\n")
     bpy.ops.wm.save_as_mainfile(filepath=SLICE_BLEND)
     after = sha256(DISTRICT_BLEND)
