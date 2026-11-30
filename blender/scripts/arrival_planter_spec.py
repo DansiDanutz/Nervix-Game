@@ -23,6 +23,9 @@ OLIVE_CLUMPS = 5
 OLIVE_RING = 0.45          # clump distance from the trunk axis, per unit tree scale
 OLIVE_HEIGHT = 1.2         # lowest clump height above the trunk base, per unit tree scale
 OLIVE_SCALE = 2.8          # one clump is ~1.54 x 0.56 x 0.30 m at tree scale 1
+OLIVE_HALF = (0.2755, 0.0538)  # one clump's half length and half width (m) at clump scale 1, from olive.glb
+STREET_WALK_Y = -5.0       # the street-walk camera line (Blender y; three.js z = 5)
+STREET_CLEARANCE = 1.0     # olive leaves stay at least this far (m) from that line
 BUSH_SCALES = {"flower_violet": (5.2, 3.0)}   # colour -> (periwinkle, gazania) scale per unit radius
 BUSH_DEFAULT = (4.0, 3.6)
 GAZANIA_OFFSET = 0.45      # gazania sit this far either side of the periwinkle, per unit radius
@@ -48,14 +51,39 @@ def _placement(kind, variant, loc, scale, yaw):
     return {"kind": kind, "variant": variant, "loc": tuple(loc), "scale": scale, "yaw": yaw}
 
 
+def clump_reach_y(p):
+    """(min y, max y) the olive clump placement p covers on the ground plane."""
+    half_long, half_wide = (h * p["scale"] for h in OLIVE_HALF)
+    reach = abs(math.sin(p["yaw"])) * half_long + abs(math.cos(p["yaw"])) * half_wide
+    return p["loc"][1] - reach, p["loc"][1] + reach
+
+
+def _clears_street(p):
+    lo, hi = clump_reach_y(p)
+    return lo - STREET_WALK_Y >= STREET_CLEARANCE or STREET_WALK_Y - hi >= STREET_CLEARANCE
+
+
+def _olive_clump(k, a, x, y, z, s, yaw=None):
+    loc = (x + OLIVE_RING * s * math.cos(a), y + OLIVE_RING * s * math.sin(a),
+           z + (OLIVE_HEIGHT + 0.2 * (k % 3)) * s)
+    return _placement("olive", 0, loc, OLIVE_SCALE * s, a + (k % 2) * math.pi / 2 if yaw is None else yaw)
+
+
+def _street_safe_clump(k, a, x, y, z, s):
+    """The ring clump, else its mirrored spoke, else the mirrored clump laid along the street."""
+    away = -a if math.sin(a) * (y - STREET_WALK_Y) < 0 else a
+    for p in (_olive_clump(k, a, x, y, z, s), _olive_clump(k, away, x, y, z, s)):
+        if _clears_street(p):
+            return p
+    return _olive_clump(k, away, x, y, z, s, yaw=0.0)
+
+
 def olive_clumps(x, y, z, s=1.0, seed=0.0):
-    """Five flat olive clumps ringing the trunk top; every other clump turns a quarter off its spoke."""
+    """Five flat olive clumps ringing the trunk top; every other clump turns a quarter off its spoke.
+    A clump that would reach into the street-walk corridor moves to the far side of the trunk."""
     out = []
     for k in range(OLIVE_CLUMPS):
-        a = 2.4 * k + seed
-        loc = (x + OLIVE_RING * s * math.cos(a), y + OLIVE_RING * s * math.sin(a),
-               z + (OLIVE_HEIGHT + 0.2 * (k % 3)) * s)
-        out.append(_placement("olive", 0, loc, OLIVE_SCALE * s, a + (k % 2) * math.pi / 2))
+        out.append(_street_safe_clump(k, 2.4 * k + seed, x, y, z, s))
     return out
 
 

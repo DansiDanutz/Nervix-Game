@@ -16,7 +16,8 @@ ASSETS = os.path.join(HERE, "..", "assets", "planters")
 sys.path.insert(0, SCRIPTS)
 
 from arrival_planter_spec import (  # noqa: E402
-    FAMILIES, PLANT_PREFIX, blocks_walking, bush_clumps, glb_stats, olive_clumps, owner_key, variant_name,
+    FAMILIES, OLIVE_HALF, PLANT_PREFIX, STREET_CLEARANCE, STREET_WALK_Y, blocks_walking, bush_clumps, clump_reach_y,
+    glb_stats, olive_clumps, owner_key, variant_name,
 )
 
 MAX_VARIANT_TRIS = 1100          # per imported plant mesh
@@ -100,6 +101,46 @@ class OliveClumpsTest(unittest.TestCase):
 
     def test_is_deterministic(self):
         self.assertEqual(olive_clumps(1, 2, 3, 1.1, 0.7), olive_clumps(1, 2, 3, 1.1, 0.7))
+
+
+SQUARE_OLIVES = ((-11.3, -7.6, 1.1), (11.8, 11.6, 1.0), (-11.8, 6.8, 1.0), (-10.9, -3.6, 0.9))
+NEAREST_TRUNK = 1.4              # olive trunks stand at least this far from the street-walk line
+
+
+class StreetCorridorTest(unittest.TestCase):
+    """The street-walk camera runs along Blender y = STREET_WALK_Y; olive leaves keep clear of it
+    (dense dark clumps sweeping past the lens flickered the sky band)."""
+
+    def clearance(self, p):
+        lo, hi = clump_reach_y(p)
+        if lo <= STREET_WALK_Y <= hi:
+            return 0.0
+        return min(abs(lo - STREET_WALK_Y), abs(hi - STREET_WALK_Y))
+
+    def test_olive_half_extents_match_the_model(self):
+        stats = glb_stats(os.path.join(ASSETS, FAMILIES["olive"][0]))[variant_name("olive", 0)]
+        # glTF is Y-up: the clump's long side is glTF x, its short horizontal side glTF z.
+        self.assertAlmostEqual(OLIVE_HALF[0], max(-stats["min"][0], stats["max"][0]), places=3)
+        self.assertAlmostEqual(OLIVE_HALF[1], max(-stats["min"][2], stats["max"][2]), places=3)
+
+    def test_the_square_olives_keep_their_leaves_off_the_street(self):
+        for x, y, s in SQUARE_OLIVES:
+            for p in olive_clumps(x, y, 0.6 * s, s, 0.0):
+                self.assertGreaterEqual(self.clearance(p), STREET_CLEARANCE, (x, y, p))
+
+    def test_any_olive_beside_the_street_keeps_clear(self):
+        for side in (-1, 1):
+            for d in (NEAREST_TRUNK, 1.7, 2.2, 3.0):
+                for s in (0.9, 1.0, 1.1):
+                    for seed in (0.0, 0.5, 1.3, 2.9):
+                        for p in olive_clumps(0.0, STREET_WALK_Y + side * d, 0.0, s, seed):
+                            self.assertGreaterEqual(self.clearance(p), STREET_CLEARANCE, (side, d, s, seed))
+
+    def test_olives_far_from_the_street_keep_the_plain_ring(self):
+        far = olive_clumps(10.9, 4.3, 0.66, 1.1, 0.0)
+        for k, p in enumerate(far):
+            a = 2.4 * k
+            self.assertAlmostEqual(p["loc"][1], 4.3 + 0.45 * 1.1 * math.sin(a), places=6)
 
 
 class BushClumpsTest(unittest.TestCase):
