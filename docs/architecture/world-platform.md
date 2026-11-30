@@ -2,6 +2,8 @@
 
 Paths are relative to the repository root. Migration numbers are assigned **only** in [`server/db/migrations/README.md`](../../server/db/migrations/README.md); the numbers below mirror it, and the README wins on any conflict. Deployment and the public demo are in [`DEPLOY.md`](../../DEPLOY.md); contributor rules are in [`AGENTS.md`](../../AGENTS.md).
 
+The status of every milestone, with its next action, is in section 10.0 (Plan of record). It replaced `docs/BUILD_PLAN.md` on 2026-11-30.
+
 **The one rule.** The client is open source and untrusted. The server enforces every rule: identity, prices, payment state, entitlements, ownership, counters and rewards. Anything the browser sends (including what an app iframe, an agent tool or `localStorage` produces) is input to validate, never a decision.
 
 Code is cited by function or module name, not by line number. Placeholders: `<repo>` is a checkout of this repository, `<public-host>` the public demo hostname, `<domainA>` the world domain, `<domainB>` the separate apps/assets domain.
@@ -11,12 +13,12 @@ Code is cited by function or module name, not by line number. Placeholders: `<re
 | Term | Meaning |
 |---|---|
 | **A01** | The reference camera and judged visual rubric for the arrival square (`docs/art-direction/`, `scripts/compare_a01.py`). |
-| **B5** | Build-plan milestone "second street or district"; owns migration 020. |
+| **B5** | Milestone "second street or district" (section 10.0); owns migration 020. |
 | **Business Passport** | The proof a merchant must hold before a house opens: a NervixPay account, a verified website and one real offer (section 7A). |
 | **Capability token** | A short-lived, HMAC-signed token minted by the server for one app install and held only by the host page; never given to the app iframe. |
 | **Counter App** | A no-code app tier: the host renders declared widgets and the **server** runs their rules (counters, bookings, rewards). |
 | **Booth App** | A sandboxed iframe app with creator code (Later, Appendix A). Untrusted by construction. |
-| **CT6** | Build-plan item "camera zoom" (merged as PR #9). |
+| **CT6** | Old build-plan item "camera zoom" (merged as PR #9; section 10.0). |
 | **Deed** | The merchant onboarding flow: plan, plot hold, construction site, draft, publish. |
 | **devCode** | The sign-in code returned in the HTTP response when no email provider is configured. Safe only when nobody else can reach the API. |
 | **K1-K4** | Blender kits: K1 characters, K2 houses and interiors, K3 product displays, K4 furniture/decor/facade parts (planned, M6). |
@@ -507,13 +509,13 @@ A house opens (publish) only with an `approved` passport. Three parts, each chec
 - **Parts.** NervixPay: `server/src/passport-nervixpay.mjs`. Outside live payments (tests, devCode, public demo) a deterministic demo adapter (ids starting `demo_` exist); with live payments the lookup fails closed unless `NERVIX_PASSPORT_NERVIXPAY_LOOKUP=live`, which calls `GET <NERVIXPAY_BASE_URL>/api/v1/merchants/<id>` with the server token (path **assumed**, to be confirmed in the test-mode round trip). An unconfirmed id is not stored. The id is unique only among **approved** passports (a partial unique index): the lookup proves existence, not control (T27), so an unapproved claim never locks the real owner out; linking an id an approved passport holds, or approving a second passport with it, is `409 nervixpay_in_use`, and revoking releases it. The queue shows `nervixpayClaims`, how many other passports name the same id. Website: `POST .../website` normalises the origin (`passport-address.mjs` `normalizeOrigin`: https, a public DNS name, no IP literal, port, credentials, path or local suffix) and issues a new random 32-hex token whenever the origin changes (the old proof stops counting); the check tries DNS TXT first, then the homepage meta tag, which counts only as a real `<meta>` element in the head (comments, script, style, title, textarea, template and similar raw-text content are dropped and matching stops at `</head>` or `<body>`, so a token echoed in page text proves nothing). Offer: `POST .../offer {listingId}` (added to the route list: the merchant names the listing) accepts only a listing of this merchant's own catalogue (`builders.merchant_id` and its owner), active, `price_minor > 0` with a currency, and with a description (`NERVIX_PASSPORT_OFFER_NEEDS_DESCRIPTION`, default on, until M7 photos); another merchant's listing is `422 offer_not_eligible` `not_found`. Editing the offer listing so it no longer qualifies (`PATCH /builders/:id/offerings/:offeringId`: inactive, free, no description) fails the offer part in the same request (approved → revoked, cause `offer_withdrawn`; ready → incomplete).
 - **SSRF guard** (`server/src/passport-fetch.mjs`, T21): each hop resolves the name once and refuses unless **every** answer is public (`isPublicAddress`: IPv4 private, loopback, CGNAT, link-local and metadata, special and multicast ranges; IPv6 only inside 2000::/3 minus Teredo/ORCHID, documentation and 6to4; IPv4-mapped and IPv4-compatible forms judged as IPv4 or refused); the connection is pinned to that checked address (the https transport's `lookup` returns it, SNI and certificate use the name) and the socket's remote address is checked again after connect; redirects only within the same origin, at most 3, each hop re-resolved; one 5 s deadline over DNS, connect, headers and body; the body is read up to 256 KB and dropped beyond; identity encoding, no cookies, generic user agent. The resolver, TXT resolver and transport are injectable (`ctx.passport.website`), so no test touches DNS or the internet.
 - **Routes** (`server/src/routes/passport.mjs`): `GET /merchants/:merchantId/passport` (owner, any standing: `authorizePassportRead`), `POST /merchants/:merchantId/passport/{nervixpay,website,offer,check}` (owner with `build`, not suspended, verification **not** required: `authorizePassportEdit`), `GET /admin/passports?status=` (default `ready`; each row adds `merchantName`, the offer as listed with the server's verdict now, `nervixpayClaims` and `version`, a sha256 of the part inputs), `POST /admin/passports/:merchantId/{approve,reject}` (`requireAdmin`; the body sends back the `version` the admin reviewed, `400 version_required` without it and `409 review_stale` under the row lock if any input changed, so a swap before or during the decision is never approved; reject needs a plain-text reason, 1-500 characters; approving a suspended merchant is refused). Approval sets `merchants.verified_at` in the same transaction when the merchant was unverified and records `verified_by_passport`; any move out of `approved` clears exactly that verification in the same transaction (a merchant verified another way before keeps it). 025's `merchants.status` does not exist yet. Every write runs in one transaction that locks the passport row (`savePassport`); network checks run before it, and verdicts whose inputs changed meanwhile are refused (`409 passport_changed`). Owner `check` and `nervixpay` are budgeted per merchant (3, then one per `NERVIX_PASSPORT_CHECK_INTERVAL_SECONDS`, default 60). All nine routes are disabled on the public demo (writes in `PUBLIC_DEMO_DISABLED`, the three reads in the new `PUBLIC_DEMO_DISABLED_READS`). `GET /me/passport` (added for the client) finds the caller's own merchant the way provisioning does (the one its house is bound to, else a verified one, else the first) and returns the owner view. Every owner response is `{ merchantId, passport, checks, offers }`: `offers` lists the merchant's own active listings, each with the server's offer verdict (`eligible`, `reason`); `POST .../offer` checks it again.
-- **Revocation.** Revoking unverifies a merchant the approval verified, so products, orders, the public listing and house edits stop with it. `POST /admin/merchants/:id/suspend` revokes an approved or queued passport (reinstating restores neither the passport nor the verification). `recheckDuePassports` (`server/src/passport-checks.mjs`, run by `node server/scripts/passport-recheck.mjs`) re-checks approved passports older than `NERVIX_PASSPORT_RECHECK_HOURS` (default 24) and revokes on any failed part; no scheduler is installed yet. Closing the house on revoke waits for M4's stage and publish columns.
+- **Revocation.** Revoking unverifies a merchant the approval verified, so products, orders, the public listing and house edits stop with it. `POST /admin/merchants/:id/suspend` revokes an approved or queued passport (reinstating restores neither the passport nor the verification). `recheckDuePassports` (`server/src/passport-checks.mjs`, run by `node server/scripts/passport-recheck.mjs`) re-checks approved passports older than `NERVIX_PASSPORT_RECHECK_HOURS` (default 24) and revokes on any failed part; no scheduler is installed yet (M4-rest). Since M4, revoking also closes the merchant's open house (`closeMerchantHouses`).
 - **Publish guard.** `authorizePublish` (`house-authority.mjs`) = `authorizeHouseEdit` (build, owner, verified, not suspended, house bound to the merchant) + an active or trial merchant membership (`resolveMembership(...).build`; grace never counts) + this merchant's `approved` passport + its offer listing qualifying **now** (`requirePublish` reads the listing row on every call, so a listing changed or removed outside the routes still denies `passport_required`). `requirePublish` (`routes/guards.mjs`) loads all of it from trusted records. **No route opens a house today**: provisioning (`POST /merchants/provision`, `POST /businesses`) creates an unpublished house and only seeds set `published=true`, so the guard is not wired into provisioning (that would block a member from getting the draft house M4's deed flow needs). M4's `POST /houses/:id/publish` and design publish must call `requirePublish`.
 - **Client** (`app/src/net/api/passport.ts`, `app/src/ui/passportModel.ts`, `PassportPanel.tsx`, `PassportQueue.tsx`, `features/passportPanel.tsx`): a "Business passport" menu panel (a labelled dialog: focus moves in, Esc closes) with the three steps, each showing the server's state (to do, done, failed with the check's reason): the NervixPay id, the website origin with its token and the DNS TXT and meta-tag instructions and a Check button, and the first offer chosen from the merchant's own listings (ineligible ones disabled with the server's reason). The overall status reads Incomplete, Ready · waiting for approval, Approved, Rejected (with the reason) or Revoked. Admins get a "Passport queue" panel: the ready list (no token), Approve, or Reject with a reason. The client sends one part input or a reason only; its parsers throw on any shape they do not know (an unknown status, a rejected passport without its reason, another merchant's passport) instead of repairing it.
 - **E2E** (`app/e2e/passport.spec.ts`): a fixture merchant member walks the three steps through the panel, a check fails before the TXT record exists and passes after, the passport reaches ready, the admin approves in the queue and the owner's panel shows Approved; a second merchant is rejected with a reason and sees it. The admin signs in through the menu's email sign-in (the client learns the admin role only from that verified sign-in, as for the existing admin panel; the server checks it on every call). The test server reads a test-only DNS zone file (`NERVIX_PASSPORT_TEST_ZONE`, honoured only with `NODE_ENV=test` and never on the public demo; `server/src/passport-test-zone.mjs`): TXT records come from the file, the homepage lookup always fails and nothing reaches the network. The publish step of the plan's E2E waits for M4's publish route. Screenshots: `docs/evidence/m14/`.
 - **Tests:** `test/passport.test.mjs` (transitions), `passport-address.test.mjs`, `passport-fetch.test.mjs` (127.0.0.1, ::1, ::ffff:127.0.0.1, 169.254.169.254, 10/8 and more, mixed answers, a rebinding resolver that answers public then private, a same-origin redirect re-checked, cross-origin, scheme and private-host redirects, connect mismatch, a huge body, a slow body and slow headers, DNS TXT and meta tag token mismatch, the real https transport pinned against a local TLS server), `passport-nervixpay.test.mjs`, `passport-config.test.mjs`, `passport-authority.test.mjs`, `passport-public-demo.test.mjs` and `passport.integration.test.mjs` (Postgres, in-process API: the full flow, forged fields, another merchant's and a free listing, NervixPay reuse, non-owner and non-admin calls, reject and resubmit, re-check revoke, suspension revoke, rate limit, publish needing passport, membership and verification).
 - **Client (review fixes):** the website proof shows the TXT record as labelled fields (Type, Host / Name as most providers want it, Value) with Copy buttons, where to add it, the provider Host/Name trap and the DNS delay, and where the meta tag goes; an edit of an approved passport asks for confirmation first; the revoked status names its cause; the queue shows the business name, the offer as listed, a site link (`noopener noreferrer`) and other claims on the NervixPay id, sends the version back and reloads on `review_stale`; a player with no merchant record or build access is pointed to Membership instead of a dead Retry. The E2E walks `usr_passport` (E2E-only fixture `server/seed/fixtures/passport-e2e.mjs`: build access from a membership trial row, an unverified merchant, an unpublished house): a verified-only route refuses before approval and works after.
-- **Not built yet:** a scheduler for the re-check (the offer is re-validated on edit and at publish, but a removed website proof or a lost NervixPay account is noticed only when `passport-recheck.mjs` runs: install a scheduler before any deploy that relies on passports), closing the house on revoke beyond unverifying the merchant (M4 stage), proof that the merchant *controls* the NervixPay account (existence only; T27), multiple websites and KYC (full M14).
+- **Not built yet:** a scheduler for the re-check (the offer is re-validated on edit and at publish, but a removed website proof or a lost NervixPay account is noticed only when `passport-recheck.mjs` runs: install a scheduler before any deploy that relies on passports; M4-rest), proof that the merchant *controls* the NervixPay account (existence only; T27), multiple websites and KYC (full M14).
 
 **Milestone**: M14-lite ships with M4 (it is part of opening a house). Full M14 (NervixPay KYC as the default verifier, multiple websites, periodic re-proof policy) is Later.
 
@@ -599,7 +601,102 @@ Absent from the nightly code path. `pipeline/manual/` only, run from an interact
 
 Sizes: S ≤ 1 session, M 2-3 sessions, L 4-6 sessions. Every milestone keeps the existing Playwright suite green and adds its own tests.
 
+### 10.0 Plan of record
+
+This section is the single plan of record. Since 2026-11-30 it also replaces `docs/BUILD_PLAN.md`: that file now only maps the old ids (F0, S1, V2, ...) to here. States were checked against `main` at `35f267f`. Work orders and the PR template's `Work order:` line use the ids below.
+
+#### Remaining work
+
+| Id | Milestone | State | Size | Depends on | Next action |
+|---|---|---|---|---|---|
+| E2 | Foundation: delete legacy builders (`build_district.py`, `build_m0.py` and 4 more) | PR #38 open, CI green | S | none | Dan merges #38 |
+| B | Foundation: `build-district.mjs`, deterministic build with input stamp | PR #36 open, CI green | M | A1, A2 | Dan merges #36 |
+| D | Foundation: generic district loader, district-scoped ids, `?district=` | PR #37 open, CI green | M | A1 | Dan merges #37 after #36 (both edit `scripts/check-world.mjs`) |
+| E0 | Foundation: E2E suite green on `main` | open | M | none | 16 of 113 fail on `35f267f` under heavy load (STATUS.md). Re-run on an idle machine with a fresh E2E database; fix or quarantine each remaining failure. Comes before E1 |
+| E1 | Foundation: retire `CityScene` and the `/manifest.json` fallback | open | S | B, D merged; E0 | Move the `Marker` type out of `CityScene.tsx`, delete `CityScene` and the fallback, keep E2E green |
+| C | Foundation: binary reconcile; consumers read the district spec | blocked | M | B, D; the main-checkout sessions finishing | One owner rebuilds GLB, manifest and lightmaps with `build-district.mjs`; Blender, app and server read the spec, not drift-tested constants; clean `git status` |
+| F | Foundation: one plan of record, STATUS pinned to a commit | in progress (`docs/plan-of-record`) | S | none; re-pin after B, D, E2 merge | Merge this branch; re-pin STATUS after the foundation PRs merge and a full E2E run finishes |
+| B5 | Second street / district chunks | open | L | B, D | After #37: migration 020, second-street content in the district `.blend`, `district2` E2E. Acceptance: chunks load and unload per district; a keyboard and mouse E2E walks to the new-street door and back to the right threshold; chunk budget holds per district; desktop and mobile frame times recorded |
+| V2 | Fidelity: baked lighting | partial (bake scripts, `ar_lightmap`; r1 49.0% per the `7c647b7` commit message, no judge record committed; r2 unjudged) | L | V1, B | Full-district bake through `build-district.mjs` (HDRI/sky, ACES/sRGB, SSAO and bloom); decide how it relates to Q2 (Appendix A). Acceptance: light and shadow elements improve in a judged rubric delta; FPS budget holds on GPU and is recorded |
+| V3 | Fidelity: PBR materials | partial (`arrival_matlib.py`, `arrival_tex_r2.py`) | L | V2, Q3 | Material pass across the district; KTX2 under Q3; the kits re-append the shared material library. Acceptance: paving, facade and fountain re-scored; chunk budget holds |
+| V4 | Fidelity: set dressing and density | partial (`arrival_density.py`, `arrival_dressing.py`, `arrival_props.py`, Rodin fountain PR #32) | L | V3 | District-wide dressing, a judged score. Acceptance: `frametime.spec.ts` shows no hitch over 100 ms on foot; frame-time trace in `docs/PERF.md` |
+| V5 | Final judged A01 scorecard | open | M | V4, B5 | Run the 3-judge protocol (D11) with the city populated in the judged frame (crowd, NPCs, houses, signboards) and the strip reference \| Blender `CAM_A01` \| game; commit the scorecard and `compare-A01-final.png`; replace the provisional 42.7 pre-score in `a01-rubric.md`; Dan gives final approval. Target: 95-99% A01, 60 fps desktop, 30 fps phones |
+| Q1-rest | WebGPU leftovers | open | S | Q1 | Precompile with `compileAsync` to remove the about 5 s first-draw stall; a per-tier fps gate (can land with Q3's fps gates) |
+| M4-rest | Passport re-check scheduler | open | S | M4 | Install launchd or cron for `server/scripts/passport-recheck.mjs` before any deploy that relies on passports |
+| Q3 | Asset quality and delivery | open | M | B, C | KTX2/Basis, meshopt and LOD via gltf-transform, HDR environment; budgets from the district spec |
+| M2 | Character in under 60 seconds | partial (preset + hero-body path, PRs #26, #29-#31) | M | none | Decide: keep preset + body ids (rewrite M2, release 023) or build the avatar-spec design |
+| M3 | Memberships (leftovers) | partial (PR #19) | M | open decision 6; a NervixPay test-mode round trip | Campaign pay through the dispatcher; renewal reminders; refund-queue view; link expiry; live checkout; decide whether a nightly grace/lapse job is needed |
+| M5 | HouseDesign v1 and honest houses | open | M | M4 | Start: 027, `house-design.schema.json` v1 |
+| M6 | Build Mode with catalogue parts | open | L | M5 | After M5 |
+| M7 | Product photos and asset quarantine | open | M | M4; open decisions 4, 5 | Needs the second domain first |
+| M8 | Night Shift v1 with keep-yesterday | open | L | M5; B, C | Build on `build-district.mjs` and `check-world` |
+| M9 | Counter Apps with server rules | open | M | M4 (M3 for paid causes) | Replace the hardcoded `apps.mjs` demo apps |
+| M11 | Social presence and discovery | open | L | M4; D | Uses D's district-scoped presence ids |
+| M12 | Creator Asset Market | open | L | M7, M3; open decision 7 | After M7 |
+
+Later (Appendix A, unscheduled): M10, house/app templates, Q2, Q4, full M14, multi-instance, a first-person camera toggle (D6).
+
+Merge order for the open foundation PRs: #38 (independent), then #36 and #37, then E1, then C, then F re-pins STATUS.
+
+#### Done
+
+| Id | Milestone | Evidence |
+|---|---|---|
+| A1, A2 | District spec, schema, drift tests; CI `check-world` job | PR #33 (`ce91ea4`) |
+| M1 | Platform safety baseline | PR #16 (`5aa456d`) |
+| M4 | Deed flow and Business Passport (incl. M14-lite) | PRs #23 (`ccb912c`), #25 (`e0a9214`) |
+| Q1 | WebGPU renderer with WebGL fallback | PR #14 (`64401ca`) |
+| F0, F1 | Server and client seams | `5d0170c`, `348f129` (`App.tsx` is 249 lines; F1 aimed for under 200. No record that F1's gate, the first-frame pixel-diff against V0's handoff frame, was ever run; the per-backend first-frame score gate of Q1, `first-frame-quality.spec.ts`, took its place) |
+| S1-S4 | Merchant authority, server pricing, private conversations, session-bound presence | `902a1a6`, `52d7605`, `1b908f2`, `be34293` |
+| V0, V1 | A01 target square; rubric, camera harness, baseline 34.4% (commit message of `1502c4e` only; the committed rubric shows a provisional 42.7) | `834e105`, `1502c4e` |
+| B1, P1 | Plot registry (017), listing display schema (018) | `9bc02d8` |
+| B2 | Plot and door contract in the slice | `db8d28e`, `3312750` |
+| B3, C5, P5 | House directory, avatar presets, one catalogue per house | `58f5108` |
+| B4, P3, P4 | Signboards and interiors, product slots, owner listing editing | `376e7f7` |
+| K1, K2, K3 | Character, house and product kits | `f7e1517`, `c9913ac`, `eae3a49` |
+| C3, C4, CT3 | Place rooms, tick snapshots, player chat | `57a5591` |
+| C6, C7, C8 | Crowd, skinned avatars, fixture walkers and merchant NPCs | `079dc82`, `8e1c0c1` |
+| C9 | Presence privacy (019) | `98b01cd` |
+| CT1, CT2 | Controls coverage; talk to the merchant | `b9103d9`, `fe69491` |
+| CT4, CT5 | Touch controls; control settings | `d72032e` |
+| CT6 | Camera zoom | PR #9 |
+| AV1, AV2 | K1 avatar look; Rodin hero bodies in presence | PRs #26, #29, #30, #31 |
+
+#### Conventions still in force
+
+- **Slice-file token.** One open change at a time edits `nervix_city_slice_01.blend`, `export_arrival_slice.py`, `arrival_*.py` or `app/public/slice/manifest.json`. Remaining order until #36 merges: V2, V3, V4, V5. The token ends when #36 merges: the slice `.blend` becomes a build intermediate copied from the district `.blend`. B5 works in the district `.blend` after #36, so it is not ordered after V4.
+- **Kit `.blend` files** have exactly one owner each. Kits may open other `.blend` files read-only to append materials.
+- **District check.** The build stamp and `check-world` (#36) prove the district inputs. The district-spec sha256 check stays dormant until C.
+- **Shell files.** Lanes ([`docs/operating-model.md`](../operating-model.md), the Lanes CI check) replace the old shell token and lead-only docs. Still, avoid two open PRs that edit `App.tsx` or `SceneView.tsx`.
+- **Migrations.** [`server/db/migrations/README.md`](../../server/db/migrations/README.md) is the only ledger. Unused reservations: 020 (B5, out-of-order rule), 023 (M2), 027-033 (M5, M6, M7, M8, M9, M11, M12).
+- **Two place ids.** Server-facing code uses `placeId()` (contract ids from `shared/contracts/place-ids.json`); `placeKey()` (`app/src/world/place.ts`) is only for `data-place` and `__nervixPlace`.
+- **E2E runs are serialized** on ports 28797/25183, or on per-run ports via `E2E_API_PORT`, `E2E_WEB_PORT`, `E2E_DB`. Every milestone gets its own spec file, and no milestone appends to `route.spec.ts`.
+- **Concurrency.** Run at most two or three workflows at once, so GPU E2E runs stay serialized.
+- **Standard proof:** `cd server && node --test test/`; `cd app && pnpm exec tsc --noEmit && pnpm test`; GPU Playwright with fixtures; for visual work, reference | Blender | first game frame from the A01 camera (`AGENTS.md`).
+
+#### Defaults from the old build plan (D1-D15)
+
+| # | Default | State |
+|---|---|---|
+| D1 | Fixtures plus users who sign in; no bulk NervixPay user data | in force |
+| D2 | Merchant verification by local admin, with fixtures | in force (the passport adds admin decisions, 7A) |
+| D3 | `GET /world/houses` at BROWSE and above | overridden: public, rate-limited |
+| D4 | One house per owner | changed: one house per merchant (017) |
+| D5 | BUILD only under test | updated by M3: BUILD via membership in demo and test; live off |
+| D6 | Third-person over the shoulder; A01 is a fixed pose | in force; the first-person toggle promised for CT5 was not built and is now Later |
+| D7 | Script-built assets plus allowed CC0; no paid generation unless Dan starts it | in force |
+| D8 | Merchant replies are captions only | in force |
+| D9 | Place-wide chat, no retention, moderated, rate-limited | in force |
+| D10 | Names visible; 200 players per room (`MAX_PLAYERS`) | in force |
+| D11 | Rubric: weighted ≥ 95%, no element below 85%; 3 model judges, Dan decides | in force |
+| D12 | `builder_offerings` is the single catalogue | in force |
+| D13 | Offline `localProvider`; `AGENT_MODEL_*` optional | in force |
+| D14 | Touch works; no mobile fps floor | partly superseded: 30 fps on phones is a target, not a gate |
+| D15 | Fix doc drift; STATUS pinned to a commit | in force |
+
 ### M1 - Platform safety baseline (S, shippable)
+**State: done** (PR #16, `5aa456d`). Campaign pay still returns 403 until M3 wires it to the dispatcher.
+
 **Scope** (no new features):
 1. `routes/campaigns.mjs`: create requires the verified owner (`requireMerchantOwner`); pause and cancel require ownership only (`requireOwnershipOnly`), since stopping an ad must work for a suspended or lapsed owner; price from `ad_placements`; `POST /campaigns/:id/pay` ignores `verified:true` and returns 403 until M3. Migration `021_trust_fixes.sql`.
 2. `PATCH /merchants/:id/agent` writes `merchants.agent_config` for that merchant only; `agentConfig` in `routes/agent.mjs` falls back to the frozen `DEFAULT_AGENT_CONFIG`.
@@ -616,6 +713,8 @@ Sizes: S ≤ 1 session, M 2-3 sessions, L 4-6 sessions. Every milestone keeps th
 **Acceptance**: unit tests for each item above and threat rows T1-T5; E2E suite green; `e2e/campaign-auth.spec.ts` for non-owner AdsPanel actions.
 
 ### M2 - Character in under 60 seconds (M)
+**State: partial.** Built differently: preset and hero-body ids (`avatar.mjs`, `avatar-presets.json`, `avatar-bodies.json`, `GET`/`PUT /me/avatar`, hero body in presence; PRs #26, #29-#31). Not built: 023, the avatar-spec schema, `GET /avatars/:hash`, `specHash`, `dressFromSpec`, `features/characterCreator/`. Open: keep the preset path and rewrite this scope, or build the spec design.
+
 Scope: migration 023; avatar-spec schema and palette contract; `avatar-spec.mjs` with `presetToSpec`; `GET /avatars/:hash`; presence carries `specHash`; `dressFromSpec`; `features/characterCreator/`. No membership.
 Acceptance: unit rejects unknown parts, off-palette colours, oversized arrays; stable hash; reducer immutable. E2E: guest finishes a character within 60 s; look persists after sign-in; a second context sees it; malformed PUT 400.
 
@@ -623,45 +722,52 @@ Acceptance: unit rejects unknown parts, off-palette colours, oversized arrays; s
 **Gate**: production email provider configured. Scope: migration 024 and the merchant status part of 025; `membership.mjs`, `payments-webhook.mjs` with status codes passed through `createRequestHandler`; plans (Free, Creator, Merchant, Both), trial, checkout, `/me/membership`; webhook creates a pending merchant; grace/lapse job; campaign pay wired to the dispatcher; demo adapter; public-demo entries; `membershipPanel.tsx`.
 Acceptance: unit one test per row of the 4.1 table; one trial per kind; Both grants two entitlements; concurrent renewals chain; demo rows ignored in live mode; public demo checkout 403. E2E (demo adapter): buy, panel shows Active only after the signed webhook. Live mode stays off until a NervixPay test-mode round trip confirms `payment_link_id` and refund event semantics.
 
-**Status (branch `feat/m3-memberships`):** done: migration 024; `membership-config.mjs`; `membership.mjs`; `nervixpay-signature.mjs`; `payments-webhook.mjs` with statuses passed through `createRequestHandler`; `routes/memberships.mjs` (plans, checkout, trial, cancel, `/me/membership`, demo adapter, public demo membership) and `routes/webhooks.mjs`; level from membership rows; public demo classification; the acceptance unit and integration tests above; the client (`net/api/membership.ts`, `ui/MembershipPanel.tsx`, `features/membershipPanel.tsx`) and its E2E `app/e2e/membership.spec.ts` (fresh sign-up, four server prices, Merchant first month free gives `/me` level build, next month paid through the demo adapter's signed webhook, forged plan and price refused or ignored, unsigned webhook 401, cancel shows the end date; screenshots in `docs/evidence/m3/`). Not yet: the merchant status part of 025 and `ensureMerchant` on a merchant grant (moved to M4 with 025), the nightly grace/lapse job, campaign pay through the dispatcher, renewal reminders, an admin view of the refund queue, expiring the NervixPay link when the server expires an order (once live links exist), live checkout (needs the email gate and the NervixPay round trip, which must also confirm that a refund names the refunded transaction).
+**State: partial** (PR #19, `631ceb8`). Done: migration 024, plans, trial, checkout, cancel, `/me/membership`, the signed webhook, the demo adapter and public demo membership, the client panel and `app/e2e/membership.spec.ts`. The merchant status part of 025 landed with M4. Open: campaign pay through the dispatcher, renewal reminders, an admin refund-queue view, expiring the NervixPay link with the order, live checkout (needs open decision 6 and a NervixPay test-mode round trip that confirms `payment_link_id` and refund semantics). Membership state is computed on read, so decide whether the nightly grace/lapse job is still needed (for example to close lapsed houses).
 
 ### M4 - Deed flow and Business Passport (M, includes M14-lite)
-**Status (branch `feat/m14-passport`):** the M14-lite server is built (migration 026, the passport state machine, the SSRF-guarded website proof, the NervixPay adapter, owner and admin routes, `authorizePublish` and `requirePublish`, the re-check script; see 7A "As built"), and so are the client checklist, the admin queue panel and their E2E (approve and reject; `app/e2e/passport.spec.ts`). The publish route itself, 025, the deed wizard and the publish step of the E2E remain M4.
+**State: done** (PRs #23 `ccb912c`, #25 `e0a9214`). Migrations 025 and 026, the passport (7A), publish and unpublish, the Coming-soon scaffold, the deed wizard, `/h/:slug` deep links; E2E `deed-flow.spec.ts` and `passport.spec.ts`. Leftovers: `server/scripts/passport-recheck.mjs` is not scheduled in deploy (M4-rest); revoking a passport already closes the house (`closeMerchantHouses` in `server/src/store/passports.mjs`); NervixPay account control (T27) is full M14 (Later).
 
 Scope: rest of 025 and 026; `routes/plots.mjs`; `authorizeDraftEdit` / `authorizePublish`; publish/unpublish; scaffold and "Coming soon" sign; `features/deedWizard`; passport checks and admin queue (7A); `/world/houses` adds slug and stage; `/h/:slug`.
 Acceptance: unit concurrent holds yield one winner; expired hold frees plot; pending merchant can draft but not publish; no passport, no publish; route-to-authorizer map test; 7A tests. E2E: member holds a plot, completes the passport, admin approves, owner publishes, second context enters the open shop.
 
 ### M5 - HouseDesign v1 and honest houses (M)
+**State: open.** Only migration 027 is reserved.
 Scope: migration 027 and backfill; `house-design.schema.json` v1; draft/publish/restore with `baseVersion`; `interiorThemes.ts`; houses rendered from the stored design.
 Acceptance: validator rejects unknown ids, URLs, extra keys; stale baseVersion 409; backfill idempotent. E2E: owner switches cafe to gallery and publishes; a visitor sees the change.
 
 ### M6 - Build Mode with catalogue parts (L)
+**State: open.** Only migration 028 is reserved.
 Scope: K4 parts kit and validator; migration 028; `interior.placements`; server budgets; `features/buildMode`.
 Acceptance: off-grid, unknown part, over-budget rejected; client and server validators agree on a shared corpus. E2E: owner places 5 parts and publishes, visitor sees them; non-owner 403.
 
 ### M7 - Product photos and asset quarantine (M)
+**State: open.** Only migration 029 is reserved.
 Scope: migration 029; quarantine upload; isolated worker; quotas; admin moderation; approved photos as shelf cards.
 Acceptance: polyglot, bomb, mismatched magic, oversize rejected; GPS EXIF absent; pending/rejected never served; merchant A cannot attach to B's listing. E2E: upload, approve, visitor sees the card.
 
 ### M8 - Night Shift v1 with keep-yesterday (L)
+**State: open.** Only migration 030 is reserved.
 Scope: migration 030; `pipeline/nightshift/`; `GET /world/release`, admin rollback; `world/release.ts`.
 Acceptance: allowlist refuses district-saving scripts; district sha unchanged; injected house failure gets `kept_previous`; global failure leaves `world_release` unchanged; paid flag rejected without TTY. E2E: client loads the new build; rollback restores previous; hash mismatch falls back.
 
 ### M9 - Counter Apps with server rules (M)
+**State: open.** Only migration 031 is reserved.
 Scope: migration 031; `app-manifest.schema.json` with declared rules; registry routes, install/pin/rollback per anchor; the 3 hardcoded `apps.mjs` apps become seeded first-party counter apps; `CounterApp.tsx`; owner confirm panel; loyalty, booking and menu widgets.
 Acceptance: unknown widget, scope, anchor or cause rejected; visitor write to `storage.shop` 403; counters move only from `order_paid`/`owner_confirm` causes and a replayed cause changes nothing; revoked version unmounts. E2E: owner installs loyalty; a paid demo order adds a stamp; owner redeems the reward; public demo shows only seeded apps.
 
 ### M11 - Social presence and discovery (L)
+**State: open.** Only migration 032 is reserved.
 Scope: migration 032; follows, guestbook, shop events, emotes; server-side `house_visit_daily` and `verified_visits`; ratings after a verified visit; `/world/discover`, Directory Board tabs, search, Wayfinder; Gazette "new this week".
 Acceptance: guestbook moderated and 1/day; aggregates contain no user ids; rating without verified visit 403; ranking ignores client input. E2E: follower sees "Open now"; visitor rates and the house rises in discovery.
 
 ### M12 - Creator Asset Market (L)
+**State: open.** Only migration 033 is reserved.
 Section 7B.
 
 ### Quality track
 Goal: 95-99% on the judged A01 rubric from the matching camera, at least 60 fps on the reference desktop and 30 fps on phones. three.js stays the engine and the world stays web-first.
 
-- **Q1 - WebGPU renderer (M), behind a flag.** Runs between milestones, never inside one. `WebGPURenderer` through R3F 9 is opt-in (`?renderer=webgpu` / `VITE_RENDERER=webgpu`); WebGL2 stays the default until the flag passes every gate. The GLSL code that must be ported to TSL first (from `app/src/scene/`):
+- **Q1 - WebGPU renderer (M).** **State: done** (PR #14, `64401ca`). `render/backend.ts` picks WebGPU when a hardware adapter exists and falls back to WebGL; `?renderer=webgl|webgpu` overrides it. There is no `VITE_RENDERER` flag. TSL ports live in `app/src/render/webgpu/`; a first-frame gate runs per backend. Open: the WebGPU first-draw compile stall (about 5 s on the live demo) is hidden, not removed (no `compileAsync` precompile); a per-tier fps gate is not verified. The original plan follows. The GLSL code that had to be ported to TSL (from `app/src/scene/`):
 
   | File | What | Port |
   |---|---|---|
@@ -673,7 +779,7 @@ Goal: 95-99% on the judged A01 rubric from the matching camera, at least 60 fps 
   | `Pedestrians.tsx`, `ArrivalSquare.tsx` | `renderTier(rendererName(gl.getContext()))` probes | backend-neutral tier detection |
 
   2D `canvas.getContext("2d")` uses (`ContactShadow.tsx`, `PlazaDressing.tsx`, `SetDressing.tsx`, `world/signboard.ts`, label textures in `world3d/`) feed `CanvasTexture` and work on both backends. Acceptance: the A01 camera renders on both backends; existing E2E green with the flag on and off; an fps gate per tier; before/after frames from the same camera.
-- **Q3 - Asset quality and delivery (M).** KTX2/Basis textures, meshopt geometry and LOD chains via gltf-transform; HDR environment lighting; higher-detail landmark meshes. Acceptance: budgets in `asset-budgets.json` hold; load time and fps gates pass.
+- **Q3 - Asset quality and delivery (M).** **State: open.** KTX2/Basis textures, meshopt geometry and LOD chains via gltf-transform; HDR environment lighting; higher-detail landmark meshes. Acceptance: the budgets in `shared/contracts/districts/nervix_city_district_01.json` hold (enforced by `check-world`); load time and fps gates pass.
 
 ## 11. Risks and open decisions
 

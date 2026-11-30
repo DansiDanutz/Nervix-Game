@@ -1,6 +1,6 @@
 <!-- Process: docs/operating-model.md. Keep the PR to one intent; split it if the Lane line grows. -->
 Lane: <one or more of: world-art, client, server, contracts, tooling, docs>
-Work order: <plan item id from docs/BUILD_PLAN.md, or "none">
+Work order: <plan item id from docs/architecture/world-platform.md section 10.0, or "none">
 
 ## What and why
 

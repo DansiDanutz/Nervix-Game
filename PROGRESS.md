@@ -61,7 +61,7 @@ Migration `026_business_passport.sql` (lands before 025; see the migrations READ
 
 ## Current milestone
 
-**Build plan to DONE ([docs/BUILD_PLAN.md](docs/BUILD_PLAN.md)): V2–V5 and B5 remain.** Status on `main` `daa3700`, 2026-11-28:
+**Build plan to DONE (superseded 2026-11-30 by the plan of record, [docs/architecture/world-platform.md](docs/architecture/world-platform.md) section 10.0): V2–V5 and B5 remain.** Status on `main` `daa3700`, 2026-11-28:
 
 - **Done:** F0, F1, S1–S4, V1, B1–B4, K1–K3, P1, P3–P5, C3–C9, CT1–CT5 (feature branch `feat/merchant-city-slice`, PR #3). After that: camera recovery (#5), the input clock fix (#8), camera zoom and smooth walking (#9), public demo mode and deploy (#7, #10).
 - **Checks:** server 627 tests with 0 failures; app 638/638; `tsc --noEmit` clean. The last browser E2E run had 66 passed and 3 skipped (`docs/evidence/slice/e2e-zoom-green.log`).
