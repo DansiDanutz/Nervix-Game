@@ -28,6 +28,7 @@ from arrival_skyline import build_skyline, build_world  # noqa: E402
 from arrival_skyline_far import build_skyline_far  # noqa: E402
 from arrival_square import build_square  # noqa: E402
 from arrival_street import build_street  # noqa: E402
+from mesh_canon import canonicalize_collections  # noqa: E402
 from openpoker_common import DISTRICT_BLEND, SLICE_BLEND  # noqa: E402
 
 ARRIVAL = "ARRIVAL"
@@ -166,6 +167,7 @@ def main():
     add_markers(coll)
     print("ARRIVAL_PLOTS", [o.name for o in build_plots(coll)])
     configure_scene(bpy.context.scene, cam)
+    print("CANONICAL_FACE_ORDER", canonicalize_collections((coll,)))
     tris = sum(sum(len(p.vertices) - 2 for p in o.data.polygons) for o in objs.values())
     bpy.ops.wm.save_as_mainfile(filepath=SLICE_BLEND)
     after = sha256(DISTRICT_BLEND)

@@ -23,6 +23,7 @@ from openpoker_common import (  # noqa: E402
     CASINO_OLD, DISTRICT_BLEND, FACADE, OWNED, RENDER, SALON, SALON_PLACE, SLICE_BLEND,
     clear_owned_collection, resolve_collection,
 )
+from mesh_canon import canonicalize_collections  # noqa: E402
 from openpoker_facade import build_facade  # noqa: E402
 from openpoker_common import set_box_projection_uv  # noqa: E402
 from openpoker_materials import build_materials  # noqa: E402
@@ -171,6 +172,7 @@ def main():
         coll.hide_render = False
         coll.hide_viewport = False
     render_coll.hide_render = False
+    print("CANONICAL_FACE_ORDER", canonicalize_collections((facade_coll, salon_coll)))
 
     bpy.ops.wm.save_as_mainfile(filepath=SLICE_BLEND)
     district_hash_after = sha256(DISTRICT_BLEND)

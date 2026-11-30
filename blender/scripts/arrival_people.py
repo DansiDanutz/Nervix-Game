@@ -18,6 +18,15 @@ from openpoker_common import ROOT
 
 K1_GLB = os.path.join(ROOT, "app", "public", "kits", "k1", "k1_pedestrian.glb")
 TMP = "K1_IMPORT_TMP"
+K1_DEFAULT_HEX = "#C9A27E"
+K1_ROUGHNESS = 0.7
+
+
+def people_material_name(hex_c):
+    """One material per colour, shared by every K1 figure: the costume slots only differ by colour
+    and all use K1_ROUGHNESS, so a per-figure material per slot would spend the GLB material budget
+    (check-world) on duplicates."""
+    return f"ar_people_k1_{hex_c.lstrip('#').lower()}"
 # (name, (x, y) Blender, facing yaw (rad, 0 = +x), clip, frame, parts, palette)
 FIGURES = [
     ("people_woman_teal", (4.2, 4.4), math.radians(-160), "walk", 9,
@@ -107,7 +116,8 @@ def _freeze(coll, name, parts, want, palette, place):
         remap = []
         for slot in tmp_me.materials:
             key = _slot_key(slot.name if slot else "")
-            mat = _flat(f"ar_people_{name}_{key}", palette.get(key, "#C9A27E"), 0.7)
+            hex_c = palette.get(key, K1_DEFAULT_HEX)
+            mat = _flat(people_material_name(hex_c), hex_c, K1_ROUGHNESS)
             if mat not in mats:
                 mats.append(mat)
             remap.append(mats.index(mat))

@@ -11,6 +11,10 @@ Contract (shared with the client, see export_arrival_slice.py / arrival_glb_ligh
     AO and bounce included), i.e. final colour = albedo * texel * S. The atlas is written to
     blender/textures/arrival/ar_lightmap.jpg and injected into the GLB by the export.
 Dynamic surfaces (water, lamp glow, people, far skyline, clouds) are never baked.
+
+--reuse (what scripts/build-district.mjs runs): keep the committed atlas and its metadata, and give
+the freshly built objects the same LightmapUV layer and "_lm" materials a bake would, without
+rendering. It fails when the bake set differs from the one the atlas was baked for: rebake then.
 The district .blend is never opened; its sha256 is checked before and after.
 """
 
@@ -57,6 +61,7 @@ def parse_args():
     # baking every N-th object into the shared float atlas (ar_lightmap_raw.exr between parts).
     p.add_argument("--part", type=int, default=0)
     p.add_argument("--parts", type=int, default=1)
+    p.add_argument("--reuse", action="store_true", help="apply the committed atlas; no Cycles render")
     return p.parse_args(argv)
 
 
@@ -171,7 +176,17 @@ def bake(objs, size, samples, subset=None, fresh=True):
     for o in bpy.data.objects:
         o.select_set(o in objs)
     bpy.context.view_layer.objects.active = objs[0]
-    for o in objs:   # dynamic materials on baked objects need an active image node or the bake aborts
+    mark_dynamic(objs)
+    print("BAKE_START", size, samples, scene.cycles.device, len(objs), file=sys.stderr, flush=True)
+    bpy.ops.object.bake(type="DIFFUSE", pass_filter={"DIRECT", "INDIRECT"}, uv_layer=LM_UV, margin=6,
+                        margin_type="EXTEND", use_clear=fresh, target="IMAGE_TEXTURES")
+    del objs_all
+    return img
+
+
+def mark_dynamic(objs):
+    """Dynamic materials on baked objects need an active image node or the bake aborts."""
+    for o in objs:
         for slot in o.material_slots:
             m = slot.material
             if m is not None and m.name in DYNAMIC_MATS:
@@ -179,11 +194,37 @@ def bake(objs, size, samples, subset=None, fresh=True):
                 n.name = "lightmap_dummy"
                 n.image = _dummy()
                 m.node_tree.nodes.active = n
-    print("BAKE_START", size, samples, scene.cycles.device, len(objs), file=sys.stderr, flush=True)
-    bpy.ops.object.bake(type="DIFFUSE", pass_filter={"DIRECT", "INDIRECT"}, uv_layer=LM_UV, margin=6,
-                        margin_type="EXTEND", use_clear=fresh, target="IMAGE_TEXTURES")
-    del objs_all
-    return img
+
+
+def read_meta():
+    with open(LM_META) as fh:
+        return json.load(fh)
+
+
+def reuse(objs):
+    """--reuse: the state a bake leaves on objs, with the committed atlas's scale; returns (img, scale)."""
+    meta = read_meta()
+    names = sorted(o.name for o in objs)
+    if names != meta["objects"]:
+        missing = sorted(set(meta["objects"]) - set(names))
+        extra = sorted(set(names) - set(meta["objects"]))
+        raise SystemExit(f"bake set differs from {LM_META} (missing {missing[:5]}, extra {extra[:5]}): "
+                         "rebake without --reuse")
+    img = _atlas(meta["size"], fresh=True)   # stands in for the bake target; removed in finish()
+    assign_materials(objs, img)
+    mark_dynamic(objs)
+    return img, meta["scale"]
+
+
+def finish(img, scale, hidden):
+    """Material scale props, atlas removal and visibility restore: identical after a bake or --reuse."""
+    for m in bpy.data.materials:
+        if m.get("lightmap"):
+            m["lightmap_scale"] = round(scale, 5)
+            m["lightmap_encoding"] = "srgb"
+    bpy.data.images.remove(img)
+    for o in bpy.data.objects:   # the render isolation must not reach the saved file
+        o.hide_render = hidden.get(o.name, False)
 
 
 def _dummy():
@@ -222,6 +263,15 @@ def main():
     objs = bake_set()
     print("BAKE_OBJECTS", len(objs))
     unwrap(objs)          # deterministic: every part unwraps the same built file identically
+    if args.reuse:
+        img, scale = reuse(objs)
+        finish(img, scale, hidden)
+        bpy.ops.wm.save_as_mainfile(filepath=SLICE_BLEND)
+        after = sha256(DISTRICT_BLEND)
+        print("LIGHTMAP_REUSED", LM_JPG, "scale", scale, "objects", len(objs))
+        print("DISTRICT_SHA256", before, after)
+        assert before == after, "district file changed"
+        return 0
     subset = sorted(objs, key=lambda o: o.name)[args.part::args.parts]
     img = bake(objs, args.size, args.samples, subset, fresh=args.part == 0)
     if args.part < args.parts - 1:
@@ -231,13 +281,7 @@ def main():
     scale, coverage = encode(img)
     if os.path.exists(LM_RAW):
         os.remove(LM_RAW)
-    for m in bpy.data.materials:
-        if m.get("lightmap"):
-            m["lightmap_scale"] = round(scale, 5)
-            m["lightmap_encoding"] = "srgb"
-    bpy.data.images.remove(img)
-    for o in bpy.data.objects:   # the render isolation must not reach the saved file
-        o.hide_render = hidden.get(o.name, False)
+    finish(img, scale, hidden)
     with open(LM_META, "w") as fh:
         json.dump({"image": os.path.basename(LM_JPG), "size": args.size, "samples": args.samples,
                    "parts": args.parts,

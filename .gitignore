@@ -38,3 +38,7 @@ Thumbs.db
 app/test-results/
 docs/evidence/slice/iterations/
 docs/references/external/
+
+# Build intermediates: scripts/build-district.mjs recreates both on every build
+exports/slice/
+blender/scenes/nervix_city_slice_01.blend
