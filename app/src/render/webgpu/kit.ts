@@ -7,3 +7,4 @@ export { waterNodeMaterial } from "./waterNodes";
 export { skyNodeMaterial } from "./skyNodes";
 export { bakedDetailNodeMaterial } from "./bakedDetailNodes";
 export { buildArrivalPipeline, type ArrivalPipeline } from "./postPipeline";
+export { characterRimNodeMaterial } from "./characterRimNodes";

@@ -1,4 +1,5 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
+import * as THREE from "three";
 import { WorldLabel } from "./WorldLabel";
 import { useFrame } from "@react-three/fiber";
 import type { HouseDoor } from "./HouseDoors";
@@ -10,15 +11,59 @@ import { interiorTemplate, selectVariant, type InteriorTemplate } from "../world
 import { interiorRoomLayout, ROOM_FRAME, type InteriorRoomLayout } from "../world/interiorLayout";
 import { useHouseSnapshot } from "../world/useHouseSnapshot";
 import { productSelection } from "../ui/ProductCardModel";
+import { useQuality } from "../render/qualityStore";
+import { CAFE, CafeShellDressing, FurnitureDressing } from "./InteriorDressing";
+import { FLOOR_TILE, speckleSequence } from "./floorTile";
 
 const ROOM = { w: ROOM_FRAME.width, d: ROOM_FRAME.depth, h: ROOM_FRAME.height };
 /** The room has no plot of its own yet (B2): every house uses the K2 medium template. */
 const ROOM_SIZE_CLASS = "medium";
-const FLOOR = "#24313a";
-const WALL = "#2f3f49";
+/** P1 warm cafe palette: worn terracotta floor, sandstone walls (the ceiling and trim live in InteriorDressing). */
+const FLOOR = CAFE.floor;
+const WALL = CAFE.wall;
 const WOOD = "#6b4423";
 const SHELF = "#8a6a48";
 const COUNTER_SIZE: [number, number, number] = [1.6, 1.0, 0.6];
+const EXIT_Z = -ROOM.d / 2 + 0.6;
+const EXIT_REACH = 2.4;
+/** The exit door's [x, z] in the room frame (the RoomShell door on the far wall). */
+const EXIT_XZ: readonly [number, number] = Object.freeze([0, EXIT_Z]) as readonly [number, number];
+const TILE = Object.freeze({ px: 128, perMetre: 0.75 });
+const SHADOW_TIERS: ReadonlySet<string> = new Set(["high", "ultra"]);
+const CEILING_SHADOW_MAP = 512;
+
+/** A worn terracotta tile texture: darker grout, per-tile tone and faint wear flecks (built once, shared by every room). */
+function makeTileTexture(): THREE.CanvasTexture | null {
+  const canvas = document.createElement("canvas");
+  canvas.width = TILE.px * 2;
+  canvas.height = TILE.px * 2;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return null;
+  const g = FLOOR_TILE.groutPx;
+  FLOOR_TILE.tones.forEach((tone, i) => {
+    const x0 = (i % 2) * TILE.px;
+    const y0 = Math.floor(i / 2) * TILE.px;
+    ctx.fillStyle = FLOOR_TILE.grout;
+    ctx.fillRect(x0, y0, TILE.px, TILE.px);
+    ctx.fillStyle = tone;
+    ctx.fillRect(x0 + g, y0 + g, TILE.px - 2 * g, TILE.px - 2 * g);
+    const r = speckleSequence(i + 1, FLOOR_TILE.specklesPerTile * 3);
+    for (let k = 0; k < FLOOR_TILE.specklesPerTile; k++) {
+      ctx.fillStyle = r[k * 3 + 2] < 0.5 ? `rgba(40,28,20,${FLOOR_TILE.speckleAlpha})` : `rgba(235,215,190,${FLOOR_TILE.speckleAlpha})`;
+      ctx.fillRect(x0 + g + r[k * 3] * (TILE.px - 2 * g - 4), y0 + g + r[k * 3 + 1] * (TILE.px - 2 * g - 4), 4, 4);
+    }
+  });
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.wrapS = THREE.RepeatWrapping;
+  texture.wrapT = THREE.RepeatWrapping;
+  texture.repeat.set(ROOM.w * TILE.perMetre, ROOM.d * TILE.perMetre);
+  texture.anisotropy = 8;
+  return texture;
+}
+
+let floorTexture: THREE.CanvasTexture | null | undefined;
+const sharedFloorTexture = () => (floorTexture === undefined ? (floorTexture = makeTileTexture()) : floorTexture);
 /**
  * The shop's own light, on top of the place's dim hemisphere and key light (SceneView). Point
  * lights fall off physically (decay 2), so the earlier 12 and 8 lit the slate walls to a mean
@@ -27,17 +72,18 @@ const COUNTER_SIZE: [number, number, number] = [1.6, 1.0, 0.6];
  */
 const INTERIOR_LIGHT = Object.freeze({
   fill: Object.freeze({ intensity: 0.9, sky: "#fff1dc", ground: "#8a6a48" }),
-  ceiling: Object.freeze({ intensity: 48, distance: 16 }),
+  ceiling: Object.freeze({ intensity: 48, distance: 16, colour: "#ffcf94" }),
   counter: Object.freeze({ intensity: 32, distance: 12, colour: "#ffcf8a" }),
 });
 
 /** The room shell: floor, walls, the exit door on the far wall and its label (unchanged behaviour). */
 function RoomShell({ accent, nearExit }: { accent: string; nearExit: boolean }) {
+  const floorMap = useMemo(() => sharedFloorTexture(), []);
   return (
     <>
       <mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
         <planeGeometry args={[ROOM.w, ROOM.d]} />
-        <meshStandardMaterial color={FLOOR} roughness={0.9} />
+        <meshStandardMaterial color={floorMap ? "#ffffff" : FLOOR} map={floorMap} roughness={0.85} />
       </mesh>
       {[
         [0, ROOM.h / 2, -ROOM.d / 2, ROOM.w, 0.2],
@@ -50,6 +96,7 @@ function RoomShell({ accent, nearExit }: { accent: string; nearExit: boolean }) 
           <meshStandardMaterial color={WALL} roughness={0.95} />
         </mesh>
       ))}
+      <CafeShellDressing room={ROOM} />
       <mesh position={[0, 1.2, -ROOM.d / 2 + 0.15]}>
         <boxGeometry args={[1.8, 2.4, 0.12]} />
         <meshStandardMaterial color={accent} roughness={0.6} />
@@ -65,9 +112,10 @@ function RoomShell({ accent, nearExit }: { accent: string; nearExit: boolean }) 
 }
 
 /** K2 template furniture in template coordinates: shelf boards under the display slots and the counter. */
-function TemplateFurniture({ layout }: { layout: InteriorRoomLayout }) {
+function TemplateFurniture({ layout, accent }: { layout: InteriorRoomLayout; accent: string }) {
   return (
     <>
+      <FurnitureDressing layout={layout} counterSize={COUNTER_SIZE} accent={accent} exit={EXIT_XZ} />
       {layout.shelfBoards.map((b) => (
         <mesh key={b.id} name={`interior_${b.id}`} position={b.position as [number, number, number]} castShadow receiveShadow>
           <boxGeometry args={b.size as [number, number, number]} />
@@ -87,13 +135,13 @@ function TemplateFurniture({ layout }: { layout: InteriorRoomLayout }) {
 }
 
 /** Products from the house panel's snapshot on the template slots, and the merchant's NPC at the station. */
-function TemplateContents({ door, house, template }: { door: HouseDoor; house: WorldHouse | null; template: InteriorTemplate }) {
+function TemplateContents({ door, house, template, accent }: { door: HouseDoor; house: WorldHouse | null; template: InteriorTemplate; accent: string }) {
   const layout = useMemo(() => interiorRoomLayout(template), [template]);
   const listings = useHouseSnapshot(door.propertyId);
   const onSelect = useCallback((id: string) => productSelection.select(door.propertyId, id), [door.propertyId]);
   return (
     <group name="interior_template" position={layout.origin as [number, number, number]} userData={{ variant: template.variantId }}>
-      <TemplateFurniture layout={layout} />
+      <TemplateFurniture layout={layout} accent={accent} />
       <ProductDisplays house={listings} slots={template.displaySlots} onSelect={onSelect} />
       <InteriorMerchantNpc house={house} station={template.npcStation} />
     </group>
@@ -109,21 +157,33 @@ export function InteriorRoom({ door, house }: { door: HouseDoor; house: WorldHou
   const [nearExit, setNearExit] = useState(false);
   const kit = useK2Kit();
   const template = useMemo(() => (kit ? interiorTemplate(selectVariant(kit, door.propertyId, ROOM_SIZE_CLASS)) : null), [kit, door.propertyId]);
+  const nearRef = useRef(false);
   const accent = house?.accent ?? door.trim;
+  const shadows = SHADOW_TIERS.has(useQuality().tier);
 
   useFrame(({ scene }) => {
     const player = scene.getObjectByName("player");
     if (!player) return;
-    const d = Math.hypot(player.position.x, player.position.z - (-ROOM.d / 2 + 0.6));
-    setNearExit(d < 2.4);
+    const near = Math.hypot(player.position.x, player.position.z - EXIT_Z) < EXIT_REACH;
+    if (near === nearRef.current) return;
+    nearRef.current = near;
+    setNearExit(near);
   });
 
   return (
     <group name="nervix_interior">
       <RoomShell accent={accent} nearExit={nearExit} />
-      {template && <TemplateContents door={door} house={house} template={template} />}
+      {template && <TemplateContents door={door} house={house} template={template} accent={accent} />}
       <hemisphereLight intensity={INTERIOR_LIGHT.fill.intensity} color={INTERIOR_LIGHT.fill.sky} groundColor={INTERIOR_LIGHT.fill.ground} />
-      <pointLight position={[0, ROOM.h - 0.6, 0]} intensity={INTERIOR_LIGHT.ceiling.intensity} distance={INTERIOR_LIGHT.ceiling.distance} color={accent} />
+      <pointLight
+        position={[0, ROOM.h - 0.6, 0]}
+        intensity={INTERIOR_LIGHT.ceiling.intensity}
+        distance={INTERIOR_LIGHT.ceiling.distance}
+        color={INTERIOR_LIGHT.ceiling.colour}
+        castShadow={shadows}
+        shadow-mapSize={[CEILING_SHADOW_MAP, CEILING_SHADOW_MAP]}
+        shadow-bias={-0.002}
+      />
       <pointLight position={[0, 3.2, 1.5]} intensity={INTERIOR_LIGHT.counter.intensity} distance={INTERIOR_LIGHT.counter.distance} color={INTERIOR_LIGHT.counter.colour} />
     </group>
   );

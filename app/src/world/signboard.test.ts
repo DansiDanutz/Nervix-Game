@@ -5,7 +5,14 @@ import {
   FALLBACK_SIGN_NAME,
   SIGN_DEFAULT_ACCENT,
   SIGN_MAX_CHARS,
+  CARVED_GILT,
+  SHOP_CATEGORIES,
+  SHOP_GLYPHS,
+  carvedSignKey,
+  carvedSignSpec,
+  paintCarvedSignboard,
   paintSignboard,
+  shopCategory,
   safeSignText,
   signboardSpec,
   type SignCanvas,
@@ -103,4 +110,59 @@ test("paintSignboard without a seal draws no arc; without a 2d context it report
   paintSignboard(canvas, signboardSpec(record({ verified: false })));
   assert.ok(!calls.some((c) => c.startsWith("arc:")));
   assert.equal(paintSignboard({ width: 0, height: 0, getContext: () => null }, signboardSpec(record())), false);
+});
+
+test("shop categories are inferred from name keywords, with a general fallback", () => {
+  assert.equal(shopCategory("Lantern Books"), "books");
+  assert.equal(shopCategory("Copper Kettle Tea House"), "drink");
+  assert.equal(shopCategory("Juniper Florist"), "flowers");
+  assert.equal(shopCategory("Test Builder"), "builder");
+  assert.equal(shopCategory("DanGG"), "general");
+  assert.equal(shopCategory(42), "general");
+});
+
+test("every category has a single-glyph emblem", () => {
+  for (const category of SHOP_CATEGORIES) {
+    const glyph = SHOP_GLYPHS[category];
+    assert.equal(typeof glyph, "string", category);
+    assert.equal(Array.from(glyph).length, 1, category);
+  }
+  assert.ok(Object.isFrozen(SHOP_GLYPHS));
+});
+
+test("the carved sign spec has a gilt border, a serif name and the emblem on the left", () => {
+  const spec = carvedSignSpec({ label: "Lantern Books", accent: "#c98b3a" });
+  assert.equal(spec.border.colour, CARVED_GILT);
+  assert.match(spec.text.font, /serif/);
+  assert.equal(spec.text.value, "Lantern Books");
+  assert.equal(spec.emblem.glyph, SHOP_GLYPHS.books);
+  assert.ok(spec.emblem.x < spec.text.x, "emblem sits left of the name");
+  assert.ok(spec.text.x + spec.text.maxWidth / 2 <= spec.width - spec.border.width, "the name stays inside the border");
+  assert.equal(spec.accent, "#c98b3a");
+});
+
+test("carved sign falls back on bad input and shrinks long names", () => {
+  const spec = carvedSignSpec({ label: "", accent: "nope" });
+  assert.equal(spec.text.value, FALLBACK_SIGN_NAME);
+  assert.equal(spec.accent, SIGN_DEFAULT_ACCENT);
+  const long = carvedSignSpec({ label: "Copper Kettle Tea and Spice Emporium", accent: "#123456" });
+  assert.ok(long.text.size < spec.text.size);
+  assert.equal(carvedSignKey({ label: "A", accent: "#123456" }), carvedSignKey({ label: "A", accent: "#123456" }));
+  assert.notEqual(carvedSignKey({ label: "A", accent: "#123456" }), carvedSignKey({ label: "A", accent: "#654321" }));
+});
+
+test("paintCarvedSignboard sizes the canvas and draws the name and emblem", () => {
+  const drawn: string[] = [];
+  const ctx = new Proxy({} as Record<string, unknown>, {
+    get: (t, k) => (k in t ? t[k as string] : k === "fillText" ? (s: string) => drawn.push(s) : k === "createLinearGradient" ? () => ({ addColorStop() {} }) : () => undefined),
+    set: (t, k, v) => ((t[k as string] = v), true),
+  });
+  const canvas: SignCanvas = { width: 0, height: 0, getContext: () => ctx as unknown as CanvasRenderingContext2D };
+  const spec = carvedSignSpec({ label: "Lantern Books", accent: "#c98b3a" });
+  assert.equal(paintCarvedSignboard(canvas, spec), true);
+  assert.equal(canvas.width, spec.width);
+  assert.equal(canvas.height, spec.height);
+  assert.ok(drawn.includes("Lantern Books"));
+  assert.ok(drawn.includes(spec.emblem.glyph));
+  assert.equal(paintCarvedSignboard({ width: 0, height: 0, getContext: () => null }, spec), false);
 });

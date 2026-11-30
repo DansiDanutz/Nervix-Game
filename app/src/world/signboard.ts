@@ -164,3 +164,161 @@ export function paintSignboard(canvas: SignCanvas, spec: SignboardSpec): boolean
   if (spec.seal) paintSeal(ctx, spec.seal, DARK_INK);
   return true;
 }
+
+/* ---------------------------------------------------------------------------
+ * P2 carved bracket signboard: a wood-grain board with a gilt border, a serif
+ * name and an emblem glyph for the shop's category. Doors carry no category,
+ * so it is inferred from the name; unknown names get the general emblem.
+ * ------------------------------------------------------------------------- */
+
+export const SHOP_CATEGORIES = Object.freeze(["books", "drink", "food", "flowers", "builder", "cards", "maps", "music", "art", "jewels", "general"] as const);
+export type ShopCategory = (typeof SHOP_CATEGORIES)[number];
+
+/** One monochrome glyph per category; all have text presentation in common serif/system fonts. */
+export const SHOP_GLYPHS: Readonly<Record<ShopCategory, string>> = Object.freeze({
+  books: "❦",
+  drink: "☕",
+  food: "♨",
+  flowers: "✿",
+  builder: "⚒",
+  cards: "♠",
+  maps: "✧",
+  music: "♪",
+  art: "✎",
+  jewels: "◆",
+  general: "✶",
+});
+
+const CATEGORY_KEYWORDS: ReadonlyArray<readonly [ShopCategory, RegExp]> = Object.freeze([
+  ["books", /\b(book|books|library|scroll|press|tome)/i],
+  ["drink", /\b(tea|coffee|cafe|café|kettle|brew|tavern|wine|bar)\b/i],
+  ["food", /\b(bakery|bread|kitchen|food|grill|spice|deli)/i],
+  ["flowers", /\b(flower|florist|garden|bloom|rose)/i],
+  ["builder", /\b(build|builder|forge|smith|workshop|hammer|tools?)\b/i],
+  ["cards", /\b(poker|cards?|casino|game|games|gg)\b/i],
+  ["maps", /\b(map|maps|atlas|chart|travel|voyage)\b/i],
+  ["music", /\b(music|song|records?|guitar|piano)\b/i],
+  ["art", /\b(art|studio|gallery|paint|print)/i],
+  ["jewels", /\b(jewel|gem|gold|silver|ring)/i],
+] as const);
+
+export function shopCategory(name: unknown): ShopCategory {
+  const text = safeSignText(name);
+  const hit = CATEGORY_KEYWORDS.find(([, re]) => re.test(text));
+  return hit ? hit[0] : "general";
+}
+
+export const CARVED_GILT = "#c9a04a";
+const CARVED_WIDTH = 512;
+const CARVED_HEIGHT = 160;
+const CARVED_BORDER = 10;
+const CARVED_INK = "#f3e3bf";
+const CARVED_SHADOW = "#2a170a";
+const CARVED_WOOD = Object.freeze(["#7a4a26", "#5c3519", "#6e4020"] as const);
+const CARVED_MAX_FONT = 54;
+const CARVED_MIN_FONT = 30;
+
+export interface CarvedSignInput {
+  readonly label: unknown;
+  readonly accent: unknown;
+}
+
+export interface CarvedSignSpec {
+  readonly width: number;
+  readonly height: number;
+  readonly accent: string;
+  readonly wood: readonly string[];
+  readonly border: { readonly colour: string; readonly width: number };
+  readonly emblem: { readonly glyph: string; readonly x: number; readonly y: number; readonly size: number };
+  readonly text: { readonly value: string; readonly colour: string; readonly shadow: string; readonly font: string; readonly size: number; readonly x: number; readonly y: number; readonly maxWidth: number };
+}
+
+/** Stable cache key for one carved texture (label and accent). */
+export function carvedSignKey(input: CarvedSignInput): string {
+  return `${safeSignText(input.label) || FALLBACK_SIGN_NAME}|${safeAccent(input.accent)}`;
+}
+
+function carvedFontSize(chars: number): number {
+  if (chars <= SHORT_NAME) return CARVED_MAX_FONT;
+  const t = Math.min(1, (chars - SHORT_NAME) / (SIGN_MAX_CHARS - SHORT_NAME));
+  return Math.round(CARVED_MAX_FONT - (CARVED_MAX_FONT - CARVED_MIN_FONT) * t);
+}
+
+/** The paint spec for one carved bracket sign. Pure; the input is never mutated. */
+export function carvedSignSpec(input: CarvedSignInput): CarvedSignSpec {
+  const value = truncate(safeSignText(input.label) || FALLBACK_SIGN_NAME, SIGN_MAX_CHARS);
+  const size = carvedFontSize(Array.from(value).length);
+  const emblemSize = Math.round(CARVED_HEIGHT * 0.42);
+  const emblemX = CARVED_BORDER * 2 + Math.round(emblemSize * 0.7);
+  const textLeft = emblemX + Math.round(emblemSize * 0.7);
+  const textRight = CARVED_WIDTH - CARVED_BORDER * 3;
+  return Object.freeze({
+    width: CARVED_WIDTH,
+    height: CARVED_HEIGHT,
+    accent: safeAccent(input.accent),
+    wood: CARVED_WOOD,
+    border: Object.freeze({ colour: CARVED_GILT, width: CARVED_BORDER }),
+    emblem: Object.freeze({ glyph: SHOP_GLYPHS[shopCategory(input.label)], x: emblemX, y: CARVED_HEIGHT / 2, size: emblemSize }),
+    text: Object.freeze({
+      value,
+      colour: CARVED_INK,
+      shadow: CARVED_SHADOW,
+      font: `700 ${size}px ${FONT_FAMILY}`,
+      size,
+      x: Math.round((textLeft + textRight) / 2),
+      y: Math.round(CARVED_HEIGHT / 2 + size * 0.05),
+      maxWidth: textRight - textLeft,
+    }),
+  });
+}
+
+function paintWood(ctx: CanvasRenderingContext2D, spec: CarvedSignSpec): void {
+  const grad = ctx.createLinearGradient(0, 0, 0, spec.height);
+  spec.wood.forEach((c, i) => grad.addColorStop(i / (spec.wood.length - 1), c));
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, spec.width, spec.height);
+  ctx.strokeStyle = "rgba(30, 14, 4, 0.22)";
+  ctx.lineWidth = 2;
+  for (let y = 14; y < spec.height; y += 17) {
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.bezierCurveTo(spec.width * 0.3, y + 5, spec.width * 0.6, y - 5, spec.width, y + 2);
+    ctx.stroke();
+  }
+}
+
+function paintGiltBorder(ctx: CanvasRenderingContext2D, spec: CarvedSignSpec): void {
+  const { width: w, colour } = spec.border;
+  ctx.strokeStyle = colour;
+  ctx.lineWidth = w * 0.6;
+  ctx.strokeRect(w * 0.6, w * 0.6, spec.width - w * 1.2, spec.height - w * 1.2);
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = spec.accent;
+  ctx.strokeRect(w * 1.6, w * 1.6, spec.width - w * 3.2, spec.height - w * 3.2);
+}
+
+function paintCarvedText(ctx: CanvasRenderingContext2D, spec: CarvedSignSpec): void {
+  const { emblem, text } = spec;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.font = `${emblem.size}px ${FONT_FAMILY}`;
+  ctx.fillStyle = CARVED_GILT;
+  ctx.fillText(emblem.glyph, emblem.x, emblem.y);
+  ctx.font = text.font;
+  ctx.fillStyle = text.shadow;
+  ctx.fillText(text.value, text.x + 2, text.y + 3, text.maxWidth);
+  ctx.fillStyle = text.colour;
+  ctx.fillText(text.value, text.x, text.y, text.maxWidth);
+}
+
+/** Browser adapter for the carved sign. Returns false when no 2D context exists. */
+export function paintCarvedSignboard(canvas: SignCanvas, spec: CarvedSignSpec): boolean {
+  canvas.width = spec.width;
+  canvas.height = spec.height;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return false;
+  paintWood(ctx, spec);
+  paintGiltBorder(ctx, spec);
+  paintCarvedText(ctx, spec);
+  return true;
+}
