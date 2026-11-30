@@ -106,9 +106,24 @@ A change is done when every item applies and holds:
    change touches money, auth, contracts or the build pipeline. Record it:
 
    ```sh
-   danslab-workflow qa-record --pr <n> --evidence <file>   # <file>: what was checked, commands and results
-   danslab-workflow qa-check --pr <n>                      # must pass before merging
+   danslab-workflow qa-record --pr <n> --evidence qa.json   # from a clean checkout at the PR head
+   danslab-workflow qa-check --pr <n>                       # must print "ok": true before merging
    ```
+
+   `qa.json` is the evidence record. Keep it outside the repository, for example in your scratch
+   directory:
+
+   ```json
+   {
+     "tested_sha": "<full 40-character head commit, captured before testing>",
+     "reviewer": "<session or model that did the QA>",
+     "verdict": "pass",
+     "checks": [{ "command": "node --test scripts/*.test.mjs", "result": "pass", "evidence": "47 pass, 0 fail" }],
+     "findings": []
+   }
+   ```
+
+   A `pass` verdict needs at least one passed check, no failed checks and no unresolved findings.
 
    The record is bound to the head commit, and a new push needs a new record. It can only be made
    while the PR is open. Run each command on its own, or with `set -o pipefail`, so that a failure
