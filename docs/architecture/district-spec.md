@@ -110,9 +110,11 @@ marker nodes it contains against the spec: `arrival_spawn` against `spawn.runtim
 marker against the converted door position, the venue marker against `threshold_runtime`, and
 plot markers against `door_runtime`, within 1e-3 (`glb.marker`). A marker under a rotated or
 scaled parent fails. A marker the GLB does not contain is not checked: the arrival GLB at
-cb67c84 carries none of the spawn, door or plot markers, and the facade carries the threshold
-marker. The GLB at cb67c84
-measures 12538372 bytes, 166703 triangles, 497 meshes, 114 materials and 854 primitives, all
+a802cf0 carries none of the spawn, door or plot markers, and the facade carries the threshold
+marker. Triangles and primitives are rendered totals: each default-scene node that draws a mesh
+counts it once (times its EXT_mesh_gpu_instancing count), so linked duplicates and instances
+cannot slip under the budgets; meshes and materials count definitions. The GLB at a802cf0
+measures 14864852 bytes, 181913 triangles, 516 meshes, 109 materials and 902 primitives, all
 under budget. The OpenPoker facade measures 250068 bytes (31 primitives); the salon 1498484
 bytes (35 primitives).
 

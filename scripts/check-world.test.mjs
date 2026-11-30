@@ -37,7 +37,7 @@ function tempDir() {
 // ---- fixtures -------------------------------------------------------------------------
 
 /** A GLB: 12-byte header, a JSON chunk and an optional zero BIN chunk to reach a size. */
-function makeGlb({ meshes = 2, materials = 2, prims = 1, tris = 10, binBytes = 0, nodes } = {}) {
+function makeGlb({ meshes = 2, materials = 2, prims = 1, tris = 10, binBytes = 0, nodes, extra = {} } = {}) {
   const accessors = [];
   const meshList = Array.from({ length: meshes }, () => ({
     primitives: Array.from({ length: prims }, () => {
@@ -47,7 +47,7 @@ function makeGlb({ meshes = 2, materials = 2, prims = 1, tris = 10, binBytes = 0
       return { attributes: { POSITION: accessors.length - 1 }, indices, material: 0 };
     }),
   }));
-  const json = { asset: { version: "2.0" }, meshes: meshList, materials: Array.from({ length: materials }, (_, i) => ({ name: `m${i}` })), accessors, ...(nodes && { nodes }) };
+  const json = { asset: { version: "2.0" }, meshes: meshList, materials: Array.from({ length: materials }, (_, i) => ({ name: `m${i}` })), accessors, ...(nodes && { nodes }), ...extra };
   const text = Buffer.from(JSON.stringify(json));
   const jsonChunk = Buffer.concat([text, Buffer.alloc((4 - (text.length % 4)) % 4, 0x20)]);
   const bin = Buffer.alloc(binBytes - (binBytes % 4));
@@ -248,6 +248,34 @@ test("district, alias and plot ids are unique across every spec", () => {
 });
 
 // ---- GLB parsing ----------------------------------------------------------------------
+
+test("glbStats counts every scene node that renders a mesh, not each mesh definition once", () => {
+  const nodes = [{ mesh: 0 }, { mesh: 0 }, { children: [3] }, { mesh: 0 }, { mesh: 0 }];
+  const glb = makeGlb({ meshes: 1, prims: 2, tris: 100, nodes, extra: { scene: 0, scenes: [{ nodes: [0, 1, 2] }] } });
+  const stats = glbStats(parseGlb(glb), glb.length);
+  // nodes 0, 1 and child 3 render mesh 0 (two primitives of 100 triangles); node 4 is outside the scene.
+  assert.deepEqual(stats, { bytes: glb.length, meshes: 1, materials: 2, primitives: 6, triangles: 600 });
+});
+
+test("glbStats multiplies a node's mesh by its EXT_mesh_gpu_instancing instance count", () => {
+  const instanced = { mesh: 0, extensions: { EXT_mesh_gpu_instancing: { attributes: { TRANSLATION: 2 } } } };
+  const glb = makeGlb({ meshes: 1, prims: 1, tris: 10, nodes: [instanced], extra: { scenes: [{ nodes: [0] }] } });
+  const json = parseGlb(glb);
+  json.accessors.push({ count: 5, type: "VEC3", componentType: 5126 });
+  assert.deepEqual(glbStats(json, glb.length), { bytes: glb.length, meshes: 1, materials: 2, primitives: 5, triangles: 50 });
+});
+
+test("glbStats without scenes counts every mesh node, and without nodes counts each mesh once", () => {
+  const noScenes = parseGlb(makeGlb({ meshes: 1, tris: 10, nodes: [{ mesh: 0 }, { mesh: 0 }] }));
+  assert.equal(glbStats(noScenes, 0).triangles, 20);
+  const noNodes = parseGlb(makeGlb({ meshes: 3, tris: 10 }));
+  assert.equal(glbStats(noNodes, 0).triangles, 30);
+});
+
+test("glbStats visits a node reached twice, or through a cycle, at most once per path", () => {
+  const json = parseGlb(makeGlb({ meshes: 1, tris: 10, nodes: [{ mesh: 0, children: [1] }, { children: [0] }], extra: { scenes: [{ nodes: [0] }] } }));
+  assert.equal(glbStats(json, 0).triangles, 10);
+});
 
 test("parseGlb reads the header and JSON chunk; glbStats counts meshes, materials, primitives, triangles", () => {
   const glb = makeGlb({ meshes: 3, materials: 4, prims: 2, tris: 5, binBytes: 64 });

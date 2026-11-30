@@ -76,15 +76,42 @@ function primitiveTriangles(json, prim) {
   return 0;
 }
 
-/** Budget-relevant counts of a parsed GLB. primitives is the draw-call proxy. */
+/** Instances one node draws: 1, or the EXT_mesh_gpu_instancing attribute count. */
+function nodeInstances(json, node) {
+  const attrs = node.extensions?.EXT_mesh_gpu_instancing?.attributes;
+  const accessor = attrs && json.accessors?.[Object.values(attrs)[0]];
+  return accessor?.count ?? 1;
+}
+
+/** Mesh draws as [meshIndex, instances]: each node of the default scene that renders a mesh.
+ * Without scenes every mesh node counts; without nodes each mesh counts once. A node already
+ * on the current path (a cycle, invalid glTF) is skipped so the walk always ends. */
+function meshDraws(json) {
+  const nodes = json.nodes ?? [];
+  if (!nodes.length) return (json.meshes ?? []).map((_, i) => [i, 1]);
+  if (!json.scenes?.length) return nodes.filter((n) => n.mesh !== undefined).map((n) => [n.mesh, nodeInstances(json, n)]);
+  const walk = (index, path) => {
+    const node = nodes[index];
+    if (!node || path.has(index)) return [];
+    const inner = new Set([...path, index]);
+    const own = node.mesh !== undefined ? [[node.mesh, nodeInstances(json, node)]] : [];
+    return [...own, ...(node.children ?? []).flatMap((c) => walk(c, inner))];
+  };
+  const scene = json.scenes[json.scene ?? 0] ?? json.scenes[0];
+  return (scene.nodes ?? []).flatMap((root) => walk(root, new Set()));
+}
+
+/** Budget-relevant counts of a parsed GLB. primitives (the draw-call proxy) and triangles are
+ * rendered totals: a mesh drawn by several nodes, or instanced, counts once per draw, matching
+ * the exporter's per-object triangle count. meshes and materials count definitions. */
 export function glbStats(json, bytes) {
-  const prims = (json.meshes ?? []).flatMap((m) => m.primitives ?? []);
+  const draws = meshDraws(json).flatMap(([mesh, n]) => (json.meshes?.[mesh]?.primitives ?? []).map((p) => [p, n]));
   return {
     bytes,
     meshes: (json.meshes ?? []).length,
     materials: (json.materials ?? []).length,
-    primitives: prims.length,
-    triangles: prims.reduce((sum, p) => sum + primitiveTriangles(json, p), 0),
+    primitives: draws.reduce((sum, [, n]) => sum + n, 0),
+    triangles: draws.reduce((sum, [p, n]) => sum + n * primitiveTriangles(json, p), 0),
   };
 }
 
