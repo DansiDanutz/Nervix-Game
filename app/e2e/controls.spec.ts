@@ -1,12 +1,12 @@
 import { test, expect, type Page } from "@playwright/test";
 import { dragLook, layout, placeOf, player, signInAs, walkIntoOpenPoker, walkToTestBuilderDoor } from "./helpers/walk";
+import { expectTurnedAtRate, freshPose, TURN_HOLD_S, untilSimulated } from "./helpers/frames";
 
 /**
  * CT1 control coverage: run/walk ratio, Q/R turn rate, drag-to-orbit, no stuck
  * keys, Enter on a focused button and Esc ordering. Keyboard and mouse only,
  * fixture sessions on the throwaway E2E database.
  */
-const HOLD_MS = 1000;
 /** CT6 smooth walking brakes over ~0.25 m instead of stopping dead: let it settle before checking for a stuck key. */
 const BRAKE_MS = 200;
 const yaw = async (page: Page) => (await player(page))!.yaw;
@@ -43,15 +43,15 @@ test("Shift+W covers 1.6-1.8 times the distance of W", async ({ page }) => {
   expect(ratio).toBeLessThanOrEqual(1.8);
 });
 
-test("holding Q or R for 1 s turns about ±1.8 rad", async ({ page }) => {
+test("holding Q or R turns at ±1.8 rad per simulated second", async ({ page }) => {
   await signInAs(page, "sess_fixture_visitor");
   for (const [key, sign] of [["q", 1], ["r", -1]] as const) {
-    const before = await yaw(page);
+    const before = await freshPose(page);
     await page.keyboard.down(key);
-    await page.waitForTimeout(HOLD_MS);
+    await untilSimulated(page, "turnS", before.turnS, TURN_HOLD_S);
     await page.keyboard.up(key);
-    const turned = (await yaw(page)) - before;
-    expect(Math.abs(turned - sign * 1.8)).toBeLessThan(0.3);
+    const after = await freshPose(page);
+    expectTurnedAtRate(before, after, sign, key);
   }
 });
 

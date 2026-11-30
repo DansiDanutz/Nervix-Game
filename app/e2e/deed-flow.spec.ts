@@ -2,7 +2,7 @@ import { mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { test, expect, type Browser, type Locator, type Page } from "@playwright/test";
-import { faceYaw, layout, placeOf, player, signInAs, walkRoute } from "./helpers/walk";
+import { faceYaw, layout, placeOf, signInAs, walkRoute } from "./helpers/walk";
 
 /**
  * M4 Deed flow, against the real NODE_ENV=test server and a throwaway
@@ -69,13 +69,33 @@ const drawnSites = (page: Page) =>
   page.evaluate(() => (window as unknown as { __nervixConstruction?: DrawnSite[] }).__nervixConstruction ?? []);
 const constructionSites = async (page: Page) => (await drawnSites(page)).map((s) => s.plotId);
 
+/**
+ * Park a world page on about:blank so its frame loop stops; wake it by signing in again. Only one
+ * world page renders at a time: under SwiftShader every page's GL runs on the CPU in one shared GPU
+ * process, and a page booting beside a plaza that keeps rendering may not draw its first frame.
+ */
+const park = async (page: Page) => {
+  await page.goto("about:blank");
+};
+
+/** Undo whatever the test reached on slot-14: close an open shop, release a live hold (404: none). */
+async function leaveSlotFree(owner: Page, propertyId: string) {
+  if (propertyId) {
+    const closed = await owner.request.post(`/api/houses/${propertyId}/unpublish`, { data: {} });
+    expect.soft(closed.status(), `unpublish ${propertyId}`).toBe(200);
+  }
+  // A JSON body, as the client sends it (a DELETE without one is refused with 415).
+  const released = await owner.request.delete(`/api/plots/${PLOT}/hold`, { data: {} });
+  expect.soft([200, 404], `release ${PLOT} hold`).toContain(released.status());
+}
+
 async function standAt(page: Page, at: { x: number; z: number }, yaw: number) {
   await walkRoute(page, at.x, at.z, 0.8, await layout(page));
   await faceYaw(page, yaw);
   await page.waitForTimeout(800);
 }
 
-// Three signed-in world pages render at once (owner, visitor, admin).
+// Three signed-in world pages (owner, visitor, admin), booted one at a time.
 test.describe.configure({ timeout: 420_000 });
 test.beforeAll(() => mkdirSync(EVIDENCE, { recursive: true }));
 
@@ -112,6 +132,7 @@ test("a member holds a plot, a visitor sees the scaffold, the admin approves, th
 
     // The server, not the button, is the rule: a direct publish is refused, and another player cannot take the plot.
     expect((await api(owner, `/houses/${propertyId}/publish`, {})).status).toBe(403);
+    await park(owner);
     const visitor = await signedIn(browser, VISITOR);
     expect([403, 409]).toContain((await api(visitor, `/plots/${PLOT}/hold`, {})).status);
 
@@ -127,6 +148,7 @@ test("a member holds a plot, a visitor sees the scaffold, the admin approves, th
     await visitor.screenshot({ path: join(EVIDENCE, "02-scaffold-coming-soon.png") });
 
     // 3. The admin approves the ready passport in the queue.
+    await park(visitor);
     const admin = await signedInAdmin(browser);
     const openQueue = admin.getByRole("button", { name: "Passport queue" });
     if (!(await openQueue.isVisible())) await admin.getByTestId("side-menu").click();
@@ -137,8 +159,8 @@ test("a member holds a plot, a visitor sees the scaffold, the admin approves, th
     await expect(queue.getByTestId("passport-queue-notice")).toHaveText("mer_deed: approved.");
     await admin.context().close();
 
-    // 4. The owner opens the shop: the server now allows it.
-    await panel.getByRole("button", { name: "Close", exact: true }).click();
+    // 4. The owner comes back and opens the shop: the server now allows it.
+    await signInAs(owner, OWNER);
     const again = await openWizard(owner);
     await expect(again.getByTestId("deed-blocker")).toHaveCount(0);
     await again.getByRole("button", { name: "Open my shop" }).click();
@@ -147,10 +169,9 @@ test("a member holds a plot, a visitor sees the scaffold, the admin approves, th
     await expect(stepOf(again, "open")).toHaveAttribute("data-state", "done");
     await stepOf(again, "open").screenshot({ path: join(EVIDENCE, "03-wizard-open.png") });
 
-    // 5. The visitor reloads: the scaffold is gone, the door is there, and the visitor walks in.
-    await visitor.reload();
-    await visitor.locator("canvas").waitFor();
-    await expect.poll(() => player(visitor), { timeout: 30_000 }).not.toBeNull();
+    // 5. The visitor comes back: the scaffold is gone, the door is there, and the visitor walks in.
+    await park(owner);
+    await signInAs(visitor, VISITOR);
     await expect.poll(() => constructionSites(visitor), { timeout: 20_000 }).not.toContain(PLOT);
     await walkRoute(visitor, DOOR_STAND.x, DOOR_STAND.z, 1.0, await layout(visitor));
     await expect(visitor.getByTestId("place-hint")).toContainText(`Enter ${SHOP}`, { timeout: 20_000 });
@@ -170,8 +191,8 @@ test("a member holds a plot, a visitor sees the scaffold, the admin approves, th
     await expect(visitor.getByTestId("deep-link-notice")).toHaveText("No open shop has this address.", { timeout: 40_000 });
     await visitor.context().close();
   } finally {
-    // Leave the world as the other specs expect it: no open shop on slot-14.
-    if (propertyId) await api(owner, `/houses/${propertyId}/unpublish`, {});
+    // Leave the world as the other specs expect it: no open shop and no construction site on slot-14.
+    await leaveSlotFree(owner, propertyId);
     await owner.context().close();
   }
 });

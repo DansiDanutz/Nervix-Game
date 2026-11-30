@@ -1,5 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
-import { layout, player, signInAs, walkIntoDangg } from "./helpers/sliceWalk";
+import { enterDanggFromOpenPokerDoor, layout, player, signInAs, walkToOpenPokerDoor } from "./helpers/sliceWalk";
+import { whileFrozen } from "./helpers/freeze";
+import { freshPose, untilSimulated } from "./helpers/frames";
 
 /**
  * CT3 player chat, two browser contexts on fixture sessions. B hears A's line
@@ -10,6 +12,14 @@ import { layout, player, signInAs, walkIntoDangg } from "./helpers/sliceWalk";
  * Needs the lead's App hookup (<PlayerChat />) before it can pass.
  */
 type ChatDebug = { place: string; lines: { name: string; text: string; self: boolean }[]; notice: string | null };
+
+/** Simulated seconds of walking once Esc gives the keys back: about 1 m from a standstill (CT6 easing). */
+const WALK_HOLD_S = 0.3;
+/**
+ * The listener on the plaza only needs presence and chat, not pixels: a small viewport keeps its
+ * software-rendered plaza from starving the walker's frames while both pages are live.
+ */
+const LISTENER_VIEWPORT = { width: 480, height: 270 };
 
 const chat = (page: Page) =>
   page.evaluate(() => (window as unknown as { __nervixChat?: ChatDebug }).__nervixChat ?? null);
@@ -59,16 +69,16 @@ test("typing w into the chat does not move the avatar, and Esc gives the keys ba
     await page.keyboard.down("w");
     await page.waitForTimeout(800);
     await page.keyboard.up("w");
-    const during = (await player(page))!;
+    const during = await freshPose(page);
     expect(Math.hypot(during.x - before.x, during.z - before.z)).toBeLessThan(0.05);
     await expect(input(page)).toHaveValue(/w/);
 
     await page.keyboard.press("Escape");
     await expect(input(page)).not.toBeFocused();
     await page.keyboard.down("w");
-    await page.waitForTimeout(800);
+    await untilSimulated(page, "walkS", during.walkS, WALK_HOLD_S);
     await page.keyboard.up("w");
-    const after = (await player(page))!;
+    const after = await freshPose(page);
     expect(Math.hypot(after.x - during.x, after.z - during.z)).toBeGreaterThan(0.5);
   } finally {
     await ctx.close();
@@ -94,12 +104,19 @@ test("a moderated line is refused with a notice and reaches nobody", async ({ br
 test("a line said inside DanGG's house never reaches the plaza", async ({ browser }) => {
   test.setTimeout(180_000);
   const ctxA = await browser.newContext();
-  const ctxB = await browser.newContext();
+  const ctxB = await browser.newContext({ viewport: LISTENER_VIEWPORT });
   const a = await ctxA.newPage();
   const b = await ctxB.newPage();
   try {
+    // Boot both together: a world page booted beside a live SwiftShader page never gets a GPU adapter.
     await Promise.all([signInAs(a, "sess_fixture_visitor"), signInAs(b, "sess_fixture_test")]);
-    await walkIntoDangg(a, await layout(a));
+    const L = await layout(a);
+    // B stays connected but frozen (no frames) while A walks to the door and loads the salon and the
+    // house, so A's frames and GLB loads are not starved by B's software-rendered plaza.
+    await whileFrozen([b], async () => {
+      await walkToOpenPokerDoor(a, L);
+      await enterDanggFromOpenPokerDoor(a, L);
+    });
     await expect.poll(async () => (await chat(a))?.place, { timeout: 10_000 }).toBe("prop_dangg");
     await sayLine(a, "private to the house");
     await expect.poll(() => texts(a), { timeout: 10_000 }).toContain("private to the house");

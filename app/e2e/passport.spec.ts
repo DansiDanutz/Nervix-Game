@@ -85,6 +85,13 @@ async function signedInAdmin(browser: Browser): Promise<Page> {
   return page;
 }
 
+/**
+ * The owner and the admin world pages, booted together (as player-chat and presence-place do): under
+ * SwiftShader a page booting beside a plaza that already renders steadily may not draw its first frame.
+ */
+const bootTogether = (browser: Browser, ownerSession: string): Promise<[Page, Page]> =>
+  Promise.all([signedIn(browser, ownerSession), signedInAdmin(browser)]);
+
 const step = (panel: Locator, kind: string) => panel.getByTestId(`passport-step-${kind}`);
 
 const BADGE_WORDS = Object.freeze({ todo: "To do", done: "Done", failed: "Failed" });
@@ -151,8 +158,7 @@ const addProduct = (page: Page, sku: string) =>
 
 test("a pending merchant member completes the three steps, reaches ready, and the admin's approval verifies the merchant", async ({ browser }) => {
   // usr_passport: build access from a real membership trial row, an unverified merchant, an unpublished house.
-  const owner = await signedIn(browser, "sess_fixture_passport");
-  const admin = await signedInAdmin(browser);
+  const [owner, admin] = await bootTogether(browser, "sess_fixture_passport");
   try {
     const unverified = await addProduct(owner, "e2e-before");
     expect([unverified.status, unverified.body?.error]).toEqual([403, "unverified_merchant"]);
@@ -215,6 +221,7 @@ test("a pending merchant member completes the three steps, reaches ready, and th
     expect((await addProduct(owner, "e2e-after")).status).toBe(200);
 
     // The owner's panel shows the server's decision.
+    await admin.context().close();
     const after = await reopenPassport(owner);
     await expect(after.getByTestId("passport-status")).toHaveAttribute("data-status", "approved");
     await expect(after.getByTestId("passport-status")).toContainText("Approved");
@@ -237,8 +244,7 @@ test("a pending merchant member completes the three steps, reaches ready, and th
 });
 
 test("the admin rejects a ready passport with a reason, and the owner sees the reason", async ({ browser }) => {
-  const owner = await signedIn(browser, "sess_fixture_dangg");
-  const admin = await signedInAdmin(browser);
+  const [owner, admin] = await bootTogether(browser, "sess_fixture_dangg");
   try {
     const panel = await openPassport(owner);
     // The offer first this time: the order of the steps is the merchant's choice.
@@ -261,6 +267,7 @@ test("the admin rejects a ready passport with a reason, and the owner sees the r
     await row.getByRole("button", { name: "Reject mer_dangg" }).click();
     await expect(queue.getByTestId("passport-queue-notice")).toHaveText("mer_dangg: rejected.");
 
+    await admin.context().close();
     const after = await reopenPassport(owner);
     const status = after.getByTestId("passport-status");
     await expect(status).toHaveAttribute("data-status", "rejected");

@@ -1,5 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import { dragLook, layout, player, signInAs, walkRoute } from "./helpers/walk";
+import { freshPose, nextFrame, standStill, type FramePose } from "./helpers/frames";
 
 /**
  * Mouse steering while walking (input/mouseSteer.ts, docs/CONTROLS.md): with W held, moving the
@@ -39,14 +40,22 @@ async function pointAt(page: Page, offset: number) {
   await page.mouse.move(p.x, p.y, { steps: 4 });
 }
 
-/** Stand at the start of the clear line, facing west. */
+/** Yaw still allowed off west before a run (rad), drag-look sensitivity (rad per px), drag corrections tried. */
+const ALIGNED = 0.01;
+const LOOK_RAD_PER_PX = 0.005;
+const ALIGN_TRIES = 4;
+const westOff = (pose: FramePose) => wrap(WEST - pose.yaw);
+
+/** Stand still at the start of the clear line, facing west, read from fresh frames. */
 async function readyOnTheStreet(page: Page) {
   const L = await layout(page);
   await walkRoute(page, START.x, START.z, 0.6, L);
-  const at = (await player(page))!;
-  const diff = wrap(WEST - at.yaw);
-  if (Math.abs(diff) > 0.01) await dragLook(page, -diff / 0.005);
-  await page.waitForTimeout(300);
+  await standStill(page);
+  for (let tries = 0; tries < ALIGN_TRIES && Math.abs(westOff(await freshPose(page))) > ALIGNED; tries++) {
+    await dragLook(page, -westOff(await freshPose(page)) / LOOK_RAD_PER_PX);
+  }
+  expect(Math.abs(westOff(await freshPose(page))), "faces west before the run").toBeLessThan(ALIGNED);
+  await standStill(page);
 }
 
 const yaw = async (page: Page) => (await player(page))!.yaw;
@@ -102,9 +111,9 @@ test("a cursor resting off centre walks straight, and so does a cursor in the de
 
   await readyOnTheStreet(page);
   await pointAt(page, 0);
-  const from = (await player(page))!;
+  const from = await freshPose(page);
   expect(Math.abs(await turnWhileWalking(page, () => pointAt(page, 0.04))), "a small move near the centre").toBeLessThan(STRAIGHT);
-  const to = (await player(page))!;
+  const to = await standStill(page);
   expect(Math.abs(to.z - from.z), "a straight line west").toBeLessThan(0.05);
   expect(from.x - to.x).toBeGreaterThan(4);
 });
@@ -118,7 +127,7 @@ test("letting go of W stops the turn at once", async ({ page }) => {
   await pointAt(page, 0.8);
   await page.waitForTimeout(120);
   await page.keyboard.up("w");
-  await page.waitForTimeout(100);
+  await nextFrame(page);
   const stopped = await yaw(page);
   await page.waitForTimeout(700);
   expect(Math.abs(wrap((await yaw(page)) - stopped)), "standing still: no drift after W is released").toBeLessThan(0.002);

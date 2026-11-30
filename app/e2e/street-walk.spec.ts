@@ -2,6 +2,7 @@ import { test, expect, type CDPSession, type Page } from "@playwright/test";
 import { writeFileSync, mkdirSync } from "node:fs";
 import { PNG } from "pngjs";
 import { dragLook, layout, player, walkRoute } from "./helpers/walk";
+import { standStill, worldReady } from "./helpers/frames";
 import { colourProblems, RED_LIMITS, REGIONS, START_LIMITS, regionStats, type RegionStats } from "./helpers/frameRegions";
 
 const { pool: POOL, sky: SKY, middle: MIDDLE } = REGIONS;
@@ -53,6 +54,7 @@ async function enter(page: Page, backend: (typeof BACKENDS)[number]) {
   test.skip(backend === "webgpu" && drawn !== "webgpu", `no hardware WebGPU adapter in this browser (drew ${drawn})`);
   expect(drawn).toBe(backend);
   await expect.poll(() => page.evaluate(() => (window as unknown as { __nervixArrival?: { loaded: boolean } }).__nervixArrival?.loaded ?? false), { timeout: 60_000 }).toBe(true);
+  await worldReady(page);
   await page.waitForTimeout(2500);
 }
 
@@ -131,6 +133,61 @@ function walkMetrics(rows: readonly Row[], idleDistance: number, widthPx: number
   };
 }
 
+/**
+ * The diagnosis stills were taken after 3 s of W from the spawn (x 19 -> about 6.6). Wall-clock holds
+ * overshoot on a loaded machine (the pose is a frame stale, a frame can walk up to 250 ms, and the
+ * key-up arrives frames later), so the walk is driven in the page: W is let go from a rAF callback
+ * once the walk passes POOL_APPROACH_X, then short pulses whose key edges are stamped exactly
+ * pulse-length apart close in on POOL_TARGET_X. A pulse can only be shortened (catch-up limit),
+ * never lengthened, so it cannot overshoot.
+ */
+const POOL_APPROACH_X = 10.5;
+const POOL_TARGET_X = 6.75;
+/** Close enough to the target: the pool pose is checked against 6 < x < 7.5. */
+const POOL_CLOSE_X = 7.3;
+const PULSE_MAX_S = 0.1;
+const MAX_PULSES = 40;
+/** CT6 easing (PlayerController travelStep): WALK_SPEED m/s, accelerating at 9/s and braking at 18/s. */
+const WALK_SPEED = 4.2, EASE_IN = 9, EASE_OUT = 18;
+/** Metres walked from a standstill by a W pulse of `s` simulated seconds, braking included. */
+const pulseDistance = (s: number) => WALK_SPEED * (s - (1 - Math.exp(-EASE_IN * s)) / EASE_OUT);
+/** The longest pulse (s, at most PULSE_MAX_S) that walks no further than `metres` (bisection). */
+function pulseFor(metres: number) {
+  if (pulseDistance(PULSE_MAX_S) <= metres) return PULSE_MAX_S;
+  const solve = (lo: number, hi: number, n: number): number =>
+    n === 0 ? lo : pulseDistance((lo + hi) / 2) <= metres ? solve((lo + hi) / 2, hi, n - 1) : solve(lo, (lo + hi) / 2, n - 1);
+  return solve(0, PULSE_MAX_S, 20);
+}
+
+async function walkToPool(page: Page) {
+  await page.keyboard.down("w");
+  await page.evaluate((stopX) => new Promise<void>((done) => {
+    const watch = () => {
+      const p = (window as unknown as { __nervixPlayer?: { x: number } }).__nervixPlayer;
+      if (p && p.x <= stopX) {
+        window.dispatchEvent(new KeyboardEvent("keyup", { key: "w" }));
+        done();
+      } else requestAnimationFrame(watch);
+    };
+    requestAnimationFrame(watch);
+  }), POOL_APPROACH_X);
+  await page.keyboard.up("w");
+  for (let pulses = 0, at = await standStill(page); at.x > POOL_CLOSE_X && pulses < MAX_PULSES; pulses++) {
+    await pulseW(page, pulseFor(at.x - POOL_TARGET_X) * 1000);
+    at = await standStill(page);
+  }
+}
+
+/** Hold W for exactly `ms` inside one rAF callback: both edges are stamped `ms` apart. */
+const pulseW = (page: Page, ms: number) =>
+  page.evaluate((hold) => new Promise<void>((done) => requestAnimationFrame(() => {
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "w" }));
+    const until = performance.now() + hold;
+    while (performance.now() < until);
+    window.dispatchEvent(new KeyboardEvent("keyup", { key: "w" }));
+    done();
+  })), ms);
+
 for (const backend of BACKENDS) {
   test(`walking the street on ${backend} is steady and the sky and middle never go dark, red or flicker`, async ({ page }) => {
     test.setTimeout(180_000);
@@ -141,11 +198,8 @@ for (const backend of BACKENDS) {
 
     // 1. The fountain pool, at the diagnosis pose, cursor centred (mouse-steer dead zone).
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-    await page.keyboard.down("w");
-    await page.waitForTimeout(3000);
-    await page.keyboard.up("w");
-    await page.waitForTimeout(1500);
-    const pose = (await player(page))!;
+    await walkToPool(page);
+    const pose = await standStill(page);
     expect(pose.x, "the pool pose matches the diagnosis stills").toBeGreaterThan(6);
     expect(pose.x).toBeLessThan(7.5);
     const style = await hideOverlays(page);

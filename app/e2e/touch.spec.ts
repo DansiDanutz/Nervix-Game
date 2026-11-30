@@ -1,6 +1,7 @@
 import { test, expect, devices, type Page } from "@playwright/test";
 import { layout, placeOf, player, signInAs } from "./helpers/walk";
 import { holdPad, padButton, pressPad, touchIntoOpenPoker, turnTo } from "./helpers/touchWalk";
+import { expectTurnedAtRate, freshPose, TURN_HOLD_S, untilSimulated } from "./helpers/frames";
 
 /**
  * CT4 touch controls on a phone profile (hasTouch, isMobile). Touch only: no
@@ -66,12 +67,15 @@ test("the run toggle covers 1.6-1.8 times the walking distance", async ({ page }
   expect(ratio).toBeLessThanOrEqual(1.8);
 });
 
-test("holding a turn button for 1 s turns about +-1.8 rad", async ({ page }) => {
+test("holding a turn button turns at +-1.8 rad per simulated second", async ({ page }) => {
   await signInAs(page, "sess_fixture_visitor");
   for (const [name, sign] of [["Turn left", 1], ["Turn right", -1]] as const) {
-    const before = (await where(page)).yaw;
-    await holdPad(page, name, 1000);
-    expect(Math.abs((await where(page)).yaw - before - sign * 1.8)).toBeLessThan(0.3);
+    const before = await freshPose(page);
+    const release = await pressPad(padButton(page, name));
+    await untilSimulated(page, "turnS", before.turnS, TURN_HOLD_S);
+    await release();
+    const after = await freshPose(page);
+    expectTurnedAtRate(before, after, sign, name);
   }
 });
 

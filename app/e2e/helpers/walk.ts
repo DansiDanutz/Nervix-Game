@@ -1,10 +1,16 @@
 import { expect, type Page } from "@playwright/test";
+import { worldReady } from "./frames";
+import { expectSpawned } from "./spawn";
 
 /**
  * Keyboard-and-mouse walking for specs other than route.spec.ts (which keeps
  * its own copy; the lead may switch it to these helpers). Fixture sessions only.
  */
-export type Player = { x: number; z: number; yaw: number; cx: number; cy: number; cz: number; lookY: number };
+export type Player = {
+  x: number; z: number; yaw: number; cx: number; cy: number; cz: number; lookY: number;
+  /** Frame time (ms) this pose reflects, whether walking is held, and cumulative simulated seconds of Q/R turning and walking. */
+  t: number; held: boolean; turnS: number; walkS: number;
+};
 export type Box = { minX: number; maxX: number; minZ: number; maxZ: number };
 export type Pt = { x: number; z: number };
 export type Door = Pt & { yaw: number };
@@ -26,7 +32,8 @@ export async function signInAs(page: Page, session: string) {
   await page.context().addCookies([{ name: "nervix_session", value: session, domain: "127.0.0.1", path: "/" }]);
   await page.goto("/");
   await page.locator("canvas").waitFor();
-  await expect.poll(() => player(page), { timeout: 30_000 }).not.toBeNull();
+  await expectSpawned(page);
+  await worldReady(page);
 }
 
 export async function layout(page: Page) {
