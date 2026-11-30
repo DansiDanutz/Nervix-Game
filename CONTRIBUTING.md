@@ -1,4 +1,22 @@
 # Contributing from any harness
-Open this repository in T3, Claude Code, Codex or another Git-capable harness. Read AGENTS.md, game.md, Roadmap.md and ARCHITECTURE.md first. Use your own branch based on the latest main. Do not reset another contributor’s checkout or overwrite their Blender file. Coordinate binary scene ownership before editing.
 
-Use assets/references/README.md as the shared image gallery; every referenced PNG is in Git. Add original images there, use stable names, update the gallery and SHA256SUMS. For visual changes attach the reference, a Blender render and a screenshot from the actual game camera. Record commands, results and gaps in PROGRESS.md. Submit a pull request; never commit credentials or use real payments or wagers in tests.
+Open this repository in T3, Claude Code, Codex or another Git-capable harness. Then follow
+[`docs/operating-model.md`](docs/operating-model.md). It covers:
+
+- lanes and rights;
+- how to start a session in your own checkout, on your own branch from the latest `main`;
+- the definition of done;
+- the pull request and QA steps;
+- the handoff format.
+
+The engineering rules are in [`AGENTS.md`](AGENTS.md).
+
+Do not reset another contributor's checkout or overwrite their Blender file. A `.blend` has one
+holder at a time, claimed with a draft PR.
+
+[`assets/references/README.md`](assets/references/README.md) is the shared image gallery, and every
+referenced PNG is in Git. Add original images there with stable names, then update the gallery and
+`SHA256SUMS`.
+
+For visual changes, attach the reference, a Blender render and the first untouched frame from the
+game. Never commit credentials, and never use real payments or wagers in tests.
