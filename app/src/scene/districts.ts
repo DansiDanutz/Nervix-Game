@@ -1,7 +1,9 @@
 /**
  * Districts the app can load, chosen by `?district=<id>`. Ids are the canonical
  * district spec ids (shared/contracts/districts/<id>.json); districts.test.ts
- * checks the default row against that spec. Adding a district is one row here.
+ * checks every shipped spec has exactly one row here (and the default row against
+ * its spec). Adding a district = its spec file + one row here; the loader, resolver
+ * and server need no change.
  *
  * No runtime imports: tests load this file with Node type stripping.
  */

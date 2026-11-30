@@ -1,7 +1,7 @@
 // Run from app/: node --test src/scene/districts.test.ts (Node type stripping, no deps)
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { DEFAULT_DISTRICT, DEFAULT_DISTRICT_ID, DISTRICTS, isDefaultDistrict, resolveDistrict, type DistrictTable } from "./districts.ts";
 import { STREET_SPAWN } from "./slice.ts";
 
@@ -90,4 +90,19 @@ test("drift: the default district constant is the canonical spec (id, presence a
 
 test("the default district spawn is exactly STREET_SPAWN, so the first frame is unchanged", () => {
   assert.deepEqual(DEFAULT_DISTRICT.spawn, STREET_SPAWN);
+});
+
+// Mirrors NOT_SPECS in shared/contracts/districts/district-registry.mjs (the app does not import shared code).
+const NOT_SPECS = new Set(["district.schema.json", "known-drift.json"]);
+const SPEC_DIR = new URL("../../../shared/contracts/districts/", import.meta.url);
+
+test("every shipped district spec has an app table row with its presence alias, and no extra rows", () => {
+  const specs = readdirSync(SPEC_DIR)
+    .filter((name) => name.endsWith(".json") && !NOT_SPECS.has(name))
+    .map((name) => readSpec(`../../../shared/contracts/districts/${name}`));
+  assert.deepEqual(Object.keys(DISTRICTS).sort(), specs.map((s) => s.id).sort(), "app table ids match the spec dir");
+  for (const spec of specs) {
+    assert.deepEqual([DISTRICTS[spec.id].presence], presenceAlias(spec), `${spec.id} presence alias`);
+    assert.match(DISTRICTS[spec.id].base, /^\/.*\/$/, `${spec.id} base folder`);
+  }
 });

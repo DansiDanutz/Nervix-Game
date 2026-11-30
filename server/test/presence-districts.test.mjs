@@ -141,6 +141,28 @@ test("a place change stays inside the joined district", withPresence({}, async (
   closeAll(centralSalon, annexSalon, mover);
 }));
 
+for (const [how, leave] of [
+  ["place null", (ws) => send(ws, { type: "place", place: null })],
+  ["socket close", (ws) => ws.close()],
+]) {
+  test(`${how} in a non-default district reaches only that district's room`, withPresence({}, async (url) => {
+    const central = await open(url);
+    await join(central, { district: CENTRAL });
+    const watcher = await open(url);
+    await join(watcher, { district: ANNEX });
+    const leaver = await open(url);
+    const wl = await join(leaver, { district: ANNEX });
+    const gone = next(watcher, "delta", (m) => m.left.includes(wl.id));
+    leave(leaver);
+    const frame = await gone;
+    assert.equal(frame.place, "plaza");
+    await settle();
+    await sync(central);
+    assert.equal(mentions(central, wl.id), false, "the central room never hears the annex leave");
+    closeAll(central, watcher, leaver);
+  }));
+}
+
 test("attachPresence fails fast when the registry lacks the default district", () => {
   const empty = createRegistry([]);
   assert.throws(() => attachPresence(http.createServer(), { onError: () => {}, districts: empty }), /default district/);
