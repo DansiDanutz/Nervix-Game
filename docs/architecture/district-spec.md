@@ -170,10 +170,13 @@ spec agree, so no known-drift file exists.
 - Test literals: `plazaWalkers.test.ts:7`, `skyDome.test.ts:8`, `app/e2e/*.spec.ts`, the server
   test and seed fixtures (`seed/fixtures/*.mjs`) using `merchant-quarter` and `central-plaza`.
   These are test data, not producers.
-- Legacy builders that name the `.blend` scene `nervix_city_district_01`: `build_district.py`,
-  `build_m0.py`, `export_glb.py`, `k1_common.py`, `k2_*`, `validate_*.py`, `edit_building.py`.
-  They are file names for the pre-arrival district build, not spec values. H3 (no single build
-  command) is for phase B.
+- Kit pipelines that name the district `.blend`: `k1_common.py` (pins its path and sha256 for the
+  K1 pedestrian kit), `k2_*` and `k3_*` (their own kit `.blend` files) and the hand-run
+  `validate_openpoker_slice.py`. These are file names, not spec values.
+- The pre-arrival builders (`build_district.py`, `build_m0.py`, `export_glb.py`,
+  `edit_building.py`, `validate_scene.py`, `validate_district.py`) were retired in step E. Nothing
+  imported or ran them, and two of them overwrote the district `.blend` outside the build.
+  `blender/tests/test_no_legacy_builders.py` keeps them out.
 - Manifest assets record no sha256 yet. The sha256 check is ready but dormant until phase C,
   when the exporters write it. A stale GLB with the same byte count is caught only by its
   triangle count and its marker nodes until then.

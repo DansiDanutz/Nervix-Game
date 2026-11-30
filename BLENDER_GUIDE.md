@@ -32,17 +32,13 @@ Blender is the source of truth. Everything visual is authored there and exported
 
 ## Validate and export
 
-```sh
-# validate scale, materials, actions, collision markers
-blender --background blender/scenes/nervix_city_district_01.blend \
-        --python blender/scripts/validate_scene.py
+The district is built, baked, exported and validated by the arrival pipeline in one command,
+`node scripts/build-district.mjs <district-id>` (see `docs/architecture/district-spec.md`). It writes
+`app/public/slice/` and stamps the build inputs into its manifest. Then run `pnpm dev`.
 
-# export GLBs + manifest.json
-blender --background blender/scenes/nervix_city_district_01.blend \
-        --python blender/scripts/export_glb.py -- --outdir ../../exports
-```
-
-Then copy `exports/*.glb` and `exports/manifest.json` into `app/public/` and run `pnpm dev`.
+The Milestone 0/1 scripts (`build_m0`, `build_district`, `export_glb`, `validate_scene`,
+`validate_district`, `edit_building`) were retired in Step E. They built or overwrote the district
+`.blend` outside that pipeline. `blender/tests/test_no_legacy_builders.py` keeps them out.
 
 ## Rules
 

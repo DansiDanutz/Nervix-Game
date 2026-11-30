@@ -73,7 +73,7 @@ Milestones 0 and 1 (Blender pipeline and first district) are complete. The histo
 
 - Repo created; AGPL-3.0-only; asset policy in `docs/ASSETS.md`.
 - Master spec captured: `docs/MASTER_PROMPT.md`. Environment: `docs/ENVIRONMENT.md`.
-- `bpy` tooling: `build_m0.py` (scene builder), `validate_scene.py`, `export_glb.py`.
+- `bpy` tooling: `build_m0.py` (scene builder), `validate_scene.py`, `export_glb.py`. (These and the M1 `build_district.py`, `validate_district.py` and `edit_building.py` were retired in Step E; the arrival pipeline replaced them.)
 - **Milestone 1 visual pass (executed):** richer district — 142 meshes, two-storey merchant house with balcony, café with awning + 3 outdoor tables, detailed interior (counter, stools, shelves, jars, rug, pendants), casino with 3 arches/piers/steps, fountain (5 parts), 6 trees, 4 lamps, 3 benches, 3 distinct NPCs with hair; **palette sampled from the four reference images inside Blender** (linear RGBA printed); reference planes in a non-exported collection.
   - `validate_district.py` → **12/12 PASS** (142 meshes, 3 buildings, 3 NPCs, 5 fountain parts, 6 actions).
   - Published 9 chunks; app loads canvas, `demo API connected`, presence live.
