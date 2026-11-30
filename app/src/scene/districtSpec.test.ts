@@ -36,7 +36,9 @@ const close = (got: Vec, want: Vec, what: string) => {
   assert.equal(got.length, want.length, what);
   got.forEach((g, i) => assert.ok(Math.abs(g - want[i]) <= TOL, `${what}: [${got}] != [${want}]`));
 };
-const point = (b: Vec): Vec => [b[0], b[2], -b[1]];
+// Spec runtime points carry 3 decimals (spec.coordinates.precision.point), as the exporter rounds them.
+const r3 = (v: number) => Math.round(v * 1000) / 1000 + 0;
+const point = (b: Vec): Vec => [r3(b[0]), r3(b[2]), r3(-b[1])];
 const dir = (b: Vec): Vec => [b[0], -b[1]];
 const yawOf = (out: Vec) => Math.atan2(out[0], out[1]);
 
