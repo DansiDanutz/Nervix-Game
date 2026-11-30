@@ -1,4 +1,5 @@
-# CI: app typecheck + unit tests, and the server suite against a real Postgres.
+# CI: app typecheck + unit tests, the server suite against a real Postgres, and the world
+# check (district spec, Blender script tests, manifest and GLBs against the spec).
 #
 # The GPU E2E (app/e2e/*.spec.ts, Playwright) is NOT run here: it renders the
 # district with WebGL/WebGPU on a real GPU (PW_GL=metal on the Mac Studio) and
@@ -108,3 +109,29 @@ jobs:
       - name: No test was skipped
         # The integration tests skip silently without Postgres; in CI they must all run.
         run: grep -qx 'ℹ skipped 0' "$RUNNER_TEMP/server-tests.log" || { echo "::error::server tests were skipped"; grep -E '^ℹ ' "$RUNNER_TEMP/server-tests.log"; exit 1; }
+
+  world:
+    name: World (district spec, Blender tests, check-world)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    # No dependencies: the Blender tests are pure Python (bpy modules are read with ast) and
+    # the node scripts use only node: builtins, so there is no install step.
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: pnpm/action-setup@v4
+        with:
+          version: ${{ env.PNPM_VERSION }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - name: Blender script tests (Python)
+        run: python3 -m unittest discover -s blender/tests -v
+      - name: Blender script tests (node)
+        run: node --test blender/tests/*.mjs
+      - name: check-world and validator tests
+        run: node --test scripts/*.test.mjs
+      - name: check-world (manifest and GLBs against the district spec)
+        run: node scripts/check-world.mjs
