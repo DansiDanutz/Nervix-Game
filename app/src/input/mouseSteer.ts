@@ -68,6 +68,20 @@ export function aimSteer(s: SteerState, aim: number | null, rebase: boolean): St
   return { prev: aim, gap: Math.min(MAX_GAP, Math.max(-MAX_GAP, gap)) };
 }
 
+/** The state with no pending turn (same reference when there is none). */
+export function withoutGap(s: SteerState): SteerState {
+  return s.gap === 0 ? s : { prev: s.prev, gap: 0 };
+}
+
+/**
+ * An aim applied at the time it happened: when steering is not allowed then (standing, a panel open),
+ * the move only updates the reference, so walking on later never replays it.
+ */
+export function aimSteerAt(s: SteerState, aim: number | null, rebase: boolean, allowed: (aim: number | null) => boolean): SteerState {
+  const aimed = aimSteer(s, aim, rebase);
+  return allowed(aimed.prev) ? aimed : withoutGap(aimed);
+}
+
 export interface SteerFrame {
   /** steerAllowed for this step. */
   readonly allowed: boolean;
@@ -83,7 +97,7 @@ export interface SteerFrame {
  * once (letting go of W stops turning; walking again never replays an old move).
  */
 export function steerStep(s: SteerState, f: SteerFrame): { readonly state: SteerState; readonly turn: number } {
-  if (!f.allowed) return { state: s.gap === 0 ? s : { prev: s.prev, gap: 0 }, turn: 0 };
+  if (!f.allowed) return { state: withoutGap(s), turn: 0 };
   if (!(f.dt > 0) || s.gap === 0 || !(f.halfFov > 0)) return { state: s, turn: 0 };
   const angle = s.gap * f.halfFov;
   const cap = MAX_STEER_RATE * Math.max(0, f.sensitivity) * f.dt;

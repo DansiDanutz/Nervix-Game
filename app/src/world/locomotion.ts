@@ -61,8 +61,14 @@ export const TURN_SMOOTHING_RATE = 12;
 export const TURN_MAX_RATE = 9;
 /** Smallest step (m) that defines a travel direction; below it the heading holds. */
 export const HEADING_MIN_STEP = 0.002;
-/** Longest step (s) the smoothing integrates; a longer gap between samples re-syncs instead. */
-export const MAX_SMOOTH_STEP_S = 0.25;
+/**
+ * Longest step (s) the smoothing integrates; a longer gap between samples re-syncs instead.
+ * The local player stamps samples in simulated time, at most input/movement.ts MAX_CATCH_UP_MS
+ * (0.25 s) per frame: this leaves one MAX_FRAME_DELTA (0.05 s) of headroom over it, so a full
+ * catch-up frame (whose float sum can exceed 0.25 s) is always integrated, at any frame rate.
+ * locomotion.test.ts asserts the relation.
+ */
+export const MAX_SMOOTH_STEP_S = 0.3;
 
 const MS_PER_S = 1000;
 

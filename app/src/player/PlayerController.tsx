@@ -8,8 +8,9 @@ import { bindHeldKeys, EMPTY_KEYS, isZoomResetKey } from "../input/keys";
 import { bindPinchZoom } from "../input/pinchZoom";
 import { bindPointerLockLook } from "../input/pointerLockLook";
 import { clipVelocity, driveClock, driveFrom, frameDelta, frameTime, STILL, targetSpeed, travelStep, turnYaw, type Velocity } from "../input/movement";
+import { MAX_SMOOTH_STEP_S } from "../world/locomotion";
 import { bindZoom, DEFAULT_ZOOM, lerpZoom } from "../input/zoom";
-import { aimSteer, bindMouseSteer, halfHorizontalFov, NO_STEER, steerAllowed, steerStep, type SteerState } from "../input/mouseSteer";
+import { aimSteerAt, bindMouseSteer, halfHorizontalFov, NO_STEER, steerAllowed, steerStep, type SteerState } from "../input/mouseSteer";
 import { escapeLayers } from "../input/escapeLayers";
 import { scaleLook } from "../ui/controlSettingsModel";
 import { controlSettingsStore, useControlSettings, useReducedMotion } from "../ui/useControlSettings";
@@ -24,6 +25,8 @@ const INTERACT_DISTANCE = 2.6;
 const ZOOM_INPUTS = Object.freeze({ isResetKey: isZoomResetKey, bindPinch: bindPinchZoom });
 const PLAYER_RADIUS = 0.35;
 const LOOK_SENSITIVITY = 0.005;
+/** Simulated time skipped at a teleport: past the locomotion smoothing window, so the avatar re-syncs instead of reading the jump as a walk. */
+const TELEPORT_RESYNC_MS = 2 * MAX_SMOOTH_STEP_S * 1000;
 
 export interface PlayerControllerProps {
   markers: Marker[];
@@ -47,6 +50,14 @@ export interface PlayerControllerProps {
 function settledLook(look: Look, dx: number, dy: number): Look {
   const d = scaleLook(controlSettingsStore.get(), dx, dy);
   return applyLook(look, d.dx, d.dy, LOOK_SENSITIVITY);
+}
+
+/** Whether mouse steering may turn the player now (mouseSteer.ts steerAllowed with the live settings). */
+function steerGate(forward: number, aim: number | null): boolean {
+  return steerAllowed({
+    enabled: controlSettingsStore.get().mouseSteer, forward, aim,
+    pointerLocked: !!document.pointerLockElement, panelsOpen: escapeLayers.hasOpen(),
+  });
 }
 
 /** Third-person player: WASD/arrows move, the mouse steers while walking, drag with the mouse to look, Shift runs, Q/R turn, wheel/pinch zoom (docs/CONTROLS.md). */
@@ -76,6 +87,13 @@ export function PlayerController({
   const requestedZoom = useRef(DEFAULT_ZOOM);
   const shownZoom = useRef(DEFAULT_ZOOM);
   const onNearbyRef = useRef(onNearby);
+  // Simulated time (ms) the walk has been advanced to: locomotion samples are stamped with it, so the
+  // gait reads the speed the player really moved at, whatever the frame rate. Starts at mount, so the
+  // first sample after INITIAL_PLAYER (tMs 0) re-syncs.
+  const simMs = useRef(performance.now());
+  // DEV hook only: simulated seconds of signed Q/R turning and of walking forward or back (not held).
+  const turnS = useRef(0);
+  const walkS = useRef(0);
   onNearbyRef.current = onNearby;
 
   // Exposed for tests: the arrival view must be pedestrian height and level.
@@ -101,11 +119,12 @@ export function PlayerController({
     const unsubscribe = touchPad.subscribe(changed);
     return () => { unbind(); unsubscribe(); clock.current = null; };
   }, []);
-  // Mouse steering while walking (mouseSteer.ts): the pending turn from real cursor movement.
+  // Mouse steering while walking (mouseSteer.ts): the pending turn from real cursor movement. Aims are
+  // stamped and replayed in time order with the key edges (driveClock), like the keys themselves.
   const steer = useRef<SteerState>(NO_STEER);
   const steerRate = useRef(0);
   useEffect(() => bindMouseSteer(gl.domElement, window, document, (a, rebase) => {
-    steer.current = aimSteer(steer.current, a, rebase);
+    clock.current?.aim(performance.now(), a, rebase);
   }), [gl]);
   useDragLook(gl.domElement, (dx, dy) => {
     look.current = settledLook(look.current, dx, dy);
@@ -140,6 +159,7 @@ export function PlayerController({
       boom.current = Number.NaN;
       pivot.current = null;
       snapped.current = false;
+      simMs.current += TELEPORT_RESYNC_MS;
       g.position.set(teleportTo.x, 0, teleportTo.z);
       if (teleportTo.yaw !== undefined) look.current = { ...look.current, yaw: teleportTo.yaw };
     }
@@ -151,21 +171,20 @@ export function PlayerController({
     // Until the world is drawn time passes but nobody walks (no empty-world walk, no banked motion).
     const held = holdsMovement(waitForWorld, arrivalDrawn.get());
     clock.current?.advance(now, (drive, dt) => {
+      simMs.current += dt * 1000;
       if (held) {
         velocity.current = STILL;
         steer.current = steerStep(steer.current, { allowed: false, halfFov: 0, sensitivity: 0, dt }).state;
         steerRate.current = 0;
         return;
       }
+      turnS.current += drive.turn * dt;
+      if (drive.forward !== 0) walkS.current += dt;
       if (drive.turn !== 0) look.current = { ...look.current, yaw: turnYaw(look.current.yaw, drive.turn, dt) };
       // Cursor movement steers while walking forward, adding to Q/R; it stops at once when not allowed.
-      const prefs = controlSettingsStore.get();
-      const allowed = steerAllowed({
-        enabled: prefs.mouseSteer, forward: drive.forward, aim: steer.current.prev,
-        pointerLocked: !!document.pointerLockElement, panelsOpen: escapeLayers.hasOpen(),
-      });
+      const allowed = steerGate(drive.forward, steer.current.prev);
       const halfFov = camera instanceof THREE.PerspectiveCamera ? halfHorizontalFov(camera.fov, camera.aspect) : 0;
-      const stepped = steerStep(steer.current, { allowed, halfFov, sensitivity: prefs.lookSensitivity, dt });
+      const stepped = steerStep(steer.current, { allowed, halfFov, sensitivity: controlSettingsStore.get().lookSensitivity, dt });
       steer.current = stepped.state;
       steerRate.current = dt > 0 ? stepped.turn / dt : 0;
       if (stepped.turn !== 0) look.current = { ...look.current, yaw: look.current.yaw + stepped.turn };
@@ -183,7 +202,10 @@ export function PlayerController({
       // No g.rotation.y here: the skinned avatar turns itself toward travel (LocalAvatar).
       g.position.x = next.x;
       g.position.z = next.z;
-    }, () => { velocity.current = STILL; });
+    }, () => { velocity.current = STILL; }, (edge, drive) => {
+      // A cursor move counts with the drive at its own time: it steers only if made while walking.
+      steer.current = aimSteerAt(steer.current, edge.aim, edge.rebase, (aim) => !held && steerGate(drive.forward, aim));
+    });
 
     const wall = performance.now();
     if (onMove && wall - lastSent.current > 150 && (g.position.x !== startX || g.position.z !== startZ)) {
@@ -191,7 +213,7 @@ export function PlayerController({
       onMove(g.position.x, g.position.z);
     }
     // Read-only player state for presence and the scene: the look yaw (forward = (-sin, -cos)).
-    playerState.publish({ x: g.position.x, z: g.position.z, yaw: look.current.yaw, tMs: performance.now() });
+    playerState.publish({ x: g.position.x, z: g.position.z, yaw: look.current.yaw, tMs: simMs.current });
 
     // CT6 zoom: level 1 is exactly the judged camera; further out the boom lifts and, outdoors, goes aerial.
     const zoomTarget = requestedZoom.current;
@@ -217,6 +239,9 @@ export function PlayerController({
         cx: +camera.position.x.toFixed(2), cy: +camera.position.y.toFixed(2), cz: +camera.position.z.toFixed(2),
         lookY: +camera.getWorldDirection(new THREE.Vector3()).y.toFixed(3),
         zoom: zoomTarget, shownZoom: +shownZoom.current.toFixed(3), steer: +steerRate.current.toFixed(3),
+        // Test-visible simulated state: the frame time this pose reflects, whether walking is held,
+        // and cumulative simulated seconds of signed Q/R turning and of walking (unheld steps only).
+        t: now, held, turnS: turnS.current, walkS: walkS.current,
       };
     }
 
