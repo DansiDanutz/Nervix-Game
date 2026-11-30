@@ -11,7 +11,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
 import { BUILD_STEPS, OUTPUTS, REQUIRED_BLENDER, STAMP_PATH, computeStamp, scriptClosure, stampInputs, verifyStamp } from "./build-stamp.mjs";
-import { compareStamps, parseArgs, plan } from "./build-district.mjs";
+import { EXIT, ToolchainError, assertBlender, check, compareStamps, parseArgs, plan } from "./build-district.mjs";
 
 const DISTRICT = "d_test";
 const tempDirs = [];
@@ -139,6 +139,51 @@ test("--check compares the whole stamp: toolchain, inputs, then outputs", () => 
   assert.ok(inputs.lines.some((l) => l.includes(stamp.inputs[0].path) && l.includes("changed")), inputs.lines.join("\n"));
   const oldOutput = { ...stamp, outputs: stamp.outputs.map((o, n) => (n ? o : { ...o, sha256: "x" })) };
   assert.deepEqual(compareStamps(oldOutput, stamp), { code: 1, lines: [`${OUTPUTS[0]} differs from ${STAMP_PATH}`, "NOT reproducible"] });
+});
+
+test("--check reports an input the build rewrote differently as NOT reproducible, not as drift", () => {
+  const root = fixtureTree();
+  const stamp = stampOf(root);
+  const fresh = { ...stamp, input_sha256: "y", inputs: stamp.inputs.map((i, n) => (n ? i : { ...i, sha256: "y" })) };
+  const res = compareStamps(stamp, fresh, stamp);
+  assert.equal(res.code, EXIT.DIFFERS);
+  assert.ok(res.lines[0].includes(stamp.inputs[0].path) && res.lines[0].includes("rewritten"), res.lines.join("\n"));
+  assert.equal(res.lines.at(-1), "NOT reproducible");
+});
+
+test("the build refuses any Blender but REQUIRED_BLENDER, as a toolchain error", () => {
+  assert.doesNotThrow(() => assertBlender(REQUIRED_BLENDER));
+  assert.throws(() => assertBlender("4.2.0"), (err) => err instanceof ToolchainError && /needs 5\.3\.0/.test(err.message));
+});
+
+const fakeCheck = ({ dirty = "", buildThrows = false } = {}) => {
+  const root = fixtureTree();
+  const stamp = stampOf(root);
+  const calls = [];
+  const deps = {
+    git: (args) => { calls.push(args.join(" ")); return args[0] === "status" ? dirty : ""; },
+    build: () => { calls.push("build"); if (buildThrows) throw new Error("step failed"); return stamp; },
+    readCommitted: () => stamp,
+    hashInputs: () => ({ inputs: stamp.inputs, input_sha256: stamp.input_sha256 }),
+  };
+  return { calls, run: () => check({ district: "nervix_city_district_01" }, deps) };
+};
+const RESTORE = ["checkout -- app/public/slice blender/textures blender/assets", "clean -fdq -- app/public/slice blender/textures blender/assets"];
+
+test("--check refuses a dirty tree before building, and the guard sees untracked files", () => {
+  const { calls, run } = fakeCheck({ dirty: "?? blender/textures/arrival/new.png\n" });
+  assert.throws(run, /clean in git/);
+  assert.equal(calls.length, 1);
+  assert.ok(calls[0].startsWith("status --porcelain --untracked-files=all --"), calls[0]);
+});
+
+test("--check restores the stamped dirs after a build, and after a failed one", () => {
+  const ok = fakeCheck();
+  assert.equal(ok.run(), EXIT.OK);
+  assert.deepEqual(ok.calls.slice(1), ["build", ...RESTORE]);
+  const failed = fakeCheck({ buildThrows: true });
+  assert.throws(failed.run, /step failed/);
+  assert.deepEqual(failed.calls.slice(1), ["build", ...RESTORE]);
 });
 
 test("the build plan reuses the atlas by default and bakes only with --rebake", () => {

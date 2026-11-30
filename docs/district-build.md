@@ -13,10 +13,20 @@ Blender is `$BLENDER` or `blender` on `PATH`. The build refuses any Blender othe
 Every step runs with `--python-exit-code 1`, because Blender otherwise exits 0 when a script raises.
 Blender's temporary files go to `$TMPDIR`, so point it at a disk with room.
 
-`--check` needs `app/public/slice`, `blender/textures` and `blender/assets` clean in git. It rebuilds,
-compares the whole fresh stamp with the committed one, then restores those directories from git. It
-exits 0 when reproducible, 1 when an output differs or an input changed since the stamp, and 2 when
-the stamp came from another Blender. It cannot be combined with `--rebake`.
+`--check` needs `app/public/slice`, `blender/textures` and `blender/assets` clean in git, untracked
+files included. It hashes the inputs, rebuilds, compares the whole fresh stamp with the committed one,
+then restores those directories from git. It cannot be combined with `--rebake`. An input that differs
+before the build means the sources changed since the stamp (rebuild and commit). An input that the
+build itself rewrote differently, such as a procedural texture, counts as not reproducible.
+
+Exit codes, for both modes:
+
+| Code | Meaning |
+|------|---------|
+| 0 | reproducible (`--check`), or built |
+| 1 | not reproducible, or inputs changed since the stamp |
+| 2 | wrong Blender: the local one, or the one the committed stamp was built with |
+| 3 | could not run: usage error, a failed Blender step, a dirty tree, a git error |
 
 ## What it does
 
@@ -27,6 +37,8 @@ the stamp came from another Blender. It cannot be combined with `--rebake`.
    `build_openpoker_slice.py`, `build_arrival_slice.py`, `arrival_bake.py` (`--reuse` by default),
    `export_openpoker_slice.py`, `export_arrival_slice.py`.
 3. Writes `app/public/slice/build-stamp.json`, which records the sha256 of every input and every output.
+   Inputs are hashed after the build, so the stamp matches the tree you commit (the build regenerates
+   the procedural textures in `blender/textures`, which are inputs too).
    It has no timestamps, so two identical builds write byte-identical stamps.
 
 ## Inputs and outputs
@@ -68,8 +80,9 @@ The build is reproducible, and three things make it so:
 - the lightmap step reuses the committed atlas unless `--rebake` is given. The bake records a
   fingerprint of the LightmapUV layout (`uv_sha256` in `ar_lightmap.json`); `--reuse` stops when the
   rebuilt slice's object set or UV layout differs, or when `ar_lightmap.jpg` is not the image the
-  meta's `image_sha256` records. The atlas and its meta are written to a temporary file and renamed
-  into place, so an interrupted bake leaves the old pair intact. It stops on a layout change because the old atlas would land on new UVs
+  meta's `image_sha256` records. The atlas and the meta are each written to a temporary file and
+  renamed into place, so neither is ever half-written. An interruption between the two renames can
+  leave a new atlas next to the old meta; `image_sha256` catches that pair on the next `--reuse`. It stops on a layout change because the old atlas would land on new UVs
   (the first frame went about 7 luma points darker when it did).
 
 `blender/tests/test_build_determinism.py` and `test_arrival_bake_reuse.py` cover these. The end-to-end

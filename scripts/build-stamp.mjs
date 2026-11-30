@@ -84,10 +84,20 @@ export function stampInputs(root, district) {
 
 const hashPath = (root, path) => sha256(readFileSync(join(root, path)));
 
-/** The stamp for the current tree. Pure apart from reading files. */
+/** The inputs of `district` as they are on disk now, and their combined input_sha256. */
+export function hashInputs(root, district) {
+  const inputs = stampInputs(root, district).map((path) => ({ path, sha256: hashPath(root, path) }));
+  return { inputs, input_sha256: sha256(inputs.map((i) => `${i.sha256}  ${i.path}\n`).join("")) };
+}
+
+/**
+ * The stamp for the current tree. Pure apart from reading files. Inputs are hashed as they are
+ * after the build, so the stamp matches the tree that gets committed (the build regenerates the
+ * procedural textures in blender/textures, which are also inputs of later steps).
+ */
 export function computeStamp(root, { district, blenderVersion }) {
   if (!district || !blenderVersion) throw new Error("computeStamp needs district and blenderVersion");
-  const inputs = stampInputs(root, district).map((path) => ({ path, sha256: hashPath(root, path) }));
+  const { inputs, input_sha256 } = hashInputs(root, district);
   const outputs = OUTPUTS.map((path) => {
     if (!existsSync(join(root, path))) throw new Error(`build output missing: ${path}`);
     const buf = readFileSync(join(root, path));
@@ -98,7 +108,7 @@ export function computeStamp(root, { district, blenderVersion }) {
     version: STAMP_VERSION,
     district,
     blender_version: blenderVersion,
-    input_sha256: sha256(inputs.map((i) => `${i.sha256}  ${i.path}\n`).join("")),
+    input_sha256,
     inputs,
     outputs,
   };

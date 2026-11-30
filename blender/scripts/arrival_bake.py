@@ -15,7 +15,8 @@ Dynamic surfaces (water, lamp glow, people, far skyline, clouds) are never baked
 --reuse (what scripts/build-district.mjs runs): keep the committed atlas and its metadata, and give
 the freshly built objects the same LightmapUV layer and "_lm" materials a bake would, without
 rendering. It fails when the bake set or the LightmapUV layout (uv_sha256 in ar_lightmap.json, see
-lightmap_fingerprint.py) differs from the one the atlas was baked for: rebake then.
+lightmap_fingerprint.py) differs from the one the atlas was baked for, or when ar_lightmap.jpg is
+not the image the meta's image_sha256 records: rebake then.
 The district .blend is never opened; its sha256 is checked before and after.
 """
 

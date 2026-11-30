@@ -75,6 +75,15 @@ class ReuseModeTest(unittest.TestCase):
         self.assertNotIn("lightmap_scale", ast.unparse(_function("main")))
 
 
+class IntermediateFilesTest(unittest.TestCase):
+    def test_raw_float_atlas_lives_in_the_ignored_export_dir(self) -> None:
+        # LM_RAW is rewritten by every bake part; inside blender/textures it would be stamped as an input
+        assign = next(n for n in TREE.body if isinstance(n, ast.Assign)
+                      and any(isinstance(t, ast.Name) and t.id == "LM_RAW" for t in n.targets))
+        self.assertIn("EXPORT_DIR", ast.unparse(assign.value))
+        self.assertNotIn("TEX_DIR", ast.unparse(assign.value))
+
+
 class CommittedMetaTest(unittest.TestCase):
     def test_meta_lists_the_bake_set_sorted(self) -> None:
         with open(META) as fh:
