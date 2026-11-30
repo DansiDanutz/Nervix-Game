@@ -11,6 +11,7 @@ import {
   DEFAULT_HEARTBEAT_MS, DEFAULT_MAX_BUFFERED_BYTES, DEFAULT_TICK_MS, presenceSettingsFromEnv,
 } from "./presence-transport.mjs";
 import { DEFAULT_SAY_ADDRESS_LIMIT, DEFAULT_SAY_LIMIT, DEFAULT_SAY_USER_LIMIT } from "./presence-chat-limits.mjs";
+import { loadDistricts } from "./presence-districts.mjs";
 
 const MAX_PLAYERS = 200;
 const MS_PER_SECOND = 1000;
@@ -74,5 +75,7 @@ export function presenceOptions(options = {}, env = process.env) {
     trustedHosts: pick("trustedHosts", null),
     maxPerAddress: pick("maxPerAddress", Infinity),
     joinDeadlineMs: pick("joinDeadlineMs", 0),
+    // The district registry (presence-districts.mjs); the live specs unless injected.
+    districts: options.districts ?? loadDistricts(),
   });
 }

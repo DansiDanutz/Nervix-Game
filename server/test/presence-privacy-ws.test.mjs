@@ -94,7 +94,7 @@ test("welcome, players and delta frames carry exactly the public field set", wit
   const watcher = await open(url, { cookie: "shown" });
   const mover = await open(url, { cookie: "hidden" });
   await join(watcher, { district: "central-plaza" });
-  const wm = await join(mover, { district: "merchant-quarter" });
+  const wm = await join(mover, { district: "central-plaza" });
   send(mover, { type: "move", x: 3, z: 4, yaw: 0.5, seq: 1, district: "merchant-quarter" });
   await nextRoom(watcher, (v) => selfIn(v, wm.id)?.x === 3);
   send(mover, { type: "place", place: "openpoker" });

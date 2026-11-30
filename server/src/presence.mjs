@@ -15,6 +15,8 @@
  * ids (`usr_*`, `demo_*`) never reach another player. A signed-in socket is
  * re-checked periodically and closed once its session ends.
  *
+ * Districts: a room is one place in one district (presence-districts.mjs); the
+ * `join` district (default when absent, unknown refused) is fixed per socket.
  * Places (C3): `join` and `place` frames carry a place id, validated against
  * shared/contracts/place-ids.json and the known properties
  * (`isKnownProperty`, prop_* from the store). An unknown place is rejected.
@@ -62,6 +64,7 @@ import { createSayLimits } from "./presence-chat-limits.mjs";
 import { every, presenceOptions } from "./presence-config.mjs";
 import { createRooms } from "./presence-rooms.mjs";
 import { createAddressCounter, createJoinDeadline } from "./presence-admission.mjs";
+import { createDistrictResolver, requireDefaultDistrict, roomKey } from "./presence-districts.mjs";
 
 const HANDLE_BYTES = 6;
 const DEFAULT_EMOTE = "wave";
@@ -95,8 +98,9 @@ export function attachPresence(server, options = {}) {
   const {
     path, resolveSession, resolvePreset, resolvePrivacy, resolveBody, isKnownProperty, onError, maxPayload, maxConnections, roomCapacity,
     tickMs, heartbeatMs, maxBufferedBytes, clock, placeBounds, moveLimit, emoteLimit, placeLimit, maxQueue,
-    sayLimit, sayUserLimit, sayAddressLimit, sessionRecheckMs, allowedOrigins, maxPerAddress, joinDeadlineMs, trustedHosts,
+    sayLimit, sayUserLimit, sayAddressLimit, sessionRecheckMs, allowedOrigins, maxPerAddress, joinDeadlineMs, trustedHosts, districts,
   } = presenceOptions(options);
+  const resolveDistrict = createDistrictResolver(requireDefaultDistrict(districts));
 
   // The same Host guard as the HTTP API (L3): a DNS-rebinding page is same-origin with itself.
   const verifyClient = ({ req }, done) => {
@@ -153,7 +157,7 @@ export function attachPresence(server, options = {}) {
     liveness.forget(ws);
     refreshers.delete(ws);
     const record = players.get(ws);
-    if (players.delete(ws) && record.place) batch.leave(record.place, record.handle);
+    if (players.delete(ws) && record.room) batch.leave(record.room, record.handle);
   };
 
   /**
@@ -174,7 +178,7 @@ export function attachPresence(server, options = {}) {
     const self = players.get(ws);
     if (!self || (self.name === shown.name && self.preset === shown.preset && self.body === shown.body)) return;
     players.set(ws, Object.freeze({ ...self, name: shown.name, preset: shown.preset, body: shown.body }));
-    if (self.place) batch.touch(self.place, self.handle);
+    if (self.room) batch.touch(self.room, self.handle);
   };
 
   /** Closes a signed-in socket once its session no longer resolves to the same user; otherwise re-applies its identity. */
@@ -216,6 +220,7 @@ export function attachPresence(server, options = {}) {
     const placeChanges = createTokenBucket(placeLimit, clock.now);
     const joins = createTokenBucket(placeLimit, clock.now);
     let identity = null; // resolved once, on the first join
+    let district = null; // fixed at join; place changes stay inside it
     let stopWatch = () => {};
 
     const fail = (error) => {
@@ -235,31 +240,35 @@ export function attachPresence(server, options = {}) {
 
     const join = async (message) => {
       if (players.has(ws)) return;
+      const joined = resolveDistrict(message.district);
+      if (!joined) return send(ws, "error", { message: "unknown district" });
       const place = await requestedPlace(message);
       if (!place) return send(ws, "error", refusal("unknown place", message.place));
+      const room = roomKey(joined.id, place);
       identity ??= connectionIdentity(req, resolveSession, onError);
       const { userId, name } = await identity;
       if (ws.readyState !== OPEN || players.has(ws)) return;
-      if (roomSize(place) >= roomCapacity) return send(ws, "error", { message: "room full" });
+      if (roomSize(room) >= roomCapacity) return send(ws, "error", { message: "room full" });
       const handle = newHandle();
       const shown = await publicIdentity({ userId, name }, handle, { resolvePreset, resolvePrivacy, resolveBody, onError });
       if (ws.readyState !== OPEN) return;
       // Re-checked after the last await: concurrent joins may have filled the room.
-      if (roomSize(place) >= roomCapacity) return send(ws, "error", { message: "room full" });
+      if (roomSize(room) >= roomCapacity) return send(ws, "error", { message: "room full" });
       // `name` is the shown name (C9); seq stays server-side for stale-move checks.
-      const record = Object.freeze({ handle, userId, name: shown.name, preset: shown.preset, body: shown.body, place, x: 0, z: 0, yaw: 0, seq: 0 });
+      const record = Object.freeze({ handle, userId, name: shown.name, preset: shown.preset, body: shown.body, place, room, x: 0, z: 0, yaw: 0, seq: 0 });
       players.set(ws, record);
-      batch.touch(place, handle);
+      district = joined.id;
+      batch.touch(room, handle);
       stopWatch = watchSession(ws, req, userId);
-      return send(ws, "welcome", { id: handle, place, players: roomOf(place) });
+      return send(ws, "welcome", { id: handle, place, district: districts.presenceNameOf(district), players: roomOf(room) });
     };
 
     /** Takes the player out of every room (place null) until a valid place frame. Others see them leave. */
     const park = () => {
       const self = players.get(ws);
       if (!self?.place) return;
-      players.set(ws, Object.freeze({ ...self, place: null }));
-      batch.leave(self.place, self.handle);
+      players.set(ws, Object.freeze({ ...self, place: null, room: null }));
+      batch.leave(self.room, self.handle);
     };
 
     /** A refused place change fails closed: the client has already left the old room, so the server does too. */
@@ -276,13 +285,13 @@ export function attachPresence(server, options = {}) {
       if (!self) return;
       if (!place) return refuse("unknown place", message.place);
       if (place === self.place) return;
-      if (roomSize(place) >= roomCapacity) return refuse("room full", place);
-      const from = self.place;
+      const room = roomKey(district, place);
+      if (roomSize(room) >= roomCapacity) return refuse("room full", place);
       const at = clampTo(boundsFor(place, placeBounds), finiteOr(message.x, 0), finiteOr(message.z, 0));
-      players.set(ws, Object.freeze({ ...self, place, ...at }));
-      if (from) batch.leave(from, self.handle);
-      batch.touch(place, self.handle);
-      send(ws, "players", { place, players: roomOf(place) });
+      players.set(ws, Object.freeze({ ...self, place, room, ...at }));
+      if (self.room) batch.leave(self.room, self.handle);
+      batch.touch(room, self.handle);
+      send(ws, "players", { place, players: roomOf(room) });
     };
 
     const move = (self, message) => {
@@ -298,12 +307,12 @@ export function attachPresence(server, options = {}) {
         yaw: normalizeYaw(message.yaw, self.yaw),
         seq: message.seq ?? self.seq,
       }));
-      batch.touch(self.place, self.handle);
+      batch.touch(self.room, self.handle);
     };
 
     const emote = (self, message) => {
       if (!emotes.take()) return;
-      broadcastRoom(self.place, "emote", { id: self.handle, emote: slugOr(message.emote, EMOTE_SLUG, DEFAULT_EMOTE) });
+      broadcastRoom(self.room, "emote", { id: self.handle, emote: slugOr(message.emote, EMOTE_SLUG, DEFAULT_EMOTE) });
     };
 
     /**
@@ -321,7 +330,7 @@ export function attachPresence(server, options = {}) {
       if (message.place !== undefined && message.place !== self.place) return send(ws, "say-rejected", { reason: "wrong place" });
       const verdict = moderateSay(message.text);
       if (!verdict.ok) return send(ws, "say-rejected", { reason: verdict.reason });
-      broadcastRoom(self.place, "say", sayFrame(self, verdict.text));
+      broadcastRoom(self.room, "say", sayFrame(self, verdict.text));
     };
 
     /** Spends the socket token now, so at most a burst of lines ever waits in the queue. */
