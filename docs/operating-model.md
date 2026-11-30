@@ -106,11 +106,13 @@ A change is done when every item applies and holds:
    change touches money, auth, contracts or the build pipeline. Record it:
 
    ```sh
-   danslab-workflow qa-record --pr <n> --evidence "<what was checked, commands and results>"
-   danslab-workflow qa-check --pr <n>   # must pass before merging
+   danslab-workflow qa-record --pr <n> --evidence <file>   # <file>: what was checked, commands and results
+   danslab-workflow qa-check --pr <n>                      # must pass before merging
    ```
 
-   The record is bound to the head commit. A new push needs a new record.
+   The record is bound to the head commit, and a new push needs a new record. It can only be made
+   while the PR is open. Run each command on its own, or with `set -o pipefail`, so that a failure
+   cannot pass silently through a pipe. A failed `qa-check` blocks the merge.
 5. Merge with a merge commit once CI is green and `qa-check` passes. The author may merge their own
    PR. `main` is merge-only: no direct pushes, force-pushes or amended published commits.
 6. After merging, update `STATUS.md` (and `PROGRESS.md` for milestones), delete the branch and remove
