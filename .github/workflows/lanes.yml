@@ -1,0 +1,37 @@
+# Lane check: the pull request body declares its lanes (`Lane: client, docs`) and every changed
+# file must belong to one of them. Rules: .github/lanes.json. Process: docs/operating-model.md.
+# Separate from ci.yml so that editing the description reruns only this check.
+name: Lanes
+
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lanes-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  lanes:
+    name: Lane check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # The PR merge commit and its first parent (the base), to list the changed files.
+          fetch-depth: 2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "26.13.0"
+      - name: Lane check
+        env:
+          # Passed through the environment, never interpolated into the script.
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: |
+          printf '%s' "$PR_BODY" > "$RUNNER_TEMP/body.md"
+          git diff --name-only HEAD^1 HEAD > "$RUNNER_TEMP/files.txt"
+          node scripts/lane-check.mjs --body-file "$RUNNER_TEMP/body.md" --files-file "$RUNNER_TEMP/files.txt"
