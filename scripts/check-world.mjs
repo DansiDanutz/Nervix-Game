@@ -2,32 +2,51 @@
 /**
  * A2 world check: the committed slice manifest and its GLBs against the district spec.
  *
- *   node scripts/check-world.mjs [--spec <path>] [--manifest <path>] [--known-drift <path>] [--schema <path>]
+ *   node scripts/check-world.mjs [--spec <path>] [--spec-dir <dir>] [--manifest <path>]
+ *     [--known-drift <path>] [--known-drift-base <path>] [--schema <path>]
  *
- * Checks, in order: the spec passes its schema and consistency rules; the manifest district is
- * the canonical id or an alias; the runtime layout (plaza spawn, bounds, test builder door,
- * GLB, chunks, OpenPoker door, plots) is the spec within 1e-6; every asset file exists and
- * matches its recorded bytes, sha256 and triangles; the district GLB is under every budget.
+ * Checks, in order: every district spec in the spec dir (and --spec) passes its schema and
+ * consistency rules, and district, alias and plot ids are unique across them; the manifest
+ * district is the canonical id of --spec (an alias is a scoped name, never a manifest
+ * district); the runtime layout (plaza spawn, bounds, test builder door, GLB, chunks,
+ * OpenPoker door, plots) is the spec within 1e-6; every asset file is a plain file next to the
+ * manifest, under MAX_ASSET_BYTES, and matches its recorded bytes, sha256 and triangles; marker
+ * nodes in a district-frame GLB sit at their spec runtime point; the district GLB is under
+ * every budget.
  *
- * known-drift.json lists mismatches accepted for now (a ratchet): a listed mismatch that still
- * reproduces is a warning; a listed one that no longer reproduces is an error, so the list
- * can only shrink. Exits 1 on any error.
+ * known-drift.json lists mismatches accepted for now (a ratchet). An entry matches a mismatch
+ * on check, subject (the asset file, or null), observed and expected. A listed mismatch that
+ * still reproduces is a warning; a listed one that no longer reproduces is an error. With
+ * --known-drift-base (CI passes the merge base's list), an entry the base does not hold is an
+ * error, so the list cannot grow. Exits 1 on any error.
  */
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
+import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { loadSpec } from "../shared/contracts/districts/district-spec.mjs";
+import { canonical, crossSpecConsistency, loadSpec, toRuntimePoint } from "../shared/contracts/districts/district-spec.mjs";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
+const DISTRICTS = join(ROOT, "shared/contracts/districts");
 const DEFAULTS = {
-  specPath: join(ROOT, "shared/contracts/districts/nervix_city_district_01.json"),
+  specPath: join(DISTRICTS, "nervix_city_district_01.json"),
+  specDir: DISTRICTS,
   schemaPath: join(ROOT, "shared/contracts/districts/district.schema.json"),
   manifestPath: join(ROOT, "app/public/slice/manifest.json"),
   knownDriftPath: join(ROOT, "shared/contracts/districts/known-drift.json"),
 };
 const TOL = 1e-6;
+/** Files in the spec dir that are not district specs. */
+const NOT_SPECS = new Set(["district.schema.json", "known-drift.json"]);
+/** An asset file is a plain name next to the manifest: no separators, no leading dot. */
+const SAFE_FILE = /^[A-Za-z0-9_][A-Za-z0-9_.-]*$/;
+/** Largest asset file check-world reads (the district GLB budget is 20 MiB). */
+export const MAX_ASSET_BYTES = 64 * 1024 * 1024;
+/** GLB marker tolerance: half a unit of the 3-decimal spec point plus float32 storage. */
+const MARKER_TOL = 1e-3;
+const IDENTITY_ROTATION = [0, 0, 0, 1];
+const IDENTITY_SCALE = [1, 1, 1];
 const GLB_MAGIC = 0x46546c67;
 const CHUNK_JSON = 0x4e4f534a;
 const MODE_TRIANGLES = 4;
@@ -77,18 +96,20 @@ const nearAll = (got, want) => Array.isArray(got) && got.length === want.length 
 const pick = (obj, keys) => keys.map((k) => obj?.[k]);
 const sorted = (list) => [...(list ?? [])].sort();
 
-function issue(check, observed, expected, message) {
-  return { check, observed, expected, message: message ?? `${show(observed)} != spec ${show(expected)}` };
+/** subject names the file an issue is about (an asset file), or null for manifest-wide checks. */
+function issue(check, observed, expected, message, subject = null) {
+  return { check, subject, observed, expected, message: message ?? `${show(observed)} != spec ${show(expected)}` };
 }
 
 // ---- checks ---------------------------------------------------------------------------
 
 function checkDistrict(spec, manifest) {
-  const known = [spec.id, ...spec.aliases.map((a) => a.id)];
   const out = [];
   if (manifest.schema_version !== 1) out.push(issue("manifest.schema_version", manifest.schema_version, 1));
-  if (!known.includes(manifest.district)) {
-    out.push(issue("manifest.district", manifest.district, spec.id, `${show(manifest.district)} is not ${spec.id} or an alias (${known.slice(1).join(", ")})`));
+  if (manifest.district !== spec.id) {
+    const alias = spec.aliases.find((a) => a.id === manifest.district);
+    const why = alias ? `the ${alias.scope} alias of ${spec.id}, not the canonical id` : `not ${spec.id}`;
+    out.push(issue("manifest.district", manifest.district, spec.id, `${show(manifest.district)} is ${why}`));
   }
   return out;
 }
@@ -96,8 +117,9 @@ function checkDistrict(spec, manifest) {
 function checkPlaza(spec, layout) {
   const plaza = layout?.plaza;
   if (!plaza) return [issue("manifest.plaza", null, "runtime_layout.plaza", "runtime_layout.plaza is missing")];
-  const out = [];
   const door = spec.doors.find((d) => d.id === "test_builder_door");
+  if (!door) return [issue("spec.doors", null, "test_builder_door", "the spec has no test_builder_door door to check runtime_layout.plaza against")];
+  const out = [];
   const xzYaw = ["x", "z", "yaw"];
   const r = spec.bounds.runtime;
   const want = {
@@ -118,6 +140,7 @@ function checkPlaza(spec, layout) {
 
 function checkFacadeDoor(spec, layout) {
   const op = spec.venues.find((v) => v.id === "openpoker");
+  if (!op) return [issue("spec.venues", null, "openpoker", "the spec has no openpoker venue to check runtime_layout.facade_door against")];
   const want = [op.threshold_runtime[0], op.threshold_runtime[2], op.yaw];
   const got = pick(layout?.facade_door, ["x", "z", "yaw"]);
   return nearAll(got, want) ? [] : [issue("manifest.facade_door", got, want, `facade_door [x, z, yaw] ${show(got)} != spec openpoker ${show(want)}`)];
@@ -140,27 +163,81 @@ function checkPlots(spec, layout) {
   return out;
 }
 
+/** Reads an asset file only when it is a plain file of a bounded size next to the manifest. */
+function readAsset(asset, dir) {
+  const file = asset.file;
+  if (typeof file !== "string" || !SAFE_FILE.test(file)) {
+    return { error: issue("asset.path", file ?? null, "a plain file name", `${asset.id}: ${show(file ?? null)} is not a plain file name next to the manifest`, file ?? null) };
+  }
+  const st = statSync(join(dir, file), { throwIfNoEntry: false });
+  if (!st) return { error: issue("asset.exists", file, "a file", `${asset.id}: ${file} does not exist next to the manifest`, file) };
+  if (!st.isFile()) return { error: issue("asset.file", file, "a regular file", `${asset.id}: ${file} is not a regular file`, file) };
+  if (st.size > MAX_ASSET_BYTES) return { error: issue("asset.size", st.size, MAX_ASSET_BYTES, `${file}: ${st.size} bytes is over the ${MAX_ASSET_BYTES}-byte read cap`, file) };
+  return { buf: readFileSync(join(dir, file)) };
+}
+
+/** Spec marker names and the runtime point each must sit at in a district-frame GLB. */
+function specMarkers(spec) {
+  return new Map([
+    [spec.spawn.marker, spec.spawn.runtime],
+    ...spec.doors.map((d) => [d.marker, toRuntimePoint(d.position_blender)]),
+    ...spec.venues.map((v) => [v.marker, v.threshold_runtime]),
+    ...spec.plots.map((p) => [p.marker, p.door_runtime]),
+  ]);
+}
+
+const isIdentity = (node) => !node.matrix && same(node.rotation ?? IDENTITY_ROTATION, IDENTITY_ROTATION) && same(node.scale ?? IDENTITY_SCALE, IDENTITY_SCALE);
+const same = (a, b) => canonical(a) === canonical(b);
+
+/** World translation of a node through its ancestors, or null when an ancestor rotates or scales. */
+function worldTranslation(nodes, parents, index) {
+  const own = nodes[index].matrix ? null : (nodes[index].translation ?? [0, 0, 0]);
+  if (!own) return null;
+  const parent = parents.get(index);
+  if (parent === undefined) return own;
+  if (!isIdentity(nodes[parent])) return null;
+  const base = worldTranslation(nodes, parents, parent);
+  return base && own.map((v, i) => v + base[i]);
+}
+
+function checkMarkers(spec, asset, json) {
+  const placement = asset.placement_runtime ?? [0, 0, 0];
+  if (asset.frame !== "district" || placement.some((v) => v !== 0)) return [];
+  const want = specMarkers(spec);
+  const nodes = json.nodes ?? [];
+  const parents = new Map(nodes.flatMap((n, i) => (n.children ?? []).map((c) => [c, i])));
+  return nodes.flatMap((node, i) => {
+    if (!want.has(node.name)) return [];
+    const expected = want.get(node.name);
+    const got = worldTranslation(nodes, parents, i);
+    if (!got) return [issue("glb.marker", node.name, expected, `${asset.file}: marker ${node.name} has a matrix, rotated or scaled parent; its position cannot be checked`, asset.file)];
+    const ok = got.every((v, k) => Math.abs(v - expected[k]) <= MARKER_TOL);
+    return ok ? [] : [issue("glb.marker", got, expected, `${asset.file}: marker ${node.name} at ${show(got)} != spec runtime ${show(expected)}`, asset.file)];
+  });
+}
+
 function checkAsset(spec, asset, dir) {
-  const path = join(dir, asset.file ?? "");
-  if (!asset.file || !existsSync(path)) return { errors: [issue("asset.exists", asset.file ?? null, "a file", `${asset.id}: ${asset.file} does not exist next to the manifest`)] };
-  const buf = readFileSync(path);
+  const { buf, error } = readAsset(asset, dir);
+  if (error) return { errors: [error] };
+  const file = asset.file;
   const out = [];
-  if (asset.bytes !== buf.length) out.push(issue("asset.bytes", buf.length, asset.bytes, `${asset.file}: ${buf.length} bytes on disk, manifest records ${asset.bytes}`));
+  if (asset.bytes !== buf.length) out.push(issue("asset.bytes", buf.length, asset.bytes, `${file}: ${buf.length} bytes on disk, manifest records ${asset.bytes}`, file));
   if (asset.sha256 !== undefined) {
     const sha = createHash("sha256").update(buf).digest("hex");
-    if (sha !== asset.sha256) out.push(issue("asset.sha256", sha, asset.sha256, `${asset.file}: sha256 ${sha} != manifest ${asset.sha256}`));
+    if (sha !== asset.sha256) out.push(issue("asset.sha256", sha, asset.sha256, `${file}: sha256 ${sha} != manifest ${asset.sha256}`, file));
   }
-  if (!asset.file.endsWith(".glb")) return { errors: out };
-  let stats;
+  if (!file.endsWith(".glb")) return { errors: out };
+  let json;
   try {
-    stats = glbStats(parseGlb(buf), buf.length);
+    json = parseGlb(buf);
   } catch (err) {
-    return { errors: [...out, issue("glb.parse", asset.file, "a glTF 2 binary", `${asset.file}: ${err.message}`)] };
+    return { errors: [...out, issue("glb.parse", file, "a glTF 2 binary", `${file}: ${err.message}`, file)] };
   }
+  const stats = glbStats(json, buf.length);
   if (asset.triangles !== undefined && asset.triangles !== stats.triangles) {
-    out.push(issue("asset.triangles", stats.triangles, asset.triangles, `${asset.file}: ${stats.triangles} triangles in the GLB, manifest records ${asset.triangles}`));
+    out.push(issue("asset.triangles", stats.triangles, asset.triangles, `${file}: ${stats.triangles} triangles in the GLB, manifest records ${asset.triangles}`, file));
   }
-  return { errors: out, stats };
+  return { errors: [...out, ...checkMarkers(spec, asset, json)], stats };
 }
 
 function checkBudgets(spec, stats) {
@@ -168,7 +245,7 @@ function checkBudgets(spec, stats) {
   const limits = { bytes: g.bytes_below, triangles: g.triangles_below, meshes: g.meshes_below, materials: g.materials_below, primitives: g.primitives_below };
   return Object.entries(limits)
     .filter(([key, limit]) => !(stats[key] < limit))
-    .map(([key, limit]) => issue(`glb.${key}`, stats[key], limit, `${g.file}: ${key} ${stats[key]} is not below the budget ${limit}`));
+    .map(([key, limit]) => issue(`glb.${key}`, stats[key], limit, `${g.file}: ${key} ${stats[key]} is not below the budget ${limit}`, g.file));
 }
 
 function checkAssets(spec, manifest, dir) {
@@ -187,23 +264,56 @@ function checkAssets(spec, manifest, dir) {
 
 // ---- known drift ----------------------------------------------------------------------
 
+const validEntry = (e) => typeof e?.check === "string" && "observed" in e && "expected" in e && typeof e.finding === "string"
+  && (e.subject === undefined || e.subject === null || typeof e.subject === "string");
+
+/** A missing file is an empty list (a merge base without the file has no accepted drift). */
 function loadKnownDrift(path) {
   if (!path || !existsSync(path)) return { entries: [], errors: [] };
   const doc = JSON.parse(readFileSync(path, "utf8"));
-  const valid = doc?.contract === "known-drift" && doc.version === 1 && Array.isArray(doc.entries)
-    && doc.entries.every((e) => typeof e.check === "string" && "observed" in e && typeof e.finding === "string");
-  if (!valid) return { entries: [], errors: [issue("known-drift.schema", path, "known-drift v1", `${path}: not a known-drift v1 file`)] };
+  const valid = doc?.contract === "known-drift" && doc.version === 1 && Array.isArray(doc.entries) && doc.entries.every(validEntry);
+  if (!valid) return { entries: [], errors: [issue("known-drift.schema", path, "known-drift v1", `${path}: not a known-drift v1 file (each entry needs check, observed, expected, finding; subject is optional)`)] };
   return { entries: doc.entries, errors: [] };
 }
 
+/** The identity of a drift: check, subject, observed and expected, independent of key order. */
+const driftKey = (d) => canonical([d.check, d.subject ?? null, d.observed, d.expected]);
+const describe = (e) => `${e.check}${e.subject ? ` (${e.subject})` : ""} = ${show(e.observed)}, expected ${show(e.expected)}`;
+
 function applyKnownDrift(found, entries) {
-  const matches = (e, f) => e.check === f.check && show(e.observed) === show(f.observed);
-  const errors = found.filter((f) => !entries.some((e) => matches(e, f)));
-  const warnings = found.flatMap((f) => entries.filter((e) => matches(e, f)).map((e) => ({ check: f.check, finding: e.finding, message: f.message })));
+  const keys = new Set(entries.map(driftKey));
+  const errors = found.filter((f) => !keys.has(driftKey(f)));
+  const warnings = found.flatMap((f) => entries.filter((e) => driftKey(e) === driftKey(f)).map((e) => ({ check: f.check, finding: e.finding, message: f.message })));
+  const foundKeys = new Set(found.map(driftKey));
   const fixed = entries
-    .filter((e) => !found.some((f) => matches(e, f)))
-    .map((e) => issue("known-drift.fixed", null, e.observed, `${e.finding}: known drift ${e.check} = ${show(e.observed)} no longer reproduces; remove it from known-drift.json`));
+    .filter((e) => !foundKeys.has(driftKey(e)))
+    .map((e) => issue("known-drift.fixed", null, e.observed, `${e.finding}: known drift ${describe(e)} no longer reproduces; remove it from known-drift.json`, e.subject ?? null));
   return { errors: [...errors, ...fixed], warnings };
+}
+
+/** Entries the merge base does not hold: the list may only shrink. */
+function knownDriftGrowth(entries, baseEntries) {
+  const base = new Set(baseEntries.map(driftKey));
+  return entries
+    .filter((e) => !base.has(driftKey(e)))
+    .map((e) => issue("known-drift.added", e.observed, null, `${e.finding}: known drift ${describe(e)} is not in the base known-drift list; fix the mismatch instead of listing it`, e.subject ?? null));
+}
+
+// ---- specs ----------------------------------------------------------------------------
+
+/** Every district spec: --spec plus each *.json in the spec dir, once per resolved path. */
+function specPaths(specPath, specDir) {
+  const inDir = existsSync(specDir)
+    ? readdirSync(specDir).filter((f) => f.endsWith(".json") && !NOT_SPECS.has(f)).sort().map((f) => join(specDir, f))
+    : [];
+  return [...new Set([specPath, ...inDir].map((p) => resolve(p)))];
+}
+
+function loadSpecs(opts) {
+  const loaded = specPaths(opts.specPath, opts.specDir).map((path) => ({ file: basename(path), ...loadSpec(path, opts.schemaPath) }));
+  const own = loaded.flatMap(({ file, errors }) => errors.map((m) => `${file}: ${m}`));
+  const errors = own.length ? own : crossSpecConsistency(loaded);
+  return { spec: loaded[0].spec, errors };
 }
 
 // ---- entry points ---------------------------------------------------------------------
@@ -211,7 +321,7 @@ function applyKnownDrift(found, entries) {
 /** Runs every check; returns { errors, warnings }, each [{ check, message, ... }]. */
 export function checkWorld(options = {}) {
   const opts = { ...DEFAULTS, ...Object.fromEntries(Object.entries(options).filter(([, v]) => v !== undefined)) };
-  const { spec, errors: specErrors } = loadSpec(opts.specPath, opts.schemaPath);
+  const { spec, errors: specErrors } = loadSpecs(opts);
   if (specErrors.length) return { errors: specErrors.map((m) => issue("spec", null, null, m)), warnings: [] };
   const manifest = JSON.parse(readFileSync(opts.manifestPath, "utf8"));
   const layout = manifest.runtime_layout;
@@ -224,11 +334,17 @@ export function checkWorld(options = {}) {
   ];
   const drift = loadKnownDrift(opts.knownDriftPath);
   const applied = applyKnownDrift(found, drift.entries);
-  return { errors: [...drift.errors, ...applied.errors].map(({ check, message, observed, expected }) => ({ check, message, observed, expected })), warnings: applied.warnings };
+  const base = opts.knownDriftBasePath ? loadKnownDrift(opts.knownDriftBasePath) : { entries: drift.entries, errors: [] };
+  const grown = knownDriftGrowth(drift.entries, base.entries);
+  const errors = [...drift.errors, ...base.errors, ...grown, ...applied.errors];
+  return { errors: errors.map(({ check, subject, message, observed, expected }) => ({ check, subject, message, observed, expected })), warnings: applied.warnings };
 }
 
 function parseArgs(argv) {
-  const flags = { "--spec": "specPath", "--schema": "schemaPath", "--manifest": "manifestPath", "--known-drift": "knownDriftPath" };
+  const flags = {
+    "--spec": "specPath", "--spec-dir": "specDir", "--schema": "schemaPath", "--manifest": "manifestPath",
+    "--known-drift": "knownDriftPath", "--known-drift-base": "knownDriftBasePath",
+  };
   const opts = {};
   for (let i = 0; i < argv.length; i += 2) {
     const key = flags[argv[i]];

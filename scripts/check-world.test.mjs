@@ -4,17 +4,17 @@
  *
  * Run: node --test scripts/*.test.mjs
  */
-import test from "node:test";
+import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, truncateSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { checkWorld, glbStats, parseGlb } from "./check-world.mjs";
-import { specConsistency, validateSchema } from "../shared/contracts/districts/district-spec.mjs";
+import { MAX_ASSET_BYTES, checkWorld, glbStats, parseGlb } from "./check-world.mjs";
+import { crossSpecConsistency, specConsistency, validateSchema } from "../shared/contracts/districts/district-spec.mjs";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const SPEC_PATH = join(ROOT, "shared/contracts/districts/nervix_city_district_01.json");
@@ -25,10 +25,19 @@ const spec = readJson(SPEC_PATH);
 const schema = readJson(SCHEMA_PATH);
 const clone = (v) => structuredClone(v);
 
+// Every temp dir a test makes is removed when the file finishes.
+const tempDirs = [];
+after(() => { for (const d of tempDirs) rmSync(d, { recursive: true, force: true }); });
+function tempDir() {
+  const dir = mkdtempSync(join(tmpdir(), "check-world-"));
+  tempDirs.push(dir);
+  return dir;
+}
+
 // ---- fixtures -------------------------------------------------------------------------
 
 /** A GLB: 12-byte header, a JSON chunk and an optional zero BIN chunk to reach a size. */
-function makeGlb({ meshes = 2, materials = 2, prims = 1, tris = 10, binBytes = 0 } = {}) {
+function makeGlb({ meshes = 2, materials = 2, prims = 1, tris = 10, binBytes = 0, nodes } = {}) {
   const accessors = [];
   const meshList = Array.from({ length: meshes }, () => ({
     primitives: Array.from({ length: prims }, () => {
@@ -38,7 +47,7 @@ function makeGlb({ meshes = 2, materials = 2, prims = 1, tris = 10, binBytes = 0
       return { attributes: { POSITION: accessors.length - 1 }, indices, material: 0 };
     }),
   }));
-  const json = { asset: { version: "2.0" }, meshes: meshList, materials: Array.from({ length: materials }, (_, i) => ({ name: `m${i}` })), accessors };
+  const json = { asset: { version: "2.0" }, meshes: meshList, materials: Array.from({ length: materials }, (_, i) => ({ name: `m${i}` })), accessors, ...(nodes && { nodes }) };
   const text = Buffer.from(JSON.stringify(json));
   const jsonChunk = Buffer.concat([text, Buffer.alloc((4 - (text.length % 4)) % 4, 0x20)]);
   const bin = Buffer.alloc(binBytes - (binBytes % 4));
@@ -60,9 +69,20 @@ function chunk(data, type) {
 
 const xz = (p) => ({ x: p[0], z: p[2] });
 
+/** A spec dir holding the given specs (each written as <id>.json); returns its dir and the first spec's path. */
+function specDir(specs) {
+  const dir = tempDir();
+  const paths = specs.map((s) => {
+    const path = join(dir, `${s.id}.json`);
+    writeFileSync(path, JSON.stringify(s));
+    return path;
+  });
+  return { dir, specPath: paths[0] };
+}
+
 /** A manifest whose runtime layout is exactly the spec, and its asset files in a temp dir. */
-function fixture({ glb = makeGlb(), mutate = () => {}, knownDrift } = {}) {
-  const dir = mkdtempSync(join(tmpdir(), "check-world-"));
+function fixture({ glb = makeGlb(), mutate = () => {}, knownDrift, knownDriftBase, specMutate } = {}) {
+  const dir = tempDir();
   const file = spec.budgets.glb.file;
   writeFileSync(join(dir, file), glb);
   writeFileSync(join(dir, "other.glb"), makeGlb({ meshes: 1 }));
@@ -93,8 +113,21 @@ function fixture({ glb = makeGlb(), mutate = () => {}, knownDrift } = {}) {
   writeFileSync(manifestPath, JSON.stringify(manifest));
   const knownDriftPath = join(dir, "known-drift.json");
   if (knownDrift) writeFileSync(knownDriftPath, JSON.stringify(knownDrift));
-  return { dir, manifestPath, opts: { specPath: SPEC_PATH, schemaPath: SCHEMA_PATH, manifestPath, knownDriftPath } };
+  const opts = { specPath: SPEC_PATH, schemaPath: SCHEMA_PATH, manifestPath, knownDriftPath };
+  if (knownDriftBase) {
+    opts.knownDriftBasePath = join(dir, "known-drift.base.json");
+    writeFileSync(opts.knownDriftBasePath, JSON.stringify(knownDriftBase));
+  }
+  if (specMutate) {
+    const s = clone(spec);
+    specMutate(s);
+    const specs = specDir([s]);
+    Object.assign(opts, { specPath: specs.specPath, specDir: specs.dir });
+  }
+  return { dir, manifestPath, opts };
 }
+
+const drift = (entries) => ({ contract: "known-drift", version: 1, entries });
 
 const checks = (report) => report.errors.map((e) => e.check);
 
@@ -151,6 +184,69 @@ test("spec consistency catches a runtime value that is not the converted Blender
   assert.match(errors, /duplicate plot id slot-12/);
 });
 
+test("the validator refuses keywords beside $ref instead of ignoring them", () => {
+  const s = { $defs: { n: { type: "number" } }, type: "object", properties: { a: { $ref: "#/$defs/n", maximum: 1 } } };
+  assert.throws(() => validateSchema(s, { a: 5 }), /keywords beside \$ref: maximum/);
+  const annotated = { $defs: { n: { type: "number" } }, properties: { a: { $ref: "#/$defs/n", description: "ok" } } };
+  assert.deepEqual(validateSchema(annotated, { a: 5 }), []);
+});
+
+test("const, enum and uniqueItems compare objects regardless of key order", () => {
+  assert.deepEqual(validateSchema({ const: { a: 1, b: 2 } }, { b: 2, a: 1 }), []);
+  assert.deepEqual(validateSchema({ enum: [{ a: 1, b: [1, { c: 2, d: 3 }] }] }, { b: [1, { d: 3, c: 2 }], a: 1 }), []);
+  assert.equal(validateSchema({ type: "array", uniqueItems: true }, [{ a: 1, b: 2 }, { b: 2, a: 1 }]).length, 1);
+  assert.deepEqual(validateSchema({ type: "array", uniqueItems: true }, [[1, 2], [2, 1]]), []);
+});
+
+test("a binary rounding tie is accepted however the exporter rounds it", () => {
+  // -37.8125 is exact in binary: JS toFixed gives -37.813, Python round() gives -37.812.
+  for (const runtime of [-37.812, -37.813]) {
+    const s = clone(spec);
+    s.plots[0].door_blender[0] = -37.8125;
+    s.plots[0].door_runtime[0] = runtime;
+    assert.deepEqual(specConsistency(s), [], String(runtime));
+  }
+  const off = clone(spec);
+  off.plots[0].door_blender[0] = -37.8125;
+  off.plots[0].door_runtime[0] = -37.814;
+  assert.match(specConsistency(off).join("\n"), /plots\[0\]\.door_runtime/);
+});
+
+test("each alias scope has exactly one alias, and the asset alias is the district GLB asset id", () => {
+  const twoPresence = clone(spec);
+  twoPresence.aliases.push({ id: "second-plaza", scope: "presence" });
+  assert.match(specConsistency(twoPresence).join("\n"), /exactly one presence alias/);
+  const noAsset = clone(spec);
+  noAsset.aliases = noAsset.aliases.filter((a) => a.scope !== "asset");
+  assert.match(specConsistency(noAsset).join("\n"), /exactly one asset alias/);
+  const wrongAsset = clone(spec);
+  wrongAsset.budgets.glb.asset_id = "another_asset";
+  assert.match(specConsistency(wrongAsset).join("\n"), /asset alias .* budgets\.glb\.asset_id/);
+});
+
+test("the coordinate frame descriptions are pinned by the schema", () => {
+  for (const key of ["blender", "runtime", "plan_direction", "yaw"]) {
+    const s = clone(spec);
+    s.coordinates[key] = "something else";
+    assert.match(validateSchema(schema, s).join("\n"), new RegExp(`\\$\\.coordinates\\.${key}: expected`), key);
+  }
+});
+
+test("district, alias and plot ids are unique across every spec", () => {
+  const a = { ...clone(spec), file: "a.json" };
+  const b = { ...clone(spec), file: "b.json" };
+  const errors = crossSpecConsistency([{ file: "a.json", spec: a }, { file: "b.json", spec: b }]).join("\n");
+  assert.match(errors, /b\.json: district id nervix_city_district_01 is already used by a\.json/);
+  assert.match(errors, /b\.json: alias id central-plaza is already used by a\.json/);
+  assert.match(errors, /b\.json: plot id slot-12 is already used by a\.json/);
+  const c = clone(spec);
+  c.id = "central-plaza";
+  c.aliases = [];
+  c.plots = [];
+  assert.match(crossSpecConsistency([{ file: "a.json", spec }, { file: "c.json", spec: c }]).join("\n"), /c\.json: district id central-plaza is already used by a\.json/);
+  assert.deepEqual(crossSpecConsistency([{ file: "a.json", spec }]), []);
+});
+
 // ---- GLB parsing ----------------------------------------------------------------------
 
 test("parseGlb reads the header and JSON chunk; glbStats counts meshes, materials, primitives, triangles", () => {
@@ -188,9 +284,10 @@ test("a correct recorded sha256 passes", () => {
   assert.deepEqual(checkWorld(opts).errors, []);
 });
 
-test("an unknown district id fails; an alias passes", () => {
-  assert.deepEqual(checks(checkWorld(fixture({ mutate: (m) => { m.district = "elsewhere"; } }).opts)), ["manifest.district"]);
-  assert.deepEqual(checkWorld(fixture({ mutate: (m) => { m.district = spec.aliases[0].id; } }).opts).errors, []);
+test("the manifest district must be the canonical id: an unknown id and every scoped alias fail", () => {
+  for (const district of ["elsewhere", ...spec.aliases.map((a) => a.id)]) {
+    assert.deepEqual(checks(checkWorld(fixture({ mutate: (m) => { m.district = district; } }).opts)), ["manifest.district"], district);
+  }
 });
 
 test("spawn, bounds, doors, chunks and plots that differ from the spec each fail, with values", () => {
@@ -255,6 +352,91 @@ test("a known drift whose observed value changed is still an error", () => {
   const knownDrift = { contract: "known-drift", version: 1, entries: [{ check: "manifest.district", observed: "elsewhere", expected: spec.id, finding: "M6" }] };
   const report = checkWorld(fixture({ knownDrift, mutate: (m) => { m.district = "somewhere-else"; } }).opts);
   assert.deepEqual(checks(report).sort(), ["known-drift.fixed", "manifest.district"]);
+});
+
+test("a known drift is tied to its subject file and its expected value", () => {
+  const other = makeGlb({ meshes: 1 }).length;
+  const mutate = (m) => { m.assets[0].bytes = other + 4; };
+  const entry = { check: "asset.bytes", subject: "other.glb", observed: other, expected: other + 4, finding: "X1" };
+  assert.deepEqual(checkWorld(fixture({ mutate, knownDrift: drift([entry]) }).opts).errors, []);
+  for (const wrong of [{ subject: spec.budgets.glb.file }, { subject: undefined }, { expected: other + 8 }]) {
+    const report = checkWorld(fixture({ mutate, knownDrift: drift([{ ...entry, ...wrong }]) }).opts);
+    assert.deepEqual(checks(report).sort(), ["asset.bytes", "known-drift.fixed"], JSON.stringify(wrong));
+  }
+  const missingExpected = { ...entry };
+  delete missingExpected.expected;
+  assert.deepEqual(checks(checkWorld(fixture({ mutate, knownDrift: drift([missingExpected]) }).opts)), ["known-drift.schema", "asset.bytes"]);
+});
+
+test("the known-drift list cannot grow: an entry missing from the base list fails", () => {
+  const entry = { check: "manifest.district", observed: "elsewhere", expected: spec.id, finding: "M6" };
+  const mutate = (m) => { m.district = "elsewhere"; };
+  const grown = checkWorld(fixture({ mutate, knownDrift: drift([entry]), knownDriftBase: drift([]) }).opts);
+  assert.deepEqual(checks(grown), ["known-drift.added"]);
+  assert.match(grown.errors[0].message, /M6/);
+  const changed = checkWorld(fixture({ mutate, knownDrift: drift([entry]), knownDriftBase: drift([{ ...entry, observed: "before" }]) }).opts);
+  assert.deepEqual(checks(changed), ["known-drift.added"]);
+  const kept = checkWorld(fixture({ mutate, knownDrift: drift([entry]), knownDriftBase: drift([entry]) }).opts);
+  assert.deepEqual(kept.errors, []);
+  assert.equal(kept.warnings.length, 1);
+  const missingBase = fixture({ mutate, knownDrift: drift([entry]) });
+  assert.deepEqual(checks(checkWorld({ ...missingBase.opts, knownDriftBasePath: join(missingBase.dir, "absent.json") })), ["known-drift.added"]);
+});
+
+test("a spec without the test builder door or the OpenPoker venue is reported, not a crash", () => {
+  const report = checkWorld(fixture({ specMutate: (s) => { s.doors = []; s.venues = []; } }).opts);
+  assert.deepEqual(checks(report).sort(), ["spec.doors", "spec.venues"]);
+  assert.match(report.errors.find((e) => e.check === "spec.doors").message, /test_builder_door/);
+  assert.match(report.errors.find((e) => e.check === "spec.venues").message, /openpoker/);
+});
+
+test("an asset path outside the manifest dir, a directory and an oversize file fail without being read", () => {
+  const { opts } = fixture({
+    mutate: (m, dir) => {
+      mkdirSync(join(dir, "folder.glb"));
+      writeFileSync(join(dir, "huge.bin"), "");
+      truncateSync(join(dir, "huge.bin"), MAX_ASSET_BYTES + 1);
+      m.assets.push({ id: "up", file: "../secret.txt", bytes: 42 }, { id: "folder", file: "folder.glb", bytes: 1 }, { id: "huge", file: "huge.bin", bytes: MAX_ASSET_BYTES + 1 });
+    },
+  });
+  const report = checkWorld(opts);
+  assert.deepEqual(checks(report).sort(), ["asset.file", "asset.path", "asset.size"]);
+});
+
+test("GLB marker nodes in the district frame must sit at their spec runtime point", () => {
+  const op = spec.venues.find((v) => v.id === "openpoker");
+  const marker = (t) => makeGlb({ meshes: 1, nodes: [{ name: op.marker, translation: t }, { name: "unrelated", translation: [9, 9, 9] }] });
+  const withMarker = (t, frame = "district") => fixture({
+    mutate: (m, dir) => {
+      const glb = marker(t);
+      writeFileSync(join(dir, "facade.glb"), glb);
+      m.assets.push({ id: "facade", file: "facade.glb", bytes: glb.length, frame, placement_runtime: [0, 0, 0] });
+    },
+  }).opts;
+  const float32 = op.threshold_runtime.map((v) => Math.fround(v));
+  assert.deepEqual(checkWorld(withMarker(float32)).errors, []);
+  const moved = checkWorld(withMarker([0, 0.6, -9.2]));
+  assert.deepEqual(checks(moved), ["glb.marker"]);
+  assert.match(moved.errors[0].message, new RegExp(op.marker));
+  assert.deepEqual(checkWorld(withMarker([0, 0.6, -9.2], "salon_local")).errors, [], "a local-frame GLB is not in district coordinates");
+});
+
+test("every spec in the districts dir is checked, and plot, alias and district ids are unique across specs", () => {
+  const second = clone(spec);
+  second.id = "nervix_city_district_02";
+  second.aliases = second.aliases.map((a) => ({ ...a, id: `${a.id}-2` }));
+  second.plot_district = "merchant-quarter-2";
+  second.budgets.glb.asset_id = "nervix_arrival_square-2";
+  const dup = specDir([spec, second]);
+  const report = checkWorld({ ...fixture().opts, specPath: dup.specPath, specDir: dup.dir });
+  assert.deepEqual([...new Set(checks(report))], ["spec"]);
+  assert.match(report.errors[0].message, /nervix_city_district_02\.json.*plot id slot-12/);
+  const broken = clone(second);
+  broken.plots = broken.plots.map((p, i) => ({ ...p, id: `slot-9${i}` }));
+  broken.frozen = false;
+  const bad = specDir([spec, broken]);
+  const badReport = checkWorld({ ...fixture().opts, specPath: bad.specPath, specDir: bad.dir });
+  assert.match(badReport.errors.map((e) => e.message).join("\n"), /nervix_city_district_02\.json: \$\.frozen/);
 });
 
 test("the CLI prints every mismatch and exits 1; it exits 0 when clean", () => {

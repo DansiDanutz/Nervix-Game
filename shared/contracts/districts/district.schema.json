@@ -38,10 +38,10 @@
       "required": ["units", "blender", "runtime", "plan_direction", "yaw", "precision"],
       "properties": {
         "units": { "const": "metres" },
-        "blender": { "type": "string" },
-        "runtime": { "type": "string" },
-        "plan_direction": { "type": "string" },
-        "yaw": { "type": "string" },
+        "blender": { "const": "Z-up: x east, y north (toward OpenPoker), z up" },
+        "runtime": { "const": "three.js Y-up: runtime = (bx, bz, -by)" },
+        "plan_direction": { "const": "Blender plan (x, y) -> runtime [x, z] = [x, -y]" },
+        "yaw": { "const": "radians, atan2(outward_x, outward_z) of the runtime outward vector" },
         "precision": {
           "type": "object",
           "additionalProperties": false,
