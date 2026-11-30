@@ -16,8 +16,8 @@ ASSETS = os.path.join(HERE, "..", "assets", "planters")
 sys.path.insert(0, SCRIPTS)
 
 from arrival_planter_spec import (  # noqa: E402
-    FAMILIES, OLIVE_HALF, PLANT_PREFIX, STREET_CLEARANCE, STREET_WALK_Y, blocks_walking, bush_clumps, clump_reach_y,
-    glb_stats, olive_clumps, owner_key, variant_name,
+    DENSE_CROWN_BAND, FAMILIES, OLIVE_HALF, PLANT_PREFIX, STREET_CLEARANCE, STREET_WALK_Y, blocks_walking, bush_clumps,
+    clump_reach_y, dense_crown, glb_stats, olive_clumps, owner_key, variant_name,
 )
 
 MAX_VARIANT_TRIS = 1100          # per imported plant mesh
@@ -141,6 +141,46 @@ class StreetCorridorTest(unittest.TestCase):
         for k, p in enumerate(far):
             a = 2.4 * k
             self.assertAlmostEqual(p["loc"][1], 4.3 + 0.45 * 1.1 * math.sin(a), places=6)
+
+
+class _Kit:
+    """Records which builders olive_crown calls (no bpy)."""
+
+    def __init__(self):
+        self.calls = []
+
+    def __getattr__(self, name):
+        return lambda *a, **k: self.calls.append(name)
+
+
+class StreetsideCrownTest(unittest.TestCase):
+    """The sparse Poly Haven branches flickered the street-walk sky band as the camera passed olives
+    within a few metres; those keep main's dense card crown, which passed the same walk."""
+
+    def crown(self, y):
+        from arrival_props import olive_crown
+        kit = _Kit()
+        olive_crown(kit, "t", {"wood_dark": 0, "leaf_dark": 1, "card_olive": 2}, 0.0, y, 0.6, s=1.0)
+        return kit.calls
+
+    def test_the_two_square_olives_beside_the_street_get_the_dense_crown(self):
+        for x, y, s in (SQUARE_OLIVES[0], SQUARE_OLIVES[3]):
+            self.assertTrue(dense_crown(y), (x, y))
+
+    def test_olives_away_from_the_street_get_poly_haven_clumps(self):
+        for y in (SQUARE_OLIVES[1][1], SQUARE_OLIVES[2][1], -9.0, 4.3):
+            self.assertFalse(dense_crown(y), y)
+
+    def test_the_band_covers_every_olive_the_walk_passes_closely(self):
+        self.assertGreaterEqual(DENSE_CROWN_BAND, abs(SQUARE_OLIVES[0][1] - STREET_WALK_Y) + 0.2)
+
+    def test_a_streetside_crown_is_main_cards_and_no_plants(self):
+        calls = self.crown(STREET_WALK_Y - 2.6)
+        self.assertEqual((calls.count("blob"), calls.count("card"), calls.count("plant")), (5, 12, 0))
+
+    def test_a_far_crown_is_poly_haven_clumps_and_no_cards(self):
+        calls = self.crown(STREET_WALK_Y + 9.0)
+        self.assertEqual((calls.count("blob"), calls.count("card"), calls.count("plant")), (0, 0, 1))
 
 
 class BushClumpsTest(unittest.TestCase):

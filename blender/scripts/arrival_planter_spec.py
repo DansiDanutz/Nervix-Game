@@ -26,6 +26,7 @@ OLIVE_SCALE = 2.8          # one clump is ~1.54 x 0.56 x 0.30 m at tree scale 1
 OLIVE_HALF = (0.2755, 0.0538)  # one clump's half length and half width (m) at clump scale 1, from olive.glb
 STREET_WALK_Y = -5.0       # the street-walk camera line (Blender y; three.js z = 5)
 STREET_CLEARANCE = 1.0     # olive leaves stay at least this far (m) from that line
+DENSE_CROWN_BAND = 3.0     # olives this close (m) to that line keep main's dense card crown
 BUSH_SCALES = {"flower_violet": (5.2, 3.0)}   # colour -> (periwinkle, gazania) scale per unit radius
 BUSH_DEFAULT = (4.0, 3.6)
 GAZANIA_OFFSET = 0.45      # gazania sit this far either side of the periwinkle, per unit radius
@@ -61,6 +62,11 @@ def clump_reach_y(p):
 def _clears_street(p):
     lo, hi = clump_reach_y(p)
     return lo - STREET_WALK_Y >= STREET_CLEARANCE or STREET_WALK_Y - hi >= STREET_CLEARANCE
+
+
+def dense_crown(y):
+    """True for a trunk so close to the street walk that sparse clump branches would flicker its sky band."""
+    return abs(y - STREET_WALK_Y) < DENSE_CROWN_BAND
 
 
 def _olive_clump(k, a, x, y, z, s, yaw=None):
