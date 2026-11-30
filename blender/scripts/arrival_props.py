@@ -6,7 +6,7 @@ walls facing -y use face=-1 (Blender frame, Z up).
 
 import math
 
-from arrival_planter_spec import bush_clumps, dense_crown, olive_clumps
+from arrival_planter_spec import STREET_CROWN_BLOB, STREET_CROWN_RING, bush_clumps, dense_crown, olive_clumps
 
 
 def gable_roof_x(kit, name, m, x0, x1, y0, y1, eave_z, rise, over=0.6, thick=0.28):
@@ -45,7 +45,7 @@ def potted_olive(kit, name, m, x, y, s=1.0):
 
 def olive_crown(kit, name, m, x, y, z, s=1.0, seed=0):
     """Gnarled two-stem trunk from z under a crown of Poly Haven CC0 olive clumps (shared by ground olives).
-    Beside the street walk the crown stays main's dense card crown (sparse branches flicker the sky band),
+    Beside the street walk the crown stays main's shipped blob crown (sparse branches flicker the sky band),
     built in its own untagged group so the leaves never widen the pot's obstacle box into the walk."""
     for dx, dy in ((0.35, 0.15), (-0.3, -0.2)):
         kit.tube(name, m["wood_dark"], [(x, y, z), (x + dx * 0.3 * s, y + dy * 0.3 * s, z + 0.7 * s),
@@ -57,20 +57,14 @@ def olive_crown(kit, name, m, x, y, z, s=1.0, seed=0):
 
 
 def _card_crown(kit, name, m, x, y, z, s, seed):
-    """Main's layered crown: leaf blobs, crossed olive cards and a canopy layer seen from above."""
+    """Street-side crown inside the box main's glb ships for square_olive_4 (1.17 m wide, top 2.07 m at
+    s 0.9): five soft leaf blobs tight round the trunk tips. The 2.1 m crossed cards main's code
+    describes are not in its glb, and here they put leaves in the street-walk camera's path."""
     for k in range(5):
         a = 2.4 * k + seed
-        cx, cy, cz = x + 0.5 * s * math.cos(a), y + 0.5 * s * math.sin(a), z + (1.35 + 0.18 * (k % 3)) * s
-        kit.blob(name, m["leaf_dark"], 0.26 * s, (cx, cy, cz), scale=(1.2, 1.2, 0.7))
-    for k in range(8):   # crossed leaf cards: a soft, broken silhouette
-        a = k * math.pi / 8 + seed
-        kit.card(name, m["card_olive"], (x + 0.15 * math.cos(3 * a) * s, y + 0.15 * math.sin(3 * a) * s,
-                                         z + (0.95 + 0.12 * (k % 3)) * s),
-                 2.1 * s, 1.35 * s, a, cell=k + int(seed))
-    for k in range(4):   # a flat-ish canopy layer seen from above (the A01 camera is 6 m up)
-        a = k * math.pi / 2 + 0.4 + seed
-        kit.card(name, m["card_olive"], (x + 0.35 * s * math.cos(a), y + 0.35 * s * math.sin(a), z + 1.75 * s),
-                 1.6 * s, 1.4 * s, a, cell=k + 1, tilt=1.2)
+        cx, cy = x + STREET_CROWN_RING * s * math.cos(a), y + STREET_CROWN_RING * s * math.sin(a)
+        cz = z + (1.15 + 0.15 * (k % 3)) * s
+        kit.blob(name, m["leaf_dark"], STREET_CROWN_BLOB * s, (cx, cy, cz), scale=(1.2, 1.2, 0.7))
 
 
 def flower_bush(kit, name, m, x, y, z, r=0.5, colour="flower_magenta"):

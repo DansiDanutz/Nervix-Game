@@ -178,9 +178,30 @@ class StreetsideCrownTest(unittest.TestCase):
     def test_the_band_covers_every_olive_the_walk_passes_closely(self):
         self.assertGreaterEqual(DENSE_CROWN_BAND, abs(SQUARE_OLIVES[0][1] - STREET_WALK_Y) + 0.2)
 
-    def test_a_streetside_crown_is_main_cards_and_no_plants(self):
+    def test_a_streetside_crown_is_main_shipped_blobs_and_no_cards_or_plants(self):
+        # main's glb has no olive cards beside the street (square_olive_4 is 1.17 m wide); the 2.1 m
+        # cards its code describes reached 0.4 m from the walk line and the camera passed through them
         calls = self.crown(STREET_WALK_Y - 2.6)
-        self.assertEqual((calls.count("blob"), calls.count("card"), calls.count("plant")), (5, 12, 0))
+        self.assertEqual((calls.count("blob"), calls.count("card"), calls.count("plant")), (5, 0, 0))
+
+    def test_a_streetside_crown_stays_within_main_footprint(self):
+        # square_olive_4 (s 0.9) in main's glb spans 1.17 m; every blob edge stays inside that box
+        from arrival_props import olive_crown
+        blobs = []
+
+        class Rec:
+            def blob(self, name, m, r, loc, scale=(1, 1, 1)):
+                blobs.append((r * scale[0], loc))
+
+            def __getattr__(self, _):
+                return lambda *a, **k: None
+
+        olive_crown(Rec(), "t", {"wood_dark": 0, "leaf_dark": 1}, 0.0, STREET_WALK_Y + 1.4, 0.54, s=0.9)
+        for axis in (0, 1):
+            lo = min(c[axis] - r for r, c in blobs)
+            hi = max(c[axis] + r for r, c in blobs)
+            self.assertLessEqual(hi - lo, 1.17, axis)
+        self.assertLessEqual(max(c[2] + r * 0.7 for r, c in blobs), 2.07)
 
     def test_a_streetside_crown_is_not_part_of_the_pot_obstacle(self):
         # the crown cards reach 1 m out at walk height; inside the tagged group they widened the
