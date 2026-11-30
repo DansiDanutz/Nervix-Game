@@ -39,6 +39,11 @@ def owner_key(name, plant_of):
     return plant_of if plant_of else _SUFFIX.sub("", name)
 
 
+def blocks_walking(props):
+    """A tagged prop blocks the walker; its Poly Haven plants never do (main's obstacles stay as shipped)."""
+    return bool(props.get("arrival_obstacle")) and not props.get("arrival_plant_of")
+
+
 def _placement(kind, variant, loc, scale, yaw):
     return {"kind": kind, "variant": variant, "loc": tuple(loc), "scale": scale, "yaw": yaw}
 

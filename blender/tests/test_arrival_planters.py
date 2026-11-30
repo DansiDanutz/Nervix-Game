@@ -16,7 +16,7 @@ ASSETS = os.path.join(HERE, "..", "assets", "planters")
 sys.path.insert(0, SCRIPTS)
 
 from arrival_planter_spec import (  # noqa: E402
-    FAMILIES, PLANT_PREFIX, bush_clumps, glb_stats, olive_clumps, owner_key, variant_name,
+    FAMILIES, PLANT_PREFIX, blocks_walking, bush_clumps, glb_stats, olive_clumps, owner_key, variant_name,
 )
 
 MAX_VARIANT_TRIS = 1100          # per imported plant mesh
@@ -142,6 +142,19 @@ class NamingTest(unittest.TestCase):
     def test_owner_key_strips_reimport_suffixes(self):
         self.assertEqual(owner_key("square_olive_1.001", None), "square_olive_1")
         self.assertEqual(owner_key("street_props", ""), "street_props")
+
+    def test_plants_never_block_walking(self):
+        self.assertFalse(blocks_walking({"arrival_obstacle": True, "arrival_plant_of": "square_olive_1"}))
+        self.assertTrue(blocks_walking({"arrival_obstacle": True}))
+        self.assertFalse(blocks_walking({}))
+
+    def test_plants_do_not_inherit_the_obstacle_tag(self):
+        with open(os.path.join(SCRIPTS, "arrival_planters.py")) as fh:
+            self.assertNotIn('o["arrival_obstacle"]', fh.read())
+
+    def test_export_filters_obstacles_with_blocks_walking(self):
+        with open(os.path.join(SCRIPTS, "export_arrival_slice.py")) as fh:
+            self.assertIn("blocks_walking(o)", fh.read())
 
     def test_bake_skips_the_plant_instances(self):
         with open(os.path.join(SCRIPTS, "arrival_bake.py")) as fh:

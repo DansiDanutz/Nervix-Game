@@ -35,7 +35,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from arrival_bake import LM_JPG, LM_META  # noqa: E402
 from arrival_glb_lightmap import inject  # noqa: E402
 from arrival_obstacle_top import with_top_y  # noqa: E402
-from arrival_planter_spec import owner_key  # noqa: E402
+from arrival_planter_spec import blocks_walking, owner_key  # noqa: E402
 from arrival_plots import read_plots, validate_plots  # noqa: E402
 from arrival_skyline import SKY_LIGHT_STRENGTH  # noqa: E402
 from arrival_view import view_exposure  # noqa: E402
@@ -150,10 +150,10 @@ def _merge(boxes, gap):
 
 
 def owner_parts(meshes, depsgraph):
-    """{owner: walk-band AABB parts}: a prop and its Poly Haven plants merge as one owner."""
+    """{owner: walk-band AABB parts} of the props that block walking (plants never do)."""
     groups = {}
     for o in meshes:
-        if not o.get("arrival_obstacle"):
+        if not blocks_walking(o):
             continue
         parts = [b for b in _parts(o, depsgraph) if b[5] > WALK_BAND[0] and b[4] < WALK_BAND[1]]
         key = owner_key(o.name, o.get("arrival_plant_of"))

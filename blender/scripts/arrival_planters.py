@@ -41,8 +41,8 @@ def _import_family(kind):
     return meshes
 
 
-def build_planters(plants, coll, objs):
-    """Link one object per placement into coll; plants inherit their owner's obstacle tag.
+def build_planters(plants, coll):
+    """Link one object per placement into coll; plants never block walking.
     Returns the new objects keyed by name."""
     kinds = sorted({p["kind"] for p in plants})
     meshes = {}
@@ -60,9 +60,6 @@ def build_planters(plants, coll, objs):
         o.rotation_euler = (0.0, 0.0, p["yaw"])
         o.scale = (p["scale"],) * 3
         o["arrival_plant_of"] = owner
-        src = objs.get(owner)
-        if src is not None and src.get("arrival_obstacle"):
-            o["arrival_obstacle"] = src["arrival_obstacle"]
         coll.objects.link(o)
         out[name] = o
     tris = sum(sum(len(poly.vertices) - 2 for poly in o.data.polygons) for o in out.values())

@@ -160,7 +160,7 @@ def main():
     build_dressing(kit, m)
     objs = kit.finalize()
     bevel_tagged(objs)
-    plants = build_planters(kit.plants, coll, objs)
+    plants = build_planters(kit.plants, coll)
     people = build_people(coll)
     print("ARRIVAL_PEOPLE", [o.name for o in people])
     cam = add_camera(coll)
