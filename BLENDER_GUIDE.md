@@ -33,7 +33,7 @@ Blender is the source of truth. Everything visual is authored there and exported
 ## Validate and export
 
 The district is built, baked, exported and validated by the arrival pipeline in one command,
-`node scripts/build-district.mjs <district-id>` (see `docs/architecture/district-spec.md`). It writes
+`node scripts/build-district.mjs <district-id>` (added by PR #36, Step B) (see `docs/architecture/district-spec.md`). It writes
 `app/public/slice/` and stamps the build inputs into its manifest. Then run `pnpm dev`.
 
 The Milestone 0/1 scripts (`build_m0`, `build_district`, `export_glb`, `validate_scene`,

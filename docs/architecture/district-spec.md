@@ -175,7 +175,7 @@ spec agree, so no known-drift file exists.
   `validate_openpoker_slice.py`. These are file names, not spec values.
 - The pre-arrival builders (`build_district.py`, `build_m0.py`, `export_glb.py`,
   `edit_building.py`, `validate_scene.py`, `validate_district.py`) were retired in step E. Nothing
-  imported or ran them, and two of them overwrote the district `.blend` outside the build.
+  imported or ran them, and three of them (`build_district`, `build_m0`, `edit_building`) overwrote the district `.blend` outside the build.
   `blender/tests/test_no_legacy_builders.py` keeps them out.
 - Manifest assets record no sha256 yet. The sha256 check is ready but dormant until phase C,
   when the exporters write it. A stale GLB with the same byte count is caught only by its
