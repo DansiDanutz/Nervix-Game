@@ -54,7 +54,7 @@ test("the lane declaration is read from the pull request body", () => {
   assert.deepEqual(parseDeclaredLanes("lane:   Server ,contracts"), ["server", "contracts"]);
   assert.deepEqual(parseDeclaredLanes("no declaration here"), []);
   assert.deepEqual(parseDeclaredLanes(null), []);
-  assert.deepEqual(parseDeclaredLanes("Lane: <one or more of ...>"), ["<one or more of ...>"]);
+  assert.deepEqual(parseDeclaredLanes("Lane: <one or more of: client, docs>"), [], "the unfilled template placeholder is no declaration");
 });
 
 test("a pull request inside its declared lanes passes", () => {

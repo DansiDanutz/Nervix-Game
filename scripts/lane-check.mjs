@@ -46,10 +46,10 @@ export function laneOf(lanes, path) {
   return lanes.rules.find((r) => r.regex.test(path))?.lane ?? null;
 }
 
-/** Lane names from the first `Lane:` line of a pull request body, lower-cased; [] when absent. */
+/** Lane names from the first `Lane:` line of a pull request body, lower-cased; [] when absent or still the template placeholder. */
 export function parseDeclaredLanes(body) {
   const match = (body ?? "").match(DECLARATION);
-  if (!match) return [];
+  if (!match || match[1].trim().startsWith("<")) return [];
   return match[1].split(",").map((s) => s.trim().toLowerCase()).filter(Boolean);
 }
 
