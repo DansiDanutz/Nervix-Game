@@ -45,12 +45,13 @@ def potted_olive(kit, name, m, x, y, s=1.0):
 
 def olive_crown(kit, name, m, x, y, z, s=1.0, seed=0):
     """Gnarled two-stem trunk from z under a crown of Poly Haven CC0 olive clumps (shared by ground olives).
-    Beside the street walk the crown stays main's dense card crown (sparse branches flicker the sky band)."""
+    Beside the street walk the crown stays main's dense card crown (sparse branches flicker the sky band),
+    built in its own untagged group so the leaves never widen the pot's obstacle box into the walk."""
     for dx, dy in ((0.35, 0.15), (-0.3, -0.2)):
         kit.tube(name, m["wood_dark"], [(x, y, z), (x + dx * 0.3 * s, y + dy * 0.3 * s, z + 0.7 * s),
                                         (x + dx * s, y + dy * s, z + 1.35 * s)], 0.09 * s, 0.05 * s, sides=6)
     if dense_crown(y):
-        _card_crown(kit, name, m, x, y, z, s, seed)
+        _card_crown(kit, f"{name}_crown", m, x, y, z, s, seed)
     else:
         kit.plant(name, olive_clumps(x, y, z, s, seed))
 

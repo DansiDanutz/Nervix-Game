@@ -148,9 +148,13 @@ class _Kit:
 
     def __init__(self):
         self.calls = []
+        self.owners = []
 
     def __getattr__(self, name):
-        return lambda *a, **k: self.calls.append(name)
+        def record(*a, **k):
+            self.calls.append(name)
+            self.owners = self.owners + [(name, a[0] if a else None)]
+        return record
 
 
 class StreetsideCrownTest(unittest.TestCase):
@@ -177,6 +181,16 @@ class StreetsideCrownTest(unittest.TestCase):
     def test_a_streetside_crown_is_main_cards_and_no_plants(self):
         calls = self.crown(STREET_WALK_Y - 2.6)
         self.assertEqual((calls.count("blob"), calls.count("card"), calls.count("plant")), (5, 12, 0))
+
+    def test_a_streetside_crown_is_not_part_of_the_pot_obstacle(self):
+        # the crown cards reach 1 m out at walk height; inside the tagged group they widened the
+        # olive's obstacle box to 0.3 m from the walk line and the walker stopped there
+        kit = _Kit()
+        from arrival_props import olive_crown
+        olive_crown(kit, "t", {"wood_dark": 0, "leaf_dark": 1, "card_olive": 2}, 0.0, STREET_WALK_Y - 2.6, 0.6)
+        owners = {o for c, o in kit.owners if c in ("blob", "card")}
+        self.assertEqual(owners, {"t_crown"})
+        self.assertEqual({o for c, o in kit.owners if c == "tube"}, {"t"})
 
     def test_a_far_crown_is_poly_haven_clumps_and_no_cards(self):
         calls = self.crown(STREET_WALK_Y + 9.0)
