@@ -1,0 +1,82 @@
+# District build (phase B)
+
+One command rebuilds the runtime slice from committed sources:
+
+```sh
+node scripts/build-district.mjs nervix_city_district_01            # build, reuse the committed lightmap atlas
+node scripts/build-district.mjs nervix_city_district_01 --rebake   # full Cycles bake in 8 parts (about an hour)
+node scripts/build-district.mjs nervix_city_district_01 --check    # build again, write nothing, exit 1 if any output differs
+```
+
+Blender is `$BLENDER` or `blender` on `PATH`; the build needs Blender 5.3.0. Blender's temporary
+files go to `$TMPDIR`, so point it at a disk with room.
+
+## What it does
+
+1. Copies `blender/scenes/nervix_city_district_01.blend` over `blender/scenes/nervix_city_slice_01.blend`.
+   The slice .blend is an intermediate. It is git-ignored and recreated on every build, so no build starts
+   from a half-edited scene. The district .blend is never written.
+2. Runs `BUILD_STEPS` from `scripts/build-stamp.mjs`, in order, and stops at the first failure:
+   `build_openpoker_slice.py`, `build_arrival_slice.py`, `arrival_bake.py` (`--reuse` by default),
+   `export_openpoker_slice.py`, `export_arrival_slice.py`.
+3. Writes `app/public/slice/build-stamp.json`, which records the sha256 of every input and every output.
+   It has no timestamps, so two identical builds write byte-identical stamps.
+
+## Inputs and outputs
+
+Inputs (computed by `stampInputs` in `scripts/build-stamp.mjs`):
+
+- the district spec, `shared/contracts/districts/<id>.json`;
+- `shared/contracts/house-plots.json`, the district .blend and `app/public/kits/k1/k1_pedestrian.glb`;
+- every module under `blender/scripts/` that the entry scripts import, followed transitively;
+- every non-dot file under `blender/textures/arrival`, `blender/textures/openpoker` and `blender/assets/fountain`.
+
+A missing input is an error. It never yields a silently smaller stamp.
+
+Outputs: `app/public/slice/manifest.json`, the three slice GLBs, and `exports/manifest.json`.
+`exports/slice/` is an intermediate and is git-ignored.
+
+## How CI uses the stamp
+
+CI has no Blender. `node scripts/check-world.mjs` reads the committed stamp and fails with:
+
+- `build-stamp.missing` when there is no stamp;
+- `build-stamp.invalid` when the file has the wrong contract or version, or the wrong output list;
+- `build-stamp.stale` when an input was added, removed or changed since the build. The fix is to rebuild;
+- `build-stamp.output` when a committed output differs from what the build wrote, which means it was
+  edited by hand. The fix is to rebuild, never to edit the stamp.
+
+`--stamp none` skips the check. Only the fixture tests use it.
+
+## Determinism
+
+The build is reproducible, and three things make it so:
+
+- `mesh_canon.py` sorts faces and vertices into a canonical order before export, so bmesh operations
+  that iterate in hash order cannot reorder the GLB;
+- generated names and materials come from stable keys. For example, `arrival_people.people_material_name`
+  gives one shared material per colour, which also keeps the material count within the 140 budget;
+- the lightmap step reuses the committed atlas unless `--rebake` is given.
+
+`blender/tests/test_build_determinism.py` and `test_arrival_bake_reuse.py` cover these. The end-to-end
+check is: build, commit, then run `--check`. It must print `build-district: reproducible`.
+
+## Rebake
+
+`--rebake` runs `arrival_bake.py` as 8 Blender processes (`--part i --parts 8`, 2048 px, 48 samples).
+Each part bakes every 8th object into a shared float atlas, and only the last part encodes it. A single
+long bake process gets stopped after about 15 minutes on the Studio, which is why the bake is split.
+Rebake only when lighting, geometry that receives the bake, or bake settings change.
+
+## Where to run it
+
+The Studio's disk guard (`workflow_guard.py`, 25 GiB reserve) holds Blender while free space is below the
+reserve. Never bypass it. When it holds, build on the Mac mini (see `~/.config/agent-context/duo.md`):
+clone the branch there, run the build, and commit and push from the mini. Nothing has to come back to
+the Studio except through `git pull`.
+
+## Adding a district
+
+`BUILDABLE` in `scripts/build-district.mjs` lists the districts this pipeline builds. A new district needs
+its own spec, its own blend pair, and an entry there. Phase D makes the loader generic; until then the
+pipeline builds `nervix_city_district_01` only.
