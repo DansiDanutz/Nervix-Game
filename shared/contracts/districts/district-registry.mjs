@@ -28,9 +28,10 @@ const blamedFile = (message) => message.slice(0, message.indexOf(": "));
  * loaded is [{ file, spec, errors }] (errors: the spec's own schema and consistency errors).
  * Returns a frozen { ids, errors, defaultId, get(id), byPresenceName(name), presenceNameOf(id) }.
  * A spec with its own errors, a misnamed file or a cross-spec clash is left out of `ids`.
+ * The file-name check runs only on a schema-valid spec, so invalid content (e.g. `null`) is reported, not thrown.
  */
 export function createRegistry(loaded) {
-  const checked = loaded.map(({ file, spec, errors }) => ({ file, spec, errors: [...errors, ...nameErrors(file, spec)] }));
+  const checked = loaded.map(({ file, spec, errors }) => ({ file, spec, errors: errors.length ? [...errors] : nameErrors(file, spec) }));
   const own = checked.flatMap(({ file, errors }) => errors.map((m) => `${file}: ${m}`));
   const passing = checked.filter(({ errors }) => errors.length === 0);
   const cross = crossSpecConsistency(passing);

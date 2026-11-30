@@ -83,3 +83,9 @@ test("the registry is frozen", () => {
   assert.equal(Object.isFrozen(registry), true);
   assert.equal(Object.isFrozen(registry.ids), true);
 });
+
+test("schema-invalid content such as null is reported, not thrown, and the default still loads", () => {
+  const registry = createRegistry([entry(CANONICAL), { file: "bad.json", spec: null, errors: ["the spec must be an object"] }]);
+  assert.deepEqual(registry.ids, [DEFAULT_DISTRICT_ID]);
+  assert.ok(registry.errors.some((e) => e.startsWith("bad.json: ")));
+});
