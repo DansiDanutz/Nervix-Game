@@ -1,0 +1,372 @@
+{
+  "contract": "district-build-stamp",
+  "version": 1,
+  "district": "nervix_city_district_01",
+  "blender_version": "5.3.0",
+  "input_sha256": "6f7206a6ecdff2132353dea261009bd8cf61f4bd4386ef2bdbe1b0c6fd5bdf87",
+  "inputs": [
+    {
+      "path": "app/public/kits/k1/k1_pedestrian.glb",
+      "sha256": "75019d14ea10374f7353301cdb09410961c9e891d4a2c8f3d98457a704534e57"
+    },
+    {
+      "path": "blender/assets/fountain/README.md",
+      "sha256": "0a784ecb83b62cc388e586ff92242e00a08c6af0e62ca024ad34106ff92d0238"
+    },
+    {
+      "path": "blender/assets/fountain/rodin_fountain.glb",
+      "sha256": "ba689297f28d0969bb90e3758fc068f489aff77f5b723e53983cc8b1fe292637"
+    },
+    {
+      "path": "blender/assets/fountain/rodin_fountain_albedo.jpg",
+      "sha256": "6d116d3a04cf5b79bb6815a6bc48ced311e550ad44ae974b053ace4ba04a7a5d"
+    },
+    {
+      "path": "blender/assets/fountain/rodin_fountain_normal.jpg",
+      "sha256": "36a2e6b3c4948f3aadceb60b27f250fb0992b6876f26426c80a567377697d414"
+    },
+    {
+      "path": "blender/scenes/nervix_city_district_01.blend",
+      "sha256": "974bd13e0bab92c58a0548ac6c7ea740c48261df35fa118fb81fe31b35a597f3"
+    },
+    {
+      "path": "blender/scripts/arrival_bake.py",
+      "sha256": "6341e79724dbdf0da8a922a29ae9bef4835fbd89fde8f59a3ca93911a88f9ac0"
+    },
+    {
+      "path": "blender/scripts/arrival_casino.py",
+      "sha256": "61b67c9dec94a0fde78abda12cb7c9d85926f00b91c43a370e9f38b1fa8cb2f3"
+    },
+    {
+      "path": "blender/scripts/arrival_casino_portal.py",
+      "sha256": "4020b924a7b95a438b38eeaec963422a34f09560001301547e9004a01abaac2f"
+    },
+    {
+      "path": "blender/scripts/arrival_density.py",
+      "sha256": "095fa60b90f207e992e75f458ff4d372aba35dcc78852bb5a93a7ca3346231e7"
+    },
+    {
+      "path": "blender/scripts/arrival_dressing.py",
+      "sha256": "83403db90b316de2f69a3f06f0ff359af6c0a39929b2001f9d713e4bad0c1e76"
+    },
+    {
+      "path": "blender/scripts/arrival_fountain.py",
+      "sha256": "d5d89dfeb919d3ba48a7a89b6bf213238ddd163edac4409505ede00fe3d138bd"
+    },
+    {
+      "path": "blender/scripts/arrival_fountain_fit.py",
+      "sha256": "f905d0ec7d41eef078921e121758e216ef1a3335742df7f7ab6f9199e060a63c"
+    },
+    {
+      "path": "blender/scripts/arrival_fountain_rodin.py",
+      "sha256": "f26e6886899e61a77712195fd79f8b18144d2e50490c8c8f27536bc6593d70b2"
+    },
+    {
+      "path": "blender/scripts/arrival_frontage.py",
+      "sha256": "946af9b3c6f563db5265763209acb3194927cf13c96ba5f90f00b5325c6c5b2d"
+    },
+    {
+      "path": "blender/scripts/arrival_glb_lightmap.py",
+      "sha256": "bbde3e7d7ba4f54bb6ad42be0048979970f6f8a71ff241e2b51150119b5aaaf1"
+    },
+    {
+      "path": "blender/scripts/arrival_kit.py",
+      "sha256": "930b5c7470eaa95f5db1bc4dd842dbaa6239053428486089c45204d230ab349f"
+    },
+    {
+      "path": "blender/scripts/arrival_materials.py",
+      "sha256": "5c8c5d54575df3b5e19005e64ee481de906036869ca17ba331e678077767a0d8"
+    },
+    {
+      "path": "blender/scripts/arrival_matlib.py",
+      "sha256": "8ce4c4b927b78234271bef0134ca3b07122095b1ae105e794253e1c24dc95401"
+    },
+    {
+      "path": "blender/scripts/arrival_obstacle_top.py",
+      "sha256": "296398aa9a817c0883a591ddc40e774a2018640cfe8d420f3156c84df1127073"
+    },
+    {
+      "path": "blender/scripts/arrival_people.py",
+      "sha256": "548052aed1c0a9c607058e1aabe9202f63e76ac70051bbc14f722149eae03108"
+    },
+    {
+      "path": "blender/scripts/arrival_plots.py",
+      "sha256": "6f90ae4653a7d9f4457b29657449617b09e19b75d8f10a2e8d04f62c6fa537b4"
+    },
+    {
+      "path": "blender/scripts/arrival_props.py",
+      "sha256": "535c0ec79f67c844da839b9b66b6addbacd76a42e6ed5308f71b1218481ddf6a"
+    },
+    {
+      "path": "blender/scripts/arrival_skyline.py",
+      "sha256": "ca1be2ca1630b1c5465d5bafa1eda20fc3a50fdcea7e9a34363d2a75cf9df1eb"
+    },
+    {
+      "path": "blender/scripts/arrival_skyline_far.py",
+      "sha256": "bd8a079eb1452d2b5a6c6254a46992ef68368ae696f21d5f29dbbdcb8bdc26c8"
+    },
+    {
+      "path": "blender/scripts/arrival_square.py",
+      "sha256": "d3d6fde2c067df19d91dc632b5100652e04d29da930c732440f24b12d30c77c3"
+    },
+    {
+      "path": "blender/scripts/arrival_street.py",
+      "sha256": "aea7b80c31126b0fc20b9e71d95088020552178e6205d1d5b264714b62803b89"
+    },
+    {
+      "path": "blender/scripts/arrival_tex_r2.py",
+      "sha256": "4646740029d0f22853a6220e713860ff36a544469ce76d01998409d9dd8711f6"
+    },
+    {
+      "path": "blender/scripts/arrival_textures.py",
+      "sha256": "7a7c4486ed43328b74b5dbc4de82bccdd5d283af67cb5e3257f995b590b24a62"
+    },
+    {
+      "path": "blender/scripts/arrival_view.py",
+      "sha256": "380bff4ebce0f2242f6eed906039f5a71388f685c9e076450fc2c39a38316a49"
+    },
+    {
+      "path": "blender/scripts/build_arrival_slice.py",
+      "sha256": "4a0ade984cfa9288b34dcf6d6571e325b16c4fb1fb88364095bf5c5e156a8333"
+    },
+    {
+      "path": "blender/scripts/build_openpoker_slice.py",
+      "sha256": "dd19558fd639b6d1ac60ddeeaf9e60d8b5607663923f7d115f4e047439ec6e89"
+    },
+    {
+      "path": "blender/scripts/export_arrival_slice.py",
+      "sha256": "0fcaea91169421429884af6f0b30ff2f2625c97b9874c9faaa17c08cd0129ea1"
+    },
+    {
+      "path": "blender/scripts/export_openpoker_slice.py",
+      "sha256": "9fedff4ad2e23eecde87ff6d056f87c9e2106cea540b96e22ee26b8c0ccaf45d"
+    },
+    {
+      "path": "blender/scripts/lightmap_fingerprint.py",
+      "sha256": "1b5595d493759074ca6cc5c6f0f67a404a3924990feb60ef2d40b08b5cba71f4"
+    },
+    {
+      "path": "blender/scripts/mesh_canon.py",
+      "sha256": "ae27ac506cbcb04ac4e46aa4dc418fbc0f5499bbc7c2042b367086f96098e194"
+    },
+    {
+      "path": "blender/scripts/openpoker_builder.py",
+      "sha256": "643ef4723e91eab25f90fcff3d7d6ff38bb0cc5151320af0937ece84760eca39"
+    },
+    {
+      "path": "blender/scripts/openpoker_common.py",
+      "sha256": "03ed9dff8a49bebc3d4dd79695056e91074efb3df50ec72e3b78010d2a993537"
+    },
+    {
+      "path": "blender/scripts/openpoker_facade.py",
+      "sha256": "5000b082b572981476cb7a9146e3eca4cd43532753f969afa17a9a9b5ef730b4"
+    },
+    {
+      "path": "blender/scripts/openpoker_materials.py",
+      "sha256": "d9644a52fb51e82e6ed156512bc38b7095611549a06e6f7e99bbdbe02133e131"
+    },
+    {
+      "path": "blender/scripts/openpoker_salon.py",
+      "sha256": "bf890d11e2845d7b588ba7f9ba5a08d85a6aa23302c12a147ef9221f9cd16824"
+    },
+    {
+      "path": "blender/scripts/render_arrival_slice.py",
+      "sha256": "52587b9760dd686338a2e2d6d39a950bac99610e40b54f9da98addea8848b190"
+    },
+    {
+      "path": "blender/textures/arrival/ar_ashlar_n.png",
+      "sha256": "c2d400703ac21d695476f5f80ec227629f48a6e98776caf6e3e8e616a1bf1264"
+    },
+    {
+      "path": "blender/textures/arrival/ar_card_bloom.png",
+      "sha256": "23c2b4d2b37309324685167d5f86b621dd3490ce641d1e57c511aff225246736"
+    },
+    {
+      "path": "blender/textures/arrival/ar_card_lavender.png",
+      "sha256": "226205098ed142b8fd0789eee2d9fba5754ec1a7d7ac842a1e2929e52aaf084e"
+    },
+    {
+      "path": "blender/textures/arrival/ar_card_olive.png",
+      "sha256": "235367a2e4d36de29b987d1baae3179b744d63833c8b42d418b8f156df7f48c7"
+    },
+    {
+      "path": "blender/textures/arrival/ar_card_vine.png",
+      "sha256": "d46e63053abd11f1e02f6850291ec43584d645f64691c7dcc86d30068bbb2af7"
+    },
+    {
+      "path": "blender/textures/arrival/ar_cobble_cream.png",
+      "sha256": "b049db84176e144241fc6a51cc08658391075812900f30d30bcd0e3843a54046"
+    },
+    {
+      "path": "blender/textures/arrival/ar_cobble_cream_ao.png",
+      "sha256": "930d6187694b8a663afcf3018ffed52a4d468bf74d74a106e90f92e6bbfdbe53"
+    },
+    {
+      "path": "blender/textures/arrival/ar_cobble_cream_h.png",
+      "sha256": "2a3b0245d5fb399a6662b261adf3da9cac560b54289dc1ef17a9a7abb9c69600"
+    },
+    {
+      "path": "blender/textures/arrival/ar_cobble_cream_n.png",
+      "sha256": "2a45db2e40a90c679245c6f966daab2928eac502b45be6716a76d08a319b43ca"
+    },
+    {
+      "path": "blender/textures/arrival/ar_cobble_plum.png",
+      "sha256": "8d7ab24830ebc45db9f9de68d047bab0c74c9924cbf220eec2c2ccce801f9f78"
+    },
+    {
+      "path": "blender/textures/arrival/ar_cobble_plum_ao.png",
+      "sha256": "4c16553f31bc4062914ec384bb5986c94a7374a530c423abf31cf54880b81b63"
+    },
+    {
+      "path": "blender/textures/arrival/ar_cobble_plum_h.png",
+      "sha256": "cf9c960a1e943d6b6899fca525b6fd8f46e483a1af48d3b44288955e81963f8a"
+    },
+    {
+      "path": "blender/textures/arrival/ar_cobble_plum_n.png",
+      "sha256": "55247fe1c4175fca2f5857eb2817d3d44347cad6fb0de2eee7ae6890a86fdaff"
+    },
+    {
+      "path": "blender/textures/arrival/ar_cobble_warm.png",
+      "sha256": "e1139f0ea60f2acf8d005ea63e1993387a1dda74bbb94740c3521ef200e4c8af"
+    },
+    {
+      "path": "blender/textures/arrival/ar_cobble_warm_ao.png",
+      "sha256": "e82b48a5da9a2cad51b7fa9b08a58fc313330209d07e250ecbe608c4cf8cdb12"
+    },
+    {
+      "path": "blender/textures/arrival/ar_cobble_warm_h.png",
+      "sha256": "9858fde1eae52ad6e4428ccd9e876a0a042af20af2e3388244b88ae7e0e31cbf"
+    },
+    {
+      "path": "blender/textures/arrival/ar_cobble_warm_n.png",
+      "sha256": "d097a1c3a4532cd0c486709229a7d2e8b3da9c0503f7bedc75822a0b043ca011"
+    },
+    {
+      "path": "blender/textures/arrival/ar_fabric.png",
+      "sha256": "fd64c4ec9098f793bbc26b3502ddbfbb318a4478f958756524a10308ac91283b"
+    },
+    {
+      "path": "blender/textures/arrival/ar_fabric_n.png",
+      "sha256": "2aaef305008f6979b61ea81453b6a303014dce2c2826609134211e3c3fe7c3ae"
+    },
+    {
+      "path": "blender/textures/arrival/ar_hill.png",
+      "sha256": "965bea55faadc143fd2ce9d520d721e2b0b4464aed2ebd7c3e45a4d2c93ce7fa"
+    },
+    {
+      "path": "blender/textures/arrival/ar_lightmap.jpg",
+      "sha256": "9664f69dedb5ebaf2061b12dcd667230f24c1d83df35a064d921e1004a259859"
+    },
+    {
+      "path": "blender/textures/arrival/ar_lightmap.json",
+      "sha256": "303ac356c8b7510d1f950ee5614aa45833dfc3d79127130596770c7d3c3d0b6f"
+    },
+    {
+      "path": "blender/textures/arrival/ar_pale_pavers.png",
+      "sha256": "f6b9cec99a160229abb398f6b3a5c7aa6c1ab4121b26e40265018402f6767b71"
+    },
+    {
+      "path": "blender/textures/arrival/ar_pale_pavers_n.png",
+      "sha256": "a1d7060d439893ab0aaffd9a932bf912d745688e50ef4b720271626625baf9f9"
+    },
+    {
+      "path": "blender/textures/arrival/ar_plum_pavers.png",
+      "sha256": "538c108dd9bd49dd54b9dd3ccce2dc929178b468b02a8d4a16e2667669c99946"
+    },
+    {
+      "path": "blender/textures/arrival/ar_plum_pavers_n.png",
+      "sha256": "e57edf47676f834402d23232795906a47d6daad445d35df4239d9a4cd4c5aceb"
+    },
+    {
+      "path": "blender/textures/arrival/ar_roof_barrel.png",
+      "sha256": "509e7197b78560648b6ba604076a3d497e70d9aac99ce667174f376e16156ce6"
+    },
+    {
+      "path": "blender/textures/arrival/ar_roof_barrel_n.png",
+      "sha256": "bd3a49de5af1a0ae54b36c22bbb3bd986cce495e22947288d5c777ca203d6b41"
+    },
+    {
+      "path": "blender/textures/arrival/ar_roof_tiles.png",
+      "sha256": "3ed9bce0e392268f1d6e47416c33571cbde7fe21e77a926d0bb7831f33e4bc55"
+    },
+    {
+      "path": "blender/textures/arrival/ar_roof_tiles_n.png",
+      "sha256": "a3160dbd0f5e08291fd5796921530aebfdaac4a2d2c959d7283bce8b45aabc2c"
+    },
+    {
+      "path": "blender/textures/arrival/ar_rubble.png",
+      "sha256": "d30b345d753c80ed28773bf1bc5e65364f18658e9312d2e45739153147153821"
+    },
+    {
+      "path": "blender/textures/arrival/ar_rubble_n.png",
+      "sha256": "d7711e39084e4f480c741dfbc8e23cb6fe7926da384b7b43099e5a9222bb8a8d"
+    },
+    {
+      "path": "blender/textures/arrival/ar_sandstone.png",
+      "sha256": "fe59f1658600da9f58246baa2fb00aa73d681132c485b8233fff7bdc717c236b"
+    },
+    {
+      "path": "blender/textures/arrival/ar_sandstone_n.png",
+      "sha256": "314822dbcebdecf3737271242f9f5cb882d62da02ab193c1bc45e7452f3154b7"
+    },
+    {
+      "path": "blender/textures/arrival/ar_setts.png",
+      "sha256": "305a557b1ea15f3a9585738f8810b11b28f656c4d8e7464315199effd006afd8"
+    },
+    {
+      "path": "blender/textures/arrival/ar_setts_n.png",
+      "sha256": "146f13d5c5cea6fcfe50baaf2bff6ac507fb5c0ef96783f73e1f2cce16b63ba1"
+    },
+    {
+      "path": "blender/textures/arrival/ar_stone_grain.png",
+      "sha256": "66c98fa6b48d6767b8e2f9e7a589791fa031ba669a9a486f06a2f7d5f86c1e11"
+    },
+    {
+      "path": "blender/textures/arrival/ar_stone_grain_n.png",
+      "sha256": "da927c4b7e0a25dad9f88c844153c662db9d3911f0f77170a0305a5f59311969"
+    },
+    {
+      "path": "blender/textures/openpoker/ashlar_honey.png",
+      "sha256": "eacda204c228eec68407d25f47c9d4f6efc97ed6bd73e56558f1f6207234a9ce"
+    },
+    {
+      "path": "blender/textures/openpoker/flagstone_pale.png",
+      "sha256": "ee3552678cea7a6897207284ac578e8333e7dd42d6f5a5b3049d9c5fadc61977"
+    },
+    {
+      "path": "shared/contracts/districts/nervix_city_district_01.json",
+      "sha256": "78c579aa614c8ff1a57cb3a6d4a2d4560cd9bc59f518fe6ecd79d131ed93d960"
+    },
+    {
+      "path": "shared/contracts/house-plots.json",
+      "sha256": "2abf9529d044cb987c88024ce1d8e3bb5e2682cda7703b8b0887758524623f55"
+    }
+  ],
+  "outputs": [
+    {
+      "path": "app/public/slice/manifest.json",
+      "sha256": "59a0e7ac4efc82d7f24f2b0529126d8fc72fb7ae3471fc27d2271ef02987746e",
+      "bytes": 39217
+    },
+    {
+      "path": "app/public/slice/nervix_arrival_square.glb",
+      "sha256": "7c689f00c1650e013f528aca256e574a2d46ca8e7a03338fb9004f2d36d3e41f",
+      "bytes": 15147260
+    },
+    {
+      "path": "app/public/slice/nervix_openpoker_facade.glb",
+      "sha256": "d6a89fff3e7505edeb8161b13280add35c57c0ab7d65dd7dcff528d6e8e7d68e",
+      "bytes": 250068
+    },
+    {
+      "path": "app/public/slice/nervix_openpoker_salon.glb",
+      "sha256": "c9fe033f65eda1207ec3bade36a795e54bb0b278c2374e479578af16d192d675",
+      "bytes": 1498484
+    },
+    {
+      "path": "exports/manifest.json",
+      "sha256": "b60a9e0675beafeec01614cd07921ab08324ad9d6c46ee67db371f0263b73317",
+      "bytes": 2880
+    }
+  ]
+}
