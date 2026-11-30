@@ -2,7 +2,8 @@
 
 **The client is open source and untrusted; the server enforces every rule.** Identity, prices, payment state, entitlements, ownership, counters and rewards are decided in `server/`. Anything the browser sends, including what an app iframe, an agent tool or `localStorage` produces, is input to validate, never a decision.
 
-- Read `PROGRESS.md` first; it is the live status. Update it after each meaningful milestone.
+- **Process first:** [`docs/operating-model.md`](docs/operating-model.md) defines lanes and rights, the session start protocol, work orders, the definition of done, PR/QA and handoff. Every PR declares its `Lane:`; CI enforces it.
+- Read `STATUS.md` for the live status and `PROGRESS.md` for the milestone log. Update them after each meaningful milestone.
 - The specification is `docs/MASTER_PROMPT.md`. Asset rules are `docs/ASSETS.md`.
 - The platform plan of record and threat model is [`docs/architecture/world-platform.md`](docs/architecture/world-platform.md). Deployment, the public demo and the boot guards are in [`DEPLOY.md`](DEPLOY.md). Migration numbers are assigned only in [`server/db/migrations/README.md`](server/db/migrations/README.md).
 - Blender is the visual source of truth. Never claim a `.blend` or export exists without running Blender and verifying the file.

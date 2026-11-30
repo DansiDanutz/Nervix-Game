@@ -1,0 +1,41 @@
+{
+  "contract": "lanes",
+  "version": 1,
+  "description": "Who owns which paths. docs/operating-model.md explains the lanes; scripts/lane-check.mjs enforces them on every pull request. Rules are tried in order and the first match wins. A rule with lane \"*\" is a shared record any declared lane may update.",
+  "lanes": {
+    "world-art": "Blender sources and scripts, reference art, textures, kits and the exported slice: everything the player sees that is authored outside the browser.",
+    "client": "The browser game: app/src, app/e2e and the app build config.",
+    "server": "Identity, ownership, payments, catalogues, presence, migrations and the server tests.",
+    "contracts": "Data contracts shared by Blender, client and server: shared/.",
+    "tooling": "Build and check scripts, CI, the public demo wrapper and repository configuration.",
+    "docs": "Plans, specifications, architecture and process documents."
+  },
+  "rules": [
+    { "pattern": "PROGRESS.md", "lane": "*" },
+    { "pattern": "STATUS.md", "lane": "*" },
+    { "pattern": "docs/evidence/**", "lane": "*" },
+    { "pattern": "app/public/**", "lane": "world-art" },
+    { "pattern": "app/**", "lane": "client" },
+    { "pattern": "server/**", "lane": "server" },
+    { "pattern": "shared/**", "lane": "contracts" },
+    { "pattern": "blender/**", "lane": "world-art" },
+    { "pattern": "assets/**", "lane": "world-art" },
+    { "pattern": "exports/**", "lane": "world-art" },
+    { "pattern": "docs/art-direction/**", "lane": "world-art" },
+    { "pattern": "docs/references/**", "lane": "world-art" },
+    { "pattern": "docs/ASSETS.md", "lane": "world-art" },
+    { "pattern": "ASSET_CREDITS.md", "lane": "world-art" },
+    { "pattern": "BLENDER_GUIDE.md", "lane": "world-art" },
+    { "pattern": ".claude/**", "lane": "world-art" },
+    { "pattern": "scripts/**", "lane": "tooling" },
+    { "pattern": ".github/**", "lane": "tooling" },
+    { "pattern": "demo/**", "lane": "tooling" },
+    { "pattern": ".gitignore", "lane": "tooling" },
+    { "pattern": ".env.example", "lane": "tooling" },
+    { "pattern": "DEPLOY.md", "lane": "tooling" },
+    { "pattern": "SETUP.md", "lane": "tooling" },
+    { "pattern": "docs/**", "lane": "docs" },
+    { "pattern": "*.md", "lane": "docs" },
+    { "pattern": "LICENSE", "lane": "docs" }
+  ]
+}
