@@ -46,3 +46,12 @@ test("sun direction is normalised", () => {
   assert.ok(d[1] > 0.4 && d[1] < 0.45);
   assert.deepEqual(sunDirection([0, 0, 0]), [0, 1, 0]);
 });
+
+test("both renderers take their water alpha from streamAlpha", async () => {
+  const { readFile } = await import("node:fs/promises");
+  for (const rel of ["./waterMaterials.ts", "../render/webgpu/waterNodes.ts"]) {
+    const src = await readFile(new URL(rel, import.meta.url), "utf8");
+    assert.match(src, /import\s*\{[^}]*\bstreamAlpha\b[^}]*\}\s*from\s*"[^"]*fountainWater"/, rel);
+    assert.match(src, /streamAlpha\(kind\)/, rel);
+  }
+});

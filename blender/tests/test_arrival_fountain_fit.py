@@ -160,6 +160,20 @@ class CurtainTest(unittest.TestCase):
             offs = [math.remainder(math.atan2(y, x) - mid, TAU) for q in sheet for x, y, _ in q]
             self.assertAlmostEqual(math.degrees(max(offs) - min(offs)), CURTAIN_SHEET_DEG, places=6)
 
+    def test_sheets_are_evenly_spaced_with_open_gaps_between_them(self):
+        spans = []
+        for s in range(CURTAIN_SHEETS):
+            sheet = self.quads[s * self.per_sheet:(s + 1) * self.per_sheet]
+            angles = [math.atan2(y, x) % TAU for q in sheet for x, y, _ in q]
+            mid = TAU * s / CURTAIN_SHEETS
+            offs = [math.remainder(a - mid, TAU) for a in angles]
+            spans.append((mid + min(offs), mid + max(offs)))
+        gaps = [math.degrees((spans[(i + 1) % len(spans)][0] - spans[i][1]) % TAU) for i in range(len(spans))]
+        expected = 360 / CURTAIN_SHEETS - CURTAIN_SHEET_DEG
+        self.assertGreater(expected, 0)
+        for gap in gaps:
+            self.assertAlmostEqual(gap, expected, places=6)
+
     def test_the_lip_stays_mostly_open(self):
         open_fraction = 1 - CURTAIN_SHEETS * CURTAIN_SHEET_DEG / 360
         self.assertGreaterEqual(open_fraction, MIN_OPEN_FRACTION)
