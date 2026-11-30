@@ -1,0 +1,84 @@
+{
+  "generated": "2026-11-30T00:55:58.170Z",
+  "gl": "metal",
+  "backend": "webgpu",
+  "tier": "ultra",
+  "size": [
+    1672,
+    941
+  ],
+  "metricSize": [
+    836,
+    470
+  ],
+  "score": 0.2631,
+  "ssim": 0.0489,
+  "histDistance": 0.5227,
+  "medianFps": 59.9,
+  "fpsWindowMs": 3000,
+  "method": "0.5 * SSIM(luma, 8x8 windows) + 0.5 * (1 - RGB histogram TV distance, 8 bins/channel)",
+  "clarity": {
+    "whole": {
+      "lapVar": 1493.3,
+      "tenengrad": 19332,
+      "meanLuma": 87.71,
+      "lumaVar": 3023
+    },
+    "regions": {
+      "hillFar": {
+        "lapVar": 888.6,
+        "tenengrad": 14565,
+        "meanLuma": 74.99,
+        "lumaVar": 1679.8
+      },
+      "buildings": {
+        "lapVar": 921.7,
+        "tenengrad": 12380,
+        "meanLuma": 95.06,
+        "lumaVar": 2630.8
+      },
+      "groundFar": {
+        "lapVar": 3394,
+        "tenengrad": 34246,
+        "meanLuma": 126.38,
+        "lumaVar": 2892.1
+      },
+      "groundNear": {
+        "lapVar": 1202.2,
+        "tenengrad": 30178,
+        "meanLuma": 103.11,
+        "lumaVar": 2846.6
+      }
+    }
+  },
+  "clarityNormalized": {
+    "whole": {
+      "lapVar": 0.494,
+      "tenengrad": 6.395
+    },
+    "hillFar": {
+      "lapVar": 0.529,
+      "tenengrad": 8.6707
+    },
+    "buildings": {
+      "lapVar": 0.3503,
+      "tenengrad": 4.7058
+    },
+    "groundFar": {
+      "lapVar": 1.1735,
+      "tenengrad": 11.8412
+    },
+    "groundNear": {
+      "lapVar": 0.4223,
+      "tenengrad": 10.6014
+    }
+  },
+  "anisotropy": {
+    "textures": 45,
+    "min": 16,
+    "max": 16,
+    "expected": 16,
+    "rendererMax": 16
+  },
+  "clarityMethod": "full-resolution Rec. 601 luma: Laplacian variance, Tenengrad (mean squared Sobel), mean luma; regions in clarityMetrics.ts ARRIVAL_REGIONS"
+}

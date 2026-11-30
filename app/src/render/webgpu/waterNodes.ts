@@ -12,7 +12,7 @@ import { MeshBasicNodeMaterial } from "three/webgpu";
 import {
   abs, atan, cameraPosition, clamp, cos, dot, float, floor, fract, length, max, mix, mrt, normalWorld, output, normalize, positionWorld, pow, sin, smoothstep, uniform, vec2, vec3,
 } from "three/tsl";
-import { WATER_LOOK, type WaterKind } from "../../scene/fountainWater";
+import { WATER_LOOK, streamAlpha, type WaterKind } from "../../scene/fountainWater";
 import type { WaterContext } from "../../scene/waterMaterials";
 import type { Tsl } from "./agxNode";
 
@@ -77,7 +77,7 @@ function streamMaterial(kind: Exclude<WaterKind, "pool">, ctx: WaterContext, nam
   const foam = kind === "foam";
   const density = WATER_LOOK.streakDensity * (foam ? 2 : 1);
   const fall = WATER_LOOK.fallSpeed * (foam ? -0.6 : 1);
-  const alpha = foam ? 0.7 : 0.6;
+  const alpha = streamAlpha(kind);
   const foamMix = foam ? 0.55 : 0;
   const center = vec2(...ctx.center);
   const shading = () => {

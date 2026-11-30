@@ -1,7 +1,7 @@
 // Run from app/: node --test src/scene/fountainWater.test.ts
 import test from "node:test";
 import assert from "node:assert/strict";
-import { srgbToLinear, sunDirection, waterKind } from "./fountainWater.ts";
+import { srgbToLinear, streamAlpha, sunDirection, waterKind } from "./fountainWater.ts";
 
 test("fountain meshes are classified by node name first", () => {
   assert.equal(waterKind(["fountain_water"], "ar_water"), "pool");
@@ -10,6 +10,19 @@ test("fountain meshes are classified by node name first", () => {
   assert.equal(waterKind(["Fountain_Jet_3"], undefined), "stream");
   assert.equal(waterKind(["fountain_splash"], "ar_water_foam"), "foam");
   assert.equal(waterKind(["fountain_falls_1", "fountain_falls"], "ar_cobble"), "stream");
+});
+
+test("the lower-bowl curtain sheets get their own see-through kind", () => {
+  assert.equal(waterKind(["fountain_falls_curtain"], "ar_water_fall"), "curtain");
+  assert.equal(waterKind(["Fountain_Falls_Curtain.001"], undefined), "curtain");
+  assert.equal(waterKind(["fountain_falls"], "ar_water_fall"), "stream");
+});
+
+test("curtain sheets are fainter than streams so the bowl reads through them", () => {
+  assert.ok(streamAlpha("curtain") <= 0.35, String(streamAlpha("curtain")));
+  assert.ok(streamAlpha("curtain") < streamAlpha("stream"));
+  assert.equal(streamAlpha("stream"), 0.6);
+  assert.equal(streamAlpha("foam"), 0.7);
 });
 
 test("the material name is the fallback; stone and planters are never water", () => {
@@ -32,4 +45,13 @@ test("sun direction is normalised", () => {
   assert.ok(Math.abs(Math.hypot(...d) - 1) < 1e-9);
   assert.ok(d[1] > 0.4 && d[1] < 0.45);
   assert.deepEqual(sunDirection([0, 0, 0]), [0, 1, 0]);
+});
+
+test("both renderers take their water alpha from streamAlpha", async () => {
+  const { readFile } = await import("node:fs/promises");
+  for (const rel of ["./waterMaterials.ts", "../render/webgpu/waterNodes.ts"]) {
+    const src = await readFile(new URL(rel, import.meta.url), "utf8");
+    assert.match(src, /import\s*\{[^}]*\bstreamAlpha\b[^}]*\}\s*from\s*"[^"]*fountainWater"/, rel);
+    assert.match(src, /streamAlpha\(kind\)/, rel);
+  }
 });

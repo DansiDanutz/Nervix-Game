@@ -270,7 +270,12 @@ def triangles(depsgraph):
     return total
 
 
-def merge_manifest(path, plaza, plots, asset):
+def merge_manifest(path, plaza, plots, asset, seed=None):
+    """Merge the plaza, plots and asset into the manifest at path; a missing manifest (a fresh
+    exports/slice) is seeded from seed, the app manifest, so the export no longer dies there."""
+    if not os.path.exists(path) and seed is not None:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        shutil.copyfile(seed, path)
     with open(path) as fh:
         manifest = json.load(fh)
     layout = manifest.setdefault("runtime_layout", {})
@@ -364,8 +369,9 @@ def main():
     live = obstacles(bpy.context.evaluated_depsgraph_get())
     check_plots(plots, {**plaza, "obstacles": live})   # also clear of the scene props not exported yet
     asset = None if manifest_only else export_asset(depsgraph)
-    for d in (APP_SLICE_DIR, EXPORT_DIR):
-        merge_manifest(os.path.join(d, "manifest.json"), plaza, plots, asset)
+    app_manifest = os.path.join(APP_SLICE_DIR, "manifest.json")
+    merge_manifest(app_manifest, plaza, plots, asset)
+    merge_manifest(os.path.join(EXPORT_DIR, "manifest.json"), plaza, plots, asset, seed=app_manifest)
     assert sha256(DISTRICT_BLEND) == before, "district file changed"
     print("ARRIVAL_MANIFEST", "glb_exported", asset is not None, "obstacles", len(plaza["obstacles"]),
           "plots", [p["id"] for p in plots])

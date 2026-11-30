@@ -1,7 +1,7 @@
 """Bake Cycles lighting + AO for the near arrival square into one lightmap atlas (fidelity r1).
 
 Run after build_arrival_slice.py, before export_arrival_slice.py:
-    blender --background --python blender/scripts/arrival_bake.py -- [--size 2048] [--samples 64]
+    blender --background --python blender/scripts/arrival_bake.py -- [--size 2048] [--samples 48]
 
 Contract (shared with the client, see export_arrival_slice.py / arrival_glb_lightmap.py):
   * baked meshes get a second UV layer "LightmapUV" -> glTF TEXCOORD_1, object extras lightmap=true;
@@ -42,6 +42,7 @@ DYNAMIC_MATS = {"ar_water", "ar_water_fall", "ar_water_foam", "ar_lantern_glow",
 SKIP_PREFIX = ("sky_", "mountains", "hillside", "far_ridge", "hill_", "ground_far", "landmark_",
                "aqueduct", "people_", "fountain_falls", "fountain_splash", "fountain_water")
 PERCENTILE = 99.5
+# The bake lights with the scene sun as built (the shipped A01 sun, build_arrival_slice.SUN_*), no gain.
 WELD = 0.0005             # metres
 ISLAND_MARGIN = 0.0003     # smart_project's margin is not scale-free: 0.002 cut the fill from 69% to 8.5%;
                            # 0.0003 keeps 52% fill (measured), with the 6 px bake margin for bleed
@@ -50,8 +51,8 @@ ISLAND_MARGIN = 0.0003     # smart_project's margin is not scale-free: 0.002 cut
 def parse_args():
     argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
     p = argparse.ArgumentParser()
-    p.add_argument("--size", type=int, default=4096)     # r2: 2048 left blotchy lintels and buttresses
-    p.add_argument("--samples", type=int, default=64)
+    p.add_argument("--size", type=int, default=2048)
+    p.add_argument("--samples", type=int, default=48)
     # r2: a long bake is stopped at ~15 min on this machine, so it can run as N processes, each
     # baking every N-th object into the shared float atlas (ar_lightmap_raw.exr between parts).
     p.add_argument("--part", type=int, default=0)
@@ -157,6 +158,8 @@ def bake(objs, size, samples, subset=None, fresh=True):
     scene.cycles.transmission_bounces = 2
     scene.cycles.transparent_max_bounces = 4
     try:
+        if os.environ.get("NERVIX_BAKE_DEVICE", "").upper() == "CPU":   # low-memory hosts: Metal ran out of memory
+            raise KeyError("CPU requested")
         prefs = bpy.context.preferences.addons["cycles"].preferences
         prefs.compute_device_type = "METAL"
         prefs.get_devices()
@@ -188,26 +191,12 @@ def _dummy():
     return d
 
 
-def _smooth(rgb):
-    """r2 light denoise: a separable 5-tap binomial blur, normalised over baked (non-empty) texels
-    so empty atlas space never darkens island edges (judges: blotchy casino lintel and pediment)."""
-    mask = (rgb.sum(axis=2) > 1e-6).astype(np.float32)[..., None]
-    k = np.array([1.0, 4.0, 6.0, 4.0, 1.0], dtype=np.float32) / 16.0
-
-    def blur(a):
-        for axis in (0, 1):
-            a = sum(k[i] * np.roll(a, i - 2, axis=axis) for i in range(5))
-        return a
-    num, den = blur(rgb * mask), blur(mask)
-    return np.where(mask > 0, num / np.maximum(den, 1e-6), rgb)
-
-
 def encode(img):
     """Scale by the 99.5th percentile, sRGB-encode, save an 8-bit JPEG; return the scale."""
     w, h = img.size
     px = np.empty(w * h * 4, dtype=np.float32)
     img.pixels.foreach_get(px)
-    rgb = _smooth(px.reshape(h, w, 4)[..., :3])
+    rgb = px.reshape(h, w, 4)[..., :3]
     lum = rgb.mean(axis=2)
     lit = lum[lum > 1e-4]
     scale = float(np.percentile(lit, PERCENTILE)) if lit.size else 1.0

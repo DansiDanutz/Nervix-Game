@@ -41,9 +41,11 @@ CAM_VFOV_DEG = 55.0
 # and the casino front (normal -y) is lit. The elevation keeps the square out of the left
 # rows' shadow (a 19 deg sun left the whole square in shade in fid-r1-iter1; at 32 deg from the
 # left the 10 m cafe row still shaded it). ~40 deg from back-left lights the square and the casino.
-SUN_TRAVEL = (0.55, 0.52, -0.55)   # r2: ~36 deg (was ~41), longer raking shadows
+# The shipped A01 sun (main manifest: intensity 4.05 at (-33.08, 39.09, 31.27)). The r2 retune
+# (7.5 at ~36 deg) was never shipped; built, it lit the gate wall top orange in the street-walk sky band.
+SUN_TRAVEL = (0.5513, 0.5212, -0.6515)   # ~41 deg
 SUN_COLOUR = (1.0, 0.7, 0.42)
-SUN_STRENGTH = 7.5        # r2: 9.0 washed the lit paving out to cream under AgX
+SUN_STRENGTH = 9.0
 SUN_ANGLE_DEG = 3.5
 BEVEL_WIDTH = 0.07
 EXPOSURE = 0.3            # AgX Punchy reads dark at golden hour; A01 is a bright warm painting
