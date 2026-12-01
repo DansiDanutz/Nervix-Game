@@ -17,17 +17,17 @@ from openpoker_common import hexf
 from openpoker_textures import _fbm, _save
 
 ASHLAR_PX = 1024               # one repeat = 4 m (uv_tex_scale 4.0) -> 256 px per metre
-ASHLAR_COURSE_M = (0.24, 0.40)      # round 3: smaller, varied blocks
-ASHLAR_BLOCK_M = (0.38, 0.95)
-ASHLAR_JOINT_PX = 3.0
+ASHLAR_COURSE_M = (0.42, 0.62)      # round 4: large pale ashlar, not brick
+ASHLAR_BLOCK_M = (0.75, 1.35)
+ASHLAR_JOINT_PX = 2.0
 ASHLAR_BEVEL_PX = 7.0
-SANDSTONE_TONES = ("#D9B27A", "#CFA46A", "#E2BE88", "#C8995F", "#DDB47E", "#D3A872", "#E6C793",
-                   "#D8AE84", "#C9A27A", "#E9CFA2", "#CDA066", "#DCB98F")
-SANDSTONE_JOINT = "#A8875F"           # soft, sanded grout
+SANDSTONE_TONES = ("#EAD6B4", "#E4CCA6", "#F0DFC2", "#DEC49C", "#E8D3B0", "#E2CAA4", "#F2E2C8",
+                   "#E6CEAA", "#DCC4A0", "#F0DCBC", "#E0C69E", "#ECD8B8")   # round 4: pale sandstone
+SANDSTONE_JOINT = "#CDB28E"           # soft, sanded grout
 
-PLUM = "#72324F"
-PLUM_LIGHT = "#8E4E6A"
-PLUM_DARK = "#4E1A33"
+PLUM = "#8A3A5E"
+PLUM_LIGHT = "#A04A70"
+PLUM_DARK = "#6A2A48"
 COBBLE_PX = 512
 COBBLE_CELLS = 9
 
@@ -88,9 +88,9 @@ def make_sandstone_ashlar():
     base = tones[pick[block]] * jitter[block][..., None]
     grain = _fbm(rng, dist.shape, 32, 4)
     cloud = _fbm(rng, dist.shape, 5, 4)
-    base = base * (0.86 + 0.2 * grain[..., None]) * (0.9 + 0.16 * cloud[..., None])
+    base = base * (0.94 + 0.08 * grain[..., None]) * (0.93 + 0.1 * cloud[..., None])
     edge = _edge_profile(rng, dist)
-    ao = 0.55 + 0.45 * np.sqrt(edge)
+    ao = 0.84 + 0.16 * np.sqrt(edge)
     wear = (edge > 0.05) & (edge < 0.6)
     img = base * ao[..., None]
     img[wear] = img[wear] * 1.06
@@ -130,8 +130,8 @@ def make_plum_velvet():
     y = np.arange(n)[:, None]
     weave = 0.5 + 0.25 * np.sin(x * np.pi / 2.0) * np.sin(y * np.pi / 2.0)
     crush = _fbm(rng, (n, n), 4, 4)
-    base = np.array(hexf("#8A3459"))
-    deep = np.array(hexf("#5A1C3A"))
+    base = np.array(hexf("#8E3C60"))
+    deep = np.array(hexf("#6A2A48"))
     t = np.clip(crush * 1.3 - 0.15, 0, 1)[..., None]
     img = deep * (1 - t) + base * t
     return _save("plum_velvet.png", img * (0.9 + 0.12 * weave[..., None]))
@@ -144,7 +144,7 @@ def make_plum_wood():
     fine = _fbm(rng, (n, n), 48, 2)
     y = np.linspace(0, 1, n, endpoint=False)[:, None]
     rings = 0.5 + 0.5 * np.sin(2 * np.pi * (14 * y + 2.2 * warp))
-    light, dark = np.array(hexf("#7E2A44")), np.array(hexf("#4A1426"))
+    light, dark = np.array(hexf("#8E3E5E")), np.array(hexf("#5E2642"))
     t = (rings ** 3 * 0.7 + fine * 0.3)[..., None]
     return _save("plum_wood.png", dark * (1 - t) + light * t)
 

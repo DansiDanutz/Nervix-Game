@@ -8,8 +8,8 @@ import bpy
 from openpoker_common import TEXTURE_DIR, hexf, new_material, srgb, textured_material
 from openpoker_stone import make_stone_textures
 
-PLUM_HEX = "#72324F"          # round-3 palette: desaturated plum, never crimson
-MULBERRY_HEX = "#84385A"
+PLUM_HEX = "#8A3A5E"          # round-3 palette: desaturated plum, never crimson
+MULBERRY_HEX = "#A04A70"
 GOLD_HEX = "#D6A64C"            # brushed antique gold
 # Lantern glass emission. Main shipped 8.0; at 2.2 the arrival bloom no longer lifts the
 # fountain pool shadows and its near-black share crosses the 0.2 avatar-look budget.
@@ -95,12 +95,12 @@ def _stone_materials(tex):
     ashlar = textured_material("oc_sandstone_ashlar", tex["ashlar"], rough=0.88, tex_scale=4.0)
     cobbles = textured_material("oc_cobbles", tex["cobbles"], rough=0.8, tex_scale=2.0)
     return {
-        "ashlar": add_normal_map(ashlar, tex["ashlar_n"], 1.2),
+        "ashlar": add_normal_map(ashlar, tex["ashlar_n"], 0.8),
         "cobbles": add_normal_map(cobbles, tex["cobbles_n"], 1.4),
         "porphyry": textured_material("oc_plum_porphyry", tex["porphyry"], rough=0.2, tex_scale=1.2),
         "plum_wood": textured_material("oc_plum_wood", tex["wood"], rough=0.18, tex_scale=1.6),
         "plum": _sheen(textured_material("oc_plum_velvet", tex["velvet"], rough=0.8, tex_scale=0.6),
-                       "#B87898"),
+                       "#C890AC"),
     }
 
 
@@ -111,9 +111,9 @@ def build_materials():
         "flags": textured_material("oc_flagstone", flags, rough=0.75, tex_scale=2.0),
         "limestone": new_material("oc_limestone_honey", srgb("#DDB47C"), rough=0.85),
         "limestone_pale": new_material("oc_limestone_pale", srgb("#E9CFA0"), rough=0.8),
-        "plum_deep": new_material("oc_plum_deep", srgb("#5E2240"), rough=0.7),
+        "plum_deep": new_material("oc_plum_deep", srgb("#6E2E4E"), rough=0.7),
         "gold": new_material("oc_gold", srgb(GOLD_HEX), rough=0.36, metal=1.0),
-        "brass": new_material("oc_brass", srgb("#C8973F"), rough=0.34, metal=1.0),
+        "brass": new_material("oc_brass", srgb("#D2A247"), rough=0.16, metal=1.0),
         "walnut": new_material("oc_walnut", srgb("#5A3420"), rough=0.55),
         "walnut_dark": new_material("oc_walnut_dark", srgb("#3B2116"), rough=0.6),
         "felt": new_material("oc_green_felt", srgb("#1F6B4A"), rough=0.95),

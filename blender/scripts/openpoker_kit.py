@@ -68,7 +68,7 @@ def build_kit_materials():
     if "uv_tex_scale" in floor:   # planar UV authored by openpoker_reception, not box projected
         del floor["uv_tex_scale"]
     return {
-        "marble_floor": _polished(floor, 0.12),
+        "marble_floor": _polished(floor, 0.1),
         "marble_burgundy": _polished(textured_material("oc_plum_porphyry_column",
                                                        _stone_png("plum_porphyry.png"),
                                                        rough=0.22, tex_scale=1.2), 0.16),
@@ -76,7 +76,7 @@ def build_kit_materials():
                                                     rough=0.2, tex_scale=1.5), 0.18),
         "gold_bright": new_material("oc_gold_polished", srgb("#D9AA50"), rough=0.35, metal=1.0),
         "velvet_burgundy": _velvet("oc_velvet_plum", PLUM, "#A88094", velvet_png),
-        "velvet_red": _velvet("oc_velvet_mulberry", "#84385A", "#B08AA0", velvet_png),
+        "velvet_red": _velvet("oc_velvet_mulberry", "#9A4468", "#B08AA0", velvet_png),
         "leather": _polished(new_material("oc_leather_plum", srgb(PLUM), rough=0.38), 0.3),
         "lacquer": _polished(textured_material("oc_lacquer_plum_wood", _stone_png("plum_wood.png"),
                                                rough=0.2, tex_scale=1.6), 0.12),
@@ -93,7 +93,7 @@ def build_kit_materials():
         "paper": new_material("oc_ledger_paper", srgb("#F3E9D2"), rough=0.8),
         "screen": new_material("oc_tablet_screen", srgb("#0E1420"), rough=0.1, emit=0.6,
                                emit_colour=srgb("#3A5A8A")),
-        "sandstone": new_material("oc_sandstone", srgb("#D9B47E"), rough=0.85),
+        "sandstone": new_material("oc_sandstone", srgb("#E6CDA6"), rough=0.85),
     }
 
 

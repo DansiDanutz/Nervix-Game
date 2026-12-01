@@ -45,6 +45,8 @@ LANTERN_Z = 2.9
 LANTERN_ARM = 0.36
 LANTERN_SCALE = 1.25
 BANNER_XS = (2.45, 6.8)
+BANNER_Z = 5.45                 # round 4: full-height upper-storey banners,
+BANNER_H = 2.85                 # lip of the string course to under the cornice
 CASCADE_XS = (4.85, 7.0)
 SIGN_TEXT = "OpenPlayers Casino"
 SIGN_Z = 8.4
@@ -207,7 +209,7 @@ def _lanterns(f, m):
 def _banners(f, m):
     for x in BANNER_XS:
         for sx in (-1.0, 1.0):
-            parts = place(f, lambda: banner(f, m, 1.15, 2.7, emblem=0.36, motif="fleur"), (sx * x, -0.08), 5.15)
+            parts = place(f, lambda: banner(f, m, 1.15, BANNER_H, emblem=0.36, motif="fleur"), (sx * x, -0.08), BANNER_Z)
             tag_swap(parts, "casino_banner", f"entry_banner_{sx * x:+.2f}")
 
 

@@ -16,17 +16,20 @@ from mathutils import Vector
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from openpoker_common import MANAGED, SALON_PLACE  # noqa: E402
-from openpoker_grade import apply_golden_hour, set_golden_world  # noqa: E402
+from openpoker_grade import apply_golden_hour, set_exposure, set_golden_world  # noqa: E402
 from render_openpoker_slice import set_visibility, shift_salon  # noqa: E402
 
 RES = (1280, 720)
 # name: (visibility mode, eye, target, lens); exterior is in world space, the rest salon-local.
+# Exterior: wide, eye level on the plaza (z -0.9 + 1.6), fountain in the left foreground.
 SHOTS = {
-    "exterior": ("facade", (2.2, 1.6, 1.5), (-0.5, 8.5, 3.0), 24),
-    "reception": ("salon", (5.9, -2.9, 1.8), (-2.5, -6.4, 1.4), 18),
+    "exterior": ("facade", (2.8, -8.0, 0.7), (-0.4, 8.5, 3.6), 24),
+    "reception": ("salon", (4.0, -3.6, 1.7), (-3.0, -4.4, 1.5), 18),
     "desk": ("salon", (3.0, -6.0, 1.5), (0.2, 1.8, 1.45), 26),
     "doors": ("salon", (4.4, 3.4, 1.7), (4.4, 9.0, 2.2), 24),
 }
+EXPOSURE = {"facade": 0.3, "salon": 1.5}       # stops; interiors read bright golden hour
+INTERIOR_HAZE = 0.026                           # denser haze so the sun shafts read
 
 
 def parse_args():
@@ -64,7 +67,8 @@ def render(name, out, tag):
     scene = bpy.context.scene
     scene.camera = make_camera(f"cam.trailer_{name}", eye, target, lens)
     set_visibility(mode)
-    set_golden_world(scene, haze=mode != "facade")     # haze lifts interiors, flattens the street
+    set_golden_world(scene, haze=mode != "facade", density=INTERIOR_HAZE)   # haze lifts interiors only
+    set_exposure(scene, EXPOSURE[mode])
     placed = mode == "facade"
     if placed:
         shift_salon(SALON_PLACE)

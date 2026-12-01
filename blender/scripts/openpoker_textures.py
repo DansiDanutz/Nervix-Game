@@ -24,7 +24,7 @@ TILE_PX = 512
 
 CREAM = np.array(hexf("#F2DDCF"))     # pink-cream
 CREAM_VEIN = np.array(hexf("#B88A98"))   # plum veining
-BURGUNDY = np.array(hexf("#72324F"))   # desaturated plum (round 3)
+BURGUNDY = np.array(hexf("#8E3C62"))   # dusty plum (round 4)
 BURGUNDY_VEIN = np.array(hexf("#C89A6A"))   # gold veining in the plum arcs
 GOLD = np.array(hexf("#D6A64C"))
 

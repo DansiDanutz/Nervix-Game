@@ -2,7 +2,7 @@
 
 A curved plum-wood counter on the right of the hall, in front of the grand staircase, its
 convex front facing the entrance (-Y). The front is five wide plum-wood panels framed by thick
-gold arch mouldings, the centre one carrying a large raised gold spade; a glossy wood-grain top
+gold arch mouldings, each carrying a raised gold relief spade; a glossy wood-grain top
 with a plum bullnose, gold bands top and bottom, and on the counter a domed brass service bell
 on a dark wood base, an open ledger and a tablet.
 """
@@ -93,7 +93,7 @@ def _arch_outline(w, h, inset=0.0, y=-0.02):
     return pts
 
 
-def _panel(f, m, w, h, centre):
+def _panel(f, m, w, h):
     """Wide plum-wood panel inside a thick gold arch moulding; front faces -Y, bottom at z = 0."""
     gold = m["gold_bright"]
     tube(f, "desk_panel_frame", _arch_outline(w, h), FRAME_R, gold, segs=10)
@@ -102,8 +102,7 @@ def _panel(f, m, w, h, centre):
     bbox(f, "desk_panel_inset", (w - 0.06, 0.02, h - r), (0, -0.004, (h - r) / 2), m["plum_wood"], bevel=0.008)
     head = [(-r * math.cos(PI * k / 16), h - r + (r - 0.03) * math.sin(PI * k / 16)) for k in range(17)]
     f.prism("desk_panel_inset_head", head, -0.014, 0.006, m["plum_wood"])
-    if centre:
-        spade(f, "desk_spade", DESK_SPADE, gold, y=-0.04, z=h * 0.5, depth=SPADE_RELIEF)
+    spade(f, "desk_spade", DESK_SPADE, gold, y=-0.04, z=h * 0.5, depth=SPADE_RELIEF)
 
 
 def _panels(f, m):
@@ -112,7 +111,7 @@ def _panels(f, m):
     for k in range(DESK_PANELS):
         deg = DESK_ANGLES[0] + (k + 0.5) * step
         x, y = desk_point(DESK_R[1] + 0.01, deg)
-        place(f, lambda c=(k == DESK_PANELS // 2): _panel(f, m, w, PANEL_H, c), (x, y), PANEL_Z,
+        place(f, lambda: _panel(f, m, w, PANEL_H), (x, y), PANEL_Z,
               math.radians(deg) + PI / 2)
 
 

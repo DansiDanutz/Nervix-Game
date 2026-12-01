@@ -65,7 +65,7 @@ def _sky_nodes(nt):
     return ramp
 
 
-def set_golden_world(scene, haze=True):
+def set_golden_world(scene, haze=True, density=HAZE_DENSITY):
     world = scene.world or bpy.data.worlds.new("NervixWorld")
     scene.world = world
     world.use_nodes = True
@@ -78,7 +78,7 @@ def set_golden_world(scene, haze=True):
     nt.links.new(bg.outputs["Background"], out.inputs["Surface"])
     if haze:
         vol = nt.nodes.new("ShaderNodeVolumeScatter")
-        vol.inputs["Density"].default_value = HAZE_DENSITY
+        vol.inputs["Density"].default_value = density
         vol.inputs["Color"].default_value = (*HAZE_COLOUR, 1.0)
         vol.inputs["Anisotropy"].default_value = 0.55
         nt.links.new(vol.outputs["Volume"], out.inputs["Volume"])
@@ -100,6 +100,11 @@ def set_render_quality(scene):
     except TypeError:
         scene.view_settings.look = "None"
     scene.view_settings.exposure = 0.0
+
+
+def set_exposure(scene, stops):
+    """Per-shot exposure: interiors open up ~1.5 stops for the bright golden-hour salon."""
+    scene.view_settings.exposure = stops
 
 
 def _colour_input(node, name):
