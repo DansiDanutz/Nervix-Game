@@ -32,17 +32,24 @@ Blender is the source of truth. Everything visual is authored there and exported
 
 ## Validate and export
 
-```sh
-# validate scale, materials, actions, collision markers
-blender --background blender/scenes/nervix_city_district_01.blend \
-        --python blender/scripts/validate_scene.py
+The arrival square is built, baked and exported by three headless Blender steps, run from the
+repository root in this order (each script's docstring lists its options):
 
-# export GLBs + manifest.json
-blender --background blender/scenes/nervix_city_district_01.blend \
-        --python blender/scripts/export_glb.py -- --outdir ../../exports
+```sh
+blender --background --python blender/scripts/build_arrival_slice.py
+blender --background --python blender/scripts/arrival_bake.py
+blender --background blender/scenes/nervix_city_slice_01.blend \
+        --python blender/scripts/export_arrival_slice.py
 ```
 
-Then copy `exports/*.glb` and `exports/manifest.json` into `app/public/` and run `pnpm dev`.
+The export writes `app/public/slice/` (GLB and manifest). Validate with
+`python3 -m unittest discover -s blender/tests` and `node scripts/check-world.mjs`, then run
+`pnpm dev`. Step B adds `node scripts/build-district.mjs <district-id>`, which wraps this sequence
+in one command.
+
+The Milestone 0/1 scripts (`build_m0`, `build_district`, `export_glb`, `validate_scene`,
+`validate_district`, `edit_building`) were retired in Step E. They built or overwrote the district
+`.blend` outside that pipeline. `blender/tests/test_no_legacy_builders.py` keeps them out.
 
 ## Rules
 

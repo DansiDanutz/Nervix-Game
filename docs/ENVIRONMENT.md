@@ -20,5 +20,5 @@ Milestone 0 cannot produce or validate a `.blend` until Blender 4.x is installed
 ```sh
 brew install --cask blender      # or install Blender 4.x from blender.org
 blender --version                # record the exact version in PROGRESS.md
-blender --background --python blender/scripts/validate_scene.py
+python3 -m unittest discover -s blender/tests   # the pure-Python Blender-side tests
 ```
