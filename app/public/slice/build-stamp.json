@@ -3,7 +3,7 @@
   "version": 1,
   "district": "nervix_city_district_01",
   "blender_version": "5.3.0",
-  "input_sha256": "e5b4e4105c9d4f706ffa47017e95631ce4d048c293ea9b125eb8329e4dd0f7c3",
+  "input_sha256": "6b58baa4a0598eccbc78d19750747e7998ba9657de89f9d1601b02f2ee975892",
   "inputs": [
     {
       "path": "app/public/kits/k1/k1_pedestrian.glb",
@@ -75,11 +75,11 @@
     },
     {
       "path": "blender/scripts/arrival_materials.py",
-      "sha256": "131f62f9d545a3b02ec28636b68c5e9987e10b4365734f5e004ccd127ffd3cc6"
+      "sha256": "2355eb4459c236e39b89be5fec3847f2c28a0a05066fe1b7ae104af3a89e88bb"
     },
     {
       "path": "blender/scripts/arrival_matlib.py",
-      "sha256": "68ce3dd502dbc526ca52a0c2d3bbbaf560b3cc925bfd3b66966abdfe10b0d75c"
+      "sha256": "848445bd24a51259076611595c34664fa8052e9b5f8beba1653d5ebeb5f07286"
     },
     {
       "path": "blender/scripts/arrival_obstacle_top.py",
@@ -99,11 +99,11 @@
     },
     {
       "path": "blender/scripts/arrival_skyline.py",
-      "sha256": "ca1be2ca1630b1c5465d5bafa1eda20fc3a50fdcea7e9a34363d2a75cf9df1eb"
+      "sha256": "96ab3c8a5766f46fc4a6edc995aa44b10949336e47f58e4ec08c8e88f819ad5a"
     },
     {
       "path": "blender/scripts/arrival_skyline_far.py",
-      "sha256": "bd8a079eb1452d2b5a6c6254a46992ef68368ae696f21d5f29dbbdcb8bdc26c8"
+      "sha256": "ea3541697db17503c55f2c2b9b913357ee66921ba74354696faaf860e84f60e6"
     },
     {
       "path": "blender/scripts/arrival_square.py",
@@ -319,7 +319,7 @@
     },
     {
       "path": "blender/textures/arrival/ar_hill.png",
-      "sha256": "965bea55faadc143fd2ce9d520d721e2b0b4464aed2ebd7c3e45a4d2c93ce7fa"
+      "sha256": "c002495d7c01fa0f8f80805808e49564d45f061f02fb0e0c203b1679ea5bd222"
     },
     {
       "path": "blender/textures/arrival/ar_lightmap.jpg",
@@ -493,13 +493,13 @@
   "outputs": [
     {
       "path": "app/public/slice/manifest.json",
-      "sha256": "47075a4bb084bf1d2c5f0d82c188c3c1885c1b901fbec7d5fc60b9ea81cc360b",
+      "sha256": "05da2f5c7c57d46ad7e47938333a0aefb73a69cef72e9d5382b54c868a4a3428",
       "bytes": 57719
     },
     {
       "path": "app/public/slice/nervix_arrival_square.glb",
-      "sha256": "a6eb2c458a4433d6ec0cfb7d724d43fb08fdc4af974bd783e1601cf8051a0274",
-      "bytes": 19645180
+      "sha256": "af936bd146bc75fdd3150857445f430234a871fa0d32b50e6f0a3e52c1aa5603",
+      "bytes": 19652844
     },
     {
       "path": "app/public/slice/nervix_openpoker_facade.glb",

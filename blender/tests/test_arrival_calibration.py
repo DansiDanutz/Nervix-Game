@@ -107,5 +107,19 @@ class PbrPavingAndStoneTest(unittest.TestCase):
             self.assertIn(name, pbr_args)
 
 
+class GoldenHourVistaTest(unittest.TestCase):
+    """Step 4 golden-hour sky & sunlit Mediterranean hillside vista invariants."""
+
+    def test_polygonal_cloud_blobs_are_retired_in_favour_of_sky_shader(self):
+        fn = function(parse("arrival_skyline_far.py"), "_clouds")
+        self.assertNotIn("blob", calls(fn))
+
+    def test_vista_uses_sunlit_aerial_haze_materials(self):
+        with open(os.path.join(SCRIPTS, "arrival_matlib.py")) as fh:
+            src = fh.read()
+        for key in ('"haze_stone"', '"haze_stone_pale"', '"hill_roof"', '"hill_cypress"', '"hill_olive"', '"hill_olive_sun"'):
+            self.assertIn(key, src)
+
+
 if __name__ == "__main__":
     unittest.main()

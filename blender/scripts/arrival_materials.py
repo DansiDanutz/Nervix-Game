@@ -145,20 +145,23 @@ def make_roof_tiles(name="ar_roof_tiles.png", size=512):
 
 
 def make_hill(name="ar_hill.png", size=512):
-    """Dry golden hillside (A01/A12): soft scrub drifts and rock showing through, fine grass grain,
-    no hard-edged patches (round 1 judges: 'flat faceted hill')."""
+    """Golden-hour Mediterranean hillside (A01/A12): sunlit golden-ochre dry grass, soft sage-olive
+    macchia drifts, warm pale limestone outcrops and gentle contour striations."""
     from arrival_textures import _tile_noise   # late import: arrival_textures imports this module
     rng = np.random.default_rng(22)
-    scrub = np.clip(_tile_noise(size, (2, 3, 5, 8), 23) * 1.6 + 0.1, 0.0, 1.0)
-    rock = np.clip(_tile_noise(size, (3, 6, 9), 24) * 2.0 - 0.75, 0.0, 1.0)
-    grass = _hex("#D2A866") * (1.0 + 0.08 * _tile_noise(size, (12, 20), 25))[..., None]
-    out = grass * (1 - scrub[..., None]) + _hex("#7F8C4A") * scrub[..., None]
-    out = out * (1 - rock[..., None]) + _hex("#C2A58C") * rock[..., None]
-    return _save(name, out * rng.normal(1.0, 0.04, (size, size, 1)))
+    ys, xs = np.mgrid[0:size, 0:size] / size
+    scrub = np.clip(_tile_noise(size, (2, 4, 7, 12), 23) * 1.55 + 0.08, 0.0, 1.0)
+    rock = np.clip(_tile_noise(size, (3, 6, 10), 24) * 2.05 - 0.82, 0.0, 1.0)
+    contour = 0.045 * np.sin(2 * np.pi * (ys * 10.0 + 0.25 * _tile_noise(size, (2, 4), 26)))
+    micro = _tile_noise(size, (14, 26), 25)
+    grass = _hex("#DCAF74") * (1.0 + 0.07 * micro + contour)[..., None]
+    out = grass * (1 - scrub[..., None]) + _hex("#8E9B60") * scrub[..., None]
+    out = out * (1 - rock[..., None]) + _hex("#D8C0AA") * rock[..., None]
+    return _save(name, out * rng.normal(1.0, 0.03, (size, size, 1)))
 
 
 def _image_material(name, path, rough, uv_scale, tint=None, normal=None, normal_strength=0.6,
-                    rough_map=None):
+                    rough_map=None, emit=0.0, emit_hex=None):
     m = bpy.data.materials.get(name) or bpy.data.materials.new(name)
     m.use_nodes = True
     nt = m.node_tree
@@ -168,6 +171,9 @@ def _image_material(name, path, rough, uv_scale, tint=None, normal=None, normal_
     bsdf = nt.nodes.get("Principled BSDF")
     bsdf.inputs["Roughness"].default_value = rough
     bsdf.inputs["Specular IOR Level"].default_value = 0.3
+    if emit > 0.0:
+        bsdf.inputs["Emission Color"].default_value = (*srgb(emit_hex or tint or "#FFFFFF"), 1.0)
+        bsdf.inputs["Emission Strength"].default_value = emit
     img = bpy.data.images.load(path, check_existing=True)
     img.reload()
     tex = nt.nodes.new("ShaderNodeTexImage")
@@ -257,8 +263,9 @@ def _base_materials(roof, hill, grain, ashlar_n):
         "ashlar": _image_material("ar_ashlar", ASHLAR, 0.9, 4.0, normal=ashlar_n),
         "ashlar_shade": _image_material("ar_ashlar_shade", ASHLAR, 0.9, 4.0, tint="#A88E86", normal=ashlar_n),
         "roof": _image_material("ar_roof_tiles", roof, 0.7, 2.0, normal=_n(roof), normal_strength=0.9),
-        "hill": _image_material("ar_hillside", hill, 0.95, 40.0),
-        "far_ridge": _flat("ar_far_ridge", "#B99AA6", 0.95),
+        "hill": _image_material("ar_hillside", hill, 0.94, 34.0,
+                                emit=0.03, emit_hex="#E0B680"),
+        "far_ridge": _flat("ar_far_ridge", "#9EAAC8", 0.95, emit=0.22, emit_hex="#B4C0DE"),
         "dome_rose": _flat("ar_dome_rose", "#C77B7E", 0.5, 0.3),
         "ground": _flat("ar_ground_far", "#C79D72", 0.95),
         "limestone": _image_material("ar_limestone", grain, 0.85, 2.2, tint="#E8C590", normal=_n(grain)),

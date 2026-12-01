@@ -1,5 +1,5 @@
 {
-  "generated": "2026-12-01T20:25:01.750Z",
+  "generated": "2026-12-01T21:47:21.576Z",
   "gl": "metal",
   "backend": "webgpu",
   "tier": "ultra",
@@ -11,41 +11,41 @@
     836,
     470
   ],
-  "score": 0.2632,
-  "ssim": 0.0591,
-  "histDistance": 0.5326,
+  "score": 0.2658,
+  "ssim": 0.0619,
+  "histDistance": 0.5304,
   "medianFps": 59.9,
   "fpsWindowMs": 3000,
   "method": "0.5 * SSIM(luma, 8x8 windows) + 0.5 * (1 - RGB histogram TV distance, 8 bins/channel)",
   "clarity": {
     "whole": {
-      "lapVar": 1445.6,
-      "tenengrad": 13677,
-      "meanLuma": 88.83,
-      "lumaVar": 2769.6
+      "lapVar": 1431.3,
+      "tenengrad": 13517,
+      "meanLuma": 90.32,
+      "lumaVar": 2768.9
     },
     "regions": {
       "hillFar": {
-        "lapVar": 881.3,
-        "tenengrad": 14558,
-        "meanLuma": 74.99,
-        "lumaVar": 1679.2
+        "lapVar": 666.3,
+        "tenengrad": 10473,
+        "meanLuma": 92.8,
+        "lumaVar": 1081.9
       },
       "buildings": {
-        "lapVar": 1080.2,
-        "tenengrad": 13946,
-        "meanLuma": 86.87,
-        "lumaVar": 2858.1
+        "lapVar": 1081,
+        "tenengrad": 13955,
+        "meanLuma": 86.86,
+        "lumaVar": 2858.5
       },
       "groundFar": {
-        "lapVar": 1217.5,
-        "tenengrad": 15892,
-        "meanLuma": 134.98,
-        "lumaVar": 1916
+        "lapVar": 1200.5,
+        "tenengrad": 15773,
+        "meanLuma": 134.99,
+        "lumaVar": 1915.3
       },
       "groundNear": {
         "lapVar": 2059,
-        "tenengrad": 13443,
+        "tenengrad": 13440,
         "meanLuma": 114.37,
         "lumaVar": 1689.5
       }
@@ -53,24 +53,24 @@
   },
   "clarityNormalized": {
     "whole": {
-      "lapVar": 0.522,
-      "tenengrad": 4.9383
+      "lapVar": 0.5169,
+      "tenengrad": 4.8817
     },
     "hillFar": {
-      "lapVar": 0.5248,
-      "tenengrad": 8.6696
+      "lapVar": 0.6159,
+      "tenengrad": 9.6802
     },
     "buildings": {
-      "lapVar": 0.3779,
-      "tenengrad": 4.8795
+      "lapVar": 0.3782,
+      "tenengrad": 4.8819
     },
     "groundFar": {
-      "lapVar": 0.6354,
-      "tenengrad": 8.2944
+      "lapVar": 0.6268,
+      "tenengrad": 8.2353
     },
     "groundNear": {
       "lapVar": 1.2187,
-      "tenengrad": 7.9568
+      "tenengrad": 7.955
     }
   },
   "anisotropy": {
