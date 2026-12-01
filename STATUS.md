@@ -68,7 +68,7 @@ PR #37's QA saw only `controls` x2, `npcs:66` and `passport` x2 fail on this com
 From the [plan of record](docs/architecture/world-platform.md#100-plan-of-record):
 
 1. **E2E suite red.** Diagnose the 16 failures (load, test-database state, or real); fix or quarantine each. This comes before E1.
-2. **Foundation:** merge #38, #36, #37; then E1 (retire `CityScene`), C (binary reconcile, blocked), and re-pin this file (F).
+2. **Foundation:** merge #38, #36, #37; then E1 (retire `CityScene`, PR #43 open), C (binary reconcile, blocked), and re-pin this file (F).
 3. **Visual quality (V2–V5).** Baseline 34.4% and round 1 49.0% are stated only in the commit messages of `1502c4e` and `7c647b7`, with no judge record committed; round 2 unjudged. `docs/art-direction/a01-rubric.md` still holds a provisional 42.7 pre-score, and there is no judged scorecard file. Target 95–99%.
 4. **B5, a second street** (migration 020), after #37.
 5. **Platform:** M2 decision (preset path or avatar spec), M3 leftovers, Q3, then M5–M12. None of M5–M12 has started.
