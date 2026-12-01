@@ -1,6 +1,6 @@
 import { useGLTF } from "@react-three/drei";
 import { WorldLabel } from "./WorldLabel";
-import type { Anchor } from "./slice";
+import type { Anchor, SalonLightPoint } from "./slice";
 import { useLitClone } from "./metalReflection";
 import { ARRIVAL_MATERIAL_GRADE } from "./materialGrade";
 import { useNearFade } from "./useNearFade";
@@ -13,6 +13,17 @@ export const FACADE_GLB = "/slice/nervix_openpoker_facade.glb";
 const REFLECT_SKY = "#f3dcb8";
 const REFLECT_GROUND = "#8a5a3c";
 
+/**
+ * Warm chandelier bulbs over the reception. Unshadowed point lights only, capped by MAX_SALON_CHANDELIERS
+ * (slice.ts), so the WebGPU and WebGL forward passes stay inside the interior light budget.
+ */
+export const CHANDELIER_LIGHT = { intensity: 26, distance: 13, decay: 1.6, colour: "#ffbf73" } as const;
+/** Lights used when an older manifest carries no chandelier points. */
+const FALLBACK_LIGHTS: readonly SalonLightPoint[] = [
+  { x: -4, y: 3, z: 4 },
+  { x: 4, y: 3, z: -2 },
+];
+
 function useShadowed(url: string, grade?: typeof ARRIVAL_MATERIAL_GRADE) {
   const { scene } = useGLTF(url);
   return useLitClone(scene, REFLECT_SKY, REFLECT_GROUND, grade);
@@ -23,15 +34,42 @@ function useShadowed(url: string, grade?: typeof ARRIVAL_MATERIAL_GRADE) {
  * The salon's merchant door is labelled once, by HouseDoors (blockout) from SceneView. `openplayersDoor` and
  * `houseLabel` are still passed by SceneView and are unused here (follow-up: drop them there).
  */
-export function SalonScene({ exit }: { exit: Anchor; openplayersDoor: Anchor; houseLabel: string | null }) {
+export function SalonScene({
+  exit,
+  chandeliers = [],
+  innerDoors,
+}: {
+  exit: Anchor;
+  openplayersDoor: Anchor;
+  houseLabel: string | null;
+  chandeliers?: readonly SalonLightPoint[];
+  innerDoors?: Anchor;
+}) {
   const root = useShadowed(SALON_GLB);
+  const lights = chandeliers.length > 0 ? chandeliers : FALLBACK_LIGHTS;
   return (
     <group name="openpoker_salon">
       <primitive object={root} />
       <ambientLight intensity={0.35} color="#ffdcb0" />
       <directionalLight position={[-12, 9, 2]} intensity={2.4} color="#ffc98a" castShadow shadow-mapSize-width={1024} shadow-mapSize-height={1024} />
-      <pointLight position={[-4, 3, 4]} intensity={6} distance={9} color="#ffb766" />
-      <pointLight position={[4, 3, -2]} intensity={6} distance={9} color="#ffb766" />
+      {lights.map((p) => (
+        <pointLight
+          key={`${p.x},${p.y},${p.z}`}
+          position={[p.x, p.y, p.z]}
+          intensity={CHANDELIER_LIGHT.intensity}
+          distance={CHANDELIER_LIGHT.distance}
+          decay={CHANDELIER_LIGHT.decay}
+          color={CHANDELIER_LIGHT.colour}
+        />
+      ))}
+      {innerDoors && (
+        <WorldLabel position={[innerDoors.x, 3.2, innerDoors.z]} center distanceFactor={9}>
+          <div className="door-label" data-testid="label-poker-salon">
+            <strong>Poker Salon</strong>
+            <small>through the spade doors</small>
+          </div>
+        </WorldLabel>
+      )}
       <WorldLabel position={[exit.x, 2.6, exit.z]} center distanceFactor={9}>
         <div className="door-label">
           <strong>Plaza</strong>

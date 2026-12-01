@@ -309,3 +309,49 @@ test("a missing manifest names the base it looked in", async () => {
     await assert.rejects(loadSliceLayout({ base: "/districts/test_annex/", district: "test_annex" }), /app\/public\/districts\/test_annex\/manifest\.json is missing/);
   } finally { f.restore(); }
 });
+
+const withSalon = (extra: Record<string, unknown>) => ({
+  ...LEGACY,
+  runtime_layout: { ...LEGACY.runtime_layout, salon: { ...LEGACY.runtime_layout.salon, ...extra } },
+});
+
+test("a salon without reception fields keeps no chandeliers and no inner doors", () => {
+  const { salon } = parseSliceManifest(LEGACY, "m.json");
+  assert.deepEqual(salon.chandeliers, []);
+  assert.equal(salon.innerDoors, undefined);
+  assert.equal(salon.reception, undefined);
+});
+
+test("reception, inner doors and chandelier bulbs are parsed from the salon layout", () => {
+  const { salon } = parseSliceManifest(
+    withSalon({
+      reception: { x: 2, z: 2.15, yaw: 0 },
+      inner_doors: { x: 4.4, z: -8.5, yaw: 0 },
+      chandeliers: [{ x: -2.6, y: 5.95, z: 3.4 }, { x: 0, y: 5.95, z: -1.2 }],
+    }),
+    "m.json",
+  );
+  assert.deepEqual(salon.reception, { x: 2, z: 2.15 });
+  assert.deepEqual(salon.innerDoors, { x: 4.4, z: -8.5 });
+  assert.deepEqual(salon.chandeliers, [{ x: -2.6, y: 5.95, z: 3.4 }, { x: 0, y: 5.95, z: -1.2 }]);
+});
+
+test("malformed or over-budget chandeliers fail fast with the offending path", () => {
+  assert.throws(() => parseSliceManifest(withSalon({ chandeliers: {} }), "m.json"), /salon\.chandeliers must be an array/);
+  assert.throws(() => parseSliceManifest(withSalon({ chandeliers: [{ x: 0, y: "high", z: 0 }] }), "m.json"), /chandeliers\[0\]\.y must be a finite number/);
+  const five = Array.from({ length: 5 }, (_, i) => ({ x: i, y: 5, z: 0 }));
+  assert.throws(() => parseSliceManifest(withSalon({ chandeliers: five }), "m.json"), /interior budget is 4/);
+  assert.throws(() => parseSliceManifest(withSalon({ inner_doors: { x: 1 } }), "m.json"), /inner_doors\.z must be a finite number/);
+});
+
+test("the shipped manifest's reception carries inner doors and warm chandeliers within budget", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const raw = JSON.parse(await readFile(new URL("../../public/slice/manifest.json", import.meta.url), "utf8"));
+  const { salon } = parseSliceManifest(raw, "public/slice/manifest.json");
+  assert.ok(salon.innerDoors, "salon.inner_doors");
+  assert.ok(salon.reception, "salon.reception");
+  assert.ok(salon.chandeliers.length > 0 && salon.chandeliers.length <= 4);
+  for (const c of salon.chandeliers) {
+    assert.ok(c.x >= salon.bounds.minX && c.x <= salon.bounds.maxX && c.z >= salon.bounds.minZ && c.z <= salon.bounds.maxZ);
+  }
+});

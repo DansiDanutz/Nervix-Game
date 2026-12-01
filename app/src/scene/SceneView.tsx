@@ -249,7 +249,7 @@ export default function SceneView(props: SceneProps) {
       {plaza && <PlazaWorld props={props} plaza={arrival} far={cameraFar} onArrivalFailed={onArrivalFailed} />}
       {venue && (
         <Suspense fallback={null}>
-          {isDefaultDistrict(props.district) && <SalonScene exit={layout.salon.exit} openplayersDoor={layout.salon.openplayersDoor} houseLabel={props.directory.salonDoors[0]?.label ?? null} />}
+          {isDefaultDistrict(props.district) && <SalonScene exit={layout.salon.exit} chandeliers={layout.salon.chandeliers} innerDoors={layout.salon.innerDoors} openplayersDoor={layout.salon.openplayersDoor} houseLabel={props.directory.salonDoors[0]?.label ?? null} />}
           <HouseDoors doors={[...props.directory.salonDoors]} onDoorClick={props.onEnterHouse} />
         </Suspense>
       )}

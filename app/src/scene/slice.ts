@@ -21,6 +21,12 @@ export interface Anchor {
   yaw?: number;
 }
 
+export interface SalonLightPoint {
+  x: number;
+  y: number;
+  z: number;
+}
+
 export interface PlazaLighting {
   background: string;
   fog: { color: string; near: number; far: number };
@@ -62,6 +68,12 @@ export interface SliceLayout {
     openplayersDoor: Anchor;
     bounds: Box;
     obstacles: Box[];
+    /** Where the receptionist stands behind the desk (absent in manifests before the round-3 reception). */
+    reception?: Anchor;
+    /** Threshold of the inner spade doors that lead on to the poker hall. */
+    innerDoors?: Anchor;
+    /** Reception chandelier bulbs, salon-local runtime (x, y, z), y up; [] when not exported. */
+    chandeliers: readonly SalonLightPoint[];
   };
   /** Present only once the Blender arrival square is exported. */
   plaza?: PlazaLayout;
@@ -147,7 +159,10 @@ interface SliceManifest {
   district?: unknown;
   runtime_layout?: {
     facade_door: Anchor;
-    salon: { spawn: Anchor; exit: Anchor; openplayers_door: Anchor; bounds: Box; obstacles: Box[] };
+    salon: {
+      spawn: Anchor; exit: Anchor; openplayers_door: Anchor; bounds: Box; obstacles: Box[];
+      reception?: unknown; inner_doors?: unknown; chandeliers?: unknown;
+    };
     plaza?: unknown;
     plots?: unknown;
   };
@@ -340,6 +355,31 @@ function checkManifestHeader(m: SliceManifest, source: string, expectedDistrict?
   throw new Error(`slice manifest ${source} is for district "${got}", not "${expectedDistrict}"`);
 }
 
+/** Maximum reception chandelier lights the client draws: the interior point-light budget. */
+export const MAX_SALON_CHANDELIERS = 4;
+
+/** Optional round-3 reception fields: receptionist spot, inner spade doors and chandelier bulbs. */
+export function parseSalonExtras(salon: { reception?: unknown; inner_doors?: unknown; chandeliers?: unknown }, source: string) {
+  const { obj, num, fail } = reader(`slice manifest ${source}: runtime_layout.salon`);
+  const point = (v: unknown, path: string): Anchor => {
+    const o = obj(v, path);
+    return { x: num(o.x, `${path}.x`), z: num(o.z, `${path}.z`) };
+  };
+  const raw = salon.chandeliers ?? [];
+  if (!Array.isArray(raw)) fail("chandeliers", "must be an array");
+  const list = raw as unknown[];
+  if (list.length > MAX_SALON_CHANDELIERS) fail("chandeliers", `has ${list.length} lights; the interior budget is ${MAX_SALON_CHANDELIERS}`);
+  const chandeliers = list.map((c, i) => {
+    const o = obj(c, `chandeliers[${i}]`);
+    return { x: num(o.x, `chandeliers[${i}].x`), y: num(o.y, `chandeliers[${i}].y`), z: num(o.z, `chandeliers[${i}].z`) };
+  });
+  return {
+    chandeliers,
+    ...(salon.reception !== undefined ? { reception: point(salon.reception, "reception") } : {}),
+    ...(salon.inner_doors !== undefined ? { innerDoors: point(salon.inner_doors, "inner_doors") } : {}),
+  };
+}
+
 /** Parses the Blender slice manifest. Throws a readable error when it is missing or incomplete. */
 export function parseSliceManifest(raw: unknown, source: string, expectedDistrict?: string): SliceLayout {
   const m = raw as SliceManifest;
@@ -358,6 +398,7 @@ export function parseSliceManifest(raw: unknown, source: string, expectedDistric
       openplayersDoor: r.salon.openplayers_door,
       bounds: r.salon.bounds,
       obstacles: r.salon.obstacles ?? [],
+      ...parseSalonExtras(r.salon, source),
     },
     ...(plaza ? { plaza } : {}),
     ...(plots ? { plots } : {}),
