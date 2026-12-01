@@ -2,7 +2,7 @@
 
 Verified 2026-12-01 on `main` (`4d7332a`, the merge of PR #41). Merged since, not re-verified here: #42, #45, #46 and #43 (E1), giving `main` at `e3e75ed`. Nothing here is claimed without a command, a commit or a file behind it. Milestone ids (S1, C3, M4, ...) refer to the plan of record, [docs/architecture/world-platform.md section 10.0](docs/architecture/world-platform.md#100-plan-of-record). Old build-plan ids resolve through [docs/BUILD_PLAN.md](docs/BUILD_PLAN.md).
 
-Merged since the last pin (`35f267f`): #38 (E2, legacy builders retired), #36 (B, `build-district.mjs`), #37 (D, district loader and `?district=`), #39 (F, plan of record), #40 (deterministic E2E baseline), #41 (warmer interiors, signs, local character). `main` has since moved to `a4b2999` (#42 casino entry, #45 casino seat flow, #46 seed fix); the checks below were not run on those commits.
+Merged since the last pin (`35f267f`): #38 (E2, legacy builders retired), #36 (B, `build-district.mjs`), #37 (D, district loader and `?district=`), #39 (F, plan of record), #40 (deterministic E2E baseline), #41 (warmer interiors, signs, local character). `main` has since moved on (#42 casino entry, #45 casino seat flow, #46 seed fix, #43 E1); the checks below were not run on those commits.
 
 ## Checks
 

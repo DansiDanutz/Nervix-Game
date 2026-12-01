@@ -610,7 +610,6 @@ This section is the single plan of record. Since 2026-11-30 it also replaces `do
 | Id | Milestone | State | Size | Depends on | Next action |
 |---|---|---|---|---|---|
 | E0 | Foundation: E2E suite green on `main` | open (3 of 113 fail on `4d7332a` on the Studio at load 17-30, 7 on the Mac mini at load 4-11; STATUS.md) | M | none | Merge PRs #44 (`street-walk:192`) and #47 (`presence-place:47`); diagnose the `product-edit:46`/`:74` boot failures (`player never spawned`); then a full run on an idle machine with a fresh E2E database. E1 merged first, after its failures matched `main` |
-| E1 | Foundation: retire `CityScene` and the `/manifest.json` fallback | merged (PR #43, `e3e75ed`) | S | B, D (merged); E0 | Done. Follow-ups: remove dead `replacesChunks` (contracts lane), stale "API offline" text, and unused `app/public/manifest.json` and root GLBs (world-art lane) |
 | C | Foundation: binary reconcile; consumers read the district spec | waiting for an owner (B, D merged) | M | B, D (merged); one owner with a clean `main` checkout | One owner, working from a clean `main` checkout, rebuilds GLB, manifest and lightmaps with `build-district.mjs`; Blender, app and server read the spec, not drift-tested constants; clean `git status` |
 | B5 | Second street / district chunks | unblocked (B, D merged) | L | B, D | Claim the district `.blend` with a draft PR, then migration 020, second-street content in the district `.blend`, rebuild with `build-district.mjs`, `district2` E2E. Acceptance: chunks load and unload per district; a keyboard and mouse E2E walks to the new-street door and back to the right threshold; chunk budget holds per district; desktop and mobile frame times recorded |
 | V2 | Fidelity: baked lighting | partial (bake scripts, `ar_lightmap`; r1 49.0% per the `7c647b7` commit message, no judge record committed; r2 unjudged) | L | V1, B | Full-district bake through `build-district.mjs` (HDRI/sky, ACES/sRGB, SSAO and bloom); decide how it relates to Q2 (Appendix A). Acceptance: light and shadow elements improve in a judged rubric delta; FPS budget holds on GPU and is recorded |
@@ -632,7 +631,7 @@ This section is the single plan of record. Since 2026-11-30 it also replaces `do
 
 Later (Appendix A, unscheduled): M10, house/app templates, Q2, Q4, full M14, multi-instance, a first-person camera toggle (D6).
 
-Order for the rest of the foundation: the E0 fixes (#44, #47), then E1 (#43), then C; re-pin STATUS after each merge.
+Order for the rest of the foundation: the E0 fixes (#44, #47), then C; re-pin STATUS after each merge.
 
 #### Done
 
@@ -643,6 +642,7 @@ Order for the rest of the foundation: the E0 fixes (#44, #47), then E1 (#43), th
 | B | `build-district.mjs`, deterministic build with input stamp | PR #36 (`2c76509`) |
 | D | Generic district loader, district-scoped ids, `?district=` | PR #37 (`0f6d737`) |
 | F | One plan of record, STATUS pinned to a commit | PR #39 (`6bb5b53`); STATUS re-pinned to `4d7332a` on 2026-12-01 |
+| E1 | Retire `CityScene` and the `/manifest.json` fallback | PR #43 (`e3e75ed`); follow-ups: dead `replacesChunks` (contracts), stale "API offline" text, unused `app/public/manifest.json` and root GLBs (world-art) |
 | M1 | Platform safety baseline | PR #16 (`5aa456d`) |
 | M4 | Deed flow and Business Passport (incl. M14-lite) | PRs #23 (`ccb912c`), #25 (`e0a9214`) |
 | Q1 | WebGPU renderer with WebGL fallback | PR #14 (`64401ca`) |

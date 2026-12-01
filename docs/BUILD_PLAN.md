@@ -30,7 +30,7 @@ So references like S1, C3 or V2 in commits, PRs and `PROGRESS.md` still resolve.
 | B2 | Plot and door contract in the slice | 10.0 Done | done (`db8d28e`, `3312750`) |
 | B3 | World directory | 10.0 Done | done (`58f5108`) |
 | B4 | Runtime house kit, signboards, interiors | 10.0 Done | done (`376e7f7`) |
-| B5 | Second street or district (020) | 10.0 B5 | open (loader part in PR #37) |
+| B5 | Second street or district (020) | 10.0 B5 | open (loader merged in PR #37) |
 | K1 | Character kit | 10.0 Done | done (`f7e1517`) |
 | K2 | House kit | 10.0 Done | done (`c9913ac`) |
 | K3 | Product display kit | 10.0 Done | done (`eae3a49`) |
