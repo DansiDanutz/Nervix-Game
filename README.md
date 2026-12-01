@@ -39,7 +39,7 @@ Playable merchant city slice. You arrive on Fountain Square, walk the district, 
 | `server/` | API, presence WebSocket, Postgres migrations (`server/db/migrations/`) and seeds |
 | `shared/` | Versioned contracts shared by client and server in `shared/contracts/` (place ids, house plots, avatar presets, product categories) |
 | `scripts/deploy/` | Public demo install, launchd services and rollback |
-| `docs/` | Master prompt, build plan, controls, performance, art direction and evidence |
+| `docs/` | Master prompt, plan of record (`docs/architecture/world-platform.md`), controls, performance, art direction and evidence |
 
 ## Requirements
 

@@ -26,7 +26,7 @@ against the demo adapters, with a live path available once credentials are set.
 
 ## Still open
 
-- **Visual fidelity** (build plan V2–V5): the A01 arrival is judged 49.0% against its reference with the weighted rubric (`docs/art-direction/a01-rubric.md`). This is outside §17 but part of DONE.
+- **Visual fidelity** (plan of record V2–V5, `docs/architecture/world-platform.md` section 10.0): the A01 arrival is judged 49.0% against its reference with the weighted rubric (`docs/art-direction/a01-rubric.md`). This is outside §17 but part of DONE.
 - **Mobile frame-rate floor** for criterion 12.
 - **Keys for live services:** NervixPay credentials, `RESEND_API_KEY` and an agent model provider are set per environment. The public demo runs without them by design.
 

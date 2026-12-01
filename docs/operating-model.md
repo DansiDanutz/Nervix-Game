@@ -154,7 +154,7 @@ The next session starts from that handoff and the plan, not from chat history.
 |---|---|
 | Engineering rules, security, the first-frame rule | [`AGENTS.md`](../AGENTS.md) |
 | Process (this file) | `docs/operating-model.md` |
-| Plan of record: phases, items, order | [`docs/BUILD_PLAN.md`](BUILD_PLAN.md) |
+| Plan of record: phases, items, order | [`docs/architecture/world-platform.md` section 10.0](architecture/world-platform.md#100-plan-of-record) (old ids: [`docs/BUILD_PLAN.md`](BUILD_PLAN.md)) |
 | Live status | [`STATUS.md`](../STATUS.md), and [`PROGRESS.md`](../PROGRESS.md) for the milestone log |
 | Product specification | [`docs/MASTER_PROMPT.md`](MASTER_PROMPT.md), [`docs/PRODUCT_BRIEF.md`](PRODUCT_BRIEF.md) |
 | Platform architecture and threat model | [`docs/architecture/world-platform.md`](architecture/world-platform.md) |
