@@ -1,0 +1,77 @@
+/*
+ * Seated at a casino poker table: a small card over the world while the
+ * OpenPlayers window is open, and a short fade back to the street.
+ */
+.table-overlay {
+  position: absolute;
+  left: 50%;
+  bottom: max(24px, calc(env(safe-area-inset-bottom) + 24px));
+  transform: translateX(-50%);
+  width: min(420px, calc(100vw - 32px));
+  z-index: 45;
+  padding: 18px 20px;
+  border-radius: 18px;
+  background: #fffdf8;
+  color: var(--ink);
+  box-shadow: 0 12px 40px rgba(43, 33, 24, 0.24);
+}
+
+.table-overlay__title {
+  margin: 0 0 6px;
+  font-size: 18px;
+  color: var(--plum);
+}
+
+.table-overlay__lead {
+  margin: 0 0 14px;
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+.table-overlay__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.table-overlay__actions button {
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: 12px;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.table-overlay__open {
+  border: 0;
+  background: var(--teal);
+  color: #fff;
+}
+
+.table-overlay__leave {
+  border: 1px solid currentColor;
+  background: transparent;
+  color: var(--ink);
+}
+
+.table-overlay__actions button:focus-visible {
+  outline: 3px solid var(--plum);
+  outline-offset: 2px;
+}
+
+.table-fade {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background: var(--ink);
+  pointer-events: none;
+  animation: table-fade 0.45s ease-in forwards;
+}
+
+@keyframes table-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+:root[data-reduced-motion="true"] .table-fade { animation: none; opacity: 0; }

@@ -49,7 +49,8 @@ test("the shell mounts the a11y layer and the always-on pad, and registers priva
   const app = read("App.tsx");
   assert.match(app, /<A11yLayer place=\{place\} target=\{target\} \/>/);
   assert.match(app, /<InteriorCatalog door=\{interior\} onHouse=\{houseSnapshot\.set\} \/>/);
-  assert.match(app, /targetAt\(place, layout, x, z, directory\)/);
+  // The casino also passes seat occupancy (seatFlowWiring.test.ts).
+  assert.match(app, /targetAt\(place, layout, x, z, directory(, occupied)?\)/);
   assert.doesNotMatch(app, /\{entered && target && \(\s*<TouchControls/);
   const panels = read("features", "sidePanels.tsx");
   assert.match(panels, /avatarPanel, privacyPanel, controlSettingsPanel(, \w+)*\]/);

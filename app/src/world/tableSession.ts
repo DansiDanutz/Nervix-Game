@@ -63,3 +63,11 @@ export function overlayOf(s: TableState): TableOverlay {
 }
 
 export const seatOf = (s: TableState): string | null => (s.kind === "roaming" ? null : s.seatId);
+
+/** If the window has not been reported open by then, offer the manual Open button. */
+export const LAUNCH_TIMEOUT_MS = 4000;
+
+/** Short fade back to the street; skipped under reduced motion. */
+export const RETURN_FADE_MS = 450;
+
+export const returnFadeMs = (reducedMotion: boolean): number => (reducedMotion ? 0 : RETURN_FADE_MS);
