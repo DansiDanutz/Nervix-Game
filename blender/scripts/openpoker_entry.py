@@ -49,6 +49,7 @@ CASCADE_XS = (4.85, 7.0)
 SIGN_TEXT = "OpenPlayers Casino"
 SIGN_Z = 8.4
 SIGN_SIZE = 0.3
+SIGN_CURVE_RES = 3  # glyph curve samples per segment; 12 (default) made 35k triangles
 
 
 def build_entry(f, m):
@@ -227,6 +228,8 @@ def _sign_text(f, m):
     cu.size = SIGN_SIZE
     cu.extrude = 0.02
     cu.bevel_depth = 0.004
+    cu.resolution_u = SIGN_CURVE_RES
+    cu.bevel_resolution = 0
     cu.align_x = "CENTER"
     cu.align_y = "CENTER"
     tmp = bpy.data.objects.new("entry_sign_text_tmp", cu)

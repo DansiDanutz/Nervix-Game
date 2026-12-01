@@ -12,6 +12,8 @@ from openpoker_foliage import bougainvillea, lemon_tree  # noqa: F401 (re-export
 from openpoker_kit import bbox, ico, lathe, tube
 from openpoker_lantern import wall_lantern  # noqa: F401 (re-exported)
 
+VASE_STEPS = 4  # samples along a baluster's vase curve (128 stair balusters share it)
+COL_ORNAMENT_SEGS = 16  # sides of the gold column bases and capitals
 
 
 # ---- emblem ----------------------------------------------------------------------------
@@ -34,7 +36,7 @@ def column(f, m, height, r=0.32, plinth=0.35, shaft="marble_burgundy", stone="ma
     bbox(f, "col_plinth", (2.9 * r, 2.9 * r, plinth), (0, 0, plinth / 2), m[stone], bevel=0.02)
     base = [(1.32 * r, 0), (1.32 * r, 0.07), (1.18 * r, 0.11), (1.22 * r, 0.16), (1.06 * r, 0.21),
             (1.02 * r, 0.26), (0, 0.26)]
-    lathe(f, "col_base", base, (0, 0, plinth), gold, segs=24)
+    lathe(f, "col_base", base, (0, 0, plinth), gold, segs=COL_ORNAMENT_SEGS)
     cap_h, abacus = 0.5, 0.12
     shaft_h = height - plinth - 0.26 - cap_h - abacus
     lathe(f, "col_shaft", [(0, 0), (r, 0), (0.97 * r, shaft_h * 0.6), (0.9 * r, shaft_h), (0, shaft_h)],
@@ -42,15 +44,16 @@ def column(f, m, height, r=0.32, plinth=0.35, shaft="marble_burgundy", stone="ma
     cap = [(0, 0), (0.95 * r, 0), (1.0 * r, 0.05), (0.92 * r, 0.1), (1.05 * r, 0.22),
            (1.3 * r, 0.38), (1.5 * r, 0.46), (1.5 * r, cap_h), (0, cap_h)]
     z_cap = plinth + 0.26 + shaft_h
-    lathe(f, "col_capital", cap, (0, 0, z_cap), gold, segs=24)
+    lathe(f, "col_capital", cap, (0, 0, z_cap), gold, segs=COL_ORNAMENT_SEGS)
     bbox(f, "col_abacus", (3.3 * r, 3.3 * r, abacus), (0, 0, z_cap + cap_h + abacus / 2), gold, bevel=0.015)
 
 
 def baluster(f, name, height, m, segs=8):
     h = height
-    vase = [(0.036 + 0.044 * math.sin(PI * k / 10), (0.14 + 0.6 * k / 10) * h) for k in range(11)]
-    prof = [(0, 0), (0.065, 0), (0.065, 0.05 * h), (0.05, 0.08 * h), (0.038, 0.12 * h)] + vase
-    prof += [(0.03, 0.78 * h), (0.045, 0.82 * h), (0.058, 0.88 * h), (0.062, 0.93 * h), (0.062, h), (0, h)]
+    vase = [(0.036 + 0.044 * math.sin(PI * k / VASE_STEPS), (0.14 + 0.6 * k / VASE_STEPS) * h)
+            for k in range(VASE_STEPS + 1)]
+    prof = [(0, 0), (0.065, 0), (0.065, 0.05 * h), (0.038, 0.12 * h)] + vase
+    prof += [(0.03, 0.78 * h), (0.058, 0.86 * h), (0.062, 0.93 * h), (0.062, h), (0, h)]
     return lathe(f, name, prof, (0, 0, 0), m, segs=segs)
 
 
@@ -93,7 +96,7 @@ def chandelier(f, m, r=0.9, drop=1.0):
         for j in range(3):
             rr = r * (1.0 - 0.18 * j)
             ico(f, "chand_drop", 0.035 - 0.006 * j, (rr * math.cos(a), rr * math.sin(a), z0 - 0.85 - 0.11 * j),
-                crystal, scale=(1, 1, 1.6), subdiv=1)
+                crystal, scale=(1, 1, 1.6), subdiv=0)
 
 
 def _chand_tier(f, m, r, z, n, phase):
@@ -116,7 +119,7 @@ def poker_table(f, m, r=0.9):
     lathe(f, "poker_base", [(0, 0), (0.45, 0), (0.45, 0.05), (0.2, 0.1), (0.1, 0.2), (0.12, 0.62),
                             (0.3, 0.68), (0, 0.68)], (0, 0, 0), m["walnut_dark"], segs=20)
     lathe(f, "poker_rim", [(0, 0.68), (r, 0.68), (r + 0.03, 0.72), (r, 0.8), (0, 0.8)], (0, 0, 0),
-          m["walnut"], segs=40)
+          m["walnut"], segs=28)
     f.torus("poker_rail", r - 0.04, 0.06, (0, 0, 0.83), m["leather"])
     f.torus("poker_gold", r - 0.13, 0.012, (0, 0, 0.805), m["gold_bright"])
     f.cyl("poker_felt", r - 0.1, 0.012, (0, 0, 0.8), m["felt"], verts=40)

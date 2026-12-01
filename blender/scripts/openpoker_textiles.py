@@ -14,6 +14,11 @@ from openpoker_ornament import fleur_crest
 
 FRINGE_DROP = 0.09
 FOLD_DEEPEN = 0.6           # pleats get this much deeper toward the hem (soft velvet belly)
+DRAPE_COLS_PER_PLEAT = 6    # quads across one pleat; smooth shading carries the curve
+DRAPE_ROWS = 14
+SWAG_COLS = 28
+SWAG_ROWS_PER_FOLD = 4
+ROPE_SAMPLES = 18            # points around a tieback loop (three twists)
 
 
 def drape(f, name, m, width, height, side, tie=0.38, gather=0.3, pleats=6, depth=0.07, fringe=None, seed=0):
@@ -45,9 +50,9 @@ def drape(f, name, m, width, height, side, tie=0.38, gather=0.3, pleats=6, depth
         y = -depth * fold(u, v) * (0.5 + 0.5 * wf) - 0.04 * (1 - wf) - 0.05 * v * (1 - wf)
         return (x, y, height * (1.0 - v))
 
-    sheet = grid_mesh(f, name, pleats * 8, 32, point, m)
+    sheet = grid_mesh(f, name, pleats * DRAPE_COLS_PER_PLEAT, DRAPE_ROWS, point, m)
     if fringe is not None:
-        _hem_fringe(f, name, point, fringe, pleats * 8)
+        _hem_fringe(f, name, point, fringe, pleats * DRAPE_COLS_PER_PLEAT)
     return sheet
 
 
@@ -66,10 +71,11 @@ def tieback(f, m, x, z, gather_w, rope=0.045, tassel_s=1.5):
     """Thick twisted gold rope around a gathered drape at (x, z), with a large hanging tassel."""
     gold = m["gold_bright"]
     for twist in (0.0, PI):
-        pts = [(x + 0.55 * gather_w * math.cos(2 * PI * k / 24) + 0.35 * rope * math.cos(6 * PI * k / 24 + twist),
-                -0.1 + 0.14 * math.sin(2 * PI * k / 24),
-                z + 0.35 * rope * math.sin(6 * PI * k / 24 + twist)) for k in range(25)]
-        tube(f, "tieback_rope", pts, rope * 0.7, gold, segs=8)
+        n = ROPE_SAMPLES
+        pts = [(x + 0.55 * gather_w * math.cos(2 * PI * k / n) + 0.35 * rope * math.cos(6 * PI * k / n + twist),
+                -0.1 + 0.14 * math.sin(2 * PI * k / n),
+                z + 0.35 * rope * math.sin(6 * PI * k / n + twist)) for k in range(n + 1)]
+        tube(f, "tieback_rope", pts, rope * 0.7, gold, segs=5)
     tassel(f, m, (x + 0.12, -0.22, z - 0.05), tassel_s)
 
 
@@ -94,10 +100,10 @@ def swag(f, name, m, width, drop, folds=4):
         y = -0.2 * bow * v - 0.07 * math.sin(v * folds * PI + 0.6 * u) * bow
         return ((u - 0.5) * width * (1 - 0.06 * v), y, z)
 
-    return grid_mesh(f, name, 48, folds * 6, point, m)
+    return grid_mesh(f, name, SWAG_COLS, folds * SWAG_ROWS_PER_FOLD, point, m)
 
 
-def swag_with_tails(f, m, width, drop, tail_h, material="velvet_purple"):
+def swag_with_tails(f, m, width, drop, tail_h, material="velvet_burgundy"):
     cloth = m[material]
     swag(f, "swag", cloth, width, drop)
     hem = [((u - 0.5) * width * 0.94, -0.2 * (1 - (2 * u - 1) ** 2), -(0.18 + drop * (1 - (2 * u - 1) ** 2)))

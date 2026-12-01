@@ -18,6 +18,7 @@ from openpoker_stone import PLUM
 from openpoker_textures import make_marble_textures
 
 SHARP_ANGLE = math.radians(35.0)
+MIN_BEVEL = 0.005  # metres; narrower bevels are sub-pixel at walking distance
 SWAP_SLOT = "nervix_swap_slot"
 SWAP_INSTANCE = "nervix_swap_instance"
 
@@ -76,7 +77,6 @@ def build_kit_materials():
         "gold_bright": new_material("oc_gold_polished", srgb("#D9AA50"), rough=0.35, metal=1.0),
         "velvet_burgundy": _velvet("oc_velvet_plum", PLUM, "#A88094", velvet_png),
         "velvet_red": _velvet("oc_velvet_mulberry", "#84385A", "#B08AA0", velvet_png),
-        "velvet_purple": _velvet("oc_velvet_plum_swag", PLUM, "#A88094", velvet_png),
         "leather": _polished(new_material("oc_leather_plum", srgb(PLUM), rough=0.38), 0.3),
         "lacquer": _polished(textured_material("oc_lacquer_plum_wood", _stone_png("plum_wood.png"),
                                                rough=0.2, tex_scale=1.6), 0.12),
@@ -116,13 +116,16 @@ def _new_object(f, name, bm, loc, m, rot=(0, 0, 0), keep=False, smooth=False, sh
     return o
 
 
-def bbox(f, name, size, loc, m, bevel=0.015, rot=(0, 0, 0), keep=False, segs=2):
-    """Box with bevelled edges (real dimensions in the mesh, so the bevel is not stretched)."""
+def bbox(f, name, size, loc, m, bevel=0.015, rot=(0, 0, 0), keep=False, segs=1):
+    """Box with bevelled edges (real dimensions in the mesh, so the bevel is not stretched).
+
+    Bevels narrower than MIN_BEVEL are sub-pixel at walking distance and are left out.
+    """
     bm = bmesh.new()
     bmesh.ops.create_cube(bm, size=1.0)
     bmesh.ops.scale(bm, vec=Vector(size), verts=bm.verts)
     width = min(bevel, min(size) * 0.45)
-    if width > 1e-4:
+    if width >= MIN_BEVEL:
         bmesh.ops.bevel(bm, geom=bm.edges[:] + bm.verts[:], offset=width, segments=segs,
                         profile=0.5, affect="EDGES", clamp_overlap=True)
     return _new_object(f, name, bm, loc, m, rot, keep, smooth=True)
@@ -185,9 +188,24 @@ def tube(f, name, points, radius, m, segs=8, keep=False):
     return _new_object(f, name, bm, (0, 0, 0), m, keep=keep, smooth=True)
 
 
+OCTAHEDRON = ((1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1))
+OCTA_FACES = ((0, 2, 4), (2, 1, 4), (1, 3, 4), (3, 0, 4), (2, 0, 5), (1, 2, 5), (3, 1, 5), (0, 3, 5))
+
+
+def octahedron(bm, r, mx=Matrix.Identity(4)):
+    """8 triangles: enough for a small bract, leaf or crystal drop seen from walking distance."""
+    vs = [bm.verts.new(mx @ (Vector(p) * r)) for p in OCTAHEDRON]
+    for a, b, c in OCTA_FACES:
+        bm.faces.new((vs[a], vs[b], vs[c]))
+
+
 def ico(f, name, r, loc, m, scale=(1, 1, 1), subdiv=1):
+    """Icosphere; subdiv=0 gives an octahedron (8 triangles) for tiny faceted pieces."""
     bm = bmesh.new()
-    bmesh.ops.create_icosphere(bm, subdivisions=subdiv, radius=r)
+    if subdiv == 0:
+        octahedron(bm, r)
+    else:
+        bmesh.ops.create_icosphere(bm, subdivisions=subdiv, radius=r)
     o = _new_object(f, name, bm, loc, m, smooth=True, sharp=False)
     o.scale = scale
     return o

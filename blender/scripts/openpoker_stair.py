@@ -24,7 +24,7 @@ RUNNER_MARGIN = 0.35
 RUNNER_EDGE = 0.04
 CURTAIL_STEPS = 3                    # bottom steps that flare out with rounded, sweeping ends
 CURTAIL_FLARE = 0.32
-BALUSTER_SEGS = 18
+BALUSTER_SEGS = 6
 
 _FLARE_HALF = CENTRAL_HALF + CURTAIL_STEPS * CURTAIL_FLARE + 0.05
 OBSTACLES = {

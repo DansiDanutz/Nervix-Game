@@ -8,6 +8,9 @@ import bpy
 
 from openpoker_common import PI, set_box_projection_uv
 
+TORUS_MAJOR_SEGS = 32
+TORUS_MINOR_SEGS = 6
+
 
 class Frame:
     """Builds objects at frame-local coordinates shifted by a fixed offset into the district."""
@@ -62,7 +65,7 @@ class Frame:
 
     def torus(self, name, major, minor, loc, m, rot=(0, 0, 0)):
         bpy.ops.mesh.primitive_torus_add(major_radius=major, minor_radius=minor,
-                                         major_segments=48, minor_segments=8,
+                                         major_segments=TORUS_MAJOR_SEGS, minor_segments=TORUS_MINOR_SEGS,
                                          location=self.p(loc), rotation=rot)
         o = self._last(name)
         o.data.materials.append(m)

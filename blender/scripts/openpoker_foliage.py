@@ -18,26 +18,32 @@ import bmesh
 from mathutils import Euler, Matrix, Vector
 
 from openpoker_common import PI
-from openpoker_kit import _new_object, lathe, tube
+from openpoker_kit import _new_object, lathe, octahedron, tube
 
 BRACT_R = (0.026, 0.042)
 LEAF_R = 0.035
-DOME_BRACTS = 300
-DOME_LEAVES = 90
+DOME_BRACTS = 240
+DOME_LEAVES = 72
 STRANDS = 9
-STRAND_BRACTS = 26
+STRAND_BRACTS = 20
 LEMON_LEAVES = 420
 LEMON_FRUIT = 26
 CASCADE_PER_M = 320
 
 
-def scatter(f, name, mat, items, subdiv=1):
-    """One mesh of many icospheres: items are (centre, radius, (sx, sy, sz), (rx, ry, rz))."""
+def scatter(f, name, mat, items, round_items=False):
+    """One mesh of many small blobs: items are (centre, radius, (sx, sy, sz), (rx, ry, rz)).
+
+    Bracts and leaves are octahedra (8 triangles); round_items (fruit) are icosahedra (20).
+    """
     bm = bmesh.new()
     for centre, r, scale, rot in items:
         mx = (Matrix.Translation(Vector(centre)) @ Euler(rot).to_matrix().to_4x4()
               @ Matrix.Diagonal((*scale, 1.0)))
-        bmesh.ops.create_icosphere(bm, subdivisions=subdiv, radius=r, matrix=mx)
+        if round_items:
+            bmesh.ops.create_icosphere(bm, subdivisions=1, radius=r, matrix=mx)
+        else:
+            octahedron(bm, r, mx)
     return _new_object(f, name, bm, (0, 0, 0), mat, smooth=True, sharp=False)
 
 
@@ -60,13 +66,13 @@ def _split(rng, items, n):
     return groups
 
 
-def _emit(f, name, m, bracts, leaves, rng, subdiv=1):
+def _emit(f, name, m, bracts, leaves, rng):
     tones = ("bougainvillea", "bougainvillea_deep", "bougainvillea_light")
     for key, group in zip(tones, _split(rng, bracts, 3)):
         if group:
-            scatter(f, f"{name}_{key}", m[key], group, subdiv)
+            scatter(f, f"{name}_{key}", m[key], group)
     if leaves:
-        scatter(f, f"{name}_leaf", m["leaf"], leaves, subdiv)
+        scatter(f, f"{name}_leaf", m["leaf"], leaves)
 
 
 def _strand(rng, top, radius, a):
@@ -109,7 +115,7 @@ def wall_cascade(f, name, m, width, drop, seed, y=-0.05):
         z = -drop * edge * rng.random() ** 0.7 + rng.uniform(-0.02, 0.12)
         p = (x, y - rng.uniform(0.0, 0.16) * (1 + edge), z)
         (leaves.append(_leaf(rng, p, LEAF_R * 1.4)) if k % 3 == 2 else bracts.append(_bract(rng, p, 1.4)))
-    _emit(f, name, m, bracts, leaves, rng, subdiv=0)
+    _emit(f, name, m, bracts, leaves, rng)
 
 
 def _lemon_pot(f, m, s):
@@ -146,4 +152,4 @@ def lemon_tree(f, m, s=1.0, seed=9):
         p = centre + Vector((d.x * rad.x, d.y * rad.y, d.z * rad.z)) * 0.98
         fruit.append((tuple(p), 0.055 * s, (1.0, 1.0, 1.3), (rng.uniform(-0.4, 0.4), 0, 0)))
     scatter(f, "lemon_leaves", m["lemon"], leaves)
-    scatter(f, "lemon_fruit", m["lemon_fruit"], fruit, subdiv=2)
+    scatter(f, "lemon_fruit", m["lemon_fruit"], fruit, round_items=True)

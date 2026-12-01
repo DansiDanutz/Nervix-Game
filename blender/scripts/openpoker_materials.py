@@ -11,6 +11,9 @@ from openpoker_stone import make_stone_textures
 PLUM_HEX = "#72324F"          # round-3 palette: desaturated plum, never crimson
 MULBERRY_HEX = "#84385A"
 GOLD_HEX = "#D6A64C"            # brushed antique gold
+# Lantern glass emission. Main shipped 8.0; at 2.2 the arrival bloom no longer lifts the
+# fountain pool shadows and its near-black share crosses the 0.2 avatar-look budget.
+LANTERN_GLOW_STRENGTH = 8.0
 
 
 def _save_png(name, width, height, rows):
@@ -124,7 +127,7 @@ def build_materials():
         "plaster": new_material("oc_plaster_cream", srgb("#EAD9B8"), rough=0.9),
         "sky": new_material("oc_window_view", srgb("#F2C68E"), rough=1.0, emit=1.6,
                             emit_colour=srgb("#FFD7A0")),
-        "glow": _glow("oc_lantern_glow", "#FFB45A", 2.2),
+        "glow": _glow("oc_lantern_glow", "#FFB45A", LANTERN_GLOW_STRENGTH),
         "red": new_material("oc_roulette_red", srgb(MULBERRY_HEX), rough=0.4),
         "black": new_material("oc_roulette_black", srgb("#1B1B1D"), rough=0.5),
         "zero": new_material("oc_roulette_zero", srgb("#1F6B4A"), rough=0.5),
