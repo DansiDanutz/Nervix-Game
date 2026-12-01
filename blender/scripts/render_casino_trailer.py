@@ -22,10 +22,10 @@ from render_openpoker_slice import set_visibility, shift_salon  # noqa: E402
 RES = (1280, 720)
 # name: (visibility mode, eye, target, lens); exterior is in world space, the rest salon-local.
 SHOTS = {
-    "exterior": ("facade", (1.0, -8.0, 1.0), (-0.6, 8.5, 3.5), 24),
-    "reception": ("salon", (3.9, 0.2, 1.8), (-1.0, -3.3, 1.6), 20),
-    "desk": ("salon", (-3.2, -4.4, 1.5), (-3.8, 0.5, 0.9), 26),
-    "doors": ("salon", (4.7, 4.6, 1.6), (4.4, 9.0, 2.45), 20),
+    "exterior": ("facade", (2.2, 1.6, 1.5), (-0.5, 8.5, 3.0), 24),
+    "reception": ("salon", (5.9, -2.9, 1.8), (-2.5, -6.4, 1.4), 18),
+    "desk": ("salon", (3.0, -6.0, 1.5), (0.2, 1.8, 1.45), 26),
+    "doors": ("salon", (4.4, 3.4, 1.7), (4.4, 9.0, 2.2), 24),
 }
 
 

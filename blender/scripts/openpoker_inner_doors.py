@@ -2,14 +2,14 @@
 
 A sandstone voussoir arch on ashlar jambs frames a pair of open plum-wood doors with gold
 panel mouldings, big gold spades and studs. Plum velvet drapes with fat gold rope tie-backs and
-tassels hang either side, brass lanterns light the wall, lemon trees in gold urns stand guard,
+tassels hang either side, brass lanterns light the wall, a lemon tree and a flowering urn stand guard between plum columns,
 and through the doorway the deep gaming hall of openpoker_vista is visible.
 """
 
 import math
 
 from openpoker_common import PI
-from openpoker_decor import lemon_tree, spade, wall_lantern
+from openpoker_decor import column, lemon_tree, spade, urn_with_bougainvillea, wall_lantern
 from openpoker_kit import bbox, place, tag_swap, tube
 from openpoker_ornament import voussoir_arch
 from openpoker_textiles import drape, tieback
@@ -22,10 +22,15 @@ DOOR_W = 2.2
 DOOR_APEX = 3.6
 LEAF_W = DOOR_W / 2
 LEAF_SPRING = DOOR_APEX - LEAF_W
-LEAF_OPEN = math.radians(52.0)
+LEAF_OPEN = math.radians(74.0)
 DRAPE_W = 1.15
 DRAPE_H = 4.2
-LEMONS = ((DOOR_X - 2.3, 7.6), (DOOR_X + 1.95, 7.6))
+LEMON = (DOOR_X + 1.95, 7.7)
+FLOWER_URN = (DOOR_X - 1.95, 7.7)
+PORCH_COLUMNS = (DOOR_X - 2.45, DOOR_X + 2.45)
+PORCH_COLUMN_Y = 8.6
+PORCH_COLUMN_H = 4.7
+DRAPE_OFFSET = LEAF_W + 0.62
 LANTERN_XS = (DOOR_X - 1.75, DOOR_X + 1.75)
 LANTERN_Z = 2.5
 LANTERN_SCALE = 1.15
@@ -37,7 +42,10 @@ TIEBACK_TASSEL = 1.6
 
 _LEAF_REACH = (LEAF_W * math.cos(LEAF_OPEN), LEAF_W * math.sin(LEAF_OPEN))
 OBSTACLES = {
-    **{f"lemon_tree_{i + 1}": (x - 0.55, x + 0.55, y - 0.55, y + 0.55) for i, (x, y) in enumerate(LEMONS)},
+    "lemon_tree_1": (LEMON[0] - 0.55, LEMON[0] + 0.55, LEMON[1] - 0.55, LEMON[1] + 0.55),
+    "flower_urn_1": (FLOWER_URN[0] - 0.4, FLOWER_URN[0] + 0.4, FLOWER_URN[1] - 0.4, FLOWER_URN[1] + 0.4),
+    **{f"porch_column_{i + 1}": (x - 0.4, x + 0.4, PORCH_COLUMN_Y - 0.4, PORCH_COLUMN_Y + 0.4)
+       for i, x in enumerate(PORCH_COLUMNS)},
     "inner_door_leaf_L": (DOOR_X - LEAF_W - 0.06, DOOR_X - LEAF_W + _LEAF_REACH[0] + 0.06,
                           WALL_FACE_Y - _LEAF_REACH[1] - 0.1, WALL_FACE_Y),
     "inner_door_leaf_R": (DOOR_X + LEAF_W - _LEAF_REACH[0] - 0.06, DOOR_X + LEAF_W + 0.06,
@@ -55,6 +63,7 @@ def build_inner_doors(f, m):
     _drapes(f, m)
     _lanterns(f, m)
     _lemons(f, m)
+    _porch_columns(f, m)
     build_vista(f, m, DOOR_X)
 
 
@@ -63,7 +72,7 @@ def lantern_light_points():
 
 
 def vista_light_points():
-    return [(DOOR_X, y, 3.6) for y in HALL_CHANDELIER_YS]
+    return [(DOOR_X, y, 3.2) for y in HALL_CHANDELIER_YS]
 
 
 # ---- arch surround ---------------------------------------------------------------------
@@ -148,7 +157,8 @@ def _leaf(f, m, s):
 
 # ---- drapes, lanterns, lemons ----------------------------------------------------------
 def _drape_pair_part(f, m, side):
-    drape(f, "inner_drape", m["plum"], DRAPE_W, DRAPE_H, side, tie=0.4, gather=0.3, pleats=6)
+    drape(f, "inner_drape", m["plum"], DRAPE_W, DRAPE_H, side, tie=0.4, gather=0.3, pleats=6,
+          fringe=m["gold_bright"], seed=int(side * 3 + 5))
     gx = side * (1 - 0.3) * DRAPE_W * 0.5
     tieback(f, m, gx, DRAPE_H * 0.4, 0.34, rope=TIEBACK_ROPE, tassel_s=TIEBACK_TASSEL)
 
@@ -156,8 +166,8 @@ def _drape_pair_part(f, m, side):
 def _drapes(f, m):
     y = WALL_FACE_Y - 0.3
     for side in (-1.0, 1.0):
-        place(f, lambda s=side: _drape_pair_part(f, m, s), (DOOR_X + side * (LEAF_W + 0.75), y))
-    half = LEAF_W + 0.75 + DRAPE_W / 2 + 0.15
+        place(f, lambda s=side: _drape_pair_part(f, m, s), (DOOR_X + side * DRAPE_OFFSET, y))
+    half = DRAPE_OFFSET + DRAPE_W / 2 + 0.15
     tube(f, "inner_drape_rod", [(DOOR_X - half, y + 0.05, DRAPE_H + 0.03), (DOOR_X + half, y + 0.05, DRAPE_H + 0.03)],
          0.035, m["gold_bright"], segs=10)
     for sx in (-1.0, 1.0):
@@ -172,6 +182,14 @@ def _lanterns(f, m):
 
 
 def _lemons(f, m):
-    for i, (x, y) in enumerate(LEMONS):
-        parts = place(f, lambda s=i: lemon_tree(f, m, 1.2, seed=31 + s), (x, y))
-        tag_swap(parts, "lemon_tree_gold_pot", f"lemon_tree_{i + 1}")
+    """Lemon tree in a gold pot on the right, a flowering bougainvillea urn on the left."""
+    parts = place(f, lambda: lemon_tree(f, m, 1.2, seed=31), LEMON)
+    tag_swap(parts, "lemon_tree_gold_pot", "lemon_tree_1")
+    place(f, lambda: urn_with_bougainvillea(f, m, 1.35, seed=37), FLOWER_URN)
+
+
+def _porch_columns(f, m):
+    """Plum marble columns with gold capitals flanking the doorway."""
+    for i, x in enumerate(PORCH_COLUMNS):
+        parts = place(f, lambda: column(f, m, PORCH_COLUMN_H, r=0.24, plinth=0.4), (x, PORCH_COLUMN_Y))
+        tag_swap(parts, "column_burgundy_gold", f"porch_column_{i + 1}")

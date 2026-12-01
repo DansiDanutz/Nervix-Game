@@ -102,3 +102,29 @@ def wall_lantern(f, m, arm=0.32, scale=1.0):
 def lantern_glow_offset(arm=0.32, scale=1.0):
     """Frame-local offset of the flame from the bracket root (for a matching point light)."""
     return (0.0, -arm, -0.3 * scale)
+
+
+PENDANT_PANES = 6
+
+
+def pendant_lantern(f, m, drop=1.2, s=1.0):
+    """Hexagonal brass pendant lantern on a chain, hanging from z = 0 down; glowing bulb inside."""
+    brass, glass = m["brass"], m["glass"]
+    tube(f, "pendant_chain", [(0, 0, 0), (0, 0, -drop)], 0.014 * s, brass, segs=6)
+    lathe(f, "pendant_canopy", [(0, -0.08 * s), (0.12 * s, -0.08 * s), (0.04 * s, 0), (0, 0)], (0, 0, 0), brass,
+          segs=16)
+    z = -drop
+    roof = [(0, 0.2), (0.03, 0.2), (0.06, 0.12), (0.2, 0.02), (0.22, 0), (0.2, -0.02), (0, -0.02)]
+    lathe(f, "pendant_roof", [(r * s, z * s) for r, z in reversed(roof)], (0, 0, z - 0.2 * s), brass,
+          segs=PENDANT_PANES)
+    body_z = z - 0.62 * s
+    lathe(f, "pendant_glass", [(0, 0), (0.15 * s, 0), (0.17 * s, 0.4 * s), (0, 0.4 * s)], (0, 0, body_z), glass,
+          segs=PENDANT_PANES)
+    for k in range(PENDANT_PANES):
+        a = 2 * PI * k / PENDANT_PANES
+        tube(f, "pendant_rib", [(0.155 * s * math.cos(a), 0.155 * s * math.sin(a), body_z),
+                                (0.175 * s * math.cos(a), 0.175 * s * math.sin(a), body_z + 0.4 * s)],
+             0.01 * s, brass, segs=4)
+    lathe(f, "pendant_base", [(0, -0.12), (0.03, -0.12), (0.08, -0.06), (0.17, 0), (0, 0)],
+          (0, 0, body_z), brass, segs=PENDANT_PANES, scale=(s, s, s))
+    ico(f, "pendant_bulb", 0.075 * s, (0, 0, body_z + 0.2 * s), m["glow"], scale=(1, 1, 1.3), subdiv=2)

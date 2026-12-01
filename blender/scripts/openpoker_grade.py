@@ -6,7 +6,7 @@ Render-time only (the GLB export does not carry world, volume or compositor sett
   set_golden_world(scene)  amber horizon to soft lilac zenith sky and a thin scattering haze so the
                            sun and lanterns throw visible shafts and glow pools.
   set_render_quality(scene) EEVEE ray-traced reflections / fast GI (warm bounce), volumetric
-                           shadows, AgX Punchy.
+                           shadows, AgX Medium High Contrast.
   set_grade(scene)         compositor: bloom glare, then a lift/gamma/gain grade from magenta
                            shadows to amber highlights.
 """
@@ -18,19 +18,25 @@ from mathutils import Vector
 
 SUN_NAME = "sun.openpoker"
 SUN_COLOUR_3200K = (1.0, 0.70, 0.42)
-SUN_ENERGY = 9.0
+SUN_ENERGY = 11.0
 SUN_TRAVEL = Vector((0.78, 0.55, -0.27))       # from the front-left, ~15 deg above the horizon
 SUN_ANGLE_DEG = 0.6                             # small disc -> hard shadow edges
-SKY_HORIZON = (1.0, 0.62, 0.32)
-SKY_ZENITH = (0.42, 0.40, 0.62)
-SKY_STRENGTH = 0.6
-HAZE_DENSITY = 0.006
+SKY_HORIZON = (1.0, 0.64, 0.36)
+SKY_ZENITH = (0.46, 0.56, 0.82)
+SKY_STRENGTH = 0.85
+HAZE_DENSITY = 0.016                            # indoor god-ray haze
 HAZE_COLOUR = (1.0, 0.78, 0.55)
-BLOOM_THRESHOLD = 0.85
-BLOOM_STRENGTH = 0.55
-GRADE_LIFT = (1.02, 0.97, 1.03, 1.0)            # magenta-leaning shadows
-GRADE_GAMMA = (1.03, 0.99, 0.95, 1.0)
-GRADE_GAIN = (1.08, 0.98, 0.86, 1.0)            # amber highlights
+BLOOM_THRESHOLD = 0.9
+BLOOM_STRENGTH = 0.4
+VIEW_LOOK = "AgX - Medium High Contrast"       # contrast without Punchy's saturation push
+FILL_NAME = "fill.salon_ceiling"
+FILL_ENERGY = 30.0                              # was 260: shadows must read
+LAMP_COLOUR_2700K = (1.0, 0.64, 0.36)
+LAMP_GAIN = 1.4
+WINDOW_MATERIAL = "oc_window_warm"
+GRADE_LIFT = (1.0, 0.98, 1.01, 1.0)
+GRADE_GAMMA = (1.02, 1.0, 0.97, 1.0)
+GRADE_GAIN = (1.05, 1.0, 0.92, 1.0)             # warm, not orange, highlights
 
 
 def set_golden_sun(scene):
@@ -89,7 +95,10 @@ def set_render_quality(scene):
     ee.volumetric_end = 60.0
     ee.volumetric_tile_size = "4"
     scene.view_settings.view_transform = "AgX"
-    scene.view_settings.look = "AgX - Punchy"
+    try:
+        scene.view_settings.look = VIEW_LOOK
+    except TypeError:
+        scene.view_settings.look = "None"
     scene.view_settings.exposure = 0.0
 
 
@@ -123,8 +132,23 @@ def set_grade(scene):
     scene.render.use_compositing = True
 
 
+def set_practical_lights(scene):
+    """Dim the shadowless ceiling fill; lamps get shadows and a 2700 K tint; panes let the sun in."""
+    for ob in scene.objects:
+        if ob.type == "LIGHT" and ob.name == FILL_NAME:
+            ob.data.energy = FILL_ENERGY
+        elif ob.type == "LIGHT" and ob.get("nervix_salon_light"):
+            ob.data.use_shadow = True
+            ob.data.color = LAMP_COLOUR_2700K
+            ob.data.energy *= LAMP_GAIN
+        elif ob.type == "MESH" and any(s.material and s.material.name.startswith(WINDOW_MATERIAL)
+                                       for s in ob.material_slots):
+            ob.visible_shadow = False
+
+
 def apply_golden_hour(scene):
     set_golden_sun(scene)
+    set_practical_lights(scene)
     set_golden_world(scene)
     set_render_quality(scene)
     set_grade(scene)

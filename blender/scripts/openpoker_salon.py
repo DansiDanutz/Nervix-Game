@@ -10,6 +10,7 @@ import math
 from openpoker_builder import Frame
 from openpoker_common import PI, SALON, SALON_ENTRANCE_LOCAL
 from openpoker_decor import chair, poker_table
+from openpoker_desk import HOST_SPOT
 from openpoker_inner_doors import OBSTACLES as INNER_DOOR_OBSTACLES
 from openpoker_inner_doors import build_inner_doors
 from openpoker_kit import place, tag_swap
@@ -30,7 +31,7 @@ CARD_CHAIR_R = 1.25
 OPENPLAYERS_Y = -3.0            # OpenPlayers door centreline on the alcove back wall
 SPAWN = (0.0, -6.0, 0.0)
 EXIT = (0.0, -7.6, 0.0)
-RECEPTION = (-3.7, 0.35, 0.0)
+RECEPTION = HOST_SPOT
 ROULETTE = (RC[0], RC[1], 0.0)
 CARD_TABLE = (CARD_C[0], CARD_C[1], 0.0)
 OPENPLAYERS_DOOR = (6.95, OPENPLAYERS_Y, 0.0)

@@ -2,15 +2,16 @@
 
 It runs from the back wall (y = 9.8) to y = 20.8 behind the doorway at x = 4.4: polished marble
 floor with a plum runner, porphyry columns in two rows, green-baize tables ringed by plum
-chairs, three tiers of chandeliers and pointed gothic windows glowing warm on the far wall.
+chairs, rows of brass pendant lanterns and pointed gothic windows glowing warm on the far wall.
 The golden-hour world haze softens it with depth.
 """
 
 import math
 
 from openpoker_common import PI
-from openpoker_decor import chandelier, column, table_with_chairs
+from openpoker_decor import column, table_with_chairs
 from openpoker_kit import bbox, place, tube
+from openpoker_lantern import pendant_lantern
 
 HALL_X = (1.2, 7.6)
 HALL_Y = (9.8, 20.8)
@@ -19,6 +20,8 @@ HALL_COLUMN_YS = (12.2, 15.6, 19.0)
 HALL_COLUMN_DX = 2.1
 HALL_TABLES = ((-1.15, 12.9), (1.25, 15.0), (-0.9, 17.6), (1.1, 19.6))
 HALL_CHANDELIER_YS = (11.6, 14.4, 17.2, 20.0)
+HALL_PENDANT_DX = (-1.1, 1.1)
+PENDANT_DROP = 1.6
 HALL_WINDOW_DX = (-2.2, 0.0, 2.2)
 HALL_WINDOW = (1.0, 2.8, 1.0)       # width, straight height, sill z
 
@@ -37,7 +40,8 @@ def build_vista(f, m, door_x):
     _tables(f, m, door_x)
     _windows(f, m, door_x, y1)
     for y in HALL_CHANDELIER_YS:
-        place(f, lambda: chandelier(f, m, r=0.75, drop=0.9), (door_x, y), HALL_H)
+        for dx in HALL_PENDANT_DX:
+            place(f, lambda: pendant_lantern(f, m, drop=PENDANT_DROP, s=1.3), (door_x + dx, y), HALL_H)
 
 
 def _columns(f, m, door_x):

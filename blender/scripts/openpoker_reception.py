@@ -9,24 +9,13 @@ Positions are exported so the slice build can light them and the salon can list 
 import math
 
 from openpoker_common import PI
-from openpoker_decor import (chair, chandelier, column, poker_table, service_bell, spade,
-                             tall_vase_with_bougainvillea, wall_lantern)
+from openpoker_decor import chair, chandelier, column, poker_table, tall_vase_with_bougainvillea, wall_lantern
+from openpoker_desk import build_desk, desk_obstacle
 from openpoker_kit import bbox, grid_mesh, place, tag_swap, tube
 from openpoker_textiles import banner, drape, tieback
 from openpoker_textures import floor_uv
 
 CEILING_Z = 7.6
-DESK_C = (-3.7, 0.6)
-DESK_R = (1.2, 1.75)
-DESK_ANGLES = (200.0, 340.0)
-DESK_SEGMENTS = 14
-DESK_H = 1.02
-DESK_NOSE_R = 0.055
-DESK_PANELS = 7
-PANEL_H = 0.74
-PANEL_FILL = 0.9
-DESK_SPADE = 0.24
-BELL_SCALE = 2.4
 COLUMN_R = 0.34
 COLUMN_PLINTH = 0.55
 COLUMNS = ((-2.8, -6.3), (2.8, -6.3), (-6.4, -1.5), (-6.4, 2.5), (4.5, -5.35), (4.5, 1.35), (6.4, 3.6))
@@ -37,7 +26,7 @@ WINDOW_W = 1.6
 WINDOW_Z0 = 0.9
 WINDOW_H = 5.0
 WALL_X = 7.0
-HALL_TABLES = ((-3.6, -4.3, (30, 90, 150, 210, 330)), (2.6, -2.4, (30, 90, 150, 210, 270, 330)))
+HALL_TABLES = ((-3.6, -4.3, (30, 90, 150, 210, 330)), (-4.0, -0.7, (30, 90, 150, 210, 270, 330)))
 TABLE_R = 0.85
 CHAIR_R = 1.25
 VASES = ((-6.3, -5.9), (6.3, -5.9), (-6.3, 7.4), (-6.3, 0.5))
@@ -51,7 +40,7 @@ BANNER_XS = (-2.3, 2.3)
 def build_reception(f, m):
     _floor(f, m)
     _columns(f, m)
-    _desk(f, m)
+    build_desk(f, m)
     _chandeliers(f, m)
     _windows(f, m)
     _tables(f, m)
@@ -71,8 +60,7 @@ def chandelier_light_points():
 
 
 def obstacles():
-    boxes = {"reception_desk": (DESK_C[0] - DESK_R[1] - 0.05, DESK_C[0] + DESK_R[1] + 0.05,
-                                DESK_C[1] - DESK_R[1] - 0.05, DESK_C[1] + 0.05)}
+    boxes = dict(desk_obstacle())
     half = 1.45 * COLUMN_R
     for x, y in COLUMNS:
         boxes[f"column_{x:+.1f}_{y:+.1f}"] = (x - half, x + half, y - half, y + half)
@@ -105,85 +93,6 @@ def _columns(f, m):
     for x, y in COLUMNS:
         parts = place(f, lambda: column(f, m, CEILING_Z, r=COLUMN_R, plinth=COLUMN_PLINTH), (x, y))
         tag_swap(parts, "column_burgundy_gold", f"hall_column_{x:+.1f}_{y:+.1f}")
-
-
-# ---- reception desk --------------------------------------------------------------------
-def _desk_point(r, deg):
-    a = math.radians(deg)
-    return DESK_C[0] + r * math.cos(a), DESK_C[1] + r * math.sin(a)
-
-
-def _desk(f, m):
-    before = set(f.coll.objects)
-    step = (DESK_ANGLES[1] - DESK_ANGLES[0]) / DESK_SEGMENTS
-    r_in, r_out = DESK_R
-    rm, depth = (r_in + r_out) / 2, r_out - r_in
-    for k in range(DESK_SEGMENTS):
-        deg = DESK_ANGLES[0] + (k + 0.5) * step
-        th = math.radians(deg)
-        x, y = _desk_point(rm, deg)
-        chord = 2 * r_out * math.sin(math.radians(step) / 2) + 0.01
-        bbox(f, "desk_body", (depth, chord, DESK_H - 0.1), (x, y, (DESK_H - 0.1) / 2 + 0.06), m["lacquer"],
-             bevel=0.01, rot=(0, 0, th))
-        tx, ty = _desk_point(rm + 0.05, deg)
-        bbox(f, "desk_top", (depth + 0.2, chord + 0.03, 0.07), (tx, ty, DESK_H), m["plum_wood"], bevel=0.015,
-             rot=(0, 0, th))
-        bx, by = _desk_point(r_out + 0.02, deg)
-        bbox(f, "desk_plinth_gold", (0.06, chord + 0.01, 0.08), (bx, by, 0.04), m["gold_bright"], bevel=0.01,
-             rot=(0, 0, th))
-    _desk_bands(f, m)
-    _desk_panels(f, m)
-    tag_swap([o for o in f.coll.objects if o not in before], "reception_desk", "reception_desk")
-    _desk_props(f, m)
-
-
-def _desk_bands(f, m):
-    r_out = DESK_R[1]
-    nose = [(*_desk_point(r_out + 0.12, DESK_ANGLES[0] + (DESK_ANGLES[1] - DESK_ANGLES[0]) * t / 64), DESK_H)
-            for t in range(65)]
-    tube(f, "desk_bullnose", nose, DESK_NOSE_R, m["plum_wood"], segs=16)
-    for r, z, rad in ((r_out + 0.12, DESK_H - 0.06, 0.02), (r_out + 0.015, DESK_H - 0.12, 0.016),
-                      (r_out + 0.03, 0.1, 0.022)):
-        pts = [(*_desk_point(r, DESK_ANGLES[0] + (DESK_ANGLES[1] - DESK_ANGLES[0]) * t / 48), z)
-               for t in range(49)]
-        tube(f, "desk_band", pts, rad, m["gold_bright"], segs=8)
-
-
-def _arched_frame(f, m, w, h, spade_panel):
-    """Wide gold arched frame round a plum panel on a face at y = 0 (front -Y), bottom at z = 0."""
-    r = w / 2
-    pts = [(-r, -0.02, 0.0), (-r, -0.02, h - r)]
-    pts += [(-r * math.cos(PI * k / 12), -0.02, h - r + r * math.sin(PI * k / 12)) for k in range(1, 12)]
-    pts += [(r, -0.02, h - r), (r, -0.02, 0.0), (-r, -0.02, 0.0)]
-    tube(f, "desk_panel_frame", pts, 0.026, m["gold_bright"], segs=8)
-    inner = [(x * 0.82, y, 0.06 + (z - 0.0) * 0.86) for x, y, z in pts]
-    tube(f, "desk_panel_bead", inner, 0.01, m["gold_bright"], segs=6)
-    bbox(f, "desk_panel_inset", (w - 0.05, 0.02, h - r), (0, -0.006, (h - r) / 2), m["leather"], bevel=0.006)
-    f.prism("desk_panel_inset_head", [(-r + 0.025 + (r - 0.025) * (1 - math.cos(PI * k / 10)), h - r +
-                                       (r - 0.025) * math.sin(PI * k / 10)) for k in range(11)], -0.016, 0.004,
-            m["leather"])
-    if spade_panel:
-        spade(f, "desk_spade", DESK_SPADE, m["gold_bright"], y=-0.035, z=h * 0.38, depth=0.03)
-
-
-def _desk_panels(f, m):
-    step = (DESK_ANGLES[1] - DESK_ANGLES[0]) / DESK_PANELS
-    for k in range(DESK_PANELS):
-        deg = DESK_ANGLES[0] + (k + 0.5) * step
-        th = math.radians(deg)
-        x, y = _desk_point(DESK_R[1] + 0.005, deg)
-        w = 2 * DESK_R[1] * math.sin(math.radians(step) / 2) * PANEL_FILL
-        place(f, lambda c=(k == DESK_PANELS // 2), ww=w: _arched_frame(f, m, ww, PANEL_H, c), (x, y), 0.17,
-              th + PI / 2)
-
-
-def _desk_props(f, m):
-    """Just the big brass service bell on the counter, front and centre."""
-    rm = (DESK_R[0] + DESK_R[1]) / 2 + 0.1
-    before = set(f.coll.objects)
-    x, y = _desk_point(rm, 262.0)
-    place(f, lambda: service_bell(f, m, BELL_SCALE), (x, y), DESK_H + 0.035)
-    tag_swap([o for o in f.coll.objects if o not in before], "desk_props", "desk_props")
 
 
 # ---- chandeliers -----------------------------------------------------------------------
@@ -231,8 +140,9 @@ def _windows(f, m):
 
 def _window_drape(f, m, side):
     height = WINDOW_Z0 + WINDOW_H + 0.2
-    drape(f, "window_drape", m["velvet_burgundy"], 0.95, height, side, tie=0.36, gather=0.32, pleats=5)
-    tieback(f, m, side * 0.32, height * 0.36, 0.3)
+    drape(f, "window_drape", m["velvet_burgundy"], 0.95, height, side, tie=0.36, gather=0.32, pleats=5,
+          fringe=m["gold_bright"], seed=int(side * 2 + 3))
+    tieback(f, m, side * 0.32, height * 0.36, 0.3, tassel_s=1.4)
 
 
 # ---- tables, vases, lanterns, banners --------------------------------------------------

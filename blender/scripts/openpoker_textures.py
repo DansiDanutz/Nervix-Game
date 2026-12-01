@@ -22,11 +22,11 @@ FLOOR_ORIGIN_M = (-7.0, -7.0)        # salon-local (x, y) of the texture's botto
 FLOOR_CENTRE_M = (0.0, -3.2)         # centre of the concentric bands (between door and desk)
 TILE_PX = 512
 
-CREAM = np.array(hexf("#EFE3CB"))
-CREAM_VEIN = np.array(hexf("#C9B79A"))
-BURGUNDY = np.array(hexf("#7A2E4F"))   # plum (round 2 re-hue)
-BURGUNDY_VEIN = np.array(hexf("#A65A7C"))
-GOLD = np.array(hexf("#E0B04A"))
+CREAM = np.array(hexf("#F2DDCF"))     # pink-cream
+CREAM_VEIN = np.array(hexf("#B88A98"))   # plum veining
+BURGUNDY = np.array(hexf("#72324F"))   # desaturated plum (round 3)
+BURGUNDY_VEIN = np.array(hexf("#C89A6A"))   # gold veining in the plum arcs
+GOLD = np.array(hexf("#D6A64C"))
 
 # Plum bands (inner, outer radius in metres from FLOOR_CENTRE_M); each is edged with a gold strip.
 FLOOR_BANDS = (

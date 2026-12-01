@@ -8,9 +8,9 @@ import bpy
 from openpoker_common import TEXTURE_DIR, hexf, new_material, srgb, textured_material
 from openpoker_stone import make_stone_textures
 
-PLUM_HEX = "#7A2E4F"          # round-2 palette: every red is plum / mulberry
-MULBERRY_HEX = "#8E3A5E"
-GOLD_HEX = "#EDBE55"
+PLUM_HEX = "#72324F"          # round-3 palette: desaturated plum, never crimson
+MULBERRY_HEX = "#84385A"
+GOLD_HEX = "#D6A64C"            # brushed antique gold
 
 
 def _save_png(name, width, height, rows):
@@ -109,8 +109,8 @@ def build_materials():
         "limestone": new_material("oc_limestone_honey", srgb("#DDB47C"), rough=0.85),
         "limestone_pale": new_material("oc_limestone_pale", srgb("#E9CFA0"), rough=0.8),
         "plum_deep": new_material("oc_plum_deep", srgb("#5E2240"), rough=0.7),
-        "gold": new_material("oc_gold", srgb(GOLD_HEX), rough=0.14, metal=1.0),
-        "brass": new_material("oc_brass", srgb("#D4A24A"), rough=0.2, metal=1.0),
+        "gold": new_material("oc_gold", srgb(GOLD_HEX), rough=0.36, metal=1.0),
+        "brass": new_material("oc_brass", srgb("#C8973F"), rough=0.34, metal=1.0),
         "walnut": new_material("oc_walnut", srgb("#5A3420"), rough=0.55),
         "walnut_dark": new_material("oc_walnut_dark", srgb("#3B2116"), rough=0.6),
         "felt": new_material("oc_green_felt", srgb("#1F6B4A"), rough=0.95),
@@ -124,7 +124,7 @@ def build_materials():
         "plaster": new_material("oc_plaster_cream", srgb("#EAD9B8"), rough=0.9),
         "sky": new_material("oc_window_view", srgb("#F2C68E"), rough=1.0, emit=1.6,
                             emit_colour=srgb("#FFD7A0")),
-        "glow": _glow("oc_lantern_glow", "#FF4A00", 0.9),
+        "glow": _glow("oc_lantern_glow", "#FFB45A", 2.2),
         "red": new_material("oc_roulette_red", srgb(MULBERRY_HEX), rough=0.4),
         "black": new_material("oc_roulette_black", srgb("#1B1B1D"), rough=0.5),
         "zero": new_material("oc_roulette_zero", srgb("#1F6B4A"), rough=0.5),

@@ -2,7 +2,7 @@
 
 A wide central flight rises from the hall floor to a half landing; two side flights continue
 from the landing to the gallery (z 4.2). Treads are pale stone with a burgundy runner held by
-gold stair rods; the balustrade is white stone with a polished gold handrail.
+gold stair rods and gold-edged, the bottom steps sweep out in curved curtails; the balustrade is warm stone with a polished gold handrail.
 """
 
 from openpoker_decor import baluster
@@ -21,9 +21,14 @@ STEPS = 13
 RAIL_H = 0.95
 BALUSTER_STEP = 0.24
 RUNNER_MARGIN = 0.35
+RUNNER_EDGE = 0.04
+CURTAIL_STEPS = 3                    # bottom steps that flare out with rounded, sweeping ends
+CURTAIL_FLARE = 0.32
+BALUSTER_SEGS = 18
 
+_FLARE_HALF = CENTRAL_HALF + CURTAIL_STEPS * CURTAIL_FLARE + 0.05
 OBSTACLES = {
-    "grand_stair_central": (-CENTRAL_HALF - 0.1, CENTRAL_HALF + 0.1, CENTRAL_Y[0] - 0.05, CENTRAL_Y[1]),
+    "grand_stair_central": (-_FLARE_HALF, _FLARE_HALF, CENTRAL_Y[0] - 0.75, CENTRAL_Y[1]),
     "grand_stair_upper": (-LANDING_HALF - 0.1, LANDING_HALF + 0.1, LANDING_Y[0], SIDE_Y[1]),
 }
 
@@ -31,6 +36,7 @@ OBSTACLES = {
 def build_grand_staircase(f, m):
     before = set(f.coll.objects)
     _flight(f, m, (-CENTRAL_HALF, CENTRAL_HALF), CENTRAL_Y, 0.0, LANDING_TOP, "central")
+    _curtail(f, m)
     bbox(f, "stair_landing", (2 * LANDING_HALF, LANDING_Y[1] - LANDING_Y[0], LANDING_TOP),
          (0, sum(LANDING_Y) / 2, LANDING_TOP / 2), m["limestone_pale"], bevel=0.02)
     bbox(f, "stair_landing_runner", (2 * CENTRAL_HALF - 2 * RUNNER_MARGIN, LANDING_Y[1] - LANDING_Y[0], 0.015),
@@ -58,8 +64,27 @@ def _flight(f, m, xs, ys, z0, z1, label):
              m["velvet_burgundy"], bevel=0.003, keep=True)
         bbox(f, "stair_runner_riser", (rw, 0.012, rise), (xc, y0 - 0.004, top - rise / 2),
              m["velvet_burgundy"], bevel=0.002, keep=True)
+        for ex in (xc - rw / 2 - RUNNER_EDGE / 2, xc + rw / 2 + RUNNER_EDGE / 2):
+            bbox(f, "stair_runner_edge", (RUNNER_EDGE, run - 0.01, 0.014), (ex, ym + 0.005, top + 0.007),
+                 m["gold_bright"], bevel=0.003, keep=True)
         tube(f, "stair_rod", [(xc - rw / 2 - 0.05, y0 + 0.02, top + 0.018),
                               (xc + rw / 2 + 0.05, y0 + 0.02, top + 0.018)], 0.011, m["gold_bright"], segs=6)
+
+
+def _curtail(f, m):
+    """Bottom steps of the central flight swept wider with rounded half-drum ends, like a curved fan."""
+    run = (CENTRAL_Y[1] - CENTRAL_Y[0]) / STEPS
+    rise = LANDING_TOP / STEPS
+    for i in range(CURTAIL_STEPS):
+        flare = (CURTAIL_STEPS - i) * CURTAIL_FLARE
+        top = rise * (i + 1)
+        y0 = CENTRAL_Y[0] + run * i
+        r = run / 2 + flare * 0.35
+        yc = y0 + run - r
+        width = 2 * (CENTRAL_HALF + flare - r)
+        bbox(f, "stair_curtail_tread", (width, 2 * r, top), (0, yc, top / 2), m["limestone_pale"], bevel=0.012)
+        for sx in (-1.0, 1.0):
+            f.cyl("stair_curtail_end", r, top, (sx * width / 2, yc, top / 2), m["limestone_pale"], verts=32)
 
 
 def _rail_run(f, m, a, b, posts=True):
@@ -68,7 +93,7 @@ def _rail_run(f, m, a, b, posts=True):
     for k in range(n + 1):
         t = k / n
         x, y, z = (a[i] + (b[i] - a[i]) * t for i in range(3))
-        place(f, lambda: baluster(f, "stair_baluster", RAIL_H - 0.08, m["white_stone"], segs=8), (x, y), z)
+        place(f, lambda: baluster(f, "stair_baluster", RAIL_H - 0.08, m["white_stone"], segs=BALUSTER_SEGS), (x, y), z)
     tube(f, "stair_handrail", [(a[0], a[1], a[2] + RAIL_H), (b[0], b[1], b[2] + RAIL_H)], 0.04,
          m["gold_bright"], segs=10)
     if a[2] == b[2]:

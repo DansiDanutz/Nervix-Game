@@ -17,15 +17,16 @@ from openpoker_common import hexf
 from openpoker_textures import _fbm, _save
 
 ASHLAR_PX = 1024               # one repeat = 4 m (uv_tex_scale 4.0) -> 256 px per metre
-ASHLAR_COURSE_M = (0.42, 0.66)
-ASHLAR_BLOCK_M = (0.7, 1.55)
+ASHLAR_COURSE_M = (0.24, 0.40)      # round 3: smaller, varied blocks
+ASHLAR_BLOCK_M = (0.38, 0.95)
 ASHLAR_JOINT_PX = 3.0
-ASHLAR_BEVEL_PX = 11.0
-SANDSTONE_TONES = ("#D9B27A", "#CFA46A", "#E2BE88", "#C8995F", "#DDB47E", "#D3A872", "#E6C793")
-SANDSTONE_JOINT = "#7A5A3A"
+ASHLAR_BEVEL_PX = 7.0
+SANDSTONE_TONES = ("#D9B27A", "#CFA46A", "#E2BE88", "#C8995F", "#DDB47E", "#D3A872", "#E6C793",
+                   "#D8AE84", "#C9A27A", "#E9CFA2", "#CDA066", "#DCB98F")
+SANDSTONE_JOINT = "#A8875F"           # soft, sanded grout
 
-PLUM = "#7A2E4F"
-PLUM_LIGHT = "#9C4A70"
+PLUM = "#72324F"
+PLUM_LIGHT = "#8E4E6A"
 PLUM_DARK = "#4E1A33"
 COBBLE_PX = 512
 COBBLE_CELLS = 9
