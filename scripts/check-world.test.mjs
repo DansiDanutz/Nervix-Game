@@ -13,7 +13,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { MAX_ASSET_BYTES, checkWorld, glbStats, parseGlb } from "./check-world.mjs";
+import { MAX_ASSET_BYTES, checkStamp, checkWorld, glbStats, parseGlb } from "./check-world.mjs";
 import { crossSpecConsistency, specConsistency, validateSchema } from "../shared/contracts/districts/district-spec.mjs";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
@@ -113,7 +113,7 @@ function fixture({ glb = makeGlb(), mutate = () => {}, knownDrift, knownDriftBas
   writeFileSync(manifestPath, JSON.stringify(manifest));
   const knownDriftPath = join(dir, "known-drift.json");
   if (knownDrift) writeFileSync(knownDriftPath, JSON.stringify(knownDrift));
-  const opts = { specPath: SPEC_PATH, schemaPath: SCHEMA_PATH, manifestPath, knownDriftPath };
+  const opts = { specPath: SPEC_PATH, schemaPath: SCHEMA_PATH, manifestPath, knownDriftPath, stampPath: null };
   if (knownDriftBase) {
     opts.knownDriftBasePath = join(dir, "known-drift.base.json");
     writeFileSync(opts.knownDriftBasePath, JSON.stringify(knownDriftBase));
@@ -469,7 +469,7 @@ test("every spec in the districts dir is checked, and plot, alias and district i
 
 test("the CLI prints every mismatch and exits 1; it exits 0 when clean", () => {
   const bad = fixture({ mutate: (m) => { m.district = "elsewhere"; m.runtime_layout.plaza.spawn.x = 0; } });
-  const args = (f) => [CLI, "--spec", SPEC_PATH, "--manifest", f.manifestPath, "--known-drift", f.opts.knownDriftPath];
+  const args = (f) => [CLI, "--spec", SPEC_PATH, "--manifest", f.manifestPath, "--known-drift", f.opts.knownDriftPath, "--stamp", "none"];
   let failed;
   try {
     execFileSync(process.execPath, args(bad), { encoding: "utf8", stdio: "pipe" });
@@ -487,4 +487,13 @@ test("the CLI prints every mismatch and exits 1; it exits 0 when clean", () => {
 test("the committed world (spec, manifest, GLBs, known drift) passes", () => {
   const report = checkWorld({});
   assert.deepEqual(report.errors, []);
+});
+
+test("a missing or unreadable build stamp fails, and null skips the stamp check", () => {
+  const dir = mkdtempSync(join(tmpdir(), "check-stamp-"));
+  tempDirs.push(dir);
+  assert.deepEqual(checkStamp(null, dir), []);
+  assert.deepEqual(checkStamp(join(dir, "absent.json"), dir).map((f) => f.check), ["build-stamp.missing"]);
+  writeFileSync(join(dir, "bad.json"), "{not json");
+  assert.deepEqual(checkStamp(join(dir, "bad.json"), dir).map((f) => f.check), ["build-stamp.invalid"]);
 });

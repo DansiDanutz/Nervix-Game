@@ -3,7 +3,7 @@
  * A2 world check: the committed slice manifest and its GLBs against the district spec.
  *
  *   node scripts/check-world.mjs [--spec <path>] [--spec-dir <dir>] [--manifest <path>]
- *     [--known-drift <path>] [--known-drift-base <path>] [--schema <path>]
+ *     [--known-drift <path>] [--known-drift-base <path>] [--schema <path>] [--stamp <path>|none]
  *
  * Checks, in order: every district spec in the spec dir (and --spec) passes its schema and
  * consistency rules, and district, alias and plot ids are unique across them; the manifest
@@ -26,6 +26,7 @@ import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { canonical, crossSpecConsistency, loadSpec, toRuntimePoint } from "../shared/contracts/districts/district-spec.mjs";
+import { STAMP_PATH, verifyStamp } from "./build-stamp.mjs";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const DISTRICTS = join(ROOT, "shared/contracts/districts");
@@ -35,6 +36,8 @@ const DEFAULTS = {
   schemaPath: join(ROOT, "shared/contracts/districts/district.schema.json"),
   manifestPath: join(ROOT, "app/public/slice/manifest.json"),
   knownDriftPath: join(ROOT, "shared/contracts/districts/known-drift.json"),
+  stampPath: join(ROOT, STAMP_PATH),
+  stampRoot: ROOT,
 };
 const TOL = 1e-6;
 /** Files in the spec dir that are not district specs. */
@@ -343,6 +346,23 @@ function loadSpecs(opts) {
   return { spec: loaded[0].spec, errors };
 }
 
+/**
+ * Build-stamp findings for the committed binaries (scripts/build-stamp.mjs). A missing stamp is an
+ * error: every committed slice binary must come from scripts/build-district.mjs. Known drift never
+ * waives these. stampPath null skips the check (fixture trees that have no build).
+ */
+export function checkStamp(stampPath, root) {
+  if (stampPath === null) return [];
+  if (!existsSync(stampPath)) return [issue("build-stamp.missing", null, null, "no build stamp: run scripts/build-district.mjs", STAMP_PATH)];
+  let stamp;
+  try {
+    stamp = JSON.parse(readFileSync(stampPath, "utf8"));
+  } catch {
+    stamp = null;
+  }
+  return verifyStamp(root, stamp);
+}
+
 // ---- entry points ---------------------------------------------------------------------
 
 /** Runs every check; returns { errors, warnings }, each [{ check, message, ... }]. */
@@ -363,20 +383,20 @@ export function checkWorld(options = {}) {
   const applied = applyKnownDrift(found, drift.entries);
   const base = opts.knownDriftBasePath ? loadKnownDrift(opts.knownDriftBasePath) : { entries: drift.entries, errors: [] };
   const grown = knownDriftGrowth(drift.entries, base.entries);
-  const errors = [...drift.errors, ...base.errors, ...grown, ...applied.errors];
+  const errors = [...checkStamp(opts.stampPath, opts.stampRoot), ...drift.errors, ...base.errors, ...grown, ...applied.errors];
   return { errors: errors.map(({ check, subject, message, observed, expected }) => ({ check, subject, message, observed, expected })), warnings: applied.warnings };
 }
 
 function parseArgs(argv) {
   const flags = {
     "--spec": "specPath", "--spec-dir": "specDir", "--schema": "schemaPath", "--manifest": "manifestPath",
-    "--known-drift": "knownDriftPath", "--known-drift-base": "knownDriftBasePath",
+    "--known-drift": "knownDriftPath", "--known-drift-base": "knownDriftBasePath", "--stamp": "stampPath",
   };
   const opts = {};
   for (let i = 0; i < argv.length; i += 2) {
     const key = flags[argv[i]];
     if (!key || argv[i + 1] === undefined) throw new Error(`usage: check-world.mjs ${Object.keys(flags).map((f) => `[${f} <path>]`).join(" ")}`);
-    opts[key] = resolve(argv[i + 1]);
+    opts[key] = key === "stampPath" && argv[i + 1] === "none" ? null : resolve(argv[i + 1]);
   }
   return opts;
 }

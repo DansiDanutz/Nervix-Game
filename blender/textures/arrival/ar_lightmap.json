@@ -1,11 +1,12 @@
 {
   "image": "ar_lightmap.jpg",
+  "image_sha256": "9664f69dedb5ebaf2061b12dcd667230f24c1d83df35a064d921e1004a259859",
   "size": 2048,
   "samples": 48,
   "parts": 8,
-  "scale": 2.17988,
+  "scale": 2.17454,
   "encoding": "srgb",
-  "coverage": 0.524,
+  "coverage": 0.537,
   "objects": [
     "arcade_arches",
     "arcade_banners",
@@ -317,5 +318,6 @@
     "terrace_right",
     "terrace_right_plants",
     "town_cypress"
-  ]
+  ],
+  "uv_sha256": "f1b4d91cf34741124a3d9d7038a07f797f8cf6c2c25859c1ab36ad98a728e998"
 }

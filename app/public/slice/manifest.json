@@ -41,8 +41,8 @@
     {
       "id": "nervix_arrival_square",
       "file": "nervix_arrival_square.glb",
-      "bytes": 14864852,
-      "triangles": 181913,
+      "bytes": 15147260,
+      "triangles": 201465,
       "frame": "district",
       "placement_runtime": [
         0.0,
@@ -54,7 +54,7 @@
         "mode": "lightmap",
         "texcoord": 1,
         "texture": 47,
-        "scale": 2.17988,
+        "scale": 2.17454,
         "encoding": "srgb",
         "size": 2048,
         "samples": 48,
@@ -1430,10 +1430,10 @@
           "top_y": 3.14
         },
         {
-          "minX": -8.57,
-          "maxX": 3.47,
-          "minZ": 10.13,
-          "maxZ": 17.07,
+          "minX": -8.5,
+          "maxX": 3.4,
+          "minZ": 10.2,
+          "maxZ": 17.0,
           "top_y": 8.4
         },
         {
@@ -1455,7 +1455,7 @@
           "maxX": 7.87,
           "minZ": -26.07,
           "maxZ": -9.7,
-          "top_y": 8.67
+          "top_y": 8.6
         },
         {
           "minX": -7.8,
