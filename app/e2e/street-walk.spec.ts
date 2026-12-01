@@ -3,6 +3,8 @@ import { writeFileSync, mkdirSync } from "node:fs";
 import { PNG } from "pngjs";
 import { dragLook, layout, player, walkRoute } from "./helpers/walk";
 import { standStill, worldReady } from "./helpers/frames";
+import { waitForFrames } from "./helpers/frameWait";
+import { hasHardwareGl } from "./helpers/glMode";
 import { colourProblems, RED_LIMITS, REGIONS, START_LIMITS, regionStats, type RegionStats } from "./helpers/frameRegions";
 
 const { pool: POOL, sky: SKY, middle: MIDDLE } = REGIONS;
@@ -20,11 +22,23 @@ const { pool: POOL, sky: SKY, middle: MIDDLE } = REGIONS;
  *    no quality tier change, and the sky band and middle of every canvas-only frame clean.
  *
  * Fixture sessions on the throwaway E2E database. Evidence: docs/evidence/ws/street-walk-<backend>.json.
+ *
+ * GPU only (PW_GL=metal). Every check here is per presented frame at a real frame rate (60 fps on the
+ * Studio). SwiftShader draws this district at about 1-2 fps (1,374 draw calls, 328k triangles at the
+ * pool pose, measured 2026-12-01; hiding the whole fountain only lifts it from 1.0 to 1.3 fps), so it
+ * cannot present 10 pool frames or a steady walk, and the spec skips there with that reason.
  */
 const BACKENDS = ["webgpu", "webgl"] as const;
 const EVIDENCE = new URL("../../docs/evidence/ws/", import.meta.url);
 /** Hide every HTML overlay so screencast frames are the canvas pixels only. */
 const CANVAS_ONLY_STYLE = "* { visibility: hidden !important } canvas { visibility: visible !important }";
+/**
+ * The pool is checked over at least 1 s of presented frames and more than POOL_FRAMES_ABOVE of them, so
+ * flicker shows across frames. A loaded machine presents fewer frames per second, so the capture waits
+ * for the frames (bounded) instead of stopping after a fixed second.
+ */
+const POOL_FRAMES_ABOVE = 10;
+const POOL_CAPTURE = Object.freeze({ minMs: 1000, minFrames: POOL_FRAMES_ABOVE + 1, timeoutMs: 15_000, pollMs: 50 });
 /** A straight, obstacle-free line west along the plaza (manifest collision, radius 0.35). */
 const STREET_START = Object.freeze({ x: 12.5, z: 5 });
 const WALK_MS = 10_000;
@@ -106,11 +120,12 @@ async function screencast(cdp: CDPSession, width: number) {
   };
   cdp.on("Page.screencastFrame", onFrame);
   await cdp.send("Page.startScreencast", { format: "png", everyNthFrame: 1, maxWidth: width, maxHeight: Math.round((width * 9) / 16) });
-  return async () => {
+  const stop = async () => {
     await cdp.send("Page.stopScreencast");
     cdp.off("Page.screencastFrame", onFrame);
     return frames.map((png) => PNG.sync.read(png));
   };
+  return Object.assign(stop, { count: () => frames.length });
 }
 
 const mean = (v: readonly number[]) => v.reduce((a, b) => a + b, 0) / v.length;
@@ -190,6 +205,7 @@ const pulseW = (page: Page, ms: number) =>
 
 for (const backend of BACKENDS) {
   test(`walking the street on ${backend} is steady and the sky and middle never go dark, red or flicker`, async ({ page }) => {
+    test.skip(!hasHardwareGl(process.env), "per-presented-frame checks need the GPU (PW_GL=metal); SwiftShader draws this district at 1-2 fps");
     test.setTimeout(180_000);
     await enter(page, backend);
     const box = (await page.locator("canvas").boundingBox())!;
@@ -204,10 +220,10 @@ for (const backend of BACKENDS) {
     expect(pose.x).toBeLessThan(7.5);
     const style = await hideOverlays(page);
     const poolStop = await screencast(cdp, 1280);
-    await page.waitForTimeout(1000);
+    await waitForFrames(poolStop.count, POOL_CAPTURE);
     const poolFrames = await poolStop();
     const pool: RegionStats[] = poolFrames.map((f) => regionStats(f, POOL));
-    expect(poolFrames.length, "pool frames captured").toBeGreaterThan(10);
+    expect(poolFrames.length, "pool frames captured").toBeGreaterThan(POOL_FRAMES_ABOVE);
     expect(colourProblems(pool, RED_LIMITS.pool), "fountain pool (middle of the view)").toEqual([]);
     await style.evaluate((el) => el.remove());
 

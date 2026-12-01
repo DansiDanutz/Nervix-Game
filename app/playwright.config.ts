@@ -1,6 +1,7 @@
 import { defineConfig } from "@playwright/test";
 import { e2ePorts } from "./e2e/ports";
 import { passportZonePath } from "./e2e/helpers/passportZone";
+import { hasHardwareGl } from "./e2e/helpers/glMode";
 
 // E2E_API_PORT, E2E_WEB_PORT and E2E_DB give a run its own ports and database (e2e/ports.ts);
 // prepare-db.mjs reads the same variables, so the server always uses the database it prepared.
@@ -22,7 +23,7 @@ export default defineConfig({
       // Reuse an already-cached browser when the pinned revision is not installed.
       executablePath: process.env.PW_CHROMIUM_PATH || undefined,
       // PW_GL=metal renders on the GPU (real frame rate); the default is portable SwiftShader.
-      args: process.env.PW_GL === "metal"
+      args: hasHardwareGl(process.env)
         ? ["--use-gl=angle", "--use-angle=metal", "--enable-gpu", "--ignore-gpu-blocklist"]
         : ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
     },
