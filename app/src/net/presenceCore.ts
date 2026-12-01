@@ -41,8 +41,8 @@ export function joinMessage(district: string): { type: "join"; district: string 
   return { type: "join", district };
 }
 
-/** The body id every player falls back to: shared/contracts/avatar-bodies.json default (K1). */
-export const FALLBACK_BODY = "k1";
+/** The body id every player falls back to: shared/contracts/avatar-bodies.json default (A15 Traveler). */
+export const FALLBACK_BODY = "a15_traveler";
 
 /**
  * The wire is untrusted: a body outside the client's contract list (anything unknown, a URL, a

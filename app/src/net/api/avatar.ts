@@ -60,12 +60,12 @@ const body = (id: string, label: string, kit: AvatarBody["kit"]): AvatarBody => 
 
 /** Mirrors shared/contracts/avatar-bodies.json (v1); a test guards drift against it and the AV2 kit. */
 export const AVATAR_BODIES: readonly AvatarBody[] = Object.freeze([
-  body("k1", "Classic", "k1"),
   body("a13_merchant", "Merchant", "av2"),
   body("a15_traveler", "Traveler", "av2"),
+  body("k1", "Classic", "k1"),
 ]);
 
-export const DEFAULT_BODY = AVATAR_BODIES[0].id;
+export const DEFAULT_BODY = "a15_traveler";
 
 export function isAvatarBodyId(value: unknown): value is string {
   return typeof value === "string" && AVATAR_BODIES.some((b) => b.id === value);

@@ -104,7 +104,7 @@ export const CROWD_LIMITS = Object.freeze({
 
 const TWO_PI = Math.PI * 2;
 /** shared/contracts/avatar-bodies.json default. */
-export const DEFAULT_BODY = "k1";
+export const DEFAULT_BODY = "a15_traveler";
 
 /**
  * The preset a crowd figure is coloured and dressed with when it is not drawn as its hero (mid and

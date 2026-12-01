@@ -244,12 +244,12 @@ test("ground speed: samples closer than one tick never read faster than they mov
   assert.equal(crowd.get("a")!.speed, 0);
 });
 
-test("a player's hero body reaches the track and the plan; no body means k1", () => {
+test("a player's hero body reaches the track and the plan; no body means the default hero", () => {
   const crowd = ingestPlayers(emptyCrowd(), [player("a", 1, 0, { body: "a13_merchant" }), player("b", 2, 0)], 1000);
   assert.equal(crowd.get("a")!.body, "a13_merchant");
-  assert.equal(crowd.get("b")!.body, "k1");
+  assert.equal(crowd.get("b")!.body, "a15_traveler");
   const plan = planCrowd(crowd, 1000, { x: 0, z: 0 });
-  assert.deepEqual(plan.map((e) => [e.id, e.body]), [["a", "a13_merchant"], ["b", "k1"]]);
+  assert.deepEqual(plan.map((e) => [e.id, e.body]), [["a", "a13_merchant"], ["b", "a15_traveler"]]);
 });
 
 test("a body change on a standing player updates the track", () => {
@@ -260,9 +260,9 @@ test("a body change on a standing player updates the track", () => {
   assert.equal(same.get("a"), after.get("a"), "an unchanged player keeps its track identity");
 });
 
-test("a non-string body from the wire is treated as k1", () => {
+test("a non-string body from the wire is treated as the default hero", () => {
   const crowd = ingestPlayers(emptyCrowd(), [player("a", 1, 0, { body: 42 as unknown as string })], 1000);
-  assert.equal(crowd.get("a")!.body, "k1");
+  assert.equal(crowd.get("a")!.body, "a15_traveler");
 });
 
 test("crowdPreset draws a hero body as its K1 stand-in preset and anything else as the player's preset", () => {
@@ -273,7 +273,7 @@ test("crowdPreset draws a hero body as its K1 stand-in preset and anything else 
 });
 
 test("withStandIns recolours only hero entries and keeps the plan when nothing changes", () => {
-  const crowd = ingestPlayers(emptyCrowd(), [player("a", 1, 0, { body: "a13_merchant" }), player("b", 2, 0)], 1000);
+  const crowd = ingestPlayers(emptyCrowd(), [player("a", 1, 0, { body: "a13_merchant" }), player("b", 2, 0, { body: "k1" })], 1000);
   const plan = planCrowd(crowd, 1000, { x: 0, z: 0 });
   assert.equal(withStandIns(plan, new Map()), plan, "no kit loaded: the same plan");
   const mapped = withStandIns(plan, new Map([["a13_merchant", "merchant_coat"]]));

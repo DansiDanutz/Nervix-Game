@@ -116,8 +116,8 @@ test("a body change re-applied with refreshUser reaches the room without a recon
     const seen = nextRoom(watcher, (v) => v.players.length === 2);
     const wh = await join(hero);
     assert.equal(selfIn(await seen, wh.id).body, DEFAULT_BODY);
-    const changed = nextRoom(watcher, (v) => selfIn(v, wh.id)?.body === "a15_traveler");
-    store.set("usr_hero", "a15_traveler");
+    const changed = nextRoom(watcher, (v) => selfIn(v, wh.id)?.body === HERO);
+    store.set("usr_hero", HERO);
     await wss.refreshUser("usr_hero");
     await changed;
     closeAll(watcher, hero);

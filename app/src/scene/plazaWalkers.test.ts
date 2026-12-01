@@ -65,8 +65,12 @@ test("the K1 manifest parses and every walker preset exists", () => {
   assert.ok(nodes.has("k1_body") && nodes.has("k1_robe_long") && !nodes.has("k1_tunic_knee"));
 });
 
-test("Pedestrians dress through the shared K1 kit, not a private copy", () => {
+test("Pedestrians dress through the shared AV2 hero kit (with K1 fallback), not a private copy", () => {
+  const av2 = JSON.parse(readFileSync(new URL("../../public/kits/av2/manifest.json", import.meta.url), "utf8")) as { heroes: { id: string }[] };
+  for (const w of PLAZA_WALKERS) assert.ok(av2.heroes.some((h) => h.id === w.hero), `hero ${w.hero}`);
   const source = readFileSync(new URL("./Pedestrians.tsx", import.meta.url), "utf8");
+  assert.match(source, /dressHero\(scene\)/);
+  assert.match(source, /useHeroKit\(/);
   assert.match(source, /dressK1\(scene, kit, plan\.preset\)/);
   assert.match(source, /useK1Kit\(\)/);
   assert.doesNotMatch(source, /function dress\(|cloneSkinned|manifest\.json/);

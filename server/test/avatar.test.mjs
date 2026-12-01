@@ -81,12 +81,12 @@ test("every fixture user has a distinct contract preset", () => {
 const BODIES = json("../../shared/contracts/avatar-bodies.json");
 const AV2 = json("../../app/public/kits/av2/manifest.json");
 
-test("the body ids are the contract's, frozen, and the default is the K1 body", () => {
+test("the body ids are the contract's, frozen, and the default is the A15 Traveler hero body", () => {
   assert.deepEqual([...BODY_IDS], BODIES.bodies.map((b) => b.id));
   assert.ok(Object.isFrozen(BODY_IDS));
-  assert.equal(DEFAULT_BODY, "k1");
+  assert.equal(DEFAULT_BODY, "a15_traveler");
   assert.equal(BODIES.default, DEFAULT_BODY);
-  assert.ok(BODY_IDS.includes("a13_merchant") && BODY_IDS.includes("a15_traveler"));
+  assert.ok(BODY_IDS.includes("a13_merchant") && BODY_IDS.includes("a15_traveler") && BODY_IDS.includes("k1"));
 });
 
 test("every hero body in the contract is an AV2 kit hero (the client can draw it)", () => {
@@ -120,9 +120,9 @@ test("parseAvatarInput rejects an unknown, forged or non-string body with Avatar
   assert.throws(() => parseAvatarInput({ body: "a13_merchant" }), AvatarError, "the preset is still required");
 });
 
-test("avatarView reports the stored body, and the K1 body for a missing or retired one", () => {
-  assert.deepEqual(avatarView({ preset: "sage", body: "a15_traveler" }), { preset: "sage", body: "a15_traveler", source: "saved" });
-  assert.deepEqual(avatarView({ preset: "sage", body: null }), { preset: "sage", body: "k1", source: "saved" });
-  assert.deepEqual(avatarView({ preset: "sage", body: "retired_hero" }), { preset: "sage", body: "k1", source: "saved" });
+test("avatarView reports the stored body, and the default hero body for a missing or retired one", () => {
+  assert.deepEqual(avatarView({ preset: "sage", body: "a13_merchant" }), { preset: "sage", body: "a13_merchant", source: "saved" });
+  assert.deepEqual(avatarView({ preset: "sage", body: null }), { preset: "sage", body: DEFAULT_BODY, source: "saved" });
+  assert.deepEqual(avatarView({ preset: "sage", body: "retired_hero" }), { preset: "sage", body: DEFAULT_BODY, source: "saved" });
   assert.ok(Object.isFrozen(avatarView({ preset: "sage", body: "a15_traveler" })));
 });

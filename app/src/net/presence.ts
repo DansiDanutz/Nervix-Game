@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { placeId } from "../world/place";
 import { usePlace } from "../world/usePlace";
 import { playerState } from "../player/playerState";
-import { othersOf, presenceUrl, retireSocket, withValidBody, type RemotePlayer } from "./presenceCore";
+import { FALLBACK_BODY, othersOf, presenceUrl, retireSocket, withValidBody, type RemotePlayer } from "./presenceCore";
 import { isAvatarBodyId } from "./api/avatar";
 import {
   applyRoomFrame, createSequence, isPlaceRefusal, joinPlaceMessage, moveMessage, placeChangeFrame, presencePlaceId,
@@ -39,7 +39,7 @@ const PERMANENT_REFUSAL = "unknown place";
 /** DEV-only test hook (E2E): this connection's handle, place, the handles it shows and each one's validated body id. */
 function publishDebug(self: string | null, place: PresencePlace, players: RemotePlayer[]): void {
   if (!import.meta.env?.DEV) return;
-  (window as unknown as Record<string, unknown>).__nervixPresence = Object.freeze({ self, place, players: players.map((p) => p.id), bodies: Object.fromEntries(players.map((p) => [p.id, p.body ?? "k1"])) });
+  (window as unknown as Record<string, unknown>).__nervixPresence = Object.freeze({ self, place, players: players.map((p) => p.id), bodies: Object.fromEntries(players.map((p) => [p.id, p.body ?? FALLBACK_BODY])) });
 }
 
 /** The contract place id of the place the player is in, as presence sends it; null for no room. */

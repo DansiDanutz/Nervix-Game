@@ -62,7 +62,7 @@ function NpcFigure({ npc, pose }: { readonly npc: MerchantNpc; readonly pose: Np
   );
   return (
     <group name={`merchant_npc_${npc.propertyId}`} position={pose.position as [number, number, number]} userData={{ role: npc.role }}>
-      <SkinnedAvatar preset={npc.preset} body={npc.body} heroLod source={STILL} initialHeading={pose.heading} listener={playerState.ref} fallback={fallback} />
+      <SkinnedAvatar preset={npc.preset} body={npc.body} heroLod rim source={STILL} initialHeading={pose.heading} listener={playerState.ref} fallback={fallback} />
       <MerchantNpcLabel npc={npc} />
       {/* On the baked square only (no sun elsewhere): the figure must not float. */}
       <ContactShadow height={AVATAR_HEIGHT} />
