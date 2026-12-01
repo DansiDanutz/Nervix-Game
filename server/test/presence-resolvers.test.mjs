@@ -85,10 +85,10 @@ test("through the real routes context, a stored preset reaches the snapshot and 
     await new Promise((r) => server.listen(port, "127.0.0.1", r));
     const url = `ws://127.0.0.1:${port}/presence`;
 
-    const member = await open(url, { cookie: SESSIONS.dangg });
+    const member = await open(url, { cookie: SESSIONS.openplayers });
     try {
       const welcome = await join(member);
-      assert.equal(welcome.players[0].preset, AVATARS.usr_dangg, "the stored preset, not the hash default");
+      assert.equal(welcome.players[0].preset, AVATARS.usr_openplayers, "the stored preset, not the hash default");
       const reply = Promise.race([next(member, "players"), next(member, "error")]);
       send(member, { type: "place", place: "prop_demo_lantern" });
       const frame = await reply;

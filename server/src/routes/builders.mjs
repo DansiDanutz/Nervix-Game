@@ -70,7 +70,7 @@ export function createBuilderRoutes(ctx) {
       const builders = await listVisibleBuilders(db.store, me.userId ?? null);
       const withOfferings = [];
       for (const b of builders) withOfferings.push({ ...b, offerings: await db.store.listOfferings(b.id) });
-      return { builders: withOfferings, platform: "OpenPoker", note: "OpenPoker is an open platform; each builder owns their own catalogue." };
+      return { builders: withOfferings, platform: "OpenPlayers", note: "OpenPlayers is an open platform; each builder owns their own catalogue." };
     },
 
     "POST /builders": async (body, params) => {

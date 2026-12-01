@@ -30,7 +30,7 @@ test("safeAppUrl rejects local and single-label host names", () => {
 });
 
 test("safeAppUrl still accepts public https host names", () => {
-  assert.equal(safeAppUrl("https://dangg.live/"), "https://dangg.live/");
+  assert.equal(safeAppUrl("https://openplayers.live/"), "https://openplayers.live/");
   assert.equal(safeAppUrl("https://app.example.test/x?y=1"), "https://app.example.test/x?y=1");
   assert.equal(safeAppUrl("https://10x.example.com/"), "https://10x.example.com/");
 });

@@ -38,7 +38,7 @@ const hits = (files: readonly string[]) =>
   });
 
 test("the fixture name list is the one the API serves (sanity)", () => {
-  assert.ok(names.includes("DanGG") && names.includes("Test Builder") && names.includes("Unverified Shop"));
+  assert.ok(names.includes("OpenPlayers") && names.includes("Test Builder") && names.includes("Unverified Shop"));
   assert.ok(names.length >= 7);
 });
 

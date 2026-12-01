@@ -18,9 +18,9 @@ test("slice-fixtures.mjs re-exports the split fixtures unchanged", () => {
 });
 
 test("fixture sessions and subscribers keep their values", () => {
-  assert.deepEqual(legacy.SUBSCRIBERS, ["usr_dangg", "usr_test", "usr_sub", "usr_unverified"]);
-  assert.deepEqual(Object.keys(legacy.SESSIONS), ["dangg", "test", "visitor", "sub", "unverified", "admin"]);
-  assert.equal(legacy.SESSIONS.dangg, "sess_fixture_dangg");
+  assert.deepEqual(legacy.SUBSCRIBERS, ["usr_openplayers", "usr_test", "usr_sub", "usr_unverified"]);
+  assert.deepEqual(Object.keys(legacy.SESSIONS), ["openplayers", "test", "visitor", "sub", "unverified", "admin"]);
+  assert.equal(legacy.SESSIONS.openplayers, "sess_fixture_openplayers");
   assert.ok(Object.isFrozen(legacy.SESSIONS));
 });
 

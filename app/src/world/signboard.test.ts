@@ -117,7 +117,7 @@ test("shop categories are inferred from name keywords, with a general fallback",
   assert.equal(shopCategory("Copper Kettle Tea House"), "drink");
   assert.equal(shopCategory("Juniper Florist"), "flowers");
   assert.equal(shopCategory("Test Builder"), "builder");
-  assert.equal(shopCategory("DanGG"), "general");
+  assert.equal(shopCategory("OpenPlayers"), "general");
   assert.equal(shopCategory(42), "general");
 });
 

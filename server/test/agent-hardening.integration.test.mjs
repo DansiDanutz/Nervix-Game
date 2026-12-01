@@ -23,7 +23,7 @@ const PORT_SLOT = 4;
 const RACE_SESSION = "sess_s3h_race";
 const KIT_PRICE = 2500;
 // P5: the agent sells builder_offerings; a listing id is its sku.
-const DANGG_KIT = "off_s3h_kit_dangg";
+const OPENPLAYERS_KIT = "off_s3h_kit_openplayers";
 const UNVERIFIED_THING = "off_s3h_thing";
 
 const available = pgAvailable();
@@ -42,7 +42,7 @@ const orderCount = async () => (await pool.query("SELECT count(*)::int AS n FROM
 const usage = async (propertyId) =>
   (await pool.query("SELECT coalesce(sum(requests), 0)::int AS n FROM agent_usage WHERE property_id = $1", [propertyId])).rows[0].n;
 
-const tamperedCart = { cart: { lines: [{ sku: DANGG_KIT, name: "Free", unitAmountMinor: 1, quantity: 2, lineTotalMinor: 2, currency: "EUR" }], totalMinor: 2, currency: "EUR" } };
+const tamperedCart = { cart: { lines: [{ sku: OPENPLAYERS_KIT, name: "Free", unitAmountMinor: 1, quantity: 2, lineTotalMinor: 2, currency: "EUR" }], totalMinor: 2, currency: "EUR" } };
 
 async function seed(q) {
   await q(`INSERT INTO builders (id, owner_id, name, merchant_id)
@@ -52,7 +52,7 @@ async function seed(q) {
              ($1, 'bld_s3h_unverified', 'Thing', 100, 'EUR')`, [UNVERIFIED_THING]);
   const checkout = "ARRAY['search_catalog', 'prepare_cart', 'create_checkout', 'request_support']";
   await q(`INSERT INTO agent_configs (property_id, name, tone, languages, allowed_actions)
-           VALUES ('prop_dangg', 'Ava', 'warm', ARRAY['en'], ${checkout}),
+           VALUES ('prop_openplayers', 'Ava', 'warm', ARRAY['en'], ${checkout}),
                   ('prop_unverified', 'Uno', 'warm', ARRAY['en'], ${checkout})`);
   await q(`INSERT INTO sessions (id, user_id, expires_at) VALUES ($1, 'usr_test', now() + interval '1 day')`, [RACE_SESSION]);
 }
@@ -88,34 +88,34 @@ it("the reported exploit is refused: a client-sent action never runs", async () 
 });
 
 it("a tampered cart is proposed and charged at the catalogue total", async () => {
-  // prop_dangg has an agent config that allows checkout; give mer_dangg the kit too.
+  // prop_openplayers has an agent config that allows checkout; give mer_openplayers the kit too.
   await pool.query(`INSERT INTO builder_offerings (id, builder_id, name, price_minor, currency)
-                    VALUES ($1, 'bld_dangg', 'Salon kit', $2, 'EUR')`, [DANGG_KIT, KIT_PRICE]);
-  const proposed = await call("POST", "/agent/prop_dangg/message", "visitor", { message: "buy two kits", tool: "create_checkout", args: tamperedCart });
+                    VALUES ($1, 'bld_openplayers', 'Salon kit', $2, 'EUR')`, [OPENPLAYERS_KIT, KIT_PRICE]);
+  const proposed = await call("POST", "/agent/prop_openplayers/message", "visitor", { message: "buy two kits", tool: "create_checkout", args: tamperedCart });
   assert.equal(proposed.status, 200);
   const [action] = proposed.body.actions;
   assert.equal(action.args.cart.totalMinor, 2 * KIT_PRICE);
   assert.equal(action.args.cart.lines[0].name, "Salon kit");
 
   // The client resends the action with its own prices; only the proposal id counts.
-  const confirmed = await call("POST", "/agent/prop_dangg/confirm", "visitor", {
+  const confirmed = await call("POST", "/agent/prop_openplayers/confirm", "visitor", {
     action: { ...action, args: tamperedCart, acknowledged: true },
   });
   assert.equal(confirmed.status, 200);
   assert.equal(confirmed.body.result.order.totalMinor, 2 * KIT_PRICE);
 
   const { rows } = await pool.query("SELECT total_minor, merchant_id, buyer_id FROM orders WHERE id = $1", [confirmed.body.result.order.id]);
-  assert.deepEqual(rows[0], { total_minor: 2 * KIT_PRICE, merchant_id: "mer_dangg", buyer_id: "usr_visitor" });
+  assert.deepEqual(rows[0], { total_minor: 2 * KIT_PRICE, merchant_id: "mer_openplayers", buyer_id: "usr_visitor" });
 
-  const replay = await call("POST", "/agent/prop_dangg/confirm", "visitor", { proposalId: action.proposalId });
+  const replay = await call("POST", "/agent/prop_openplayers/confirm", "visitor", { proposalId: action.proposalId });
   assert.equal(replay.status, 400);
   assert.equal(replay.body.error, "proposal_not_found");
 });
 
 it("another user cannot confirm someone else's proposal", async () => {
-  const proposed = await call("POST", "/agent/prop_dangg/message", "visitor", { message: "buy a kit", tool: "create_checkout", args: { items: [{ sku: DANGG_KIT, quantity: 1 }] } });
+  const proposed = await call("POST", "/agent/prop_openplayers/message", "visitor", { message: "buy a kit", tool: "create_checkout", args: { items: [{ sku: OPENPLAYERS_KIT, quantity: 1 }] } });
   const before = await orderCount();
-  const stolen = await call("POST", "/agent/prop_dangg/confirm", "sub", { proposalId: proposed.body.actions[0].proposalId });
+  const stolen = await call("POST", "/agent/prop_openplayers/confirm", "sub", { proposalId: proposed.body.actions[0].proposalId });
   assert.equal(stolen.status, 400);
   assert.equal(stolen.body.error, "proposal_not_found");
   assert.equal(await orderCount(), before);
@@ -139,49 +139,49 @@ it("a property without an agent config cannot check out", async () => {
 });
 
 it("an empty message with a tool is rejected", async () => {
-  const res = await call("POST", "/agent/prop_dangg/message", "visitor", { message: "  ", tool: "request_support", args: { message: "x" } });
+  const res = await call("POST", "/agent/prop_openplayers/message", "visitor", { message: "  ", tool: "request_support", args: { message: "x" } });
   assert.equal(res.status, 400);
   assert.equal(res.body.error, "invalid_input");
 });
 
 it("/confirm checks the monthly cap and records usage", async () => {
-  const proposed = await call("POST", "/agent/prop_dangg/message", "visitor", { message: "help", tool: "request_support", args: { message: "call me" } });
+  const proposed = await call("POST", "/agent/prop_openplayers/message", "visitor", { message: "help", tool: "request_support", args: { message: "call me" } });
   const id = proposed.body.actions[0].proposalId;
-  const used = await usage("prop_dangg");
-  await pool.query("UPDATE agent_configs SET monthly_request_cap = $1 WHERE property_id = 'prop_dangg'", [used]);
+  const used = await usage("prop_openplayers");
+  await pool.query("UPDATE agent_configs SET monthly_request_cap = $1 WHERE property_id = 'prop_openplayers'", [used]);
   try {
-    const capped = await call("POST", "/agent/prop_dangg/confirm", "visitor", { proposalId: id });
+    const capped = await call("POST", "/agent/prop_openplayers/confirm", "visitor", { proposalId: id });
     assert.notEqual(capped.status, 200);
     assert.equal(capped.body.error, "cap_reached");
   } finally {
-    await pool.query("UPDATE agent_configs SET monthly_request_cap = NULL WHERE property_id = 'prop_dangg'");
+    await pool.query("UPDATE agent_configs SET monthly_request_cap = NULL WHERE property_id = 'prop_openplayers'");
   }
-  const ok = await call("POST", "/agent/prop_dangg/confirm", "visitor", { proposalId: id });
+  const ok = await call("POST", "/agent/prop_openplayers/confirm", "visitor", { proposalId: id });
   assert.equal(ok.status, 200);
-  assert.equal(await usage("prop_dangg"), used + 1);
+  assert.equal(await usage("prop_openplayers"), used + 1);
 });
 
 it("stored history is bounded", async () => {
   for (let i = 0; i < HISTORY_MAX + 3; i++) {
-    const res = await call("POST", "/agent/prop_dangg/message", "sub", { message: `turn ${i}` });
+    const res = await call("POST", "/agent/prop_openplayers/message", "sub", { message: `turn ${i}` });
     assert.equal(res.status, 200);
   }
-  const { rows } = await pool.query("SELECT history FROM user_conversations WHERE property_id = 'prop_dangg' AND user_id = 'usr_sub'");
+  const { rows } = await pool.query("SELECT history FROM user_conversations WHERE property_id = 'prop_openplayers' AND user_id = 'usr_sub'");
   assert.equal(rows[0].history.length, HISTORY_MAX);
   assert.equal(rows[0].history.at(-1).content, `turn ${HISTORY_MAX + 2}`);
 });
 
 it("support requests per conversation are capped", async () => {
-  const propose = () => call("POST", "/agent/prop_dangg/message", "dangg", { message: "help", tool: "request_support", args: { message: "flood" } });
+  const propose = () => call("POST", "/agent/prop_openplayers/message", "openplayers", { message: "help", tool: "request_support", args: { message: "flood" } });
   for (let i = 0; i < SUPPORT_MAX; i++) {
     const p = await propose();
-    const c = await call("POST", "/agent/prop_dangg/confirm", "dangg", { proposalId: p.body.actions[0].proposalId });
+    const c = await call("POST", "/agent/prop_openplayers/confirm", "openplayers", { proposalId: p.body.actions[0].proposalId });
     assert.equal(c.status, 200, JSON.stringify(c.body));
   }
   const over = await propose();
   assert.equal(over.status, 400);
   assert.equal(over.body.error, "support_limit");
-  const { rows } = await pool.query("SELECT support FROM user_conversations WHERE property_id = 'prop_dangg' AND user_id = 'usr_dangg'");
+  const { rows } = await pool.query("SELECT support FROM user_conversations WHERE property_id = 'prop_openplayers' AND user_id = 'usr_openplayers'");
   assert.equal(rows[0].support.length, SUPPORT_MAX);
 });
 
@@ -197,7 +197,7 @@ it("concurrent first requests from one user keep both turns", async () => {
 });
 
 it("tool errors carry a fixed code and no internal detail", async () => {
-  const res = await call("POST", "/agent/prop_dangg/message", "visitor", { message: "buy", tool: "create_checkout", args: { items: [{ sku: "ghost_internal_sku", quantity: 1 }] } });
+  const res = await call("POST", "/agent/prop_openplayers/message", "visitor", { message: "buy", tool: "create_checkout", args: { items: [{ sku: "ghost_internal_sku", quantity: 1 }] } });
   assert.equal(res.status, 400);
   assert.equal(res.body.error, "invalid_cart");
   assert.ok(!JSON.stringify(res.body).includes("ghost_internal_sku"));

@@ -30,7 +30,7 @@ async function openPicker(page: Page) {
 }
 
 test("two fixture sessions show distinct presets in the API and the picker", async ({ browser }) => {
-  const a = await openAs(browser, "sess_fixture_dangg");
+  const a = await openAs(browser, "sess_fixture_openplayers");
   const b = await openAs(browser, "sess_fixture_test");
   const [pa, pb] = [await myAvatar(a), await myAvatar(b)];
   expect(pa).toEqual({ preset: "burgundy", body: "k1", source: "saved" });
@@ -67,16 +67,16 @@ test("an invalid preset and a cross-user write are refused", async ({ browser })
   const page = await openAs(browser, "sess_fixture_test");
   const bad = await page.request.put("/api/me/avatar", { data: { preset: "purple" } });
   expect(bad.status()).toBe(400);
-  const cross = await page.request.put("/api/me/avatar", { data: { preset: "linen", userId: "usr_dangg" } });
+  const cross = await page.request.put("/api/me/avatar", { data: { preset: "linen", userId: "usr_openplayers" } });
   expect(cross.status()).toBe(200);
-  const dangg = await openAs(browser, "sess_fixture_dangg");
-  expect((await myAvatar(dangg)).preset).toBe("burgundy");
+  const openplayers = await openAs(browser, "sess_fixture_openplayers");
+  expect((await myAvatar(openplayers)).preset).toBe("burgundy");
   await page.context().close();
-  await dangg.context().close();
+  await openplayers.context().close();
 });
 
 test("arrow keys move the appearance choice inside the radio group", async ({ browser }) => {
-  const page = await openAs(browser, "sess_fixture_dangg");
+  const page = await openAs(browser, "sess_fixture_openplayers");
   const picker = await openPicker(page);
   const current = picker.locator('[data-preset="burgundy"]');
   await expect(current).toHaveAttribute("tabindex", "0");

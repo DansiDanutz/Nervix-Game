@@ -2,7 +2,7 @@ import { test, expect, type Page } from "@playwright/test";
 
 /**
  * The first playable slice, driven only by keyboard and mouse:
- * street → Fountain Square → OpenPoker → DanGG → plaza, plus permissions.
+ * street → Fountain Square → OpenPoker → OpenPlayers → plaza, plus permissions.
  * Fixture sessions only (NODE_ENV=test server, throwaway database).
  */
 const EVIDENCE = "../docs/evidence/slice";
@@ -68,7 +68,7 @@ type Plaza = {
 };
 type Layout = {
   facade_door: Pt & { yaw?: number };
-  salon: { spawn: Pt; exit: Pt; dangg_door: Pt };
+  salon: { spawn: Pt; exit: Pt; openplayers_door: Pt };
   plaza?: Plaza;
 };
 
@@ -134,7 +134,7 @@ const plazaObstacles = (L: Layout) => L.plaza?.obstacles ?? [];
 /** A reachable point at the fountain's edge, on the street side, outside every obstacle. */
 function fountainEdge(L: Layout): Pt {
   const plaza = L.plaza;
-  if (!plaza) return { x: 4.5, z: 0.5 }; // legacy blockout basin
+  if (!plaza) throw new Error("no runtime_layout.plaza: the route needs the Blender arrival square (E1 retired the blockout)");
   const f = plaza.fountain;
   const basin = plaza.obstacles.find((o) => inside(f, o, 0)) ?? { minX: f.x - f.radius, maxX: f.x + f.radius, minZ: f.z - f.radius, maxZ: f.z + f.radius };
   for (const dz of [0, 1.5, -1.5, 3, -3]) {
@@ -147,17 +147,17 @@ function fountainEdge(L: Layout): Pt {
 /** Plaza-side approach to the Test Builder door: the manifest threshold, stepped back along its yaw. */
 function testBuilderApproach(L: Layout): Pt & { threshold: Pt } {
   const d = L.plaza?.test_builder_door;
-  if (!d) return { x: 6, z: 6.2, threshold: { x: 6, z: 4 } }; // legacy free-standing door
+  if (!d) throw new Error("no runtime_layout.plaza.test_builder_door: the route needs the Blender arrival square (E1)");
   return { x: d.x + Math.sin(d.yaw) * 1.2, z: d.z + Math.cos(d.yaw) * 1.2, threshold: d };
 }
 
-/** Street → OpenPoker doors → salon → DanGG's house, by keyboard and mouse only. */
-async function walkIntoDangg(page: Page, L: Layout, shots = false) {
+/** Street → OpenPoker doors → salon → OpenPlayers's house, by keyboard and mouse only. */
+async function walkIntoOpenPlayers(page: Page, L: Layout, shots = false) {
   const fx = L.facade_door.x + Math.sin(L.facade_door.yaw ?? 0) * 2;
   const fz = L.facade_door.z + Math.cos(L.facade_door.yaw ?? 0) * 2;
   await walkRoute(page, fx, fz, 1.0, plazaObstacles(L));
   if (shots) await page.screenshot({ path: `${EVIDENCE}/game-route-2-openpoker-door.png` });
-  await expect(page.getByTestId("place-hint")).toContainText("Enter OpenPoker");
+  await expect(page.getByTestId("place-hint")).toContainText("Enter OpenPlayers Casino");
   await page.keyboard.press("e");
   await expect.poll(() => placeOf(page)).toBe("venue");
   await page.waitForLoadState("networkidle");
@@ -166,14 +166,14 @@ async function walkIntoDangg(page: Page, L: Layout, shots = false) {
   // No plaza prompt may leak into the salon.
   await expect(page.locator(".hud__prompt")).toHaveCount(0);
 
-  await walkTo(page, L.salon.dangg_door.x, L.salon.dangg_door.z, 1.4);
-  await expect(page.getByTestId("place-hint")).toContainText("Enter DanGG");
+  await walkTo(page, L.salon.openplayers_door.x, L.salon.openplayers_door.z, 1.4);
+  await expect(page.getByTestId("place-hint")).toContainText("Enter OpenPlayers");
   await page.keyboard.press("Enter");
-  await expect.poll(() => placeOf(page)).toBe("house:bld_dangg");
-  await expect(page.getByTestId("house-name")).toHaveText("DanGG");
+  await expect.poll(() => placeOf(page)).toBe("house:bld_openplayers");
+  await expect(page.getByTestId("house-name")).toHaveText("OpenPlayers");
 }
 
-test("street → Fountain Square → OpenPoker → DanGG → plaza with keyboard and mouse", async ({ page }) => {
+test("street → Fountain Square → OpenPoker → OpenPlayers → plaza with keyboard and mouse", async ({ page }) => {
   test.setTimeout(150_000);
   await signInAs(page, "sess_fixture_visitor");
   const start = (await player(page))!;
@@ -184,9 +184,9 @@ test("street → Fountain Square → OpenPoker → DanGG → plaza with keyboard
   await walkRoute(page, edge.x, edge.z, 1.2, plazaObstacles(L));
   await page.screenshot({ path: `${EVIDENCE}/game-route-1-fountain.png` });
 
-  await walkIntoDangg(page, L, true);
+  await walkIntoOpenPlayers(page, L, true);
   await expect(page.getByTestId("house-editor")).toHaveCount(0); // visitor: read-only
-  await page.screenshot({ path: `${EVIDENCE}/game-route-3-dangg.png` });
+  await page.screenshot({ path: `${EVIDENCE}/game-route-3-openplayers.png` });
 
   await page.keyboard.press("Escape");
   await expect.poll(() => placeOf(page)).toBe("plaza");
@@ -225,10 +225,10 @@ test("Test Builder house stays independent on the plaza", async ({ page }) => {
 
 test("owner edits their own house in the UI; the edit is visible to visitors", async ({ page, browser }) => {
   test.setTimeout(300_000);
-  const welcome = `Welcome to DanGG — fixture edit ${Date.now()}`;
-  await signInAs(page, "sess_fixture_dangg");
+  const welcome = `Welcome to OpenPlayers — fixture edit ${Date.now()}`;
+  await signInAs(page, "sess_fixture_openplayers");
   const L = await layout(page);
-  await walkIntoDangg(page, L);
+  await walkIntoOpenPlayers(page, L);
   // Owner: the editor is there; edit through the form, not the API.
   await expect(page.getByTestId("house-editor")).toBeVisible();
   await page.getByTestId("edit-welcome").fill(welcome);
@@ -241,11 +241,11 @@ test("owner edits their own house in the UI; the edit is visible to visitors", a
   try {
     const vp = await visitor.newPage();
     await signInAs(vp, "sess_fixture_visitor");
-    const seen = await vp.evaluate(async () => (await fetch("/api/houses/prop_dangg")).json());
+    const seen = await vp.evaluate(async () => (await fetch("/api/houses/prop_openplayers")).json());
     expect(seen.house.profile.welcome).toBe(welcome);
     expect(seen.canEdit).toBe(false);
     // And in the visitor's own view of the house, read-only.
-    await walkIntoDangg(vp, L);
+    await walkIntoOpenPlayers(vp, L);
     await expect(vp.getByTestId("house-welcome")).toHaveText(welcome);
     await expect(vp.getByTestId("house-editor")).toHaveCount(0);
   } finally {
@@ -254,7 +254,7 @@ test("owner edits their own house in the UI; the edit is visible to visitors", a
 });
 
 test("cross-owner edit is denied from the browser", async ({ page }) => {
-  await page.context().addCookies([{ name: "nervix_session", value: "sess_fixture_dangg", domain: "127.0.0.1", path: "/" }]);
+  await page.context().addCookies([{ name: "nervix_session", value: "sess_fixture_openplayers", domain: "127.0.0.1", path: "/" }]);
   await page.goto("/");
   const r = await page.evaluate(async () => {
     const res = await fetch("/api/houses/prop_test/profile", {

@@ -15,7 +15,7 @@ Nervix World is a Blender-first 3D adventure game and merchant platform. The cit
 
 ## Status
 
-Playable merchant city slice. You arrive on Fountain Square, walk the district, enter the OpenPoker salon and two owner-bound merchant houses (DanGG Studio, Test Builder), talk to each house's AI employee, browse its products and chat with other players. Payments run through NervixPay: a demo adapter by default, and the live adapter when credentials are set.
+Playable merchant city slice. You arrive on Fountain Square, walk the district, enter the OpenPlayers Casino salon and two owner-bound merchant houses (OpenPlayers Studio, Test Builder), talk to each house's AI employee, browse its products and chat with other players. Payments run through NervixPay: a demo adapter by default, and the live adapter when credentials are set.
 
 - **Public demo:** https://dans-mac-studio.tailc56ca0.ts.net:10000 has payments and paid providers switched off. See [DEPLOY.md](DEPLOY.md).
 - **Checks on `main` (2026-11-28):** server 627 tests with 0 failures, app 638/638, `tsc --noEmit` clean. The last browser E2E run had 66 passed and 3 skipped.

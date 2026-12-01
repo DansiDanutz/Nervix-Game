@@ -49,13 +49,13 @@ test("the batcher coalesces many changes to one entry per player per room", () =
 test("the batcher records leaves, and a leave then return within one tick is a change", () => {
   const batch = createRoomBatcher();
   batch.leave("plaza", "p_a");
-  batch.touch("prop_dangg", "p_a");
-  batch.leave("prop_dangg", "p_b");
-  batch.touch("prop_dangg", "p_b");
+  batch.touch("prop_openplayers", "p_a");
+  batch.leave("prop_openplayers", "p_b");
+  batch.touch("prop_openplayers", "p_b");
   const byPlace = Object.fromEntries(batch.drain().map((d) => [d.place, d]));
   assert.deepEqual([...byPlace.plaza.left], ["p_a"]);
-  assert.deepEqual([...byPlace.prop_dangg.changed].sort(), ["p_a", "p_b"]);
-  assert.deepEqual([...byPlace.prop_dangg.left], [], "p_b came back before the tick");
+  assert.deepEqual([...byPlace.prop_openplayers.changed].sort(), ["p_a", "p_b"]);
+  assert.deepEqual([...byPlace.prop_openplayers.left], [], "p_b came back before the tick");
 });
 
 test("drained entries are frozen snapshots, not live state", () => {

@@ -1,5 +1,5 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
-import type { Marker } from "./scene/CityScene";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { Marker } from "./scene/marker";
 import { Hud } from "./ui/Hud";
 import { GuidePanel } from "./ui/GuidePanel";
 import { AccessGate } from "./ui/AccessGate";
@@ -10,11 +10,16 @@ import { InteriorPanelHost } from "./ui/InteriorPanelHost";
 import { PlayerChat } from "./ui/PlayerChat";
 import { arrival, loadSliceLayout, streetSpawn, type Anchor, type SliceLayout } from "./scene/slice";
 import { resolveDistrict } from "./scene/districts";
+import { missingArrivalMessage } from "./scene/arrivalMissing";
 import { usePresence } from "./net/presence";
 import { api, type Session } from "./net/api";
-import { PLAZA, placeKey, placeStore, resetPlace, type Place } from "./world/place";
+import { PLAZA, VENUE_LABEL, placeKey, placeStore, resetPlace, type Place } from "./world/place";
 import { usePlace } from "./world/usePlace";
 import { destinationOf, targetAt, type Target } from "./world/targets";
+import { occupiedSeats, SEAT_SPEC, type Seat } from "./world/seats";
+import { useTableSession } from "./world/useTableSession";
+import { actionLabelOf, activationOf, sitDown } from "./world/seatActivation";
+import { TableOverlay } from "./ui/TableOverlay";
 import { sidePanels } from "./features/sidePanels";
 import type { ShellContext } from "./features/panelContext";
 import { useHintsSettled } from "./shell/useHintsSettled";
@@ -42,6 +47,11 @@ const ArrivalPreload = lazy(() => import("./loading/ArrivalPreload"));
 const EXPLORE_DISTANCE = 1.0;
 const SIGN_IN_REQUIRED = "Sign in to step inside businesses.";
 const NO_SESSION: Session = { userId: "", displayName: "", role: "player", demo: true };
+/**
+ * Point-of-interest markers came from the retired root /manifest.json (CityScene, E1). The arrival
+ * square carries none yet, so the HUD, guide and player controller get an empty list.
+ */
+const NO_MARKERS: Marker[] = [];
 
 export function App() {
   const [entered, setEntered] = useState(false);
@@ -51,14 +61,12 @@ export function App() {
     void profile.checkAfterSignIn();
   });
   const arrivalLoad = useArrivalLoad();
-  const [markers, setMarkers] = useState<Marker[]>([]);
   const [nearby, setNearby] = useState<Marker | null>(null);
   const [fps, setFps] = useState(0);
   const quality = useQuality();
   const params = new URLSearchParams(window.location.search);
   // FPS and presence diagnostics are for developers only: ?debug=1.
   const debug = params.get("debug") === "1";
-  const sceneMode = params.get("scene") === "full" ? "full" : "chunks";
   // ?district=<id>: resolved once per mount; a bad id falls back to the default with a notice.
   const [{ district, notice: districtNotice }] = useState(() => resolveDistrict(params));
   const [exploring, setExploring] = useState(false);
@@ -71,16 +79,22 @@ export function App() {
   const [layout, setLayout] = useState<SliceLayout | null>(null);
   const [layoutError, setLayoutError] = useState<string | null>(null);
   const [spawn, setSpawn] = useState<Anchor>(district.spawn);
-  const [target, setTarget] = useState<Target | null>(null);
-  const [teleport] = useState<{ x: number; z: number; key: number; yaw?: number } | null>(null);
+  const [nearTarget, setTarget] = useState<Target | null>(null);
+  const [teleport, setTeleport] = useState<{ x: number; z: number; key: number; yaw?: number } | null>(null);
   const [authError, setAuthError] = useState<string | null>(null);
   const [arrivalError, setArrivalError] = useState<string | null>(null);
   const interior = place.kind === "house" ? place.door : null;
-  const onMarkers = useCallback((m: Marker[]) => setMarkers(m), []);
-  // District markers were authored for the legacy plaza chunks: never shown outside the plaza,
-  // and not on top of the Blender arrival square that supersedes those chunks.
-  const districtMarkers = place.kind === "plaza" && !layout?.plaza ? markers : [];
   const directory = useWorldDirectory(layout);
+  const { players, status: presence, sendMove } = usePresence({
+    userId: session?.userId ?? "guest",
+    name: session?.displayName ?? "Traveler",
+    district: district.presence,
+  });
+  // sendMove is a new function each render; the ref keeps sitAt (and the key handlers) stable.
+  const sendMoveRef = useRef(sendMove);
+  sendMoveRef.current = sendMove;
+  // Presence is place-scoped: in the casino these are the players who may hold a seat.
+  const occupied = useMemo(() => occupiedSeats(SEAT_SPEC, players), [players]);
 
   useEffect(() => {
     // Lets the arrival overlay wait until every scene asset is in (loading/sceneAssets.ts).
@@ -100,11 +114,32 @@ export function App() {
   /** What the player can interact with from where they stand. */
   const onPosition = useCallback(
     (x: number, z: number) => {
-      setTarget(targetAt(place, layout, x, z, directory));
+      setTarget(targetAt(place, layout, x, z, directory, occupied));
       if (!exploring && Math.hypot(x - spawn.x, z - spawn.z) > EXPLORE_DISTANCE) setExploring(true);
     },
-    [place, layout, exploring, spawn, directory],
+    [place, layout, exploring, spawn, directory, occupied],
   );
+
+  /** Changes place with no business check: a door that already passed it, or the return from a poker table. */
+  const moveTo = useCallback((next: Place, at?: Anchor) => {
+    if (!layout) return;
+    setAuthError(null);
+    setSpawn(at ?? arrival(next, place, layout));
+    setTeleport(null);
+    setTarget(null);
+    // Interaction prompts belong to the place being left.
+    setNearby(null);
+    placeStore.set(next);
+  }, [layout, place]);
+  // Poker seat: the table app opens in its own window; closing it (or Leave table) lands on the street outside.
+  const table = useTableSession(useCallback((exit: Anchor) => moveTo(PLAZA, exit), [moveTo]));
+  const seatedAt = useMemo(() => SEAT_SPEC.seats.find((s) => s.id === table.seatId) ?? null, [table.seatId]);
+  // Presence hears the chair position at once: the controller sends nothing while seated.
+  const sitAt = useCallback((seat: Seat) => sitDown(seat, {
+    sit: table.sit,
+    teleport: (s) => setTeleport((tp) => ({ x: s.x, z: s.z, yaw: s.yaw, key: (tp?.key ?? 0) + 1 })),
+    sendMove: (x, z) => sendMoveRef.current(x, z),
+  }), [table.sit]);
 
   const go = useCallback(
     async (next: Place) => {
@@ -118,15 +153,9 @@ export function App() {
           return;
         }
       }
-      if (!layout) return;
-      setAuthError(null);
-      setSpawn(arrival(next, place, layout));
-      setTarget(null);
-      // Interaction prompts belong to the place being left.
-      setNearby(null);
-      placeStore.set(next);
+      moveTo(next);
     },
-    [layout, place, profile.askForDoor],
+    [moveTo, profile.askForDoor],
   );
   const { prompt: profilePrompt, named: profileNamed } = profile;
   const onProfileDone = useCallback((displayName: string) => {
@@ -137,8 +166,13 @@ export function App() {
   const nameChip = showsNameChip({ needsName: profile.needsName, arrivalShotOver: exploring, cardOpen: profilePrompt !== null });
 
   const activate = useCallback((t: Target | null) => {
-    if (t) void go(destinationOf(t, place));
-  }, [go, place]);
+    const action = activationOf(t, table.locked);
+    if (action === "none" || !t) return;
+    if (t.kind === "seat") sitAt(t.seat);
+    else void go(destinationOf(t, place));
+  }, [go, place, sitAt, table.locked]);
+  // While seated no door, seat or exit is on offer (hints, touch pad, keys, announcements).
+  const target = table.locked ? null : nearTarget;
   const goPlaza = useCallback(() => void go(PLAZA), [go]);
   // M4: /h/<slug> opens that shop once the world is in.
   const deepLinkNotice = useDeepLink(entered && layout !== null, directory, go);
@@ -148,13 +182,11 @@ export function App() {
   useEffect(() => {
     if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).__nervixPlace = placeKey(place);
   }, [place]);
-  const { players, status: presence, sendMove } = usePresence({
-    userId: session?.userId ?? "guest",
-    name: session?.displayName ?? "Traveler",
-    district: district.presence,
-  });
 
-  useWorldKeys({ session, nearby, quest, place, target, goPlaza, activate, toggleGuide, closeGuide, onQuest: setQuest });
+  useWorldKeys({
+    session, nearby, quest, place, target, goPlaza, activate, toggleGuide, closeGuide, onQuest: setQuest,
+    seated: table.locked, leaveTable: table.leave,
+  });
 
   const shellCtx = useMemo<ShellContext>(() => ({
     session, propertyId, entered, showGuide, district,
@@ -166,12 +198,13 @@ export function App() {
     },
   }), [session, propertyId, entered, showGuide, district, setSession, setQuest, profile.checkAfterSignIn]);
   const arrivalExpected = !!layout?.plaza;
+  const missingArrival = missingArrivalMessage(layout, district.base);
   // The district notice shares the layout error banner; both are null for the default district.
   const layoutBanner = [districtNotice, layoutError].filter(Boolean).join(" ");
 
   return (
     <div className="app">
-      {/* CT5: always mounted, so the live region exists before the first announcement ("Enter OpenPoker"). */}
+      {/* CT5: always mounted, so the live region exists before the first announcement ("Enter <venue>"). */}
       <A11yLayer place={place} target={target} />
       {!entered && <AccessGate onEnter={() => { setEntered(true); void profile.checkAfterSignIn(); }} />}
       {/* Parses the downloaded square into the loader cache the scene reads, even behind the gate. */}
@@ -181,14 +214,12 @@ export function App() {
       {/* The scene mounts once the layout is known and the square downloaded, so the first frame is the real arrival. */}
       {entered && (layout || layoutError) && (!arrivalExpected || downloadSettled(arrivalLoad)) && <Suspense fallback={null}>
         <SceneView
-          markers={districtMarkers}
-          onMarkers={onMarkers}
+          markers={NO_MARKERS}
           onNearby={setNearby}
           onMove={sendMove}
           onFps={setFps}
           players={players}
           selfId={session?.userId ?? ""}
-          mode={sceneMode}
           teleportTo={teleport}
           onPosition={onPosition}
           place={place}
@@ -196,9 +227,12 @@ export function App() {
           district={district}
           spawn={spawn}
           onEnterHouse={(door) => activate({ kind: "house", door, label: door.label })}
-          onEnterVenue={() => activate({ kind: "venue", label: "OpenPoker" })}
+          onEnterVenue={() => activate({ kind: "venue", label: VENUE_LABEL })}
           directory={directory}
           onArrivalError={setArrivalError}
+          locked={table.locked}
+          paused={table.paused}
+          seated={seatedAt}
         />
       </Suspense>}
 
@@ -209,18 +243,18 @@ export function App() {
       )}
       {interior && <InteriorCatalog door={interior} onHouse={houseSnapshot.set} />}
       {entered && <InteriorPanelHost ctx={shellCtx} />}
-      {entered && <PlayerChat enterFocuses={target === null} />}
+      {entered && <PlayerChat enterFocuses={target === null && !table.locked} />}
       {entered && <HintStack place={place} target={target} settled={hintsSettled} />}
+      {entered && <TableOverlay overlay={table.overlay} detail={table.unavailable} onOpen={table.retry} onLeave={table.leave} />}
       {entered && layoutBanner && <div className="app__notice" role="alert">{layoutBanner}</div>}
       {entered && arrivalError && place.kind === "plaza" && <div className="app__notice" role="alert">{arrivalError}</div>}
       {entered && deepLinkNotice && place.kind === "plaza" && <div className="app__notice" role="status" data-testid="deep-link-notice">{deepLinkNotice}</div>}
-      {entered && layout && !layout.plaza && place.kind === "plaza" && (
-        <div className="app__notice" role="status" data-testid="arrival-missing">
-          Arrival square not exported yet (no runtime_layout.plaza in {district.base}manifest.json): showing the legacy district.
-        </div>
+      {entered && missingArrival && place.kind === "plaza" && (
+        <div className="app__notice" role="alert" data-testid="arrival-missing">{missingArrival}</div>
       )}
       {/* CT4: always mounted; on a desktop mouse the pad shows only near a door (TouchControls.css). */}
       {entered && <TouchControls interior={target?.kind === "exit"} canEnter={!!target && target.kind !== "exit"}
+        actionLabel={actionLabelOf(target)}
         onEnter={() => target && activate(target)} onExit={() => target && activate(target)} />}
       {entered && !interior && <Hud
           session={session ?? NO_SESSION}
@@ -248,7 +282,7 @@ export function App() {
         <PanelHost registry={sidePanels} ctx={shellCtx} />
         {entered && nameChip && place.kind === "plaza" && <NameChip onOpen={profile.askForName} />}
         {/* G toggles the guide even while the menu is closed. */}
-        {entered && showGuide && <GuidePanel markers={districtMarkers} onClose={() => setShowGuide(false)} />}
+        {entered && showGuide && <GuidePanel markers={NO_MARKERS} onClose={() => setShowGuide(false)} />}
       </div>
     </div>
   );

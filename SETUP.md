@@ -15,7 +15,7 @@ pnpm dev        # http://localhost:5173
 pnpm build      # tsc --noEmit && vite build  (verified green)
 ```
 
-The app shows an **Enter the city** gate first, so the interface paints before three.js loads; the 3D scene is a lazy chunk. It then boots into an explicit **blockout** (ground, fountain, two placeholder blocks) until `public/manifest.json` and the exported GLBs exist. That blockout is temporary and has a replacement path: Milestone 1's Blender district.
+The app shows an **Enter the city** gate first, so the interface paints before three.js loads; the 3D scene is a lazy chunk. It then loads the district from `public/slice/manifest.json`, and the plaza is the Blender arrival square named by its `runtime_layout.plaza`. There is no runtime blockout any more (E1): if the manifest has no arrival square, the app shows an error alert over a plain dark room.
 
 The client talks to the demo API at `http://localhost:8787` (override with `VITE_API_URL`). Start the API first; the HUD shows "demo API connected" or "API offline — blockout only". The side panel holds the account card (role-aware: an admin also gets the Admin panel with suspend/reinstate and the audit trail), the merchant workspace, orders, advertising and the merchant's AI employee; it also holds the account card (email → 6-digit code → verified) and the merchant's AI employee: ask a question, and a confirming action (checkout, support) requires an explicit **Confirm**.
 
@@ -153,5 +153,5 @@ curl -X POST "$NERVIXPAY_BASE_URL/api/v1/webhook" \
 and `devCode` is `null`. Verified: signup returns `{ emailed: true, devCode: null }`.
 
 The sender is `no-reply@nervix.space` — the domain verified under this Resend key's account
-(`GET /domains` → `nervix.space verified`, `dangg.live not_started`). `nervixpay.live` belongs to a
+(`GET /domains` → `nervix.space verified`, `openplayers.live not_started`). `nervixpay.live` belongs to a
 different Resend account and returns 403 for this key.

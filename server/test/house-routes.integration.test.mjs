@@ -78,33 +78,33 @@ test.after(async () => {
 const it = (name, fn) => test(name, { skip: available ? false : "Postgres not reachable at PGHOST" }, fn);
 
 it("visitor can read a house but is told it cannot edit", async () => {
-  const r = await call("GET", "/houses/prop_dangg", "visitor");
+  const r = await call("GET", "/houses/prop_openplayers", "visitor");
   assert.equal(r.status, 200);
-  assert.equal(r.body.house.merchantName, "DanGG");
+  assert.equal(r.body.house.merchantName, "OpenPlayers");
   assert.equal(r.body.house.merchantVerified, true);
   assert.equal(r.body.canEdit, false);
   assert.ok(r.body.house.listings.length >= 2);
 });
 
 it("owner sees canEdit on their own house only", async () => {
-  assert.equal((await call("GET", "/houses/prop_dangg", "dangg")).body.canEdit, true);
-  assert.equal((await call("GET", "/houses/prop_test", "dangg")).body.canEdit, false);
+  assert.equal((await call("GET", "/houses/prop_openplayers", "openplayers")).body.canEdit, true);
+  assert.equal((await call("GET", "/houses/prop_test", "openplayers")).body.canEdit, false);
 });
 
 it("signed-out callers cannot edit", async () => {
-  const r = await call("PATCH", "/houses/prop_dangg/profile", null, { welcome: "hi" });
+  const r = await call("PATCH", "/houses/prop_openplayers/profile", null, { welcome: "hi" });
   assert.equal(r.status, 401);
   assert.equal(r.body.error, "unauthorized");
 });
 
 it("visitor edit is denied", async () => {
-  const r = await call("PATCH", "/houses/prop_dangg/profile", "visitor", { welcome: "pwned" });
+  const r = await call("PATCH", "/houses/prop_openplayers/profile", "visitor", { welcome: "pwned" });
   assert.equal(r.status, 403);
   assert.equal(r.body.error, "insufficient_level");
 });
 
 it("subscription alone does not grant merchant authority", async () => {
-  const r = await call("PATCH", "/houses/prop_dangg/profile", "sub", { welcome: "pwned" });
+  const r = await call("PATCH", "/houses/prop_openplayers/profile", "sub", { welcome: "pwned" });
   assert.equal(r.status, 403);
   assert.equal(r.body.error, "not_merchant");
 });
@@ -116,23 +116,23 @@ it("an unverified merchant cannot customise even their own house", async () => {
 });
 
 it("owner edits their own welcome, decor and display, and it persists", async () => {
-  const r = await call("PATCH", "/houses/prop_dangg/profile", "dangg", {
-    welcome: "Welcome to the DanGG room",
+  const r = await call("PATCH", "/houses/prop_openplayers/profile", "openplayers", {
+    welcome: "Welcome to the OpenPlayers room",
     decor: { theme: "salon", accent: "#c9a441" },
-    display: { featuredListingIds: ["off_dangg_2"], showApp: true },
-    websiteUrl: "https://dangg.live/",
+    display: { featuredListingIds: ["off_openplayers_2"], showApp: true },
+    websiteUrl: "https://openplayers.live/",
     ownerId: "usr_test",
   });
   assert.equal(r.status, 200, JSON.stringify(r.body));
-  const read = await call("GET", "/houses/prop_dangg", "visitor");
-  assert.equal(read.body.house.profile.welcome, "Welcome to the DanGG room");
+  const read = await call("GET", "/houses/prop_openplayers", "visitor");
+  assert.equal(read.body.house.profile.welcome, "Welcome to the OpenPlayers room");
   assert.deepEqual(read.body.house.profile.decor, { theme: "salon", accent: "#c9a441" });
-  assert.equal(read.body.house.profile.websiteUrl, "https://dangg.live/");
+  assert.equal(read.body.house.profile.websiteUrl, "https://openplayers.live/");
 });
 
 it("cross-owner profile edit is denied and leaves the target unchanged", async () => {
   const before = (await call("GET", "/houses/prop_test", "visitor")).body.house.profile;
-  const r = await call("PATCH", "/houses/prop_test/profile", "dangg", { welcome: "taken over" });
+  const r = await call("PATCH", "/houses/prop_test/profile", "openplayers", { welcome: "taken over" });
   assert.equal(r.status, 403);
   assert.equal(r.body.error, "cross_owner");
   const after = (await call("GET", "/houses/prop_test", "visitor")).body.house.profile;
@@ -140,29 +140,29 @@ it("cross-owner profile edit is denied and leaves the target unchanged", async (
 });
 
 it("owner adds and edits listings in their own house; cross-owner listing edits are denied", async () => {
-  const add = await call("POST", "/houses/prop_dangg/listings", "dangg", { name: "DanGG Pass", priceMinor: 500, currency: "eur" });
+  const add = await call("POST", "/houses/prop_openplayers/listings", "openplayers", { name: "OpenPlayers Pass", priceMinor: 500, currency: "eur" });
   assert.equal(add.status, 200, JSON.stringify(add.body));
   assert.equal(add.body.offering.currency, "EUR");
-  const edit = await call("PATCH", `/houses/prop_dangg/listings/${add.body.offering.id}`, "dangg", { priceMinor: 650 });
+  const edit = await call("PATCH", `/houses/prop_openplayers/listings/${add.body.offering.id}`, "openplayers", { priceMinor: 650 });
   assert.equal(edit.body.offering.price_minor, 650);
-  const cross = await call("PATCH", "/houses/prop_test/listings/off_test_1", "dangg", { priceMinor: 1 });
+  const cross = await call("PATCH", "/houses/prop_test/listings/off_test_1", "openplayers", { priceMinor: 1 });
   assert.equal(cross.status, 403);
   // A listing id from another catalogue, through your own house, is also refused.
-  const smuggle = await call("PATCH", "/houses/prop_dangg/listings/off_test_1", "dangg", { priceMinor: 1 });
+  const smuggle = await call("PATCH", "/houses/prop_openplayers/listings/off_test_1", "openplayers", { priceMinor: 1 });
   assert.equal(smuggle.status, 403);
   const { rows } = await pool.query("SELECT price_minor FROM builder_offerings WHERE id = 'off_test_1'");
   assert.equal(rows[0].price_minor, 750);
 });
 
 it("builder catalogue routes require the verified owner", async () => {
-  const cross = await call("POST", "/builders/bld_test/offerings", "dangg", { name: "x", priceMinor: 1 });
+  const cross = await call("POST", "/builders/bld_test/offerings", "openplayers", { name: "x", priceMinor: 1 });
   assert.equal(cross.status, 403);
-  const sub = await call("POST", "/builders/bld_dangg/offerings", "sub", { name: "x", priceMinor: 1 });
+  const sub = await call("POST", "/builders/bld_openplayers/offerings", "sub", { name: "x", priceMinor: 1 });
   assert.equal(sub.status, 403);
 });
 
 it("merchant mutation routes ignore client-supplied owner ids", async () => {
-  const r = await call("POST", "/merchants/mer_test/products", "dangg", { sku: "x", name: "x", unitAmountMinor: 1, currency: "EUR", fulfillment: "digital", ownerId: "usr_test" });
+  const r = await call("POST", "/merchants/mer_test/products", "openplayers", { sku: "x", name: "x", unitAmountMinor: 1, currency: "EUR", fulfillment: "digital", ownerId: "usr_test" });
   assert.equal(r.status, 403);
   const anon = await call("POST", "/merchants/mer_test/apps/booking/connect", null, { config: {}, ownerId: "usr_test" });
   assert.equal(anon.status, 401);
@@ -178,9 +178,9 @@ it("admin routes use the session, not a userId in the request", async () => {
 });
 
 it("every successful house edit is audited", async () => {
-  const { rows } = await pool.query("SELECT action, actor_id FROM audit_events WHERE subject = 'prop_dangg' ORDER BY id");
+  const { rows } = await pool.query("SELECT action, actor_id FROM audit_events WHERE subject = 'prop_openplayers' ORDER BY id");
   const actions = rows.map((r) => r.action);
   assert.ok(actions.includes("house.profile"));
   assert.ok(actions.includes("house.listing.add"));
-  assert.ok(rows.every((r) => r.actor_id === "usr_dangg"));
+  assert.ok(rows.every((r) => r.actor_id === "usr_openplayers"));
 });

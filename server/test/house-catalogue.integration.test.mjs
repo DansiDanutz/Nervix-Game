@@ -42,11 +42,11 @@ const propose = (prop, sku, extra = {}) => call("POST", `/agent/${prop}/message`
 async function seed() {
   // A legacy products row with a tempting price: the agent must never see it.
   await sql(`INSERT INTO products (merchant_id, sku, name, unit_amount_minor, currency, fulfillment, active)
-             VALUES ('mer_dangg', $1, 'Legacy salon kit', 1, 'EUR', 'pickup', true)`, [LEGACY_SKU]);
+             VALUES ('mer_openplayers', $1, 'Legacy salon kit', 1, 'EUR', 'pickup', true)`, [LEGACY_SKU]);
   await sql(`INSERT INTO builder_offerings (id, builder_id, name, price_minor, currency, active)
-             VALUES ($1, 'bld_dangg', 'Hidden DanGG chip', 5, 'EUR', false)`, [HIDDEN_ID]);
+             VALUES ($1, 'bld_openplayers', 'Hidden OpenPlayers chip', 5, 'EUR', false)`, [HIDDEN_ID]);
   await sql(`INSERT INTO agent_configs (property_id, name, tone, languages, allowed_actions)
-             VALUES ('prop_dangg', 'Ava', 'warm', ARRAY['en'], ARRAY['search_catalog', 'create_checkout'])`);
+             VALUES ('prop_openplayers', 'Ava', 'warm', ARRAY['en'], ARRAY['search_catalog', 'create_checkout'])`);
 }
 
 const it = (name, fn) => test(name, { skip: available ? false : "Postgres not reachable at PGHOST" }, fn);
@@ -70,19 +70,19 @@ test.after(async () => {
 });
 
 it("each house's agent catalogue equals its visible listings, with no cross-merchant leakage", async () => {
-  const dangg = agentCatalogue(await store.getHouse("prop_dangg"), "usr_visitor").map((p) => p.sku);
+  const openplayers = agentCatalogue(await store.getHouse("prop_openplayers"), "usr_visitor").map((p) => p.sku);
   const tb = agentCatalogue(await store.getHouse("prop_test"), "usr_visitor").map((p) => p.sku);
-  assert.deepEqual(dangg, await visibleIds("prop_dangg"));
+  assert.deepEqual(openplayers, await visibleIds("prop_openplayers"));
   assert.deepEqual(tb, await visibleIds("prop_test"));
-  assert.ok(dangg.length > 0 && tb.length > 0);
-  assert.deepEqual(dangg.filter((id) => tb.includes(id)), []);
-  assert.ok(!dangg.includes(HIDDEN_ID) && !dangg.includes(LEGACY_SKU));
+  assert.ok(openplayers.length > 0 && tb.length > 0);
+  assert.deepEqual(openplayers.filter((id) => tb.includes(id)), []);
+  assert.ok(!openplayers.includes(HIDDEN_ID) && !openplayers.includes(LEGACY_SKU));
 });
 
 it("a checkout proposal prices every visible listing from builder_offerings, ignoring client prices", async () => {
-  const rows = await sql("SELECT id, name, price_minor FROM builder_offerings WHERE builder_id = 'bld_dangg' AND active ORDER BY id");
+  const rows = await sql("SELECT id, name, price_minor FROM builder_offerings WHERE builder_id = 'bld_openplayers' AND active ORDER BY id");
   for (const row of rows) {
-    const res = await propose("prop_dangg", row.id);
+    const res = await propose("prop_openplayers", row.id);
     assert.equal(res.status, 200, row.id);
     const { cart } = res.body.actions[0].args;
     assert.equal(cart.totalMinor, row.price_minor);
@@ -93,21 +93,21 @@ it("a checkout proposal prices every visible listing from builder_offerings, ign
 
 it("a foreign listing, an inactive listing or a legacy product cannot be checked out", async () => {
   for (const sku of [FOREIGN_ID, HIDDEN_ID, LEGACY_SKU]) {
-    const res = await propose("prop_dangg", sku);
+    const res = await propose("prop_openplayers", sku);
     assert.equal(res.status, 400, sku);
     assert.equal(res.body.error, "invalid_cart");
   }
 });
 
 it("a confirmed agent order is stored at the listing price with the catalogue's fulfilment", async () => {
-  const proposed = await propose("prop_dangg", "off_dangg_2", { fulfillment: "delivery" });
-  const confirmed = await call("POST", "/agent/prop_dangg/confirm", "visitor", { proposalId: proposed.body.actions[0].proposalId });
+  const proposed = await propose("prop_openplayers", "off_openplayers_2", { fulfillment: "delivery" });
+  const confirmed = await call("POST", "/agent/prop_openplayers/confirm", "visitor", { proposalId: proposed.body.actions[0].proposalId });
   assert.equal(confirmed.status, 200);
   const [order] = await sql("SELECT total_minor, merchant_id, fulfillment FROM orders WHERE id = $1", [confirmed.body.result.order.id]);
-  const [listing] = await sql("SELECT price_minor FROM builder_offerings WHERE id = 'off_dangg_2'");
-  assert.deepEqual(order, { total_minor: listing.price_minor, merchant_id: "mer_dangg", fulfillment: LISTING_FULFILLMENT });
+  const [listing] = await sql("SELECT price_minor FROM builder_offerings WHERE id = 'off_openplayers_2'");
+  assert.deepEqual(order, { total_minor: listing.price_minor, merchant_id: "mer_openplayers", fulfillment: LISTING_FULFILLMENT });
   const items = await sql("SELECT sku, unit_amount_minor FROM order_items WHERE order_id = $1", [confirmed.body.result.order.id]);
-  assert.deepEqual(items, [{ sku: "off_dangg_2", unit_amount_minor: listing.price_minor }]);
+  assert.deepEqual(items, [{ sku: "off_openplayers_2", unit_amount_minor: listing.price_minor }]);
 });
 
 /** Run `fn` with a listing at a temporary price, always restoring the original. */
@@ -122,57 +122,57 @@ async function withPrice(id, priceMinor, fn) {
 }
 
 it("an owner's price change reaches the very next proposal", async () => {
-  await withPrice("off_dangg_1", 4321, async () => {
-    const res = await propose("prop_dangg", "off_dangg_1");
+  await withPrice("off_openplayers_1", 4321, async () => {
+    const res = await propose("prop_openplayers", "off_openplayers_1");
     assert.equal(res.body.actions[0].args.cart.totalMinor, 4321);
   });
 });
 
 it("a price change between propose and confirm rejects the confirm with price_changed", async () => {
-  const proposed = await propose("prop_dangg", "off_dangg_2");
+  const proposed = await propose("prop_openplayers", "off_openplayers_2");
   const { proposalId } = proposed.body.actions[0];
   const before = await sql("SELECT count(*)::int AS n FROM orders");
   const shown = proposed.body.actions[0].args.cart.totalMinor;
-  const confirmed = await withPrice("off_dangg_2", shown + 1000, () =>
-    call("POST", "/agent/prop_dangg/confirm", "visitor", { proposalId }));
+  const confirmed = await withPrice("off_openplayers_2", shown + 1000, () =>
+    call("POST", "/agent/prop_openplayers/confirm", "visitor", { proposalId }));
   assert.equal(confirmed.status, 400);
   assert.equal(confirmed.body.error, "price_changed");
   assert.deepEqual(await sql("SELECT count(*)::int AS n FROM orders"), before);
-  const again = await call("POST", "/agent/prop_dangg/confirm", "visitor", { proposalId });
+  const again = await call("POST", "/agent/prop_openplayers/confirm", "visitor", { proposalId });
   assert.equal(again.body.error, "proposal_not_found");
 });
 
 it("a house can never be bound to a merchant its owner does not own (getHouse relies on this)", async () => {
   const isForeignKey = (e) => e.code === "23503" && e.constraint === "properties_merchant_owner_fkey";
-  await assert.rejects(sql("UPDATE merchants SET owner_id = 'usr_test' WHERE id = 'mer_dangg'"), isForeignKey);
+  await assert.rejects(sql("UPDATE merchants SET owner_id = 'usr_test' WHERE id = 'mer_openplayers'"), isForeignKey);
   // A spare merchant owned by someone else, so the one-house-per-merchant index cannot answer first.
   await sql(`INSERT INTO merchants (id, owner_id, business_type, name, verified_at, suspended)
              VALUES ('mer_p5_foreign', 'usr_test', 'merchant', 'Foreign', now(), false)`);
-  await assert.rejects(sql("UPDATE properties SET merchant_id = 'mer_p5_foreign' WHERE id = 'prop_dangg'"), isForeignKey);
-  const house = await store.getHouse("prop_dangg");
-  assert.equal(house.merchantId, "mer_dangg");
-  assert.equal(house.builderId, "bld_dangg");
+  await assert.rejects(sql("UPDATE properties SET merchant_id = 'mer_p5_foreign' WHERE id = 'prop_openplayers'"), isForeignKey);
+  const house = await store.getHouse("prop_openplayers");
+  assert.equal(house.merchantId, "mer_openplayers");
+  assert.equal(house.builderId, "bld_openplayers");
 });
 
 it("the agent's reply is grounded on this house's listings only", async () => {
-  const own = await call("POST", "/agent/prop_dangg/message", "visitor", { message: "starter bundle" });
+  const own = await call("POST", "/agent/prop_openplayers/message", "visitor", { message: "starter bundle" });
   assert.equal(own.status, 200);
-  assert.match(own.body.text, /DanGG Starter Bundle is 3999 EUR/);
+  assert.match(own.body.text, /OpenPlayers Starter Bundle is 3999 EUR/);
   const other = await call("POST", "/agent/prop_test/message", "visitor", { message: "starter bundle" });
   assert.equal(other.status, 200);
-  assert.doesNotMatch(other.body.text, /DanGG/);
-  const legacy = await call("POST", "/agent/prop_dangg/message", "visitor", { message: "legacy salon kit" });
+  assert.doesNotMatch(other.body.text, /OpenPlayers/);
+  const legacy = await call("POST", "/agent/prop_openplayers/message", "visitor", { message: "legacy salon kit" });
   assert.doesNotMatch(legacy.body.text, /Legacy salon kit/i);
 });
 
 it("an unpublished house's agent sells nothing to visitors", async () => {
-  await sql("UPDATE properties SET published = false WHERE id = 'prop_dangg'");
+  await sql("UPDATE properties SET published = false WHERE id = 'prop_openplayers'");
   try {
-    const res = await propose("prop_dangg", "off_dangg_2");
+    const res = await propose("prop_openplayers", "off_openplayers_2");
     assert.equal(res.status, 400);
     assert.equal(res.body.error, "invalid_cart");
-    assert.deepEqual(agentCatalogue(await store.getHouse("prop_dangg"), "usr_visitor"), []);
+    assert.deepEqual(agentCatalogue(await store.getHouse("prop_openplayers"), "usr_visitor"), []);
   } finally {
-    await sql("UPDATE properties SET published = true WHERE id = 'prop_dangg'");
+    await sql("UPDATE properties SET published = true WHERE id = 'prop_openplayers'");
   }
 });

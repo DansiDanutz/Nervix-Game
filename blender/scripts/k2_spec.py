@@ -17,7 +17,7 @@ CEILING_Z = 3.4          # interior ceiling (ground storey)
 SHELF_LEVELS = (0.95, 1.6)
 TABLE_TOP = 0.85
 CORRIDOR_DEPTH = 1.6     # clear walkway inside the door
-BANNED_IDENTITY_TOKENS = ("DanGG", "OpenPoker", "Test Builder", "test_builder", "NervixPay", "usr_", "demo_")
+BANNED_IDENTITY_TOKENS = ("OpenPlayers", "OpenPoker", "Test Builder", "test_builder", "NervixPay", "usr_", "demo_")
 
 
 @dataclass(frozen=True)

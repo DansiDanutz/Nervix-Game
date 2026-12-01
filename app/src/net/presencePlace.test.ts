@@ -14,15 +14,15 @@ const contractIds = (JSON.parse(readFileSync(new URL("../../../shared/contracts/
 test("contract place ids and well-formed property ids pass; anything else is no room (fail closed)", () => {
   for (const id of contractIds) assert.equal(presencePlaceId(id), id);
   assert.equal(presencePlaceId("prop_newshop"), "prop_newshop");
-  for (const bad of ["house:bld_dangg", "venue", "PROP_X", "prop_Dangg", "prop-dangg", "prop_", "usr_dangg", ""]) {
+  for (const bad of ["house:bld_openplayers", "venue", "PROP_X", "prop_OpenPlayers", "prop-openplayers", "prop_", "usr_openplayers", ""]) {
     assert.equal(presencePlaceId(bad), null, bad);
   }
   assert.equal(DEFAULT_PRESENCE_PLACE, "plaza");
 });
 
 test("the join frame carries the place and never an identity", () => {
-  const msg = joinPlaceMessage("central-plaza", "prop_dangg");
-  assert.deepEqual(msg, { type: "join", district: "central-plaza", place: "prop_dangg" });
+  const msg = joinPlaceMessage("central-plaza", "prop_openplayers");
+  assert.deepEqual(msg, { type: "join", district: "central-plaza", place: "prop_openplayers" });
   assert.doesNotMatch(JSON.stringify(msg), /usr_|demo_|userId|name/);
 });
 
@@ -57,7 +57,7 @@ test("the sequence starts at 1 and only grows", () => {
 test("forPlace keeps only players in the given place", () => {
   const players = [
     { id: "p_a", name: "A", district: "d", place: "plaza", preset: "teal", x: 0, z: 0, yaw: 0, seq: 1 },
-    { id: "p_b", name: "B", district: "d", place: "prop_dangg", preset: "teal", x: 0, z: 0, yaw: 0, seq: 1 },
+    { id: "p_b", name: "B", district: "d", place: "prop_openplayers", preset: "teal", x: 0, z: 0, yaw: 0, seq: 1 },
   ];
   assert.deepEqual(forPlace(players, "plaza").map((p) => p.id), ["p_a"]);
 });
@@ -99,7 +99,7 @@ test("a delta never admits a player stamped with another place", () => {
 
 test("after a place change, players left over from the old room are dropped on the first delta", () => {
   const oldRoom = [player("p_old", 0, "plaza")];
-  const next = applyRoomFrame(oldRoom, { type: "delta", place: "prop_dangg", players: [player("p_a", 0, "prop_dangg")], left: [] }, "prop_dangg");
+  const next = applyRoomFrame(oldRoom, { type: "delta", place: "prop_openplayers", players: [player("p_a", 0, "prop_openplayers")], left: [] }, "prop_openplayers");
   assert.deepEqual(next?.map((p) => p.id), ["p_a"]);
 });
 

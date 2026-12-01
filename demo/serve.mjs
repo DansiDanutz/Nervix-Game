@@ -9,7 +9,7 @@ const PORT = Number(process.env.PORT ?? 8790);
 const DB = process.env.DEMO_DATABASE_URL ?? "postgresql:///nervix_world?host=/tmp";
 const ENV = { ...process.env, PGOPTIONS: "-c role=nervix_demo_ro" };
 
-const BUILDERS = { "/dangg": "bld_dangg", "/testbuilder": "bld_test" };
+const BUILDERS = { "/openplayers": "bld_openplayers", "/testbuilder": "bld_test" };
 
 function query(sql) {
   const out = execFileSync("psql", [DB, "-tA", "-c", sql], { encoding: "utf8", env: ENV }).trim();
@@ -66,7 +66,7 @@ http
       return res.end("not found");
     }
     try {
-      const html = render(template(builder === "bld_dangg" ? "dangg.html" : "testbuilder.html"), builder);
+      const html = render(template(builder === "bld_openplayers" ? "openplayers.html" : "testbuilder.html"), builder);
       res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" });
       res.end(html);
     } catch (error) {

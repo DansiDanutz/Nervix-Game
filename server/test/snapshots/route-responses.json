@@ -26,12 +26,12 @@
     }
   },
   {
-    "label": "me dangg",
+    "label": "me openplayers",
     "status": 200,
     "setCookie": null,
     "body": {
-      "userId": "usr_dangg",
-      "displayName": "DanGG",
+      "userId": "usr_openplayers",
+      "displayName": "OpenPlayers",
       "emailVerified": true,
       "profileCompleted": true,
       "level": "build",
@@ -137,8 +137,8 @@
     "body": {
       "businesses": [
         {
-          "id": "prop_dangg",
-          "ownerId": "usr_dangg",
+          "id": "prop_openplayers",
+          "ownerId": "usr_openplayers",
           "slotId": "slot-11",
           "district": "merchant-quarter",
           "template": "merchant_house",
@@ -196,7 +196,7 @@
     }
   },
   {
-    "label": "catalog of prop_dangg",
+    "label": "catalog of prop_openplayers",
     "status": 200,
     "setCookie": null,
     "body": {
@@ -212,21 +212,21 @@
     }
   },
   {
-    "label": "house dangg visitor",
+    "label": "house openplayers visitor",
     "status": 200,
     "setCookie": null,
     "body": {
       "house": {
-        "propertyId": "prop_dangg",
-        "ownerId": "usr_dangg",
-        "merchantId": "mer_dangg",
-        "builderId": "bld_dangg",
-        "ownerName": "DanGG",
-        "appUrl": "https://dangg.live/",
+        "propertyId": "prop_openplayers",
+        "ownerId": "usr_openplayers",
+        "merchantId": "mer_openplayers",
+        "builderId": "bld_openplayers",
+        "ownerName": "OpenPlayers",
+        "appUrl": "https://openplayers.live/",
         "listings": [
           {
-            "id": "off_dangg_2",
-            "name": "DanGG Starter Bundle",
+            "id": "off_openplayers_2",
+            "name": "OpenPlayers Starter Bundle",
             "description": "Sample bundle (demo listing).",
             "priceMinor": 3999,
             "currency": "EUR",
@@ -236,8 +236,8 @@
             "active": true
           },
           {
-            "id": "off_dangg_1",
-            "name": "DanGG Table Seat",
+            "id": "off_openplayers_1",
+            "name": "OpenPlayers Table Seat",
             "description": "Sample seating (demo listing).",
             "priceMinor": 1750,
             "currency": "EUR",
@@ -247,7 +247,7 @@
             "active": true
           }
         ],
-        "merchantName": "DanGG",
+        "merchantName": "OpenPlayers",
         "merchantVerified": true,
         "profile": {
           "welcome": null,
@@ -262,21 +262,21 @@
     }
   },
   {
-    "label": "house dangg owner",
+    "label": "house openplayers owner",
     "status": 200,
     "setCookie": null,
     "body": {
       "house": {
-        "propertyId": "prop_dangg",
-        "ownerId": "usr_dangg",
-        "merchantId": "mer_dangg",
-        "builderId": "bld_dangg",
-        "ownerName": "DanGG",
-        "appUrl": "https://dangg.live/",
+        "propertyId": "prop_openplayers",
+        "ownerId": "usr_openplayers",
+        "merchantId": "mer_openplayers",
+        "builderId": "bld_openplayers",
+        "ownerName": "OpenPlayers",
+        "appUrl": "https://openplayers.live/",
         "listings": [
           {
-            "id": "off_dangg_2",
-            "name": "DanGG Starter Bundle",
+            "id": "off_openplayers_2",
+            "name": "OpenPlayers Starter Bundle",
             "description": "Sample bundle (demo listing).",
             "priceMinor": 3999,
             "currency": "EUR",
@@ -286,8 +286,8 @@
             "active": true
           },
           {
-            "id": "off_dangg_1",
-            "name": "DanGG Table Seat",
+            "id": "off_openplayers_1",
+            "name": "OpenPlayers Table Seat",
             "description": "Sample seating (demo listing).",
             "priceMinor": 1750,
             "currency": "EUR",
@@ -297,7 +297,7 @@
             "active": true
           }
         ],
-        "merchantName": "DanGG",
+        "merchantName": "OpenPlayers",
         "merchantVerified": true,
         "profile": {
           "welcome": null,
@@ -312,7 +312,7 @@
     }
   },
   {
-    "label": "house test by dangg",
+    "label": "house test by openplayers",
     "status": 200,
     "setCookie": null,
     "body": {
@@ -356,7 +356,7 @@
     "setCookie": null,
     "body": {
       "error": "listing_mismatch",
-      "propertyId": "prop_dangg"
+      "propertyId": "prop_openplayers"
     }
   },
   {
@@ -365,7 +365,7 @@
     "setCookie": null,
     "body": {
       "error": "app_mismatch",
-      "propertyId": "prop_dangg"
+      "propertyId": "prop_openplayers"
     }
   },
   {
@@ -392,14 +392,14 @@
     "body": {
       "builders": [
         {
-          "id": "bld_dangg",
-          "ownerId": "usr_dangg",
-          "name": "DanGG",
-          "appUrl": "https://dangg.live/",
+          "id": "bld_openplayers",
+          "ownerId": "usr_openplayers",
+          "name": "OpenPlayers",
+          "appUrl": "https://openplayers.live/",
           "offerings": [
             {
-              "id": "off_dangg_2",
-              "name": "DanGG Starter Bundle",
+              "id": "off_openplayers_2",
+              "name": "OpenPlayers Starter Bundle",
               "description": "Sample bundle (demo listing).",
               "priceMinor": 3999,
               "currency": "EUR",
@@ -410,8 +410,8 @@
               "appUrl": null
             },
             {
-              "id": "off_dangg_1",
-              "name": "DanGG Table Seat",
+              "id": "off_openplayers_1",
+              "name": "OpenPlayers Table Seat",
               "description": "Sample seating (demo listing).",
               "priceMinor": 1750,
               "currency": "EUR",
@@ -444,8 +444,8 @@
           ]
         }
       ],
-      "platform": "OpenPoker",
-      "note": "OpenPoker is an open platform; each builder owns their own catalogue."
+      "platform": "OpenPlayers",
+      "note": "OpenPlayers is an open platform; each builder owns their own catalogue."
     }
   },
   {
@@ -966,7 +966,7 @@
     "body": {
       "offering": {
         "id": "<OFFERING>",
-        "builderId": "bld_dangg",
+        "builderId": "bld_openplayers",
         "name": "Snap Pass",
         "description": null,
         "priceMinor": 500,
@@ -995,7 +995,7 @@
     "body": {
       "offering": {
         "id": "<OFFERING>",
-        "builder_id": "bld_dangg",
+        "builder_id": "bld_openplayers",
         "name": "Snap Pass",
         "description": null,
         "price_minor": 650,
@@ -1057,9 +1057,9 @@
     "setCookie": null,
     "body": {
       "offering": {
-        "id": "off_dangg_1",
-        "builder_id": "bld_dangg",
-        "name": "DanGG Table Seat",
+        "id": "off_openplayers_1",
+        "builder_id": "bld_openplayers",
+        "name": "OpenPlayers Table Seat",
         "description": "Edited by snapshot.",
         "price_minor": 1750,
         "currency": "EUR",
@@ -1081,15 +1081,15 @@
     }
   },
   {
-    "label": "builder create dangg",
+    "label": "builder create openplayers",
     "status": 200,
     "setCookie": null,
     "body": {
       "builder": {
-        "id": "bld_sr_dangg",
-        "ownerId": "usr_dangg",
-        "name": "DanGG Two",
-        "appUrl": "https://dangg.live/two"
+        "id": "bld_nplayers",
+        "ownerId": "usr_openplayers",
+        "name": "OpenPlayers Two",
+        "appUrl": "https://openplayers.live/two"
       }
     }
   },
@@ -1302,19 +1302,19 @@
     }
   },
   {
-    "label": "businesses create dangg",
+    "label": "businesses create openplayers",
     "status": 200,
     "setCookie": null,
     "body": {
       "property": {
-        "id": "prop_dangg",
-        "ownerId": "usr_dangg",
+        "id": "prop_openplayers",
+        "ownerId": "usr_openplayers",
         "slotId": "slot-11",
         "district": "merchant-quarter",
         "template": "merchant_house",
         "address": "slot-11",
         "published": true,
-        "merchantId": "mer_dangg"
+        "merchantId": "mer_openplayers"
       },
       "created": false
     }
@@ -1458,12 +1458,6 @@
           "suspended": false
         },
         {
-          "id": "mer_dangg",
-          "name": "DanGG",
-          "businessType": "merchant",
-          "suspended": false
-        },
-        {
           "id": "mer_demo_juniper",
           "name": "Juniper Florist (demo)",
           "businessType": "merchant",
@@ -1472,6 +1466,12 @@
         {
           "id": "mer_demo_lantern",
           "name": "Lantern Books (demo)",
+          "businessType": "merchant",
+          "suspended": false
+        },
+        {
+          "id": "mer_openplayers",
+          "name": "OpenPlayers",
           "businessType": "merchant",
           "suspended": false
         },
@@ -1566,9 +1566,9 @@
         },
         {
           "id": "3",
-          "actorId": "usr_dangg",
+          "actorId": "usr_openplayers",
           "action": "house.listing.edit",
-          "subject": "prop_dangg",
+          "subject": "prop_openplayers",
           "detail": {
             "listing": "<OFFERING>"
           },
@@ -1576,9 +1576,9 @@
         },
         {
           "id": "2",
-          "actorId": "usr_dangg",
+          "actorId": "usr_openplayers",
           "action": "house.listing.add",
-          "subject": "prop_dangg",
+          "subject": "prop_openplayers",
           "detail": {
             "listing": "<OFFERING>"
           },
@@ -1586,9 +1586,9 @@
         },
         {
           "id": "1",
-          "actorId": "usr_dangg",
+          "actorId": "usr_openplayers",
           "action": "house.profile",
-          "subject": "prop_dangg",
+          "subject": "prop_openplayers",
           "detail": {
             "fields": [
               "welcome",
@@ -1601,21 +1601,21 @@
     }
   },
   {
-    "label": "house dangg final",
+    "label": "house openplayers final",
     "status": 200,
     "setCookie": null,
     "body": {
       "house": {
-        "propertyId": "prop_dangg",
-        "ownerId": "usr_dangg",
-        "merchantId": "mer_dangg",
-        "builderId": "bld_dangg",
-        "ownerName": "DanGG",
-        "appUrl": "https://dangg.live/",
+        "propertyId": "prop_openplayers",
+        "ownerId": "usr_openplayers",
+        "merchantId": "mer_openplayers",
+        "builderId": "bld_openplayers",
+        "ownerName": "OpenPlayers",
+        "appUrl": "https://openplayers.live/",
         "listings": [
           {
-            "id": "off_dangg_2",
-            "name": "DanGG Starter Bundle",
+            "id": "off_openplayers_2",
+            "name": "OpenPlayers Starter Bundle",
             "description": "Sample bundle (demo listing).",
             "priceMinor": 3999,
             "currency": "EUR",
@@ -1625,8 +1625,8 @@
             "active": true
           },
           {
-            "id": "off_dangg_1",
-            "name": "DanGG Table Seat",
+            "id": "off_openplayers_1",
+            "name": "OpenPlayers Table Seat",
             "description": "Edited by snapshot.",
             "priceMinor": 1750,
             "currency": "EUR",
@@ -1647,7 +1647,7 @@
             "active": true
           }
         ],
-        "merchantName": "DanGG",
+        "merchantName": "OpenPlayers",
         "merchantVerified": true,
         "profile": {
           "welcome": "Snapshot welcome",

@@ -5,7 +5,7 @@ import { createRenderer } from "../render/createRenderer";
 import { isNodeRenderer } from "../render/nodeKit";
 import { QualityGovernor } from "../render/QualityGovernor";
 import { useQuality } from "../render/qualityStore";
-import { CityScene, type Marker, type SceneMode } from "./CityScene";
+import type { Marker } from "./marker";
 import { PlayerController } from "../player/PlayerController";
 import { roomWalls } from "../player/cameraRig";
 import { plazaCameraBlockers } from "../player/cameraBlockers";
@@ -16,8 +16,6 @@ import { MerchantHouses } from "../world3d/MerchantHouse";
 import { MerchantNpcs } from "../world3d/MerchantNpcs";
 import { directoryHouse, type WorldDirectory } from "../world/useWorldDirectory";
 import { PerfMeter } from "./PerfMeter";
-import { PlazaDressing } from "./PlazaDressing";
-import { SetDressing } from "./SetDressing";
 import { DevRaycast } from "./DevRaycast";
 import { DevCamera } from "./devCamera";
 import { HouseDoors, type HouseDoor } from "./HouseDoors";
@@ -37,13 +35,11 @@ import type { RemotePlayer } from "../net/presence";
 
 export interface SceneProps {
   markers: Marker[];
-  onMarkers: (m: Marker[]) => void;
   onNearby: (m: Marker | null) => void;
   onMove: (x: number, z: number) => void;
   onFps: (fps: number) => void;
   players: RemotePlayer[];
   selfId: string;
-  mode?: SceneMode;
   teleportTo?: { x: number; z: number; key: number; yaw?: number } | null;
   onPosition?: (x: number, z: number) => void;
   place: Place;
@@ -55,17 +51,22 @@ export interface SceneProps {
   onEnterVenue: () => void;
   /** World house directory joined with this layout's doors and plots (useWorldDirectory). */
   directory: WorldDirectory;
-  /** The arrival GLB failed to load; the scene falls back to the legacy district. */
+  /** The arrival GLB failed to load; the plaza then draws no world and App shows the error. */
   onArrivalError?: (message: string) => void;
+  /** Seated at a casino poker table: no walking, looking or door keys. */
+  locked?: boolean;
+  /** The table app window is open: draw on demand only. */
+  paused?: boolean;
+  /** The seat the avatar sits on (lowered onto the chair, facing the table), or null when standing. */
+  seated?: { yaw: number } | null;
 }
 
 const ROOM_BOUNDS = { minX: -5.6, maxX: 5.6, minZ: -4.2, maxZ: 4.2 };
 /** The house room's walls stop the camera boom (CT5 pull-in); the plaza and salon use their collision boxes. */
 const ROOM_WALLS = roomWalls(ROOM_BOUNDS);
-const LEGACY_PLAZA_BOUNDS = 38;
-const LEGACY_FAR = 220;
-/** The casino chunk is superseded by the Blender OpenPoker facade whenever the slice layout exists. */
-const FACADE_REPLACES = ["nervix_casino"];
+/** Walk bounds and far plane for a plaza with no arrival square (missing or failed: an error state). */
+const NO_ARRIVAL_BOUNDS = 38;
+const MIN_FAR = 220;
 /** Blender renders the slice with the AgX view transform; matching it keeps saturated paints from going orange. */
 const BLENDER_VIEW = { toneMapping: AgXToneMapping, toneMappingExposure: 1.15, outputColorSpace: SRGBColorSpace } as const;
 /** three constants for the manifest/postFx view names. */
@@ -105,18 +106,6 @@ function RendererView({ view }: { view: GlView }) {
   return null;
 }
 
-/** Legacy plaza lighting, used only until the Blender arrival square is exported. */
-function LegacyPlazaLighting() {
-  return (
-    <>
-      <color attach="background" args={["#cfe3ec"]} />
-      <fog attach="fog" args={["#dfe6ea", 70, 160]} />
-      <hemisphereLight intensity={0.75} color="#ffe9c9" groundColor="#b98f63" />
-      <directionalLight position={[-16, 9, 10]} intensity={2.6} color="#ffd2a1" castShadow shadow-mapSize-width={1024} shadow-mapSize-height={1024} />
-    </>
-  );
-}
-
 /**
  * Runtime K2 houses and their AI representatives on street plots (B4, C8). Plots Blender already
  * built are skipped, and so are plots on the spawn-to-fountain sightline (useWorldDirectory).
@@ -133,38 +122,29 @@ function StreetHouses({ directory }: { directory: WorldDirectory }) {
   );
 }
 
-function PlazaWorld({ props, plaza, far, onArrivalFailed }: { props: SceneProps; plaza: PlazaLayout | null; far: number; onArrivalFailed: (message: string) => void }) {
+/** The plaza is the Blender arrival square (runtime_layout.plaza); there is no other plaza scene. */
+function PlazaWorld({ props, plaza, far, onArrivalFailed }: { props: SceneProps; plaza: PlazaLayout; far: number; onArrivalFailed: (message: string) => void }) {
   const { layout, district } = props;
   // Follow-up: OpenPoker's facade and salon GLBs are hardcoded to /slice/; drawn only in the default district for now.
   const openPoker = isDefaultDistrict(district);
-  // The arrival square supersedes these district chunks and both runtime dressings; never draw both.
-  const hide = plaza ? [...plaza.replacesChunks, ...FACADE_REPLACES] : layout ? FACADE_REPLACES : [];
   return (
     <>
-      {plaza ? <ArrivalLighting lighting={plaza.lighting} far={far} bounds={plaza.bounds} /> : <LegacyPlazaLighting />}
-      {plaza && <ArrivalAmbientOcclusion lighting={plaza.lighting} />}
-      <Suspense fallback={null}>
-        <CityScene onMarkers={props.onMarkers} mode={props.mode} hide={hide} blockout={!plaza} />
-      </Suspense>
-      {plaza && (
-        <ArrivalBoundary onError={onArrivalFailed}>
-          <Suspense fallback={null}>
-            <ArrivalSquare plaza={plaza} base={district.base} />
-          </Suspense>
-        </ArrivalBoundary>
-      )}
-      {plaza && <Pedestrians plaza={plaza} />}
+      <ArrivalLighting lighting={plaza.lighting} far={far} bounds={plaza.bounds} />
+      <ArrivalAmbientOcclusion lighting={plaza.lighting} />
+      <ArrivalBoundary onError={onArrivalFailed}>
+        <Suspense fallback={null}>
+          <ArrivalSquare plaza={plaza} base={district.base} />
+        </Suspense>
+      </ArrivalBoundary>
+      <Pedestrians plaza={plaza} />
       {layout && openPoker && (
         <Suspense fallback={null}>
           <FacadeModel door={layout.facadeDoor} onClickDoor={props.onEnterVenue} />
         </Suspense>
       )}
-      <HouseDoors doors={[...props.directory.plazaDoors]} onDoorClick={props.onEnterHouse} blockout={!plaza} />
+      <HouseDoors doors={[...props.directory.plazaDoors]} onDoorClick={props.onEnterHouse} blockout={false} />
       <StreetHouses directory={props.directory} />
-      {!plaza && <PlazaDressing />}
-      {/* Hand-made runtime dressing predates the Blender facade; never draw both. */}
-      {!layout && <SetDressing />}
-      {import.meta.env.DEV && <ArrivalProbe fountain={plaza?.fountain ?? { x: 0, z: 0, radius: 2.4, topY: 1.2 }} />}
+      {import.meta.env.DEV && <ArrivalProbe fountain={plaza.fountain} />}
     </>
   );
 }
@@ -208,7 +188,7 @@ export default function SceneView(props: SceneProps) {
   const plaza = place.kind === "plaza";
   const venue = place.kind === "venue" && layout;
   const arrival = plaza && !arrivalFailed ? layout?.plaza ?? null : null;
-  const plazaBounds = layout?.plaza?.bounds ?? LEGACY_PLAZA_BOUNDS;
+  const plazaBounds = layout?.plaza?.bounds ?? NO_ARRIVAL_BOUNDS;
   const bounds = place.kind === "house" ? ROOM_BOUNDS : venue ? layout.salon.bounds : plazaBounds;
   const obstacles = venue ? layout.salon.obstacles : plaza ? layout?.plaza?.obstacles ?? [] : [];
   // CT5: low plaza boxes (fountain basin, posts, benches) never pull the boom in; only walls do.
@@ -219,7 +199,7 @@ export default function SceneView(props: SceneProps) {
   );
   const arrivalLighting = arrival?.lighting;
   const glView = useMemo(() => (arrivalLighting ? arrivalGl(arrivalLighting) : venue ? BLENDER_VIEW : undefined), [arrivalLighting, venue]);
-  const far = arrival ? Math.max(LEGACY_FAR, arrival.lighting.fog.far * 1.5) : LEGACY_FAR;
+  const far = arrival ? Math.max(MIN_FAR, arrival.lighting.fog.far * 1.5) : MIN_FAR;
   // Figures on the baked square lay their own cast shadows (ContactShadow); other places use shadow maps.
   const shadowSun = useMemo(() => (arrivalLighting ? sunDirection(arrivalRig(arrivalLighting).sun.position) : null), [arrivalLighting]);
   const preset = useMyPreset(props.selfId);
@@ -229,6 +209,7 @@ export default function SceneView(props: SceneProps) {
   return (
     <Canvas
       key={key}
+      frameloop={props.paused ? "demand" : "always"}
       // CT4: a touch drag on the world looks around; the browser never scrolls or zooms the page.
       style={{ touchAction: "none" }}
       // PCF shadow maps for every place (three r180+ removed PCFSoftShadowMap; PCF is filtered).
@@ -241,15 +222,16 @@ export default function SceneView(props: SceneProps) {
       }}
       camera={{ position: [props.spawn.x, 3, props.spawn.z + 4], fov: 55, near: 0.1, far }}>
       <ContactShadowSun.Provider value={shadowSun}>
-      {!plaza && <color attach="background" args={["#2a1d1a"]} />}
-      {!plaza && <hemisphereLight intensity={0.45} color="#ffe9c9" groundColor="#b98f63" />}
+      {/* Interiors, and a plaza with no arrival square (App shows the error), get a plain dark room. */}
+      {!arrival && <color attach="background" args={["#2a1d1a"]} />}
+      {!arrival && <hemisphereLight intensity={0.45} color="#ffe9c9" groundColor="#b98f63" />}
       {glView && <RendererView view={glView} />}
       <CameraFar far={cameraFar} />
       <QualityGovernor />
-      {plaza && <PlazaWorld props={props} plaza={arrival} far={cameraFar} onArrivalFailed={onArrivalFailed} />}
+      {arrival && <PlazaWorld props={props} plaza={arrival} far={cameraFar} onArrivalFailed={onArrivalFailed} />}
       {venue && (
         <Suspense fallback={null}>
-          {isDefaultDistrict(props.district) && <SalonScene exit={layout.salon.exit} danggDoor={layout.salon.danggDoor} houseLabel={props.directory.salonDoors[0]?.label ?? null} />}
+          {isDefaultDistrict(props.district) && <SalonScene exit={layout.salon.exit} chandeliers={layout.salon.chandeliers} innerDoors={layout.salon.innerDoors} openplayersDoor={layout.salon.openplayersDoor} houseLabel={props.directory.salonDoors[0]?.label ?? null} />}
           <HouseDoors doors={[...props.directory.salonDoors]} onDoorClick={props.onEnterHouse} />
         </Suspense>
       )}
@@ -275,6 +257,8 @@ export default function SceneView(props: SceneProps) {
         preset={preset}
         cameraBlockers={cameraBlockers}
         waitForWorld={!!arrival}
+        locked={props.locked}
+        seated={props.seated}
       />
       {/* DEV only, after the rig: ?cam=a01 pins the judged A01 pose (blender/scripts/arrival_camera.py). */}
       {/* Follow-up: the A01 pose file lives in /slice/; pinned only in the default district for now. */}

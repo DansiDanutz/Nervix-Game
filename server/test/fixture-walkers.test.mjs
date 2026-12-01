@@ -88,7 +88,7 @@ test("only a listed fixture walker gets a session cookie", () => {
   const forged = { ...WALKERS[0], sessionId: "sess_real_user" };
   assert.ok(!isFixtureWalker(forged));
   assert.throws(() => sessionCookie(forged), /not a fixture walker/);
-  assert.throws(() => sessionCookie({ userId: "usr_dangg", sessionId: SESSIONS.dangg, name: "DanGG" }), /not a fixture walker/);
+  assert.throws(() => sessionCookie({ userId: "usr_openplayers", sessionId: SESSIONS.openplayers, name: "OpenPlayers" }), /not a fixture walker/);
   assert.deepEqual(selectWalkers(3), WALKERS.slice(0, 3));
 });
 

@@ -603,20 +603,15 @@ Sizes: S ≤ 1 session, M 2-3 sessions, L 4-6 sessions. Every milestone keeps th
 
 ### 10.0 Plan of record
 
-This section is the single plan of record. Since 2026-11-30 it also replaces `docs/BUILD_PLAN.md`: that file now only maps the old ids (F0, S1, V2, ...) to here. States were checked against `main` at `35f267f`. Work orders and the PR template's `Work order:` line use the ids below.
+This section is the single plan of record. Since 2026-11-30 it also replaces `docs/BUILD_PLAN.md`: that file now only maps the old ids (F0, S1, V2, ...) to here. States were checked against `main` at `4d7332a` on 2026-12-01. Work orders and the PR template's `Work order:` line use the ids below.
 
 #### Remaining work
 
 | Id | Milestone | State | Size | Depends on | Next action |
 |---|---|---|---|---|---|
-| E2 | Foundation: delete legacy builders (`build_district.py`, `build_m0.py` and 4 more) | PR #38 open, CI green | S | none | Dan merges #38 |
-| B | Foundation: `build-district.mjs`, deterministic build with input stamp | PR #36 open, CI green | M | A1, A2 | Dan merges #36 |
-| D | Foundation: generic district loader, district-scoped ids, `?district=` | PR #37 open, CI green | M | A1 | Dan merges #37 after #36 (both edit `scripts/check-world.mjs`) |
-| E0 | Foundation: E2E suite green on `main` | open | M | none | 16 of 113 fail on `35f267f` under heavy load (STATUS.md). Re-run on an idle machine with a fresh E2E database; fix or quarantine each remaining failure. Comes before E1 |
-| E1 | Foundation: retire `CityScene` and the `/manifest.json` fallback | open | S | B, D merged; E0 | Move the `Marker` type out of `CityScene.tsx`, delete `CityScene` and the fallback, keep E2E green |
-| C | Foundation: binary reconcile; consumers read the district spec | blocked | M | B, D; the main-checkout sessions finishing | One owner rebuilds GLB, manifest and lightmaps with `build-district.mjs`; Blender, app and server read the spec, not drift-tested constants; clean `git status` |
-| F | Foundation: one plan of record, STATUS pinned to a commit | in progress (`docs/plan-of-record`) | S | none; re-pin after B, D, E2 merge | Merge this branch; re-pin STATUS after the foundation PRs merge and a full E2E run finishes |
-| B5 | Second street / district chunks | open | L | B, D | After #37: migration 020, second-street content in the district `.blend`, `district2` E2E. Acceptance: chunks load and unload per district; a keyboard and mouse E2E walks to the new-street door and back to the right threshold; chunk budget holds per district; desktop and mobile frame times recorded |
+| E0 | Foundation: E2E suite green on `main` | open (3 of 113 fail on `4d7332a` on the Studio at load 17-30, 7 on the Mac mini at load 4-11; STATUS.md) | M | none | Merge PRs #44 (`street-walk:192`) and #47 (`presence-place:47`); diagnose the `product-edit:46`/`:74` boot failures (`player never spawned`); then a full run on an idle machine with a fresh E2E database. E1 merged first, after its failures matched `main` |
+| C | Foundation: binary reconcile; consumers read the district spec | waiting for an owner (B, D merged) | M | B, D (merged); one owner with a clean `main` checkout | One owner, working from a clean `main` checkout, rebuilds GLB, manifest and lightmaps with `build-district.mjs`; Blender, app and server read the spec, not drift-tested constants; clean `git status` |
+| B5 | Second street / district chunks | unblocked (B, D merged) | L | B, D | Claim the district `.blend` with a draft PR, then migration 020, second-street content in the district `.blend`, rebuild with `build-district.mjs`, `district2` E2E. Acceptance: chunks load and unload per district; a keyboard and mouse E2E walks to the new-street door and back to the right threshold; chunk budget holds per district; desktop and mobile frame times recorded |
 | V2 | Fidelity: baked lighting | partial (bake scripts, `ar_lightmap`; r1 49.0% per the `7c647b7` commit message, no judge record committed; r2 unjudged) | L | V1, B | Full-district bake through `build-district.mjs` (HDRI/sky, ACES/sRGB, SSAO and bloom); decide how it relates to Q2 (Appendix A). Acceptance: light and shadow elements improve in a judged rubric delta; FPS budget holds on GPU and is recorded |
 | V3 | Fidelity: PBR materials | partial (`arrival_matlib.py`, `arrival_tex_r2.py`) | L | V2, Q3 | Material pass across the district; KTX2 under Q3; the kits re-append the shared material library. Acceptance: paving, facade and fountain re-scored; chunk budget holds |
 | V4 | Fidelity: set dressing and density | partial (`arrival_density.py`, `arrival_dressing.py`, `arrival_props.py`, Rodin fountain PR #32) | L | V3 | District-wide dressing, a judged score. Acceptance: `frametime.spec.ts` shows no hitch over 100 ms on foot; frame-time trace in `docs/PERF.md` |
@@ -636,13 +631,18 @@ This section is the single plan of record. Since 2026-11-30 it also replaces `do
 
 Later (Appendix A, unscheduled): M10, house/app templates, Q2, Q4, full M14, multi-instance, a first-person camera toggle (D6).
 
-Merge order for the open foundation PRs: #38 (independent), then #36 and #37, then E1, then C, then F re-pins STATUS.
+Order for the rest of the foundation: the E0 fixes (#44, #47), then C; re-pin STATUS after each merge.
 
 #### Done
 
 | Id | Milestone | Evidence |
 |---|---|---|
 | A1, A2 | District spec, schema, drift tests; CI `check-world` job | PR #33 (`ce91ea4`) |
+| E2 | Delete legacy builders (`build_district.py`, `build_m0.py` and 4 more) | PR #38 (`d9e9ac3`) |
+| B | `build-district.mjs`, deterministic build with input stamp | PR #36 (`2c76509`) |
+| D | Generic district loader, district-scoped ids, `?district=` | PR #37 (`0f6d737`) |
+| F | One plan of record, STATUS pinned to a commit | PR #39 (`6bb5b53`); STATUS re-pinned to `4d7332a` on 2026-12-01 |
+| E1 | Retire `CityScene` and the `/manifest.json` fallback | PR #43 (`e3e75ed`); follow-ups: dead `replacesChunks` (contracts), stale "API offline" text, unused `app/public/manifest.json` and root GLBs (world-art) |
 | M1 | Platform safety baseline | PR #16 (`5aa456d`) |
 | M4 | Deed flow and Business Passport (incl. M14-lite) | PRs #23 (`ccb912c`), #25 (`e0a9214`) |
 | Q1 | WebGPU renderer with WebGL fallback | PR #14 (`64401ca`) |
@@ -664,7 +664,7 @@ Merge order for the open foundation PRs: #38 (independent), then #36 and #37, th
 
 #### Conventions still in force
 
-- **Slice-file token.** One open change at a time edits `nervix_city_slice_01.blend`, `export_arrival_slice.py`, `arrival_*.py` or `app/public/slice/manifest.json`. Remaining order until #36 merges: V2, V3, V4, V5. The token ends when #36 merges: the slice `.blend` becomes a build intermediate copied from the district `.blend`. B5 works in the district `.blend` after #36, so it is not ordered after V4.
+- **Slice files.** The slice-file token ended when #36 merged. `nervix_city_slice_01.blend` is now a git-ignored build intermediate that `build-district.mjs` copies from the district `.blend` on every build. `app/public/slice/` (manifest, GLBs, `build-stamp.json`) is rebuilt with `build-district.mjs`, never edited, and its stamp must verify. The district `.blend` follows the binary-file rule (`docs/operating-model.md` section 1): claim it with a draft PR before editing. V2-V5 and B5 are no longer ordered by a token. Changes to the stamped build scripts (`arrival_*.py`, `export_arrival_slice.py`) each rewrite `build-stamp.json`, so the second one to merge rebuilds.
 - **Kit `.blend` files** have exactly one owner each. Kits may open other `.blend` files read-only to append materials.
 - **District check.** The build stamp and `check-world` (#36) prove the district inputs. The district-spec sha256 check stays dormant until C.
 - **Shell files.** Lanes ([`docs/operating-model.md`](../operating-model.md), the Lanes CI check) replace the old shell token and lead-only docs. Still, avoid two open PRs that edit `App.tsx` or `SceneView.tsx`.

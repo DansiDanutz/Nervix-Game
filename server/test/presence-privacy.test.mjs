@@ -12,7 +12,7 @@ import {
 } from "../src/presence-privacy.mjs";
 
 test("ordinary display names pass and come back cleaned", () => {
-  for (const name of ["DanGG", "Test Builder", "Fixture Admin", "Zoë", "J.R. O'Neil", "anna_b-2", "Ana+Bo", "Ada (demo)", "李小龙"]) {
+  for (const name of ["OpenPlayers", "Test Builder", "Fixture Admin", "Zoë", "J.R. O'Neil", "anna_b-2", "Ana+Bo", "Ada (demo)", "李小龙"]) {
     assert.deepEqual(validateDisplayName(name), { ok: true, name }, name);
   }
   assert.deepEqual(validateDisplayName("  Two   Spaces \t"), { ok: true, name: "Two Spaces" });
@@ -38,7 +38,7 @@ test("moderated words are refused however they are spelled", () => {
 });
 
 test("links are refused", () => {
-  for (const name of ["visit shop.com", "www.example", "dangg.gg"]) {
+  for (const name of ["visit shop.com", "www.example", "openplayers.gg"]) {
     assert.deepEqual(validateDisplayName(name), { ok: false, reason: "moderated" }, name);
   }
 });
@@ -47,7 +47,7 @@ test("reserved and id-shaped names are refused, so nobody can pose as a guest, t
   for (const name of ["Guest", "guest", "G.u.e.s.t", "Anonymous", "ANON", "You", "Admin", "Moderator", "System", "Nervix", "Nervix Support", "NervixPay"]) {
     assert.deepEqual(validateDisplayName(name), { ok: false, reason: "reserved" }, name);
   }
-  for (const name of ["usr_dangg", "demo_abc123", "p_0123456789ab", "prop_demo", "bld_test", "USR_X"]) {
+  for (const name of ["usr_openplayers", "demo_abc123", "p_0123456789ab", "prop_demo", "bld_test", "USR_X"]) {
     assert.deepEqual(validateDisplayName(name), { ok: false, reason: "reserved" }, name);
   }
 });
@@ -82,21 +82,21 @@ test("a malformed settings update is refused with a PrivacyError", () => {
 });
 
 test("the shown name: the display name unless hidden or anonymous, never a disallowed name", () => {
-  assert.equal(shownName("DanGG", DEFAULT_PRIVACY), "DanGG");
-  assert.equal(shownName("DanGG", { hideName: true, anonymous: false }), ANON_NAME);
-  assert.equal(shownName("DanGG", { hideName: false, anonymous: true }), ANON_NAME);
+  assert.equal(shownName("OpenPlayers", DEFAULT_PRIVACY), "OpenPlayers");
+  assert.equal(shownName("OpenPlayers", { hideName: true, anonymous: false }), ANON_NAME);
+  assert.equal(shownName("OpenPlayers", { hideName: false, anonymous: true }), ANON_NAME);
   assert.equal(shownName("Sh1t Lord", DEFAULT_PRIVACY), ANON_NAME, "a stored name that fails the policy is never broadcast");
-  assert.equal(shownName("usr_dangg", DEFAULT_PRIVACY), ANON_NAME);
+  assert.equal(shownName("usr_openplayers", DEFAULT_PRIVACY), ANON_NAME);
 });
 
 test("the public presence fields are exactly {handle (as id), name or anon, preset, body, place, x, z, yaw}", () => {
   assert.deepEqual([...PUBLIC_FIELDS].sort(), ["body", "id", "name", "place", "preset", "x", "yaw", "z"]);
   const record = Object.freeze({
-    handle: "p_0123456789ab", userId: "usr_dangg", name: "DanGG", preset: "teal", body: "a13_merchant", place: "plaza",
+    handle: "p_0123456789ab", userId: "usr_openplayers", name: "OpenPlayers", preset: "teal", body: "a13_merchant", place: "plaza",
     district: "central-plaza", x: 1, z: 2, yaw: 0.5, seq: 9, privacy: DEFAULT_PRIVACY,
   });
   const view = publicView(record);
   assert.deepEqual(Object.keys(view).sort(), [...PUBLIC_FIELDS].sort());
-  assert.deepEqual(view, { id: "p_0123456789ab", name: "DanGG", preset: "teal", body: "a13_merchant", place: "plaza", x: 1, z: 2, yaw: 0.5 });
+  assert.deepEqual(view, { id: "p_0123456789ab", name: "OpenPlayers", preset: "teal", body: "a13_merchant", place: "plaza", x: 1, z: 2, yaw: 0.5 });
   assert.ok(!JSON.stringify(view).includes("usr_"), "never the user id");
 });

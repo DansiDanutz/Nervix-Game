@@ -83,7 +83,7 @@ test("the public demo seed refuses a database whose name lacks 'demo'", { skip: 
 
 test("the public demo seed is idempotent and leaves no fixture session, no admin and no stray codes", { skip: !available && "no local Postgres" }, async () => {
   assert.ok((await sql("SELECT count(*)::int AS n FROM sessions WHERE id LIKE 'sess_fixture%'"))[0].n > 0, "precondition: fixture sessions exist");
-  await sql("INSERT INTO verification_codes (email, code_hash, expires_at) VALUES ('usr_dangg@fixture.nervix.invalid', 'x', now() + interval '1 hour')");
+  await sql("INSERT INTO verification_codes (email, code_hash, expires_at) VALUES ('usr_openplayers@fixture.nervix.invalid', 'x', now() + interval '1 hour')");
   for (let i = 0; i < 2; i += 1) {
     const run = runSeed(db.url);
     assert.equal(run.status, 0, run.stderr);
@@ -114,7 +114,7 @@ test("the demo API behind serve.mjs: populated city, fixture sessions dead, seed
   });
 
   await t.test("every published fixture session id is signed out, even if its row is put back", async () => {
-    await sql("INSERT INTO sessions (id, user_id, expires_at) VALUES ('sess_fixture_dangg', 'usr_dangg', now() + interval '1 day') ON CONFLICT DO NOTHING");
+    await sql("INSERT INTO sessions (id, user_id, expires_at) VALUES ('sess_fixture_openplayers', 'usr_openplayers', now() + interval '1 day') ON CONFLICT DO NOTHING");
     for (const sid of FIXTURE_SESSION_IDS) {
       const me = await call("GET", "/me", { cookie: sid });
       assert.equal(me.body.level, "signed_out", sid);
@@ -123,7 +123,7 @@ test("the demo API behind serve.mjs: populated city, fixture sessions dead, seed
   });
 
   await t.test("presence through the proxy admits a fixture cookie only as a guest", async () => {
-    const ws = new WebSocket(base.replace("http", "ws") + "/presence", { headers: { cookie: "nervix_session=sess_fixture_dangg", origin: base } });
+    const ws = new WebSocket(base.replace("http", "ws") + "/presence", { headers: { cookie: "nervix_session=sess_fixture_openplayers", origin: base } });
     const welcome = await new Promise((done, fail) => {
       ws.on("open", () => ws.send(JSON.stringify({ type: "join", district: "central-plaza" })));
       ws.on("message", (m) => { const msg = JSON.parse(String(m)); if (msg.type === "welcome") done(msg); });
@@ -131,19 +131,19 @@ test("the demo API behind serve.mjs: populated city, fixture sessions dead, seed
     });
     ws.close();
     assert.ok(welcome.players.length >= 1);
-    assert.ok(welcome.players.every((p) => p.name !== "DanGG"), JSON.stringify(welcome.players));
+    assert.ok(welcome.players.every((p) => p.name !== "OpenPlayers"), JSON.stringify(welcome.players));
   });
 
   await t.test("seeded and fixture accounts get no code from login or signup", async () => {
-    assert.deepEqual((await call("POST", "/auth/login", { body: { email: "usr_dangg@fixture.nervix.invalid" } })).body, { error: "no_such_user" });
+    assert.deepEqual((await call("POST", "/auth/login", { body: { email: "usr_openplayers@fixture.nervix.invalid" } })).body, { error: "no_such_user" });
     assert.deepEqual((await call("POST", "/auth/login", { body: { email: "usr_admin_fixture@fixture.nervix.invalid" } })).body, { error: "no_such_user" });
-    assert.deepEqual((await call("POST", "/auth/signup", { body: { email: "usr_dangg@fixture.nervix.invalid" } })).body, { error: "invalid_email" });
+    assert.deepEqual((await call("POST", "/auth/signup", { body: { email: "usr_openplayers@fixture.nervix.invalid" } })).body, { error: "invalid_email" });
     assert.deepEqual(await sql("SELECT id FROM verification_codes WHERE email LIKE '%.invalid' AND consumed_at IS NULL"), []);
   });
 
   await t.test("POST /session writes nothing and ignores the body's userId", async () => {
     const [{ n: before }] = await sql("SELECT count(*)::int AS n FROM users");
-    const out = await call("POST", "/session", { body: { userId: "usr_dangg", displayName: "Hijack" } });
+    const out = await call("POST", "/session", { body: { userId: "usr_openplayers", displayName: "Hijack" } });
     assert.match(out.body.userId, /^guest_/);
     assert.equal(out.setCookie, null);
     const [{ n: after }] = await sql("SELECT count(*)::int AS n FROM users");
@@ -162,17 +162,17 @@ test("the demo API behind serve.mjs: populated city, fixture sessions dead, seed
     assert.equal((await call("GET", "/me", { cookie: sid })).body.level, "explore");
     assert.equal((await call("POST", "/me/profile", { cookie: sid, body: { displayName: "Visitor" } })).body.level, "browse", "free account: never build");
 
-    const reply = await call("POST", "/agent/prop_dangg/message", { cookie: sid, body: { message: "what do you sell?" } });
+    const reply = await call("POST", "/agent/prop_openplayers/message", { cookie: sid, body: { message: "what do you sell?" } });
     assert.equal(reply.status, 200, JSON.stringify(reply.body));
     assert.equal(typeof reply.body.text, "string");
-    const speak = await call("POST", "/agent/prop_dangg/speak", { cookie: sid, body: { text: "hi" } });
+    const speak = await call("POST", "/agent/prop_openplayers/speak", { cookie: sid, body: { text: "hi" } });
     assert.deepEqual(speak.body, { available: false, audioUrl: null, captionsOnly: true }, "captions only: no paid or system speech");
 
-    const order = await call("POST", "/orders", { cookie: sid, body: { merchantId: "mer_dangg", items: [{ sku: "seat", quantity: 1 }] } });
+    const order = await call("POST", "/orders", { cookie: sid, body: { merchantId: "mer_openplayers", items: [{ sku: "seat", quantity: 1 }] } });
     assert.equal(order.status, 403);
     assert.equal(order.body.error, "demo_disabled");
     assert.equal((await call("POST", "/webhooks/nervixpay", { body: { event: "payment.paid" } })).status, 403);
     assert.equal((await call("POST", "/campaigns", { body: {} })).status, 403);
-    assert.equal((await call("POST", "/agent/prop_dangg/confirm", { cookie: sid, body: { proposalId: "x" } })).status, 403);
+    assert.equal((await call("POST", "/agent/prop_openplayers/confirm", { cookie: sid, body: { proposalId: "x" } })).status, 403);
   });
 });
