@@ -1,4 +1,6 @@
-import { expect, type Page } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
+import { freshPose, worldReady } from "./frames";
+import { expectSpawned } from "./spawn";
 
 /**
  * Keyboard-and-mouse walking for slice specs: sign in with a fixture cookie,
@@ -12,13 +14,31 @@ type Box = { minX: number; maxX: number; minZ: number; maxZ: number };
 type Pt = { x: number; z: number };
 export type Layout = {
   facade_door: Pt & { yaw?: number };
-  salon: { spawn: Pt; exit: Pt; dangg_door: Pt };
+  salon: { spawn: Pt; exit: Pt; dangg_door: Pt; obstacles?: Box[] };
   plaza?: { obstacles: Box[] };
 };
 
 const DRAG_SENSITIVITY = 0.005;
 const PAD = 0.35 + 0.2; // player radius + margin
 const CLEAR = 1.1; // how far outside an obstacle corner a detour waypoint sits
+/** Wall-clock gap between distance polls while W is held; each poll also waits for a fresh frame. */
+const POLL_MS = 50;
+/** A poll only counts as progress when the player is at least this much closer than ever before (m). */
+const MIN_GAIN = 0.05;
+/** Polls in a row (each on a new frame) with no distance gain before walkTo gives up as stuck. */
+const NO_PROGRESS_POLLS = 40;
+/** How far the distance may grow within one leg before W is released and the player turns again (m). */
+const DRIFT = 0.05;
+/** Pause after releasing W so braking settles before the next turn. */
+const SETTLE_MS = 120;
+/** How close (m) a pose must be to the salon spawn anchor to count as the salon teleport having landed. */
+const SPAWN_EPS = 0.5;
+/**
+ * The salon GLB load can block the page's main thread for tens of seconds under SwiftShader with a
+ * second page live (seen: 19 s between two pose reads), the same bound frames.ts gives the arrival
+ * world. A wait for a condition, not a test timeout.
+ */
+const SALON_WAIT_MS = 60_000;
 
 export const player = (page: Page) => page.evaluate(() => (window as unknown as { __nervixPlayer?: Player }).__nervixPlayer ?? null);
 export const placeOf = (page: Page) => page.getByTestId("place-hint").getAttribute("data-place");
@@ -27,7 +47,8 @@ export async function signInAs(page: Page, session: string) {
   await page.context().addCookies([{ name: "nervix_session", value: session, domain: "127.0.0.1", path: "/" }]);
   await page.goto("/");
   await page.locator("canvas").waitFor();
-  await expect.poll(() => player(page), { timeout: 30_000 }).not.toBeNull();
+  await expectSpawned(page);
+  await worldReady(page);
 }
 
 export async function layout(page: Page): Promise<Layout> {
@@ -49,26 +70,51 @@ async function turnToward(page: Page, p: Player, tx: number, tz: number) {
   await page.mouse.up();
 }
 
-/** Turn with the mouse until facing the target, then hold W until near it. */
-export async function walkTo(page: Page, tx: number, tz: number, reach = 1.6) {
-  for (let leg = 0; leg < 12; leg++) {
-    const p = (await player(page))!;
-    if (Math.hypot(tx - p.x, tz - p.z) < reach) return p;
-    await turnToward(page, p, tx, tz);
-    await page.keyboard.down("w");
-    let last = Math.hypot(tx - p.x, tz - p.z);
-    for (let t = 0; t < 40; t++) {
-      await page.waitForTimeout(50);
-      const q = (await player(page))!;
-      const d = Math.hypot(tx - q.x, tz - q.z);
-      if (d < reach * 0.7 || d > last + 0.05) break;
+type Progress = { best: number; stalled: number };
+
+const distanceTo = (p: Pt, tx: number, tz: number) => Math.hypot(tx - p.x, tz - p.z);
+
+/** The next progress state after a poll at distance `d`: a real gain resets the stall count. */
+const track = (prev: Progress, d: number): Progress =>
+  d < prev.best - MIN_GAIN ? { best: d, stalled: 0 } : { best: prev.best, stalled: prev.stalled + 1 };
+
+/** Hold W toward the target until it is reached, the player drifts away, or progress stops. */
+async function holdForward(page: Page, tx: number, tz: number, reach: number, start: Progress, from: number) {
+  await page.keyboard.down("w");
+  try {
+    let progress = start;
+    let last = from;
+    while (progress.stalled < NO_PROGRESS_POLLS) {
+      await page.waitForTimeout(POLL_MS);
+      const d = distanceTo(await freshPose(page), tx, tz);
+      progress = track(progress, d);
+      if (d < reach * 0.7 || d > last + DRIFT) break;
       last = d;
     }
+    return progress;
+  } finally {
     await page.keyboard.up("w");
-    await page.waitForTimeout(120);
+  }
+}
+
+/**
+ * Turn with the mouse until facing the target, then hold W until near it. The budget is progress,
+ * not time: a slow but moving walk keeps going, and NO_PROGRESS_POLLS polls without getting closer fail fast.
+ */
+export async function walkTo(page: Page, tx: number, tz: number, reach = 1.6) {
+  let progress: Progress = { best: Infinity, stalled: 0 };
+  while (progress.stalled < NO_PROGRESS_POLLS) {
+    const p = (await player(page))!;
+    const d = distanceTo(p, tx, tz);
+    if (d < reach) return p;
+    await turnToward(page, p, tx, tz);
+    progress = await holdForward(page, tx, tz, reach, track(progress, d), d);
+    await page.waitForTimeout(SETTLE_MS);
   }
   const p = (await player(page))!;
-  throw new Error(`could not reach (${tx}, ${tz}); stuck at (${p.x}, ${p.z})`);
+  throw new Error(
+    `could not reach (${tx}, ${tz}): no progress in ${NO_PROGRESS_POLLS} polls; stuck at (${p.x}, ${p.z}), closest ${progress.best.toFixed(2)} m`,
+  );
 }
 
 const inside = (p: Pt, b: Box, pad: number) => p.x > b.minX - pad && p.x < b.maxX + pad && p.z > b.minZ - pad && p.z < b.maxZ + pad;
@@ -113,18 +159,46 @@ export async function walkRoute(page: Page, tx: number, tz: number, reach: numbe
   return walkTo(page, tx, tz, reach);
 }
 
+/** The point 2 m in front of the OpenPoker facade door, where its "Enter OpenPoker" prompt shows. */
+const openPokerApproach = (L: Layout): Pt => ({
+  x: L.facade_door.x + Math.sin(L.facade_door.yaw ?? 0) * 2,
+  z: L.facade_door.z + Math.cos(L.facade_door.yaw ?? 0) * 2,
+});
+
+/** Street → the OpenPoker facade door, around the plaza obstacles, by keyboard and mouse only. */
+export async function walkToOpenPokerDoor(page: Page, L: Layout) {
+  await test.step("walk to OpenPoker door", async () => {
+    const door = openPokerApproach(L);
+    await walkRoute(page, door.x, door.z, 1.0, L.plaza?.obstacles ?? []);
+    await expect(page.getByTestId("place-hint")).toContainText("Enter OpenPoker");
+  });
+}
+
+/** The salon places the player on its spawn anchor; until then the pose is still the plaza one. */
+const atSalonSpawn = (p: Pt | null, L: Layout) => p !== null && distanceTo(p, L.salon.spawn.x, L.salon.spawn.z) < SPAWN_EPS;
+
+/** From the OpenPoker door (walking back to it if the player moved off) → salon → DanGG's house. */
+export async function enterDanggFromOpenPokerDoor(page: Page, L: Layout) {
+  await test.step("enter DanGG from the OpenPoker door", async () => {
+    const door = openPokerApproach(L);
+    await walkTo(page, door.x, door.z, 1.0);
+    await expect(page.getByTestId("place-hint")).toContainText("Enter OpenPoker");
+    await page.keyboard.press("e");
+    await expect.poll(() => placeOf(page)).toBe("venue");
+    await page.waitForLoadState("networkidle");
+    await page.waitForTimeout(1500);
+    // The salon teleport can land after "venue" under load: plan the route from the salon spawn, not the plaza pose.
+    await expect.poll(async () => atSalonSpawn(await player(page), L), { timeout: SALON_WAIT_MS }).toBe(true);
+    // Around the salon tables and pillars: one sits right on the straight spawn → DanGG door line.
+    await walkRoute(page, L.salon.dangg_door.x, L.salon.dangg_door.z, 1.4, L.salon.obstacles ?? []);
+    await expect(page.getByTestId("place-hint")).toContainText("Enter DanGG");
+    await page.keyboard.press("Enter");
+    await expect.poll(() => placeOf(page)).toBe("house:bld_dangg");
+  });
+}
+
 /** Street → OpenPoker doors → salon → DanGG's house, by keyboard and mouse only. */
 export async function walkIntoDangg(page: Page, L: Layout) {
-  const fx = L.facade_door.x + Math.sin(L.facade_door.yaw ?? 0) * 2;
-  const fz = L.facade_door.z + Math.cos(L.facade_door.yaw ?? 0) * 2;
-  await walkRoute(page, fx, fz, 1.0, L.plaza?.obstacles ?? []);
-  await expect(page.getByTestId("place-hint")).toContainText("Enter OpenPoker");
-  await page.keyboard.press("e");
-  await expect.poll(() => placeOf(page)).toBe("venue");
-  await page.waitForLoadState("networkidle");
-  await page.waitForTimeout(1500);
-  await walkTo(page, L.salon.dangg_door.x, L.salon.dangg_door.z, 1.4);
-  await expect(page.getByTestId("place-hint")).toContainText("Enter DanGG");
-  await page.keyboard.press("Enter");
-  await expect.poll(() => placeOf(page)).toBe("house:bld_dangg");
+  await walkToOpenPokerDoor(page, L);
+  await enterDanggFromOpenPokerDoor(page, L);
 }

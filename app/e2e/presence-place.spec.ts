@@ -1,5 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
-import { layout, placeOf, signInAs, walkIntoDangg, walkTo, player } from "./helpers/sliceWalk";
+import { enterDanggFromOpenPokerDoor, layout, placeOf, signInAs, walkToOpenPokerDoor, walkTo, player } from "./helpers/sliceWalk";
+import { whileFrozen } from "./helpers/freeze";
 
 /**
  * C3 place-scoped presence, two browser contexts on fixture sessions.
@@ -9,6 +10,12 @@ import { layout, placeOf, signInAs, walkIntoDangg, walkTo, player } from "./help
  * src/net/presence.ts: { self, place, players: handles shown }.
  */
 type PresenceDebug = { self: string | null; place: string; players: string[] };
+
+/**
+ * The plaza observer only needs presence, not pixels: a small viewport keeps its software-rendered
+ * plaza from starving the walker's frames while both pages are live.
+ */
+const OBSERVER_VIEWPORT = { width: 480, height: 270 };
 
 const presence = (page: Page) =>
   page.evaluate(() => (window as unknown as { __nervixPresence?: PresenceDebug }).__nervixPresence ?? null);
@@ -40,18 +47,25 @@ async function nudge(page: Page) {
 test("a player in DanGG's house leaves plaza presence and comes back on exit", async ({ browser }) => {
   test.setTimeout(180_000);
   const ctxA = await browser.newContext();
-  const ctxB = await browser.newContext();
+  const ctxB = await browser.newContext({ viewport: OBSERVER_VIEWPORT });
   const a = await ctxA.newPage();
   const b = await ctxB.newPage();
   try {
+    // Boot both together: a world page booted beside a live SwiftShader page never gets a GPU adapter.
     await Promise.all([signInAs(a, "sess_fixture_visitor"), signInAs(b, "sess_fixture_test")]);
+    const L = await layout(a);
+    // B stays connected but frozen (no frames) while A makes the long plaza walk, so A walks alone;
+    // A ends at the door, still on the plaza.
+    await whileFrozen([b], () => walkToOpenPokerDoor(a, L));
     await Promise.all([expectNoSelfGhost(a), expectNoSelfGhost(b)]);
 
     await nudge(a);
     await expect.poll(() => shows(b, a), { timeout: 15_000 }).toBe(true);
     await expect.poll(async () => (await presence(a))?.place).toBe("plaza");
 
-    await walkIntoDangg(a, await layout(a));
+    // Walks back from the nudge to the door, re-checks its prompt, then goes in; B is frozen again so
+    // the salon and house loads are not starved. B's queued presence frames are applied on resume.
+    await whileFrozen([b], () => enterDanggFromOpenPokerDoor(a, L));
     await expect.poll(async () => (await presence(a))?.place, { timeout: 10_000 }).toBe("prop_dangg");
     await expect.poll(() => shows(b, a), { timeout: 10_000 }).toBe(false);
     await nudge(b);

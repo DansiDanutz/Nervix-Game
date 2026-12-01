@@ -5,7 +5,7 @@ import {
   HERO_BLEND_WIDTH, K1_GAIT, heroGait, MAX_SMOOTH_STEP_S, RUN_CLIP_SPEED, RUN_SPEED, TURN_MAX_RATE, WALK_CLIP_SPEED, WALK_MAX_PLAYBACK_RATE, WALK_SPEED, WALK_TOP_SPEED, CROWD_GAIT_FRAMES, CROWD_POSES, advanceCrowdPhases, advanceGaitPhase, clipRates, crowdGaitClip, crowdPoseIndex, gaitCycleRate, clipWeights, createLocomotion, nextState, stepLocomotion, turnToward,
   type Locomotion, type LocomotionSample,
 } from "./locomotion.ts";
-import { RUN_MULTIPLIER, WALK_SPEED as CT1_WALK_SPEED, groundSpeed } from "../input/movement.ts";
+import { MAX_CATCH_UP_MS, MAX_FRAME_DELTA, RUN_MULTIPLIER, WALK_SPEED as CT1_WALK_SPEED, driveClock, groundSpeed } from "../input/movement.ts";
 import { MAX_GROUND_SPEED as PLAYER_MAX_GROUND_SPEED } from "../player/playerState.ts";
 import { readFileSync } from "node:fs";
 import { heroClipSpeeds, parseHeroKit } from "./heroKit.ts";
@@ -177,6 +177,42 @@ test("a stalled tab (gap beyond MAX_SMOOTH_STEP_S) also re-syncs instead of read
   assert.equal(resumed.speed, walking.speed, "speed carries over the gap unchanged");
   assert.equal(resumed.heading, walking.heading);
   assert.equal(resumed.state, walking.state);
+});
+
+test("the smoothing window has headroom over the controller's per-frame catch-up", () => {
+  // The local player stamps samples in simulated time, at most MAX_CATCH_UP_MS per frame. A float sum
+  // of a full catch-up can exceed 250 ms, so equality would drop every frame on a slow renderer.
+  assert.ok(MAX_SMOOTH_STEP_S > MAX_CATCH_UP_MS / 1000);
+  assert.ok(MAX_SMOOTH_STEP_S >= MAX_CATCH_UP_MS / 1000 + MAX_FRAME_DELTA - 1e-12);
+});
+
+test("a slow renderer (frames over 250 ms apart) still plays the gait from simulated-time samples", () => {
+  // As the controller stamps them: simulated ms summed from the clock's steps, 1.05 m per 250 ms frame.
+  const walkForward = { forward: 1, strafe: 0, turn: 0, run: false };
+  const clock = driveClock(walkForward, 0);
+  let sim = 0, z = 0;
+  let loco = started();
+  const states: string[] = [];
+  for (const frameEnd of [700, 1433.3, 2190.7]) {
+    clock.advance(frameEnd, (drive, dt) => {
+      sim += dt * 1000;
+      z += drive.forward * CT1_WALK_SPEED * dt;
+    }, () => assert.fail());
+    loco = stepLocomotion(loco, { x: 0, z, tMs: sim });
+    states.push(loco.state);
+  }
+  close(z, 3 * 1.05);
+  assert.equal(loco.state, "run", `states ${states.join(",")}`);
+  assert.ok(loco.weights.run > loco.weights.walk && loco.weights.run > 0.5, `weights ${JSON.stringify(loco.weights)}`);
+});
+
+test("a 5 s gap between samples still re-syncs", () => {
+  const walking = drive(started(), WALK_SPEED, 30);
+  const last = walking.last as LocomotionSample;
+  const resumed = stepLocomotion(walking, { x: last.x, z: last.z + 2, tMs: last.tMs + 5000 });
+  assert.equal(resumed.speed, walking.speed);
+  assert.equal(resumed.state, walking.state);
+  assert.deepEqual(resumed.last, { x: last.x, z: last.z + 2, tMs: last.tMs + 5000 });
 });
 
 test("ignores stale or invalid samples and never mutates its input", () => {

@@ -116,21 +116,27 @@ const heroPose = (page: Page, id: string) =>
 
 const legTurn = (a: number[], b: number[]) => 1 - Math.abs(a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3]);
 
+/** The hero body is drawn over the player and on screen. */
+function expectHeroOverPlayer(p: HeroPose | null, label: string) {
+  expect(p, `${label}: the hero's bones are in the scene`).not.toBeNull();
+  expect(Math.hypot(p!.hipsX - p!.px, p!.hipsZ - p!.pz), `${label}: the hero body is drawn over the player`).toBeLessThan(MAX_BODY_OFFSET_M);
+  expect(p!.sx, `${label}: the hero is on screen (x)`).toBeGreaterThan(0);
+  expect(p!.sx).toBeLessThan(1);
+  expect(p!.sy, `${label}: the hero is on screen (y)`).toBeGreaterThan(0);
+  expect(p!.sy).toBeLessThan(1);
+}
+
 /** The hero is drawn over the player, on screen, and its clip is animating the legs. */
 async function expectHeroLiveOverPlayer(page: Page, label: string) {
   const a = await heroPose(page, HERO);
-  await page.waitForTimeout(200);
-  const b = await heroPose(page, HERO);
-  expect(a, `${label}: the hero's bones are in the scene`).not.toBeNull();
-  expect(b).not.toBeNull();
-  for (const p of [a!, b!]) {
-    expect(Math.hypot(p.hipsX - p.px, p.hipsZ - p.pz), `${label}: the hero body is drawn over the player`).toBeLessThan(MAX_BODY_OFFSET_M);
-    expect(p.sx, `${label}: the hero is on screen (x)`).toBeGreaterThan(0);
-    expect(p.sx).toBeLessThan(1);
-    expect(p.sy, `${label}: the hero is on screen (y)`).toBeGreaterThan(0);
-    expect(p.sy).toBeLessThan(1);
-  }
-  expect(legTurn(a!.leg, b!.leg), `${label}: the gait clip animates the legs`).toBeGreaterThan(MIN_LEG_TURN);
+  expectHeroOverPlayer(a, label);
+  // The legs turn between drawn frames; polled, since a slow renderer may draw no frame in a fixed wait.
+  const turned = async () => {
+    const b = await heroPose(page, HERO);
+    return b ? legTurn(a!.leg, b.leg) : 0;
+  };
+  await expect.poll(turned, { message: `${label}: the gait clip animates the legs` }).toBeGreaterThan(MIN_LEG_TURN);
+  expectHeroOverPlayer(await heroPose(page, HERO), label);
 }
 
 /** A full frame and a crop around the player. */

@@ -124,18 +124,56 @@ export function clipVelocity(velocity: Velocity, intended: { dx: number; dz: num
 /** Longest catch-up simulated after a stalled or suspended tab, milliseconds. */
 export const MAX_CATCH_UP_MS = 250;
 
-/** Split at input edges, not just render boundaries. Limit catch-up after a suspended tab. */
+/** A cursor aim (mouseSteer.ts) stamped with the time it happened, replayed in order with the drive edges. */
+export interface AimEdge {
+  readonly kind: "aim";
+  readonly at: number;
+  readonly aim: number | null;
+  readonly rebase: boolean;
+}
+
+interface DriveEdge {
+  readonly kind: "drive";
+  readonly at: number;
+  readonly drive: Drive;
+  readonly cancel: boolean;
+}
+
+type Edge = DriveEdge | AimEdge;
+
+const sameDrive = (a: Drive, b: Drive) => a.forward === b.forward && a.strafe === b.strafe && a.turn === b.turn && a.run === b.run;
+
+function lastDrive(edges: readonly Edge[], fallback: Drive): Drive {
+  const drives = edges.filter((e): e is DriveEdge => e.kind === "drive");
+  return drives.at(-1)?.drive ?? fallback;
+}
+
+/**
+ * Split at input edges, not just render boundaries. Limit catch-up after a suspended tab.
+ * Cursor aims are edges too: each is applied at its own time between the drive edges, with the
+ * drive in effect then (`aimed`), so a move made after W goes down steers and one made before never does.
+ */
 export function driveClock(initial: Drive, now: number) {
   let drive = initial, cursor = now;
-  const changes: { at: number; drive: Drive; cancel: boolean }[] = [];
+  let edges: readonly Edge[] = [];
   return {
     change(at: number, next: Drive, cancel: boolean) {
-      if (cancel) changes.length = 0; // Do not replay queued input across a focus/capture loss.
-      const prev = changes.at(-1)?.drive ?? drive;
-      if (cancel || prev.forward !== next.forward || prev.strafe !== next.strafe || prev.turn !== next.turn || prev.run !== next.run)
-        changes.push({ at, drive: next, cancel });
+      if (cancel) {
+        // Do not replay queued input across a focus/capture loss. Queued aims stay (they move the
+        // steering reference) but are applied after the cancel, so no motion replays up to them.
+        const edge: DriveEdge = Object.freeze({ kind: "drive", at, drive: next, cancel });
+        edges = [edge, ...edges.filter((e) => e.kind === "aim")];
+        return;
+      }
+      if (!sameDrive(lastDrive(edges, drive), next)) edges = [...edges, Object.freeze({ kind: "drive", at, drive: next, cancel })];
     },
-    advance(end: number, step: (drive: Drive, dt: number) => void, stop: () => void) {
+    aim(at: number, aim: number | null, rebase: boolean) {
+      edges = [...edges, Object.freeze({ kind: "aim", at, aim, rebase })];
+    },
+    advance(
+      end: number, step: (drive: Drive, dt: number) => void, stop: () => void,
+      aimed: (edge: AimEdge, drive: Drive) => void = () => undefined,
+    ) {
       cursor = Math.max(cursor, end - MAX_CATCH_UP_MS);
       const until = (at: number) => {
         while (cursor < at) {
@@ -145,17 +183,21 @@ export function driveClock(initial: Drive, now: number) {
         }
       };
       // Edges stamped after this frame's time (handlers run after vsync) belong to the next frame.
-      const due = changes.filter((c) => c.at <= end);
-      const later = changes.filter((c) => c.at > end);
-      for (const change of due) {
-        if (change.cancel) {
+      const due = edges.filter((e) => e.at <= end);
+      edges = edges.filter((e) => e.at > end);
+      for (const edge of due) {
+        if (edge.kind === "aim") {
+          until(edge.at);
+          aimed(edge, drive);
+          continue;
+        }
+        if (edge.cancel) {
           // A lost input must not replay unrendered motion after focus/capture loss.
-          cursor = Math.max(cursor, change.at);
+          cursor = Math.max(cursor, edge.at);
           stop();
-        } else until(change.at);
-        drive = change.drive;
+        } else until(edge.at);
+        drive = edge.drive;
       }
-      changes.splice(0, changes.length, ...later);
       until(end);
     },
   };
