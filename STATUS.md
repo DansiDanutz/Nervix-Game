@@ -25,8 +25,8 @@ Not run on 2026-12-01: the frame-rate numbers in `docs/PERF.md`; Blender scene v
 
 | Spec | Studio | Mac mini | Rerun alone | Likely cause (not confirmed) |
 |---|---|---|---|---|
-| `presence-place.spec.ts:47` (assert `:72`) | failed | failed | fails on both hosts (Studio load ~20–23, mini ~7.8): `shows(a,b)` never becomes false within 5000 ms | deterministic; PR #47 (open) attributes it to the test racing A's first house frame |
-| `street-walk.spec.ts:192` webgl (assert `:210`) | failed | failed | fails on both hosts: pool frames captured 1, expected >10 | deterministic under SwiftShader; PR #44 (open) attributes it to a fixed 1 s capture window at 1–2 fps |
+| `presence-place.spec.ts:47` (assert `:72`) | failed | failed | fails on both hosts (Studio load ~20–23, mini ~7.8): `shows(a,b)` never becomes false within 5000 ms | deterministic; fixed by PR #47 (merged, `d43b823`): the spec now waits for A's first house frame before the 5 s poll |
+| `street-walk.spec.ts:192` webgl (assert `:210`) | failed | failed | fails on both hosts: pool frames captured 1, expected >10 | deterministic under SwiftShader; PR #44 waits for presented frames (still >10) and skips `street-walk.spec.ts` unless `PW_GL=metal`, like `first-frame-quality.spec.ts`, so it is gated only in GPU runs |
 | `product-edit.spec.ts:74` | failed | failed | passes on Studio (39.5 s), fails on mini | `player never spawned; boot state {backend:null, scene:false}` (e2e helpers line 34): slow SwiftShader boot, or a boot-time regression |
 | `product-edit.spec.ts:46` | passed | failed | fails on mini | same `player never spawned` as `:74` |
 | `talk-merchant.spec.ts:58` | passed | failed | passes on mini | flake: `player never spawned` during the full run |
@@ -76,7 +76,7 @@ The 16 failures recorded on `35f267f` are down to 3 on the Studio. Neither host 
 
 From the [plan of record](docs/architecture/world-platform.md#100-plan-of-record):
 
-1. **E0, E2E suite red.** 3 failures on the Studio, 7 on the mini (table above). PR #44 (`street-walk:192`) and PR #47 (`presence-place:47`) are open. Still needed: the `product-edit` boot failures, then a full run on an idle machine with a fresh E2E database.
+1. **E0, E2E suite red.** 3 failures on the Studio, 7 on the mini (table above). PR #47 (`presence-place:47`) merged; PR #44 (`street-walk:192`) makes `street-walk.spec.ts` GPU-only (`PW_GL=metal`). Still needed: the `product-edit` boot failures, then a full run on an idle machine with a fresh E2E database.
 2. **E1, retire `CityScene`:** merged (PR #43, `e3e75ed`). Its E2E failures matched `main` exactly in the mini comparison run and are tracked under E0. Follow-ups: dead `replacesChunks` (contracts), stale "API offline" text in `App.tsx` and `SETUP.md`, and unused `app/public/manifest.json` and root GLBs (world-art).
 3. **C, binary reconcile:** unblocked by B and D; needs one owner and a clean `main` checkout.
 4. **B5, a second street** (migration 020): unblocked now that B and D have merged.
