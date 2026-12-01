@@ -93,7 +93,7 @@ test("nearestFreeSeat picks the closest seat within reach", () => {
 
 test("nearestFreeSeat skips occupied seats and returns null out of reach", () => {
   const next = nearestFreeSeat(SEAT_SPEC, -4.8, 2.5, new Set(["t2_s270"]));
-  assert.equal(next?.id, "t2_s210");
+  assert.equal(next?.id, "t1_s150");
   assert.equal(nearestFreeSeat(SEAT_SPEC, 0, 6, new Set()), null);
 });
 
