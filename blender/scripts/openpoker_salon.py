@@ -12,6 +12,8 @@ from openpoker_common import PI, SALON, SALON_ENTRANCE_LOCAL
 from openpoker_decor import chair, poker_table
 from openpoker_desk import HOST_SPOT
 from openpoker_inner_doors import OBSTACLES as INNER_DOOR_OBSTACLES
+from openpoker_inner_doors import DOOR_X as INNER_DOOR_X
+from openpoker_inner_doors import WALL_FACE_Y as INNER_DOOR_Y
 from openpoker_inner_doors import build_inner_doors
 from openpoker_kit import place, tag_swap
 from openpoker_reception import WINDOW_H, WINDOW_W, WINDOW_YS, WINDOW_Z0, build_reception
@@ -36,6 +38,7 @@ ROULETTE = (RC[0], RC[1], 0.0)
 CARD_TABLE = (CARD_C[0], CARD_C[1], 0.0)
 OPENPLAYERS_DOOR = (6.95, OPENPLAYERS_Y, 0.0)
 OPENPLAYERS_SIGN = (6.94, OPENPLAYERS_Y, 3.25)
+INNER_DOORS = (INNER_DOOR_X, INNER_DOOR_Y - 0.5, 0.0)   # threshold of the spade doors to the poker hall
 
 WALK_BOUNDS = {"x_min": -6.9, "x_max": 6.9, "z_min": -6.9, "z_max": 8.9}
 
@@ -164,6 +167,7 @@ def _markers(f):
              slot="openpoker-cards")
     f.marker("openpoker_openplayers_door", OPENPLAYERS_DOOR, "door", "openpoker_openplayers_door", slot="openplayers-house")
     f.marker("openpoker_openplayers_sign", OPENPLAYERS_SIGN, "sign", "openpoker_openplayers_sign", slot="openplayers-house")
+    f.marker("openpoker_inner_doors", INNER_DOORS, "inner_door", "openpoker_inner_doors", slot="openpoker-poker-hall")
 
 
 def solid_obstacles():

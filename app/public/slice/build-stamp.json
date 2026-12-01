@@ -3,7 +3,7 @@
   "version": 1,
   "district": "nervix_city_district_01",
   "blender_version": "5.3.0",
-  "input_sha256": "2ca72ac01d19adacb65efada53221542895615d79ed1178a49bd82b6fa7380ab",
+  "input_sha256": "37f45f73671e1ac77e08d0b251cf15dac803b31fad1ce4890f8a92dc588c4653",
   "inputs": [
     {
       "path": "app/public/kits/k1/k1_pedestrian.glb",
@@ -131,7 +131,7 @@
     },
     {
       "path": "blender/scripts/build_openpoker_slice.py",
-      "sha256": "dd19558fd639b6d1ac60ddeeaf9e60d8b5607663923f7d115f4e047439ec6e89"
+      "sha256": "9a3399ef864a419f97bf5a7e9a10120b5d1445ab219494965b9fe42b11126eb5"
     },
     {
       "path": "blender/scripts/export_arrival_slice.py",
@@ -139,7 +139,7 @@
     },
     {
       "path": "blender/scripts/export_openpoker_slice.py",
-      "sha256": "9fedff4ad2e23eecde87ff6d056f87c9e2106cea540b96e22ee26b8c0ccaf45d"
+      "sha256": "ceffcef26e9bd8c13aca25a43e32f062e89e8079b9a82cd7fef99957213cdc2a"
     },
     {
       "path": "blender/scripts/lightmap_fingerprint.py",
@@ -150,24 +150,92 @@
       "sha256": "ae27ac506cbcb04ac4e46aa4dc418fbc0f5499bbc7c2042b367086f96098e194"
     },
     {
+      "path": "blender/scripts/openpoker_backdrop.py",
+      "sha256": "90dc49c328222f48613380cfce0146467a3594d58cd3730713ceed0f3e943eeb"
+    },
+    {
       "path": "blender/scripts/openpoker_builder.py",
       "sha256": "643ef4723e91eab25f90fcff3d7d6ff38bb0cc5151320af0937ece84760eca39"
     },
     {
       "path": "blender/scripts/openpoker_common.py",
-      "sha256": "03ed9dff8a49bebc3d4dd79695056e91074efb3df50ec72e3b78010d2a993537"
+      "sha256": "2def43b0ccea5eecf6af2623de786a1cd275819ab3b211ee76fbb4305f31c989"
+    },
+    {
+      "path": "blender/scripts/openpoker_decor.py",
+      "sha256": "7a50fd6b825de9f5daacb560fa4e72c1bca3b6d13970b9141e7532372bdf7b44"
+    },
+    {
+      "path": "blender/scripts/openpoker_desk.py",
+      "sha256": "8e61362e6a1937b24a968a61aea06ca3beb0582c7a4ce61742e16371176c711a"
+    },
+    {
+      "path": "blender/scripts/openpoker_entry.py",
+      "sha256": "136482adf4279859896bed4d262c4855faee51de8434e61d4d90521bcc46b371"
     },
     {
       "path": "blender/scripts/openpoker_facade.py",
-      "sha256": "5000b082b572981476cb7a9146e3eca4cd43532753f969afa17a9a9b5ef730b4"
+      "sha256": "5506244b3b23813acdae357a1ae5d9ec1a13ce94454706d7101cd901ce31581c"
+    },
+    {
+      "path": "blender/scripts/openpoker_foliage.py",
+      "sha256": "7f7b34b837bb3cd7ef9ccbb354deb6c29826b04c6503e34073946e808a9eb39d"
+    },
+    {
+      "path": "blender/scripts/openpoker_inner_doors.py",
+      "sha256": "db57ad5232dd44e957267a9ed6bd6fcf643c25cc739cce950f3e78fe88e7af93"
+    },
+    {
+      "path": "blender/scripts/openpoker_kit.py",
+      "sha256": "453314db74f92d0b7cbaac248cfd9497e6e5a1faceae89c4c3a9bab744a2a5c1"
+    },
+    {
+      "path": "blender/scripts/openpoker_lantern.py",
+      "sha256": "6b37b05ea9d26977dc5b7a4a04e9a7640298e007c10c0fb0ea99a49e3bdd317d"
     },
     {
       "path": "blender/scripts/openpoker_materials.py",
-      "sha256": "d9644a52fb51e82e6ed156512bc38b7095611549a06e6f7e99bbdbe02133e131"
+      "sha256": "fc8c68f78c8302af389531bd4347cfcaa44413b86dad5ee7fd0d2840462cae0f"
+    },
+    {
+      "path": "blender/scripts/openpoker_ornament.py",
+      "sha256": "91749c9176a619c182ecac3f2f4f1d1c46ed77d11dbb8b5f2821947df14ce25f"
+    },
+    {
+      "path": "blender/scripts/openpoker_plaza.py",
+      "sha256": "92e7f68f3c4c10a5744a6b304e0f9262f63fd63df20e9b47a93071773879c874"
+    },
+    {
+      "path": "blender/scripts/openpoker_reception.py",
+      "sha256": "c59150f45eac1af6d99707db09d45bd907e5c1a88f91975dbc43ee5facaae326"
     },
     {
       "path": "blender/scripts/openpoker_salon.py",
-      "sha256": "bf890d11e2845d7b588ba7f9ba5a08d85a6aa23302c12a147ef9221f9cd16824"
+      "sha256": "2137d28900916dbc1a7fdae272e00b0de0727ba83fa90797d4df8bf59a192ea3"
+    },
+    {
+      "path": "blender/scripts/openpoker_stair.py",
+      "sha256": "f38b842fc25fdbdacb4ae7aeeedd5dc3e87466b86da4f0ac25213fc635a2c626"
+    },
+    {
+      "path": "blender/scripts/openpoker_stone.py",
+      "sha256": "19eabd8703b555164c8cb709bf4b9687e02c3b5b5852550dbe6a90145c30a95f"
+    },
+    {
+      "path": "blender/scripts/openpoker_swap.py",
+      "sha256": "8b85376af20c972110c0808ae47f8301aa28fcb0e68c324d2dc18dbfc08a76f0"
+    },
+    {
+      "path": "blender/scripts/openpoker_textiles.py",
+      "sha256": "8a4622c4976c62723e0193aef3d9afab97139b0593f9cd912c3befa8f3bd7fbf"
+    },
+    {
+      "path": "blender/scripts/openpoker_textures.py",
+      "sha256": "da899dc6c62b28db032b8a9ab0bdc03bbedd3e24c001fd593eb92a6e63ef4c7a"
+    },
+    {
+      "path": "blender/scripts/openpoker_vista.py",
+      "sha256": "5093cb061ca84b6b2c799742a68089610f95094e2b58087afcbeeed463bebea6"
     },
     {
       "path": "blender/scripts/render_arrival_slice.py",
@@ -330,8 +398,48 @@
       "sha256": "eacda204c228eec68407d25f47c9d4f6efc97ed6bd73e56558f1f6207234a9ce"
     },
     {
+      "path": "blender/textures/openpoker/cobbles.png",
+      "sha256": "d273ae9b22f4454d0aaec08eaf8d367aa17cca4beb77a4fe405e0a19e70a6a2b"
+    },
+    {
+      "path": "blender/textures/openpoker/cobbles_n.png",
+      "sha256": "3ff2da90c6b68cd85038b1531df49696c40712648e401debc51c5abd31cdef4e"
+    },
+    {
       "path": "blender/textures/openpoker/flagstone_pale.png",
       "sha256": "ee3552678cea7a6897207284ac578e8333e7dd42d6f5a5b3049d9c5fadc61977"
+    },
+    {
+      "path": "blender/textures/openpoker/marble_burgundy.png",
+      "sha256": "0285bad098a1f5922dddc4696a259c1e633ae7b469e9b8811e66ab6d827608cd"
+    },
+    {
+      "path": "blender/textures/openpoker/marble_cream.png",
+      "sha256": "68de55c1dca3935c8910d3d2e14b9710d1ac5fb07d400e8822e54437d1f44a8d"
+    },
+    {
+      "path": "blender/textures/openpoker/marble_floor_bands.png",
+      "sha256": "4a0dcb046294740fbde5d3053261e0d007cb4b51a9ecc19f96e6ea3e59712dde"
+    },
+    {
+      "path": "blender/textures/openpoker/plum_porphyry.png",
+      "sha256": "7641a46619e8eafc53ea54d2275339c93678919ed5cc4bca96e8c4c30e270977"
+    },
+    {
+      "path": "blender/textures/openpoker/plum_velvet.png",
+      "sha256": "ad36fc5c72d65d5be50a2fa2d9cd60d4067c8388c78c630adadba0aed1528f50"
+    },
+    {
+      "path": "blender/textures/openpoker/plum_wood.png",
+      "sha256": "1da3d7204e15785a5008e2cdc9061d3710d48d768a2f95d3a520f392aae00134"
+    },
+    {
+      "path": "blender/textures/openpoker/sandstone_ashlar.png",
+      "sha256": "4aa8db831709fa5c6fc1a23b682e9f3893e0bc387373a92a61d54e79f5ac9921"
+    },
+    {
+      "path": "blender/textures/openpoker/sandstone_ashlar_n.png",
+      "sha256": "e6029838c536f9650872e895e8f585e061db0be6bcb90d27accf0993cb30f8f3"
     },
     {
       "path": "shared/contracts/districts/nervix_city_district_01.json",
@@ -345,8 +453,8 @@
   "outputs": [
     {
       "path": "app/public/slice/manifest.json",
-      "sha256": "59a0e7ac4efc82d7f24f2b0529126d8fc72fb7ae3471fc27d2271ef02987746e",
-      "bytes": 39217
+      "sha256": "4492a178f755ce01d2143b5cf34915231041e532fdff22b90a2964402d473220",
+      "bytes": 57728
     },
     {
       "path": "app/public/slice/nervix_arrival_square.glb",
@@ -355,13 +463,13 @@
     },
     {
       "path": "app/public/slice/nervix_openpoker_facade.glb",
-      "sha256": "d6a89fff3e7505edeb8161b13280add35c57c0ab7d65dd7dcff528d6e8e7d68e",
-      "bytes": 250068
+      "sha256": "ab022b42b70e42268cc12e4d44418409aa862fb804b07ff33b52a685f5c4f254",
+      "bytes": 6191208
     },
     {
       "path": "app/public/slice/nervix_openpoker_salon.glb",
-      "sha256": "c9fe033f65eda1207ec3bade36a795e54bb0b278c2374e479578af16d192d675",
-      "bytes": 1498484
+      "sha256": "42102c60220ba28784937c887db2237256f9a5880c7795979eaa73cec6993d4e",
+      "bytes": 13759896
     }
   ]
 }

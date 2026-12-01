@@ -18,11 +18,11 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from openpoker_common import DISTRICT_BLEND, FACADE, MANAGED, SALON, SLICE_BLEND  # noqa: E402
 from openpoker_salon import WALK_BOUNDS, solid_obstacles  # noqa: E402
 
-EXPECTED_DISTRICT_SHA256 = "420ebb0e788e47900f4a3b3d6163b15746ef1ce3deaad1d26e5cca5d8fd89676"
+EXPECTED_DISTRICT_SHA256 = "974bd13e0bab92c58a0548ac6c7ea740c48261df35fa118fb81fe31b35a597f3"
 MIN_DOOR_HEIGHT = 2.1
 ADULT_HEIGHT = 1.8
 REQUIRED_MARKERS = {
-    "spawn", "exit", "reception", "roulette", "card_table", "door", "sign", "threshold",
+    "spawn", "exit", "reception", "roulette", "card_table", "door", "sign", "threshold", "inner_door",
 }
 DOOR_LEAVES = ("salon_door_leaf_L", "salon_door_leaf_R", "salon_openplayers_door")
 FAILURES = []
