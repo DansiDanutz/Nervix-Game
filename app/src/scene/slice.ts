@@ -276,7 +276,7 @@ function parseLighting(v: unknown, r: ReturnType<typeof reader>): PlazaLighting 
   };
 }
 
-/** runtime_layout.plaza: absent = undefined (legacy district); malformed = readable error. */
+/** runtime_layout.plaza: absent = undefined (App shows the missing-arrival error); malformed = readable error. */
 export function parsePlaza(raw: unknown, source: string): PlazaLayout | undefined {
   if (raw === undefined || raw === null) return undefined;
   const r = reader(`slice manifest ${source}: runtime_layout.plaza`);

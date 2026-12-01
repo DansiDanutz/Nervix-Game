@@ -134,7 +134,7 @@ const plazaObstacles = (L: Layout) => L.plaza?.obstacles ?? [];
 /** A reachable point at the fountain's edge, on the street side, outside every obstacle. */
 function fountainEdge(L: Layout): Pt {
   const plaza = L.plaza;
-  if (!plaza) return { x: 4.5, z: 0.5 }; // legacy blockout basin
+  if (!plaza) throw new Error("no runtime_layout.plaza: the route needs the Blender arrival square (E1 retired the blockout)");
   const f = plaza.fountain;
   const basin = plaza.obstacles.find((o) => inside(f, o, 0)) ?? { minX: f.x - f.radius, maxX: f.x + f.radius, minZ: f.z - f.radius, maxZ: f.z + f.radius };
   for (const dz of [0, 1.5, -1.5, 3, -3]) {
@@ -147,7 +147,7 @@ function fountainEdge(L: Layout): Pt {
 /** Plaza-side approach to the Test Builder door: the manifest threshold, stepped back along its yaw. */
 function testBuilderApproach(L: Layout): Pt & { threshold: Pt } {
   const d = L.plaza?.test_builder_door;
-  if (!d) return { x: 6, z: 6.2, threshold: { x: 6, z: 4 } }; // legacy free-standing door
+  if (!d) throw new Error("no runtime_layout.plaza.test_builder_door: the route needs the Blender arrival square (E1)");
   return { x: d.x + Math.sin(d.yaw) * 1.2, z: d.z + Math.cos(d.yaw) * 1.2, threshold: d };
 }
 

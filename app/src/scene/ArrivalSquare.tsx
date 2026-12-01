@@ -14,6 +14,7 @@ import { isNodeRenderer, nodeKit } from "../render/nodeKit";
 import { useQuality } from "../render/qualityStore";
 import { cameraReach, skyDomeRadius, type Footprint } from "./skyDome";
 import { arrivalDrawn } from "./arrivalReady";
+import { arrivalFailedMessage } from "./arrivalMissing";
 import { anisotropyLevel, anisotropyStats, rendererMaxAnisotropy, type AnisotropyRenderer, type AnisotropyStats, type TextureHost } from "../render/textureAnisotropy";
 
 export const ARRIVAL_ROOT = "arrival_square";
@@ -137,7 +138,7 @@ export class ArrivalBoundary extends Component<{ children: ReactNode; onError: (
   }
 
   componentDidCatch(error: Error) {
-    this.props.onError(`Arrival square failed to load (${error.message}); showing the legacy district.`);
+    this.props.onError(arrivalFailedMessage(error.message));
   }
 
   render() {

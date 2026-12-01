@@ -209,5 +209,6 @@ spec agree, so no known-drift file exists.
     default district.
   - In other districts, the chunks hidden for the facade stay hidden and the venue door can
     still be entered.
-  - CityScene still loads the global `/manifest.json`.
+  - Resolved by E1 (PR #43): CityScene and the global `/manifest.json` fallback are retired. A
+    district without `runtime_layout.plaza` shows an `arrival-missing` error alert over a dark room.
   - The deed wizard's plot list is not filtered by district.

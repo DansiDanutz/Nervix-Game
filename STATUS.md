@@ -1,6 +1,6 @@
 # Status
 
-Verified 2026-12-01 on `main` (`4d7332a`, the merge of PR #41). Nothing here is claimed without a command, a commit or a file behind it. Milestone ids (S1, C3, M4, ...) refer to the plan of record, [docs/architecture/world-platform.md section 10.0](docs/architecture/world-platform.md#100-plan-of-record). Old build-plan ids resolve through [docs/BUILD_PLAN.md](docs/BUILD_PLAN.md).
+Verified 2026-12-01 on `main` (`4d7332a`, the merge of PR #41). Merged since, not re-verified here: #42, #45, #46 and #43 (E1), giving `main` at `e3e75ed`. Nothing here is claimed without a command, a commit or a file behind it. Milestone ids (S1, C3, M4, ...) refer to the plan of record, [docs/architecture/world-platform.md section 10.0](docs/architecture/world-platform.md#100-plan-of-record). Old build-plan ids resolve through [docs/BUILD_PLAN.md](docs/BUILD_PLAN.md).
 
 Merged since the last pin (`35f267f`): #38 (E2, legacy builders retired), #36 (B, `build-district.mjs`), #37 (D, district loader and `?district=`), #39 (F, plan of record), #40 (deterministic E2E baseline), #41 (warmer interiors, signs, local character). `main` has since moved to `a4b2999` (#42 casino entry, #45 casino seat flow, #46 seed fix); the checks below were not run on those commits.
 
@@ -77,7 +77,7 @@ The 16 failures recorded on `35f267f` are down to 3 on the Studio. Neither host 
 From the [plan of record](docs/architecture/world-platform.md#100-plan-of-record):
 
 1. **E0, E2E suite red.** 3 failures on the Studio, 7 on the mini (table above). PR #44 (`street-walk:192`) and PR #47 (`presence-place:47`) are open. Still needed: the `product-edit` boot failures, then a full run on an idle machine with a fresh E2E database.
-2. **E1, retire `CityScene`:** PR #43 open, CI green on `aaa0ee1`, mergeable. Review verdict is a warning: no full E2E run on an idle machine or on the head commit, and no QA record for the head.
+2. **E1, retire `CityScene`:** merged (PR #43, `e3e75ed`). Its E2E failures matched `main` exactly in the mini comparison run and are tracked under E0. Follow-ups: dead `replacesChunks` (contracts), stale "API offline" text in `App.tsx` and `SETUP.md`, and unused `app/public/manifest.json` and root GLBs (world-art).
 3. **C, binary reconcile:** unblocked by B and D; needs one owner and a clean `main` checkout.
 4. **B5, a second street** (migration 020): unblocked now that B and D have merged.
 5. **Visual quality (V2–V5).** Baseline 34.4% and round 1 49.0% are stated only in the commit messages of `1502c4e` and `7c647b7`, with no judge record committed; round 2 unjudged. `docs/art-direction/a01-rubric.md` still holds a provisional 42.7 pre-score, and there is no judged scorecard file. Target 95–99%.

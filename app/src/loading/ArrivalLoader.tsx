@@ -36,8 +36,8 @@ type Stage = "showing" | "leaving" | "skipped" | "gone";
 
 /**
  * The branded arrival overlay: real download progress of the arrival square,
- * then a fade once the square is in the canvas, so players never see the grey
- * blockout. Shown only if the square was still loading when the player entered.
+ * then a fade once the square is in the canvas, so players never see an empty
+ * plaza. Shown only if the square was still loading when the player entered.
  * After ARRIVAL_SLOW_MS it says so and offers to enter anyway: the scene then
  * mounts at once and a small status line keeps the progress until the square is in.
  */

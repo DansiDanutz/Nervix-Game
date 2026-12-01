@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import type { Marker } from "../scene/CityScene";
+import type { Marker } from "../scene/marker";
 import { api, type QuestProgress, type Session } from "../net/api";
 import type { Place } from "../world/place";
 import type { Target } from "../world/targets";
