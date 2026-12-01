@@ -74,36 +74,37 @@ class BakeTest(unittest.TestCase):
         self.assertNotIn("_smooth", calls(function(self.tree, "encode")))
 
 
-def _luma(hex_colour):
-    r, g, b = (int(hex_colour[i:i + 2], 16) / 255.0 for i in (1, 3, 5))
-    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+class PbrPavingAndStoneTest(unittest.TestCase):
+    """Step 3 PBR materials: A03 fan-cobble paving + CC0 Poly Haven sandstone masonry & clay roof tiles."""
 
+    PBR_DIR = os.path.join(SCRIPTS, "..", "textures", "arrival", "pbr")
+    REQUIRED_MAPS = (
+        "a03_cobble_warm.jpg",
+        "a03_cobble_warm_n.jpg",
+        "a03_cobble_plum.jpg",
+        "a03_cobble_cream.jpg",
+        "sandstone_blocks_05_diffuse.jpg",
+        "sandstone_blocks_05_nor_gl.jpg",
+        "sandstone_blocks_05_rough.jpg",
+        "clay_roof_tiles_02_diffuse.jpg",
+        "clay_roof_tiles_02_nor_gl.jpg",
+        "clay_roof_tiles_02_rough.jpg",
+    )
 
-class WarmCobbleReadsAtDistanceTest(unittest.TestCase):
-    """The Rodin fountain rebuild lost the far-paving detail main's frame got from black seam
-    artefacts; dark grout with slightly lifted stones keeps the setts legible without a darker frame."""
+    def test_required_pbr_maps_exist_on_disk(self):
+        for name in self.REQUIRED_MAPS:
+            path = os.path.join(self.PBR_DIR, name)
+            self.assertTrue(os.path.isfile(path), f"missing PBR map: {name}")
 
-    def warm_call(self):
+    def test_build_fid_materials_uses_pbr_helper(self):
         fn = function(parse("arrival_matlib.py"), "build_fid_materials")
-        return next(n for n in ast.walk(fn) if isinstance(n, ast.Call)
-                    and getattr(n.func, "id", None) == "make_cobbles"
-                    and ast.literal_eval(n.args[0]) == "ar_cobble_warm.png")
-
-    def test_warm_grout_is_dark(self):
-        self.assertLess(_luma(ast.literal_eval(self.warm_call().args[2])), 0.12)
-
-    def test_warm_stones_are_lifted_to_keep_mean_brightness(self):
-        gains = {k.arg: ast.literal_eval(k.value) for k in self.warm_call().keywords}
-        self.assertAlmostEqual(gains.get("stone_gain", 1.0), 1.12, places=3)
-
-    def test_warm_setts_are_large_enough_to_survive_minification(self):
-        kw = {k.arg: ast.literal_eval(k.value) for k in self.warm_call().keywords}
-        self.assertLessEqual(kw["cells"], 18)
-        self.assertGreaterEqual(kw["grout"], 0.10)
-
-    def test_make_cobbles_accepts_stone_gain(self):
-        fn = function(parse("arrival_textures.py"), "make_cobbles")
-        self.assertIn("stone_gain", [a.arg for a in fn.args.args])
+        pbr_args = [
+            ast.literal_eval(n.args[0])
+            for n in ast.walk(fn)
+            if isinstance(n, ast.Call) and getattr(n.func, "id", None) == "_pbr" and n.args
+        ]
+        for name in self.REQUIRED_MAPS:
+            self.assertIn(name, pbr_args)
 
 
 if __name__ == "__main__":

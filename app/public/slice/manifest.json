@@ -41,7 +41,7 @@
     {
       "id": "nervix_arrival_square",
       "file": "nervix_arrival_square.glb",
-      "bytes": 15147260,
+      "bytes": 19645180,
       "triangles": 201465,
       "frame": "district",
       "placement_runtime": [
@@ -53,7 +53,7 @@
       "baked_lighting": {
         "mode": "lightmap",
         "texcoord": 1,
-        "texture": 47,
+        "texture": 51,
         "scale": 2.17454,
         "encoding": "srgb",
         "size": 2048,
