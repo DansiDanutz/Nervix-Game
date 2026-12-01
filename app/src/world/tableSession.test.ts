@@ -105,3 +105,11 @@ test("seatOf gives the seat while at the table and null when roaming", () => {
   assert.equal(seatOf(playing), "t2_s270");
   assert.equal(seatOf(returningClosed), "t2_s270");
 });
+
+test("the return fade is skipped under reduced motion; the launch watchdog is a few seconds", async () => {
+  const { LAUNCH_TIMEOUT_MS, RETURN_FADE_MS, returnFadeMs } = await import("./tableSession.ts");
+  assert.ok(RETURN_FADE_MS > 0 && RETURN_FADE_MS <= 1000);
+  assert.equal(returnFadeMs(false), RETURN_FADE_MS);
+  assert.equal(returnFadeMs(true), 0);
+  assert.ok(LAUNCH_TIMEOUT_MS >= 2000 && LAUNCH_TIMEOUT_MS <= 10000);
+});
