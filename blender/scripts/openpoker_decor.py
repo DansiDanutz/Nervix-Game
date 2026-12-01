@@ -6,13 +6,12 @@ positioned with openpoker_kit.place().
 """
 
 import math
-import random
 
 from openpoker_common import PI
+from openpoker_foliage import bougainvillea, lemon_tree  # noqa: F401 (re-exported)
 from openpoker_kit import bbox, ico, lathe, tube
+from openpoker_lantern import wall_lantern  # noqa: F401 (re-exported)
 
-LEMON_LEAF_CLUSTERS = 34
-BLOOM_CLUSTERS = 34
 
 
 # ---- emblem ----------------------------------------------------------------------------
@@ -54,55 +53,12 @@ def baluster(f, name, height, m, segs=8):
     return lathe(f, name, prof, (0, 0, 0), m, segs=segs)
 
 
-def wall_lantern(f, m, arm=0.32, scale=1.0):
-    """Brass lantern on a scrolled bracket; the wall is at +Y, the body hangs at y = -arm."""
-    s = scale
-    brass = m["brass"]
-    tube(f, "lantern_arm", [(0, 0.02, 0.0), (0, -arm * 0.5, 0.05 * s), (0, -arm, 0.0)], 0.018 * s, brass)
-    bbox(f, "lantern_plate", (0.14 * s, 0.03, 0.24 * s), (0, 0.02, 0), brass, bevel=0.008)
-    y = -arm
-    lathe(f, "lantern_cap", [(0, 0), (0.15 * s, 0), (0.16 * s, 0.03 * s), (0.05 * s, 0.14 * s),
-                             (0.02 * s, 0.22 * s), (0, 0.24 * s)], (0, y, -0.06 * s), brass, segs=8)
-    lathe(f, "lantern_glass", [(0, 0), (0.1 * s, 0), (0.13 * s, 0.32 * s), (0, 0.32 * s)],
-          (0, y, -0.38 * s), m["glow"], segs=6)
-    for k in range(6):
-        a = 2 * PI * k / 6
-        tube(f, "lantern_frame", [(0.1 * s * math.cos(a), y + 0.1 * s * math.sin(a), -0.38 * s),
-                                  (0.135 * s * math.cos(a), y + 0.135 * s * math.sin(a), -0.06 * s)],
-             0.008 * s, brass, segs=4)
-    lathe(f, "lantern_foot", [(0, 0), (0.11 * s, 0), (0.12 * s, 0.04 * s), (0, 0.05 * s)],
-          (0, y, -0.43 * s), brass, segs=8)
-    ico(f, "lantern_drop", 0.03 * s, (0, y, -0.47 * s), brass)
-
-
 # ---- vessels and plants ----------------------------------------------------------------
 def urn(f, name, m, s=1.0):
     prof = [(0, 0), (0.22, 0), (0.22, 0.04), (0.12, 0.08), (0.1, 0.16), (0.2, 0.24), (0.34, 0.4),
             (0.36, 0.5), (0.3, 0.6), (0.24, 0.66), (0.3, 0.7), (0.32, 0.74), (0.0, 0.74)]
     lathe(f, name, [(r * s, z * s) for r, z in prof], (0, 0, 0), m["gold_bright"], segs=20)
     return 0.74 * s
-
-
-def bougainvillea(f, name, m, top, radius, seed, trail=True):
-    """A loose dome of magenta flower clusters and leaves above `top`, spilling over the rim."""
-    rng = random.Random(seed)
-    for k in range(BLOOM_CLUSTERS):
-        a = rng.uniform(0, 2 * PI)
-        rr = radius * math.sqrt(rng.uniform(0, 1))
-        z = top + radius * 0.55 * math.sqrt(max(0.0, 1 - (rr / radius) ** 2)) + rng.uniform(-0.05, 0.08)
-        mat = m["leaf"] if k % 4 == 3 else (m["bougainvillea"] if k % 3 else m["bougainvillea_deep"])
-        sz = radius * rng.uniform(0.17, 0.27)
-        ico(f, f"{name}_bloom", sz, (rr * math.cos(a), rr * math.sin(a), z), mat,
-            scale=(1, 1, 0.8), subdiv=2)
-    if not trail:
-        return
-    for k in range(6):
-        a = 2 * PI * (k + rng.uniform(-0.2, 0.2)) / 6
-        for j in range(3):
-            rr = radius * (0.85 + 0.12 * j)
-            ico(f, f"{name}_trail", radius * (0.2 - 0.04 * j),
-                (rr * math.cos(a), rr * math.sin(a), top - 0.12 - 0.16 * j),
-                m["bougainvillea"] if j % 2 == 0 else m["leaf"], subdiv=1)
 
 
 def urn_with_bougainvillea(f, m, s=1.0, seed=3):
@@ -115,26 +71,6 @@ def tall_vase_with_bougainvillea(f, m, s=1.0, seed=5):
             (0.12, 1.0), (0.2, 1.1), (0, 1.1)]
     lathe(f, "vase", [(r * s, z * s) for r, z in prof], (0, 0, 0), m["gold_bright"], segs=20)
     bougainvillea(f, "vase_bloom", m, 1.1 * s, 0.45 * s, seed)
-
-
-def lemon_tree(f, m, s=1.0, seed=9):
-    prof = [(0, 0), (0.3, 0), (0.3, 0.05), (0.26, 0.1), (0.36, 0.25), (0.42, 0.55), (0.44, 0.62),
-            (0.4, 0.66), (0.0, 0.66)]
-    lathe(f, "lemon_pot", [(r * s, z * s) for r, z in prof], (0, 0, 0), m["gold_bright"], segs=24)
-    tube(f, "lemon_trunk", [(0, 0, 0.6 * s), (0.03, 0.02, 1.1 * s), (0, 0, 1.6 * s)], 0.05 * s, m["walnut"])
-    rng = random.Random(seed)
-    for k in range(LEMON_LEAF_CLUSTERS):
-        a = rng.uniform(0, 2 * PI)
-        rr = 0.5 * s * math.sqrt(rng.uniform(0, 1))
-        z = (1.78 + 0.4 * math.sqrt(max(0.0, 1 - (rr / (0.5 * s)) ** 2)) * rng.uniform(-1, 1)) * s
-        ico(f, "lemon_leaves", rng.uniform(0.13, 0.2) * s, (rr * math.cos(a), rr * math.sin(a), z),
-            m["lemon"], scale=(1, 1, 0.85), subdiv=2)
-    for k in range(14):
-        a = 2 * PI * k / 14 + rng.uniform(-0.2, 0.2)
-        rr = rng.uniform(0.45, 0.6) * s
-        ico(f, "lemon_fruit", 0.06 * s, (rr * math.cos(a), rr * math.sin(a),
-                                         (1.5 + rng.uniform(0, 0.55)) * s),
-            m["lemon_fruit"], scale=(1, 1, 1.25), subdiv=2)
 
 
 # ---- light -----------------------------------------------------------------------------
@@ -211,12 +147,12 @@ def table_with_chairs(f, m, r=0.9, angles=(30, 90, 150, 210, 270, 330), chair_r=
 
 
 # ---- desk props ------------------------------------------------------------------------
-def service_bell(f, m):
-    lathe(f, "bell_base", [(0, 0), (0.07, 0), (0.07, 0.015), (0.06, 0.02), (0, 0.02)], (0, 0, 0),
-          m["walnut_dark"], segs=16)
-    lathe(f, "bell_dome", [(0.055, 0), (0.055, 0.01), (0.05, 0.035), (0.035, 0.06), (0.012, 0.07),
-                           (0.008, 0.085), (0.012, 0.09), (0, 0.092)], (0, 0, 0.02), m["gold_bright"],
-          segs=16)
+def service_bell(f, m, s=1.0):
+    base = [(0, 0), (0.07, 0), (0.07, 0.015), (0.06, 0.02), (0, 0.02)]
+    dome = [(0.055, 0), (0.055, 0.01), (0.05, 0.035), (0.035, 0.06), (0.012, 0.07), (0.008, 0.085),
+            (0.012, 0.09), (0, 0.092)]
+    lathe(f, "bell_base", [(r * s, z * s) for r, z in base], (0, 0, 0), m["walnut_dark"], segs=24)
+    lathe(f, "bell_dome", [(r * s, z * s) for r, z in dome], (0, 0, 0.02 * s), m["gold_bright"], segs=24)
 
 
 def ledger(f, m):

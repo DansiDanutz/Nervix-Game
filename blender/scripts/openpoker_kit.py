@@ -7,12 +7,14 @@ Conventions shared by every prop builder in openpoker_decor / openpoker_textiles
 """
 
 import math
+import os
 
 import bmesh
 import bpy
 from mathutils import Matrix, Vector
 
-from openpoker_common import new_material, srgb, textured_material
+from openpoker_common import TEXTURE_DIR as _TEX_DIR, new_material, srgb, textured_material
+from openpoker_stone import PLUM
 from openpoker_textures import make_marble_textures
 
 SHARP_ANGLE = math.radians(35.0)
@@ -34,10 +36,12 @@ def _set_inputs(mat, **values):
     return mat
 
 
-def _velvet(name, hex_colour, sheen_hex):
-    mat = new_material(name, srgb(hex_colour), rough=0.85)
+def _velvet(name, hex_colour, sheen_hex, png=None):
+    """Plum velvet: baked weave texture when given, a strong pale sheen and soft roughness."""
+    mat = (textured_material(name, png, rough=0.82, tex_scale=0.6) if png
+           else new_material(name, srgb(hex_colour), rough=0.85))
     mat.use_backface_culling = False
-    return _set_inputs(mat, Sheen_Weight=1.0, Sheen_Roughness=0.35,
+    return _set_inputs(mat, Sheen_Weight=0.45, Sheen_Roughness=0.4,
                        Sheen_Tint=(*srgb(sheen_hex), 1.0))
 
 
@@ -51,31 +55,40 @@ def _polished(mat, rough):
     return mat
 
 
+def _stone_png(name):
+    return os.path.join(_TEX_DIR, name)
+
+
 def build_kit_materials():
+    """Run after openpoker_materials.build_materials (which bakes the round-2 stone PNGs)."""
     tex = make_marble_textures()
+    velvet_png = _stone_png("plum_velvet.png")
     floor = textured_material("oc_marble_floor_bands", tex["floor"], rough=0.2, tex_scale=1.0)
     if "uv_tex_scale" in floor:   # planar UV authored by openpoker_reception, not box projected
         del floor["uv_tex_scale"]
     return {
         "marble_floor": _polished(floor, 0.18),
-        "marble_burgundy": _polished(textured_material("oc_marble_burgundy", tex["burgundy"],
-                                                       rough=0.25, tex_scale=1.2), 0.22),
+        "marble_burgundy": _polished(textured_material("oc_plum_porphyry_column",
+                                                       _stone_png("plum_porphyry.png"),
+                                                       rough=0.22, tex_scale=1.2), 0.16),
         "marble_cream": _polished(textured_material("oc_marble_cream", tex["cream"],
                                                     rough=0.2, tex_scale=1.5), 0.18),
-        "gold_bright": new_material("oc_gold_polished", srgb("#E2B455"), rough=0.16, metal=1.0),
-        "velvet_burgundy": _velvet("oc_velvet_burgundy", "#5C0F20", "#C76A7A"),
-        "velvet_red": _velvet("oc_velvet_red", "#7E0E1C", "#E07A80"),
-        "velvet_purple": _velvet("oc_velvet_purple", "#4A1858", "#B98AD0"),
-        "leather": new_material("oc_leather_burgundy", srgb("#5B1120"), rough=0.42),
-        "lacquer": _polished(new_material("oc_lacquer_burgundy", srgb("#5A0F1E"), rough=0.3), 0.25),
+        "gold_bright": new_material("oc_gold_polished", srgb("#F2C35C"), rough=0.1, metal=1.0),
+        "velvet_burgundy": _velvet("oc_velvet_plum", PLUM, "#B87898", velvet_png),
+        "velvet_red": _velvet("oc_velvet_mulberry", "#8E3A5E", "#C088A8", velvet_png),
+        "velvet_purple": _velvet("oc_velvet_plum_swag", PLUM, "#B87898", velvet_png),
+        "leather": _polished(new_material("oc_leather_plum", srgb("#7A2E4F"), rough=0.38), 0.3),
+        "lacquer": _polished(textured_material("oc_lacquer_plum_wood", _stone_png("plum_wood.png"),
+                                               rough=0.2, tex_scale=1.6), 0.12),
         "crystal": _crystal("oc_crystal"),
         "candle": new_material("oc_candle_glow", srgb("#FFE2B0"), rough=0.4, emit=12.0,
                                emit_colour=srgb("#FFC070")),
         "window_warm": new_material("oc_window_warm", srgb("#FFE0B0"), rough=0.3, emit=3.5,
                                     emit_colour=srgb("#FFD49A")),
-        "bougainvillea": new_material("oc_bougainvillea", srgb("#C2187A"), rough=0.6),
-        "bougainvillea_deep": new_material("oc_bougainvillea_deep", srgb("#8A0E58"), rough=0.6),
-        "leaf": new_material("oc_leaf_green", srgb("#3D6B2A"), rough=0.6),
+        "bougainvillea": new_material("oc_bougainvillea", srgb("#A8288E"), rough=0.55),
+        "bougainvillea_deep": new_material("oc_bougainvillea_deep", srgb("#7E1A72"), rough=0.55),
+        "bougainvillea_light": new_material("oc_bougainvillea_light", srgb("#C86AD0"), rough=0.5),
+        "leaf": new_material("oc_leaf_green", srgb("#2F5E22"), rough=0.3),
         "white_stone": new_material("oc_white_balustrade", srgb("#F1EBDF"), rough=0.35),
         "paper": new_material("oc_ledger_paper", srgb("#F3E9D2"), rough=0.8),
         "screen": new_material("oc_tablet_screen", srgb("#0E1420"), rough=0.1, emit=0.6,

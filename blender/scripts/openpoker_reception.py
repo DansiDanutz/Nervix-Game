@@ -9,8 +9,8 @@ Positions are exported so the slice build can light them and the salon can list 
 import math
 
 from openpoker_common import PI
-from openpoker_decor import (chair, chandelier, column, ledger, poker_table, service_bell, spade,
-                             tablet, tall_vase_with_bougainvillea, wall_lantern)
+from openpoker_decor import (chair, chandelier, column, poker_table, service_bell, spade,
+                             tall_vase_with_bougainvillea, wall_lantern)
 from openpoker_kit import bbox, grid_mesh, place, tag_swap, tube
 from openpoker_textiles import banner, drape, tieback
 from openpoker_textures import floor_uv
@@ -21,6 +21,12 @@ DESK_R = (1.2, 1.75)
 DESK_ANGLES = (200.0, 340.0)
 DESK_SEGMENTS = 14
 DESK_H = 1.02
+DESK_NOSE_R = 0.055
+DESK_PANELS = 7
+PANEL_H = 0.74
+PANEL_FILL = 0.9
+DESK_SPADE = 0.24
+BELL_SCALE = 2.4
 COLUMN_R = 0.34
 COLUMN_PLINTH = 0.55
 COLUMNS = ((-2.8, -6.3), (2.8, -6.3), (-6.4, -1.5), (-6.4, 2.5), (4.5, -5.35), (4.5, 1.35), (6.4, 3.6))
@@ -120,7 +126,7 @@ def _desk(f, m):
         bbox(f, "desk_body", (depth, chord, DESK_H - 0.1), (x, y, (DESK_H - 0.1) / 2 + 0.06), m["lacquer"],
              bevel=0.01, rot=(0, 0, th))
         tx, ty = _desk_point(rm + 0.05, deg)
-        bbox(f, "desk_top", (depth + 0.2, chord + 0.03, 0.06), (tx, ty, DESK_H), m["marble_cream"], bevel=0.015,
+        bbox(f, "desk_top", (depth + 0.2, chord + 0.03, 0.07), (tx, ty, DESK_H), m["plum_wood"], bevel=0.015,
              rot=(0, 0, th))
         bx, by = _desk_point(r_out + 0.02, deg)
         bbox(f, "desk_plinth_gold", (0.06, chord + 0.01, 0.08), (bx, by, 0.04), m["gold_bright"], bevel=0.01,
@@ -133,43 +139,50 @@ def _desk(f, m):
 
 def _desk_bands(f, m):
     r_out = DESK_R[1]
-    for r, z, rad in ((r_out + 0.105, DESK_H - 0.035, 0.018), (r_out + 0.015, DESK_H - 0.12, 0.016),
-                      (r_out + 0.03, 0.1, 0.02)):
+    nose = [(*_desk_point(r_out + 0.12, DESK_ANGLES[0] + (DESK_ANGLES[1] - DESK_ANGLES[0]) * t / 64), DESK_H)
+            for t in range(65)]
+    tube(f, "desk_bullnose", nose, DESK_NOSE_R, m["plum_wood"], segs=16)
+    for r, z, rad in ((r_out + 0.12, DESK_H - 0.06, 0.02), (r_out + 0.015, DESK_H - 0.12, 0.016),
+                      (r_out + 0.03, 0.1, 0.022)):
         pts = [(*_desk_point(r, DESK_ANGLES[0] + (DESK_ANGLES[1] - DESK_ANGLES[0]) * t / 48), z)
                for t in range(49)]
         tube(f, "desk_band", pts, rad, m["gold_bright"], segs=8)
 
 
 def _arched_frame(f, m, w, h, spade_panel):
-    """Gold arched panel frame on a face at y = 0 (front -Y), bottom at z = 0."""
+    """Wide gold arched frame round a plum panel on a face at y = 0 (front -Y), bottom at z = 0."""
     r = w / 2
-    pts = [(-r, -0.012, 0.0), (-r, -0.012, h - r)]
-    pts += [(-r * math.cos(PI * k / 12), -0.012, h - r + r * math.sin(PI * k / 12)) for k in range(1, 12)]
-    pts += [(r, -0.012, h - r), (r, -0.012, 0.0), (-r, -0.012, 0.0)]
-    tube(f, "desk_panel_frame", pts, 0.014, m["gold_bright"], segs=6)
+    pts = [(-r, -0.02, 0.0), (-r, -0.02, h - r)]
+    pts += [(-r * math.cos(PI * k / 12), -0.02, h - r + r * math.sin(PI * k / 12)) for k in range(1, 12)]
+    pts += [(r, -0.02, h - r), (r, -0.02, 0.0), (-r, -0.02, 0.0)]
+    tube(f, "desk_panel_frame", pts, 0.026, m["gold_bright"], segs=8)
+    inner = [(x * 0.82, y, 0.06 + (z - 0.0) * 0.86) for x, y, z in pts]
+    tube(f, "desk_panel_bead", inner, 0.01, m["gold_bright"], segs=6)
+    bbox(f, "desk_panel_inset", (w - 0.05, 0.02, h - r), (0, -0.006, (h - r) / 2), m["leather"], bevel=0.006)
+    f.prism("desk_panel_inset_head", [(-r + 0.025 + (r - 0.025) * (1 - math.cos(PI * k / 10)), h - r +
+                                       (r - 0.025) * math.sin(PI * k / 10)) for k in range(11)], -0.016, 0.004,
+            m["leather"])
     if spade_panel:
-        bbox(f, "desk_spade_inset", (w - 0.06, 0.02, h - 0.1), (0, -0.004, (h - 0.1) / 2 + 0.03), m["leather"],
-             bevel=0.008)
-        spade(f, "desk_spade", 0.14, m["gold_bright"], y=-0.02, z=h * 0.5)
+        spade(f, "desk_spade", DESK_SPADE, m["gold_bright"], y=-0.035, z=h * 0.38, depth=0.03)
 
 
 def _desk_panels(f, m):
-    n = 7
-    step = (DESK_ANGLES[1] - DESK_ANGLES[0]) / n
-    for k in range(n):
+    step = (DESK_ANGLES[1] - DESK_ANGLES[0]) / DESK_PANELS
+    for k in range(DESK_PANELS):
         deg = DESK_ANGLES[0] + (k + 0.5) * step
         th = math.radians(deg)
         x, y = _desk_point(DESK_R[1] + 0.005, deg)
-        w = 2 * DESK_R[1] * math.sin(math.radians(step) / 2) * 0.72
-        place(f, lambda c=(k == n // 2), ww=w: _arched_frame(f, m, ww, 0.66, c), (x, y), 0.2, th + PI / 2)
+        w = 2 * DESK_R[1] * math.sin(math.radians(step) / 2) * PANEL_FILL
+        place(f, lambda c=(k == DESK_PANELS // 2), ww=w: _arched_frame(f, m, ww, PANEL_H, c), (x, y), 0.17,
+              th + PI / 2)
 
 
 def _desk_props(f, m):
-    rm = (DESK_R[0] + DESK_R[1]) / 2 + 0.02
+    """Just the big brass service bell on the counter, front and centre."""
+    rm = (DESK_R[0] + DESK_R[1]) / 2 + 0.1
     before = set(f.coll.objects)
-    for build, deg, spin in ((service_bell, 248.0, 0.0), (ledger, 278.0, 0.25), (tablet, 308.0, -0.3)):
-        x, y = _desk_point(rm, deg)
-        place(f, lambda b=build: b(f, m), (x, y), DESK_H + 0.03, math.radians(deg) + PI / 2 + spin)
+    x, y = _desk_point(rm, 262.0)
+    place(f, lambda: service_bell(f, m, BELL_SCALE), (x, y), DESK_H + 0.035)
     tag_swap([o for o in f.coll.objects if o not in before], "desk_props", "desk_props")
 
 

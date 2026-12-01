@@ -24,24 +24,21 @@ TILE_PX = 512
 
 CREAM = np.array(hexf("#EFE3CB"))
 CREAM_VEIN = np.array(hexf("#C9B79A"))
-BURGUNDY = np.array(hexf("#5E1322"))
-BURGUNDY_VEIN = np.array(hexf("#8E3A48"))
-GOLD = np.array(hexf("#C99A3A"))
+BURGUNDY = np.array(hexf("#7A2E4F"))   # plum (round 2 re-hue)
+BURGUNDY_VEIN = np.array(hexf("#A65A7C"))
+GOLD = np.array(hexf("#E0B04A"))
 
-# (inner radius, outer radius, kind) in metres from FLOOR_CENTRE_M.
+# Plum bands (inner, outer radius in metres from FLOOR_CENTRE_M); each is edged with a gold strip.
 FLOOR_BANDS = (
-    (0.0, 0.9, "burgundy"),
-    (0.9, 0.96, "gold"),
-    (2.0, 2.06, "gold"),
-    (2.06, 2.6, "burgundy"),
-    (2.6, 2.66, "gold"),
-    (3.9, 3.95, "gold"),
-    (3.95, 4.35, "burgundy"),
-    (4.35, 4.4, "gold"),
-    (5.8, 5.85, "gold"),
-    (5.85, 6.3, "burgundy"),
-    (6.3, 6.35, "gold"),
+    (0.0, 0.95),
+    (1.9, 2.55),
+    (3.6, 4.05),
+    (5.0, 5.75),
+    (6.8, 7.2),
 )
+GOLD_STRIP_M = 0.06
+SWIRL_AMP_M = 0.55        # how far the bands sweep in and out around the centre
+SWIRL_LOBES = 3
 
 
 def _value_noise(rng, shape, cells, wrap):
@@ -109,19 +106,28 @@ def _save(name, rgb):
     return path
 
 
-def _floor_band_mask(dist, kind):
-    mask = np.zeros(dist.shape, dtype=bool)
-    for r0, r1, k in FLOOR_BANDS:
-        if k == kind:
-            mask |= (dist >= r0) & (dist < r1)
-    return mask
+def _swirl_radius(dist, ang):
+    """Concentric bands bent into a sweeping swirl that grows away from the medallion."""
+    sweep = np.clip(dist / 3.0, 0.0, 1.0)
+    return dist + SWIRL_AMP_M * sweep * np.sin(SWIRL_LOBES * ang + dist * 0.55)
 
 
-def _floor_tile_lines(xm, ym, dist):
+def _floor_masks(rad):
+    plum = np.zeros(rad.shape, dtype=bool)
+    gold = np.zeros(rad.shape, dtype=bool)
+    for r0, r1 in FLOOR_BANDS:
+        plum |= (rad >= r0) & (rad < r1)
+        gold |= (np.abs(rad - r1) < GOLD_STRIP_M * 0.5)
+        if r0 > 0:
+            gold |= (np.abs(rad - r0) < GOLD_STRIP_M * 0.5)
+    return plum, gold
+
+
+def _floor_tile_lines(xm, ym, rad):
     """Fine grout lines on a 1 m grid outside the outermost band."""
     fx = np.abs(((xm + 0.5) % 1.0) - 0.5)
     fy = np.abs(((ym + 0.5) % 1.0) - 0.5)
-    return ((fx < 0.008) | (fy < 0.008)) & (dist > FLOOR_BANDS[-1][1] + 0.05)
+    return ((fx < 0.006) | (fy < 0.006)) & (rad > FLOOR_BANDS[-1][1] + 0.1)
 
 
 def make_marble_floor():
@@ -129,17 +135,19 @@ def make_marble_floor():
     w = int(FLOOR_SIZE_M[0] * FLOOR_PX_PER_M)
     h = int(FLOOR_SIZE_M[1] * FLOOR_PX_PER_M)
     cream = _marble(rng, (h, w), CREAM, CREAM_VEIN, 3.0, 1.6, wrap=False)
-    burg = _marble(rng, (h, w), BURGUNDY, BURGUNDY_VEIN, 5.0, 1.2, wrap=False)
+    plum = _marble(rng, (h, w), BURGUNDY, BURGUNDY_VEIN, 5.0, 1.2, wrap=False)
     xm = FLOOR_ORIGIN_M[0] + (np.arange(w)[None, :] + 0.5) / FLOOR_PX_PER_M
     ym = FLOOR_ORIGIN_M[1] + (np.arange(h)[:, None] + 0.5) / FLOOR_PX_PER_M
     dist = np.hypot(xm - FLOOR_CENTRE_M[0], ym - FLOOR_CENTRE_M[1])
     ang = np.arctan2(ym - FLOOR_CENTRE_M[1], xm - FLOOR_CENTRE_M[0])
+    rad = _swirl_radius(dist, ang)
     star = dist < 0.85 * (0.55 + 0.45 * np.abs(np.cos(4 * ang)) ** 6)
+    plum_mask, gold_mask = _floor_masks(rad)
     img = cream.copy()
-    img[_floor_band_mask(dist, "burgundy")] = burg[_floor_band_mask(dist, "burgundy")]
-    gold_mask = _floor_band_mask(dist, "gold") | (star & (dist > 0.25))
-    img[gold_mask] = GOLD
-    img[_floor_tile_lines(xm, ym, dist)] = CREAM_VEIN * 0.9
+    img[plum_mask] = plum[plum_mask]
+    gold_mask |= star & (dist > 0.25)
+    img[gold_mask] = GOLD * (0.92 + 0.12 * rng.random((int(gold_mask.sum()), 1)))
+    img[_floor_tile_lines(xm, ym, rad)] = CREAM_VEIN * 0.9
     return _save("marble_floor_bands.png", img)
 
 

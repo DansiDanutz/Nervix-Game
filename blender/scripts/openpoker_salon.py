@@ -149,7 +149,7 @@ def _entrance_doors(f, m):
     # Burgundy leather leaves, open at 90 degrees and folded flush against the two jambs inside
     # the 1.2 m reveal, so the opening stays clear (2.3 m) and the leaves read from outside.
     for side, name in ((-1.0, "L"), (1.0, "R")):
-        f.box(f"salon_door_leaf_{name}", (0.12, 1.15, 2.3), (side * 1.22, -7.6, 1.15), m["leather"], keep=True)
+        f.box(f"salon_door_leaf_{name}", (0.12, 1.15, 2.3), (side * 1.22, -7.6, 1.15), m["plum_wood"], keep=True)
         f.cyl(f"salon_door_handle_{name}", 0.03, 0.3, (side * 1.1, -7.0, 1.1), m["gold_bright"],
               rot=(PI / 2, 0, 0), verts=8)
 

@@ -30,6 +30,8 @@ from openpoker_inner_doors import lantern_light_points as door_lantern_points  #
 from openpoker_inner_doors import vista_light_points  # noqa: E402
 from openpoker_kit import build_kit_materials  # noqa: E402
 from openpoker_materials import build_materials  # noqa: E402
+from openpoker_backdrop import build_street  # noqa: E402
+from openpoker_plaza import PLAZA_Z, build_plaza  # noqa: E402
 from openpoker_reception import chandelier_light_points, lantern_light_points  # noqa: E402
 from openpoker_salon import SALON_ORIGIN_NOTE, SPAWN, build_salon  # noqa: E402
 
@@ -58,6 +60,14 @@ def hide_old_casino():
 
 
 def add_lights_and_cameras(coll, materials):
+    _add_sun_and_lights(coll)
+    cams = _add_cameras(coll)
+    _add_ground(coll, materials)
+    _add_figure(coll)
+    return cams
+
+
+def _add_sun_and_lights(coll):
     sun_data = bpy.data.lights.new("sun.openpoker", "SUN")
     sun_data.energy = 5.0
     sun_data.color = (1.0, 0.82, 0.58)
@@ -93,6 +103,8 @@ def add_lights_and_cameras(coll, materials):
     fill.rotation_euler = (0.0, 0.0, 0.0)
     coll.objects.link(fill)
 
+
+def _add_cameras(coll):
     cam_s = bpy.data.cameras.new("cam.salon_threshold")
     cam_s.lens = 14.0
     cam_s.sensor_width = 36.0
@@ -110,9 +122,12 @@ def add_lights_and_cameras(coll, materials):
     cam_fo.location = eye
     cam_fo.rotation_euler = (target - eye).to_track_quat("-Z", "Y").to_euler()
     coll.objects.link(cam_fo)
+    return cam_so, cam_fo
 
-    ground_mat = materials["flags"]
-    bpy.ops.mesh.primitive_plane_add(size=1, location=(0.0, 10.0, -0.01))
+
+def _add_ground(coll, materials):
+    ground_mat = materials["cobbles"]
+    bpy.ops.mesh.primitive_plane_add(size=1, location=(0.0, 10.0, PLAZA_Z - 0.01))
     ground = bpy.context.object
     ground.name = "render_ground"
     ground.scale = (60.0, 60.0, 1.0)
@@ -121,8 +136,11 @@ def add_lights_and_cameras(coll, materials):
         c.objects.unlink(ground)
     coll.objects.link(ground)
     ground["nervix_render_only"] = True
+    bpy.context.view_layer.update()     # matrix_world must carry the scale before world-space UVs
     set_box_projection_uv(ground)
 
+
+def _add_figure(coll):
     fig_data = bpy.data.meshes.new("figure_1_8m_mesh")
     fig_mesh = bpy.data.objects.new("figure_1_8m", fig_data)
     bm = bmesh.new()
@@ -133,7 +151,6 @@ def add_lights_and_cameras(coll, materials):
     fig_mesh.location = (-4.6, -6.2, 0.9)
     fig_mesh.hide_render = True
     coll.objects.link(fig_mesh)
-    return cam_so, cam_fo
 
 
 def configure_scene(scene, salon_cam, facade_cam):
@@ -171,6 +188,8 @@ def main():
     build_facade(facade_coll, materials)
     build_salon(salon_coll, materials)
     salon_cam, facade_cam = add_lights_and_cameras(render_coll, materials)
+    build_plaza(render_coll, materials)
+    build_street(render_coll, materials)
     configure_scene(scene, salon_cam, facade_cam)
 
     for coll in (facade_coll, salon_coll):

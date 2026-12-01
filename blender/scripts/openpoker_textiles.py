@@ -9,6 +9,7 @@ import math
 from openpoker_common import PI
 from openpoker_decor import spade
 from openpoker_kit import bbox, grid_mesh, ico, lathe, tube
+from openpoker_ornament import fleur_crest
 
 
 def drape(f, name, m, width, height, side, tie=0.38, gather=0.3, pleats=6, depth=0.07):
@@ -35,13 +36,13 @@ def drape(f, name, m, width, height, side, tie=0.38, gather=0.3, pleats=6, depth
     return grid_mesh(f, name, pleats * 6, 24, point, m)
 
 
-def tieback(f, m, x, z, gather_w):
+def tieback(f, m, x, z, gather_w, rope=0.025, tassel_s=0.9):
     """Gold rope loop around a gathered drape at (x, z), with a hanging tassel."""
     gold = m["gold_bright"]
     pts = [(x + 0.55 * gather_w * math.cos(2 * PI * k / 12), -0.1 + 0.14 * math.sin(2 * PI * k / 12), z)
            for k in range(13)]
-    tube(f, "tieback_rope", pts, 0.025, gold, segs=6)
-    tassel(f, m, (x + 0.1, -0.2, z - 0.05), 0.9)
+    tube(f, "tieback_rope", pts, rope, gold, segs=8)
+    tassel(f, m, (x + 0.1, -0.2, z - 0.05), tassel_s)
 
 
 def tassel(f, m, top, s=1.0):
@@ -79,8 +80,8 @@ def swag_with_tails(f, m, width, drop, tail_h, material="velvet_purple"):
     tassel(f, m, (0.0, -0.22, -0.18 - drop + 0.02), 1.5)
 
 
-def banner(f, m, width, height, cloth="velvet_burgundy", emblem=0.32):
-    """Hanging banner, bottom point at z = 0, rod at z = height; gold border and spade."""
+def banner(f, m, width, height, cloth="velvet_burgundy", emblem=0.32, motif="spade"):
+    """Hanging banner, bottom point at z = 0, rod at z = height; gold border and a spade or fleur crest."""
     gold = m["gold_bright"]
     w2 = width / 2
     tip = 0.22 * width
@@ -92,5 +93,8 @@ def banner(f, m, width, height, cloth="velvet_burgundy", emblem=0.32):
     tube(f, "banner_rod", [(-w2 - 0.12, 0.0, height + 0.04), (w2 + 0.12, 0.0, height + 0.04)], 0.03, gold)
     for sx in (-1.0, 1.0):
         ico(f, "banner_finial", 0.055, (sx * (w2 + 0.15), 0.0, height + 0.04), gold)
-    spade(f, "banner_spade", emblem, gold, y=-0.035, z=height * 0.58)
+    if motif == "fleur":
+        fleur_crest(f, m, emblem, y=-0.035, z=height * 0.5)
+    else:
+        spade(f, "banner_spade", emblem, gold, y=-0.035, z=height * 0.58)
     bbox(f, "banner_band", (width - 0.1, 0.01, 0.05), (0, -0.03, height * 0.3), gold, bevel=0.0)
