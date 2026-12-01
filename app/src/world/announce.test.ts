@@ -66,3 +66,20 @@ test("the announcer bumps a sequence so the same text is read again", () => {
   a.announce("On the plaza");
   assert.equal(calls, 2);
 });
+
+/* OpenPlayers seat flow: a free poker seat in reach. */
+const SEAT = { id: "t2_s270", tableId: "hall_table_2", x: -4, z: 1.95, yaw: 0 };
+const SEAT_TARGET: Target = { kind: "seat", seat: SEAT, label: "Poker table" };
+
+test("a free poker seat in reach reads as taking a seat", () => {
+  assert.equal(targetAnnouncement(SEAT_TARGET), "Take a seat at the poker table, E");
+});
+
+test("reaching a different seat announces again; the same seat stays quiet", () => {
+  const other: Target = { kind: "seat", seat: { ...SEAT, id: "t2_s210" }, label: "Poker table" };
+  const at = worldFocus(SALON, SEAT_TARGET);
+  assert.equal(at.targetKey, "seat:t2_s270");
+  assert.equal(nextAnnouncement(worldFocus(SALON, null), at), "Take a seat at the poker table, E");
+  assert.equal(nextAnnouncement(at, worldFocus(SALON, SEAT_TARGET)), null);
+  assert.equal(nextAnnouncement(at, worldFocus(SALON, other)), "Take a seat at the poker table, E");
+});

@@ -133,3 +133,20 @@ test("Z resets the zoom, but never typed into a field, with a modifier or on aut
   // R is the held turn-right key: turning never throws away the chosen zoom.
   assert.equal(isZoomResetKey({ key: "r", target: canvas }), false);
 });
+
+/* OpenPlayers seat flow: while seated, Esc leaves the table and nothing else fires. */
+
+test("seated, Esc leaves the table instead of the casino", () => {
+  assert.deepEqual(shellKeyActions(shell({ key: "Escape", atPlaza: false, seated: true })), ["leave-table"]);
+});
+
+test("seated, an open panel still takes Esc first, and a repeated Esc never leaves the table", () => {
+  assert.deepEqual(shellKeyActions(shell({ key: "Escape", panelsOpen: true, seated: true })), ["close-panels"]);
+  assert.deepEqual(shellKeyActions(shell({ key: "Escape", seated: true, repeat: true })), []);
+});
+
+test("seated, E, Enter and G do nothing in the world", () => {
+  for (const key of ["e", "Enter", "g"]) {
+    assert.deepEqual(shellKeyActions(shell({ key, hasTarget: true, canCollectSeal: true, seated: true })), [], key);
+  }
+});
