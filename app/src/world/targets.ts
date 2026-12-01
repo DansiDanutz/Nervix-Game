@@ -1,6 +1,7 @@
 /** What the player can interact with from where they stand (the place hint text: placeLabel.ts). */
 import type { HouseDoor } from "../scene/HouseDoors";
 import { near, type Anchor, type Place, type SliceLayout } from "../scene/slice";
+import { VENUE_LABEL } from "./place";
 
 export type Target =
   | { kind: "venue"; label: string }
@@ -36,7 +37,7 @@ export function targetAt(place: Place, layout: SliceLayout | null, x: number, z:
     if (near(layout.salon.exit, x, z)) return { kind: "exit", label: "Plaza" };
     return null;
   }
-  if (near(layout.facadeDoor, x, z, 3.0)) return { kind: "venue", label: "OpenPlayers Casino" };
+  if (near(layout.facadeDoor, x, z, 3.0)) return { kind: "venue", label: VENUE_LABEL };
   return houseTargetNear(doors.plazaDoors, x, z, PLAZA_DOOR_REACH);
 }
 

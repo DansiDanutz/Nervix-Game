@@ -12,7 +12,7 @@ import { arrival, loadSliceLayout, streetSpawn, type Anchor, type SliceLayout } 
 import { resolveDistrict } from "./scene/districts";
 import { usePresence } from "./net/presence";
 import { api, type Session } from "./net/api";
-import { PLAZA, placeKey, placeStore, resetPlace, type Place } from "./world/place";
+import { PLAZA, VENUE_LABEL, placeKey, placeStore, resetPlace, type Place } from "./world/place";
 import { usePlace } from "./world/usePlace";
 import { destinationOf, targetAt, type Target } from "./world/targets";
 import { sidePanels } from "./features/sidePanels";
@@ -171,7 +171,7 @@ export function App() {
 
   return (
     <div className="app">
-      {/* CT5: always mounted, so the live region exists before the first announcement ("Enter OpenPlayers Casino"). */}
+      {/* CT5: always mounted, so the live region exists before the first announcement ("Enter <venue>"). */}
       <A11yLayer place={place} target={target} />
       {!entered && <AccessGate onEnter={() => { setEntered(true); void profile.checkAfterSignIn(); }} />}
       {/* Parses the downloaded square into the loader cache the scene reads, even behind the gate. */}
@@ -196,7 +196,7 @@ export function App() {
           district={district}
           spawn={spawn}
           onEnterHouse={(door) => activate({ kind: "house", door, label: door.label })}
-          onEnterVenue={() => activate({ kind: "venue", label: "OpenPlayers Casino" })}
+          onEnterVenue={() => activate({ kind: "venue", label: VENUE_LABEL })}
           directory={directory}
           onArrivalError={setArrivalError}
         />

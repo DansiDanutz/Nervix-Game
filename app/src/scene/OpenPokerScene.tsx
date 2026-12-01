@@ -1,6 +1,7 @@
 import { useGLTF } from "@react-three/drei";
 import { WorldLabel } from "./WorldLabel";
 import type { Anchor, SalonLightPoint } from "./slice";
+import { VENUE_LABEL } from "../world/place";
 import { useLitClone } from "./metalReflection";
 import { ARRIVAL_MATERIAL_GRADE } from "./materialGrade";
 import { useNearFade } from "./useNearFade";
@@ -101,7 +102,7 @@ export function FacadeModel({ door, onClickDoor }: { door: Anchor; onClickDoor: 
       </mesh>
       <WorldLabel position={[door.x, 4.2, door.z]} center distanceFactor={11}>
         <div ref={label} className="door-label" data-testid="label-openpoker">
-          <strong>OpenPlayers Casino</strong>
+          <strong>{VENUE_LABEL}</strong>
           <small>open platform venue · E or click</small>
         </div>
       </WorldLabel>

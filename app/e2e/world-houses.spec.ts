@@ -16,6 +16,13 @@ type WorldHouse = { plotId: string; propertyId: string; slug: string; stage: "op
 /** Door labels appear once the scene and the directory have loaded; a cold page under full-suite load can take >5 s. */
 const DOOR_MS = 20_000;
 const ADMIN = "sess_fixture_admin";
+/**
+ * The venue's brand is a frozen contract label (shared/contracts/place-ids.json), not fixture
+ * identity, but it contains the OpenPlayers merchant's name; the scan removes exactly that label.
+ */
+const VENUE_LABEL = (JSON.parse(readFileSync(fileURLToPath(new URL("../../shared/contracts/place-ids.json", import.meta.url)), "utf8")) as {
+  places: { kind: string; label: string }[];
+}).places.find((p) => p.kind === "venue")!.label;
 const FIXTURE_NAMES = ["OpenPlayers", "Test Builder", "Unverified Shop", "Lantern Books", "Copper Kettle", "Juniper Florist", "Atlas Map Room"];
 
 /** Pages opened with openAs hold live presence sockets; close them so no player lingers into later specs. */
@@ -96,7 +103,7 @@ function sourceFiles(dir: string): string[] {
 test("no fixture merchant name is baked into app/src (identity loads at runtime)", () => {
   const src = fileURLToPath(new URL("../src", import.meta.url));
   const hits = sourceFiles(src).flatMap((file) => {
-    const text = readFileSync(file, "utf8");
+    const text = readFileSync(file, "utf8").split(VENUE_LABEL).join("");
     return FIXTURE_NAMES.filter((name) => text.includes(name)).map((name) => `${file}: ${name}`);
   });
   expect(hits).toEqual([]);

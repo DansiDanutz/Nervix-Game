@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { createPlaceStore, isKnownPlaceId, KNOWN_PLACE_IDS, PLAZA, placeId, placeKey, resetPlace } from "./place.ts";
+import { createPlaceStore, isKnownPlaceId, KNOWN_PLACE_IDS, PLAZA, placeId, placeKey, resetPlace, VENUE_LABEL } from "./place.ts";
 import type { Place } from "../scene/slice.ts";
 
 const door = { id: "bld_openplayers", propertyId: "prop_openplayers", owner: "usr_openplayers", label: "OpenPlayers", position: [0, 0, 0] as [number, number, number], colour: "#000", trim: "#fff" };
@@ -25,6 +25,12 @@ test("KNOWN_PLACE_IDS matches shared/contracts/place-ids.json exactly", () => {
   const url = new URL("../../../shared/contracts/place-ids.json", import.meta.url);
   const contract = JSON.parse(readFileSync(fileURLToPath(url), "utf8")) as { places: { id: string }[] };
   assert.deepEqual([...KNOWN_PLACE_IDS], contract.places.map((p) => p.id));
+});
+
+test("VENUE_LABEL matches the venue label in shared/contracts/place-ids.json", () => {
+  const url = new URL("../../../shared/contracts/place-ids.json", import.meta.url);
+  const contract = JSON.parse(readFileSync(fileURLToPath(url), "utf8")) as { places: { kind: string; label: string }[] };
+  assert.deepEqual(contract.places.filter((p) => p.kind === "venue").map((p) => p.label), [VENUE_LABEL]);
 });
 
 test("isKnownPlaceId rejects unknown and non-string ids", () => {
