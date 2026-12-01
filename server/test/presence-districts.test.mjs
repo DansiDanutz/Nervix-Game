@@ -72,7 +72,7 @@ test("a district named by its canonical id joins the same room as its presence n
 
 test("an unknown or non-string district is refused and the socket may retry", withPresence({}, async (url) => {
   const ws = await open(url);
-  for (const district of ["nowhere", "", 42, null, { id: CENTRAL }, "usr_dangg"]) {
+  for (const district of ["nowhere", "", 42, null, { id: CENTRAL }, "usr_openplayers"]) {
     const error = next(ws, "error");
     send(ws, { type: "join", district });
     assert.equal((await error).message, "unknown district", JSON.stringify(district));

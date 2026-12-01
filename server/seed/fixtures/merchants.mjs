@@ -2,14 +2,14 @@
 
 // [id, owner, name, verified]
 export const MERCHANTS = Object.freeze([
-  ["mer_dangg", "usr_dangg", "DanGG", true],
+  ["mer_openplayers", "usr_openplayers", "OpenPlayers", true],
   ["mer_test", "usr_test", "Test Builder", true],
   ["mer_unverified", "usr_unverified", "Unverified Shop", false],
 ]);
 
 // [propertyId, owner, merchant, plot]; the plot id is also the legacy slot id.
 export const PROPERTIES = Object.freeze([
-  ["prop_dangg", "usr_dangg", "mer_dangg", "slot-11"],
+  ["prop_openplayers", "usr_openplayers", "mer_openplayers", "slot-11"],
   ["prop_test", "usr_test", "mer_test", "slot-12"],
   ["prop_unverified", "usr_unverified", "mer_unverified", "slot-13"],
 ]);

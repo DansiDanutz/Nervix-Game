@@ -11,7 +11,7 @@ const KIT_DIR = join(ROOT, 'app', 'public', 'kits', 'k3');
 const MAX_GLB_BYTES = 5 * 1024 * 1024;
 const MAX_KIT_TRIANGLES = 120_000;
 const MAX_PRODUCT_TRIANGLES = 12_000;
-const BANNED = ['dangg', 'openpoker', 'test builder', 'workshop'];
+const BANNED = ['openplayers', 'openpoker', 'test builder', 'workshop'];
 
 const contract = JSON.parse(readFileSync(join(ROOT, 'shared', 'contracts', 'product-categories.json'), 'utf8'));
 const manifest = JSON.parse(readFileSync(join(KIT_DIR, 'manifest.json'), 'utf8'));

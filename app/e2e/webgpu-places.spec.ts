@@ -6,7 +6,7 @@ import { layout, placeOf, player, walkIntoOpenPoker, walkTo } from "./helpers/wa
 /**
  * Q1: the places after the plaza draw on both renderer backends. Per backend (forced through
  * `?renderer=`, as in first-frame-quality.spec.ts), a fixture visitor walks into the OpenPoker
- * venue and then DanGG's merchant house, and in each place:
+ * venue and then OpenPlayers's merchant house, and in each place:
  * - the canvas `data-backend` is the forced backend (WebGPU skips when the browser has no adapter);
  * - the renderer has MSAA on, read through the DEV-only `window.__nervix` (the R3F renderer,
  *   set by SceneView's onCreated for every place's canvas): WebGPURenderer `samples` > 0, or the
@@ -144,10 +144,10 @@ for (const backend of BACKENDS) {
     await walkIntoOpenPoker(page, L);
     await checkPlace(page, backend, "venue", "venue-openpoker");
 
-    await walkTo(page, L.salon.dangg_door.x, L.salon.dangg_door.z, 1.4);
-    await expect(page.getByTestId("place-hint")).toContainText("Enter DanGG");
+    await walkTo(page, L.salon.openplayers_door.x, L.salon.openplayers_door.z, 1.4);
+    await expect(page.getByTestId("place-hint")).toContainText("Enter OpenPlayers");
     await page.keyboard.press("Enter");
-    await checkPlace(page, backend, "house:bld_dangg", "house-dangg");
+    await checkPlace(page, backend, "house:bld_openplayers", "house-openplayers");
 
     expect(unexpected(errors), "no console errors or page errors beyond KNOWN_ERRORS").toEqual([]);
   });

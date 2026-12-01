@@ -6,6 +6,6 @@ export function placeLabel(place: Place, controls: { readonly mouseSteer: boolea
     const steer = controls.mouseSteer ? " · mouse steers" : "";
     return `Plaza · WASD to walk${steer} · Shift to run · drag to look · Q/R turn`;
   }
-  if (place.kind === "venue") return "OpenPoker salon · a merchant house is in the right alcove · Esc returns to the plaza";
+  if (place.kind === "venue") return "OpenPlayers Casino salon · take a seat at a poker table to play · a merchant house is in the right alcove · Esc returns to the plaza";
   return `${place.door.label} · Esc returns to the plaza`;
 }

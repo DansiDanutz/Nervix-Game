@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Marker } from "./scene/CityScene";
 import { Hud } from "./ui/Hud";
 import { GuidePanel } from "./ui/GuidePanel";
@@ -12,9 +12,13 @@ import { arrival, loadSliceLayout, streetSpawn, type Anchor, type SliceLayout } 
 import { resolveDistrict } from "./scene/districts";
 import { usePresence } from "./net/presence";
 import { api, type Session } from "./net/api";
-import { PLAZA, placeKey, placeStore, resetPlace, type Place } from "./world/place";
+import { PLAZA, VENUE_LABEL, placeKey, placeStore, resetPlace, type Place } from "./world/place";
 import { usePlace } from "./world/usePlace";
 import { destinationOf, targetAt, type Target } from "./world/targets";
+import { occupiedSeats, SEAT_SPEC, type Seat } from "./world/seats";
+import { useTableSession } from "./world/useTableSession";
+import { actionLabelOf, activationOf, sitDown } from "./world/seatActivation";
+import { TableOverlay } from "./ui/TableOverlay";
 import { sidePanels } from "./features/sidePanels";
 import type { ShellContext } from "./features/panelContext";
 import { useHintsSettled } from "./shell/useHintsSettled";
@@ -71,8 +75,8 @@ export function App() {
   const [layout, setLayout] = useState<SliceLayout | null>(null);
   const [layoutError, setLayoutError] = useState<string | null>(null);
   const [spawn, setSpawn] = useState<Anchor>(district.spawn);
-  const [target, setTarget] = useState<Target | null>(null);
-  const [teleport] = useState<{ x: number; z: number; key: number; yaw?: number } | null>(null);
+  const [nearTarget, setTarget] = useState<Target | null>(null);
+  const [teleport, setTeleport] = useState<{ x: number; z: number; key: number; yaw?: number } | null>(null);
   const [authError, setAuthError] = useState<string | null>(null);
   const [arrivalError, setArrivalError] = useState<string | null>(null);
   const interior = place.kind === "house" ? place.door : null;
@@ -81,6 +85,16 @@ export function App() {
   // and not on top of the Blender arrival square that supersedes those chunks.
   const districtMarkers = place.kind === "plaza" && !layout?.plaza ? markers : [];
   const directory = useWorldDirectory(layout);
+  const { players, status: presence, sendMove } = usePresence({
+    userId: session?.userId ?? "guest",
+    name: session?.displayName ?? "Traveler",
+    district: district.presence,
+  });
+  // sendMove is a new function each render; the ref keeps sitAt (and the key handlers) stable.
+  const sendMoveRef = useRef(sendMove);
+  sendMoveRef.current = sendMove;
+  // Presence is place-scoped: in the casino these are the players who may hold a seat.
+  const occupied = useMemo(() => occupiedSeats(SEAT_SPEC, players), [players]);
 
   useEffect(() => {
     // Lets the arrival overlay wait until every scene asset is in (loading/sceneAssets.ts).
@@ -100,11 +114,32 @@ export function App() {
   /** What the player can interact with from where they stand. */
   const onPosition = useCallback(
     (x: number, z: number) => {
-      setTarget(targetAt(place, layout, x, z, directory));
+      setTarget(targetAt(place, layout, x, z, directory, occupied));
       if (!exploring && Math.hypot(x - spawn.x, z - spawn.z) > EXPLORE_DISTANCE) setExploring(true);
     },
-    [place, layout, exploring, spawn, directory],
+    [place, layout, exploring, spawn, directory, occupied],
   );
+
+  /** Changes place with no business check: a door that already passed it, or the return from a poker table. */
+  const moveTo = useCallback((next: Place, at?: Anchor) => {
+    if (!layout) return;
+    setAuthError(null);
+    setSpawn(at ?? arrival(next, place, layout));
+    setTeleport(null);
+    setTarget(null);
+    // Interaction prompts belong to the place being left.
+    setNearby(null);
+    placeStore.set(next);
+  }, [layout, place]);
+  // Poker seat: the table app opens in its own window; closing it (or Leave table) lands on the street outside.
+  const table = useTableSession(useCallback((exit: Anchor) => moveTo(PLAZA, exit), [moveTo]));
+  const seatedAt = useMemo(() => SEAT_SPEC.seats.find((s) => s.id === table.seatId) ?? null, [table.seatId]);
+  // Presence hears the chair position at once: the controller sends nothing while seated.
+  const sitAt = useCallback((seat: Seat) => sitDown(seat, {
+    sit: table.sit,
+    teleport: (s) => setTeleport((tp) => ({ x: s.x, z: s.z, yaw: s.yaw, key: (tp?.key ?? 0) + 1 })),
+    sendMove: (x, z) => sendMoveRef.current(x, z),
+  }), [table.sit]);
 
   const go = useCallback(
     async (next: Place) => {
@@ -118,15 +153,9 @@ export function App() {
           return;
         }
       }
-      if (!layout) return;
-      setAuthError(null);
-      setSpawn(arrival(next, place, layout));
-      setTarget(null);
-      // Interaction prompts belong to the place being left.
-      setNearby(null);
-      placeStore.set(next);
+      moveTo(next);
     },
-    [layout, place, profile.askForDoor],
+    [moveTo, profile.askForDoor],
   );
   const { prompt: profilePrompt, named: profileNamed } = profile;
   const onProfileDone = useCallback((displayName: string) => {
@@ -137,8 +166,13 @@ export function App() {
   const nameChip = showsNameChip({ needsName: profile.needsName, arrivalShotOver: exploring, cardOpen: profilePrompt !== null });
 
   const activate = useCallback((t: Target | null) => {
-    if (t) void go(destinationOf(t, place));
-  }, [go, place]);
+    const action = activationOf(t, table.locked);
+    if (action === "none" || !t) return;
+    if (t.kind === "seat") sitAt(t.seat);
+    else void go(destinationOf(t, place));
+  }, [go, place, sitAt, table.locked]);
+  // While seated no door, seat or exit is on offer (hints, touch pad, keys, announcements).
+  const target = table.locked ? null : nearTarget;
   const goPlaza = useCallback(() => void go(PLAZA), [go]);
   // M4: /h/<slug> opens that shop once the world is in.
   const deepLinkNotice = useDeepLink(entered && layout !== null, directory, go);
@@ -148,13 +182,11 @@ export function App() {
   useEffect(() => {
     if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).__nervixPlace = placeKey(place);
   }, [place]);
-  const { players, status: presence, sendMove } = usePresence({
-    userId: session?.userId ?? "guest",
-    name: session?.displayName ?? "Traveler",
-    district: district.presence,
-  });
 
-  useWorldKeys({ session, nearby, quest, place, target, goPlaza, activate, toggleGuide, closeGuide, onQuest: setQuest });
+  useWorldKeys({
+    session, nearby, quest, place, target, goPlaza, activate, toggleGuide, closeGuide, onQuest: setQuest,
+    seated: table.locked, leaveTable: table.leave,
+  });
 
   const shellCtx = useMemo<ShellContext>(() => ({
     session, propertyId, entered, showGuide, district,
@@ -171,7 +203,7 @@ export function App() {
 
   return (
     <div className="app">
-      {/* CT5: always mounted, so the live region exists before the first announcement ("Enter OpenPoker"). */}
+      {/* CT5: always mounted, so the live region exists before the first announcement ("Enter <venue>"). */}
       <A11yLayer place={place} target={target} />
       {!entered && <AccessGate onEnter={() => { setEntered(true); void profile.checkAfterSignIn(); }} />}
       {/* Parses the downloaded square into the loader cache the scene reads, even behind the gate. */}
@@ -196,9 +228,12 @@ export function App() {
           district={district}
           spawn={spawn}
           onEnterHouse={(door) => activate({ kind: "house", door, label: door.label })}
-          onEnterVenue={() => activate({ kind: "venue", label: "OpenPoker" })}
+          onEnterVenue={() => activate({ kind: "venue", label: VENUE_LABEL })}
           directory={directory}
           onArrivalError={setArrivalError}
+          locked={table.locked}
+          paused={table.paused}
+          seated={seatedAt}
         />
       </Suspense>}
 
@@ -209,8 +244,9 @@ export function App() {
       )}
       {interior && <InteriorCatalog door={interior} onHouse={houseSnapshot.set} />}
       {entered && <InteriorPanelHost ctx={shellCtx} />}
-      {entered && <PlayerChat enterFocuses={target === null} />}
+      {entered && <PlayerChat enterFocuses={target === null && !table.locked} />}
       {entered && <HintStack place={place} target={target} settled={hintsSettled} />}
+      {entered && <TableOverlay overlay={table.overlay} detail={table.unavailable} onOpen={table.retry} onLeave={table.leave} />}
       {entered && layoutBanner && <div className="app__notice" role="alert">{layoutBanner}</div>}
       {entered && arrivalError && place.kind === "plaza" && <div className="app__notice" role="alert">{arrivalError}</div>}
       {entered && deepLinkNotice && place.kind === "plaza" && <div className="app__notice" role="status" data-testid="deep-link-notice">{deepLinkNotice}</div>}
@@ -221,6 +257,7 @@ export function App() {
       )}
       {/* CT4: always mounted; on a desktop mouse the pad shows only near a door (TouchControls.css). */}
       {entered && <TouchControls interior={target?.kind === "exit"} canEnter={!!target && target.kind !== "exit"}
+        actionLabel={actionLabelOf(target)}
         onEnter={() => target && activate(target)} onExit={() => target && activate(target)} />}
       {entered && !interior && <Hud
           session={session ?? NO_SESSION}

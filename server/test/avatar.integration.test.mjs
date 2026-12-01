@@ -89,11 +89,11 @@ it("an invalid preset is rejected with 400 and leaves the row unchanged", async 
 });
 
 it("a user cannot write another user's avatar: a body userId is ignored", async () => {
-  const danggBefore = await storedPreset("usr_dangg");
-  const r = await call("PUT", "/me/avatar", "test", { preset: "sage", userId: "usr_dangg" });
+  const openplayersBefore = await storedPreset("usr_openplayers");
+  const r = await call("PUT", "/me/avatar", "test", { preset: "sage", userId: "usr_openplayers" });
   assert.equal(r.status, 200);
   assert.equal(await storedPreset("usr_test"), "sage");
-  assert.equal(await storedPreset("usr_dangg"), danggBefore);
+  assert.equal(await storedPreset("usr_openplayers"), openplayersBefore);
 });
 
 it("a signed-in user without a row gets the default preset", async () => {

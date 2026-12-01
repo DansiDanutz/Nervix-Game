@@ -1,11 +1,11 @@
 import { test, expect, type Page } from "@playwright/test";
-import { enterDanggFromOpenPokerDoor, layout, placeOf, signInAs, walkToOpenPokerDoor, walkTo, player } from "./helpers/sliceWalk";
+import { enterOpenPlayersFromOpenPokerDoor, layout, placeOf, signInAs, walkToOpenPokerDoor, walkTo, player } from "./helpers/sliceWalk";
 import { whileFrozen } from "./helpers/freeze";
 import { nextFrame, standStill } from "./helpers/frames";
 
 /**
  * C3 place-scoped presence, two browser contexts on fixture sessions.
- * A walks into DanGG's house; B stays on the plaza and loses A. Neither page
+ * A walks into OpenPlayers's house; B stays on the plaza and loses A. Neither page
  * ever shows its own handle (no self ghost), including before the session
  * resolves. Reads the DEV-only `window.__nervixPresence` hook from
  * src/net/presence.ts: { self, place, players: handles shown }.
@@ -45,7 +45,7 @@ async function nudge(page: Page) {
   await walkTo(page, p.x - 1.2, p.z, 0.6);
 }
 
-test("a player in DanGG's house leaves plaza presence and comes back on exit", async ({ browser }) => {
+test("a player in OpenPlayers's house leaves plaza presence and comes back on exit", async ({ browser }) => {
   test.setTimeout(180_000);
   const ctxA = await browser.newContext();
   const ctxB = await browser.newContext({ viewport: OBSERVER_VIEWPORT });
@@ -71,11 +71,11 @@ test("a player in DanGG's house leaves plaza presence and comes back on exit", a
     // poll below. Wait (still with B frozen) for that first frame and for A to stand still, so the
     // poll times presence, not the house load.
     await whileFrozen([b], async () => {
-      await enterDanggFromOpenPokerDoor(a, L);
+      await enterOpenPlayersFromOpenPokerDoor(a, L);
       await nextFrame(a);
       await standStill(a);
     });
-    await expect.poll(async () => (await presence(a))?.place, { timeout: 10_000 }).toBe("prop_dangg");
+    await expect.poll(async () => (await presence(a))?.place, { timeout: 10_000 }).toBe("prop_openplayers");
     await expect.poll(() => shows(b, a), { timeout: 10_000 }).toBe(false);
     await nudge(b);
     await expect.poll(() => shows(a, b), { timeout: 5_000 }).toBe(false);

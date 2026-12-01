@@ -11,7 +11,7 @@ sys.path.insert(0, os.path.join(ROOT, "blender", "scripts"))
 import k3_spec as spec  # noqa: E402
 
 CONTRACT = os.path.join(ROOT, "shared", "contracts", "product-categories.json")
-BANNED = ("dangg", "openpoker", "test builder", "workshop")
+BANNED = ("openplayers", "openpoker", "test builder", "workshop")
 
 
 def _contract_ids():

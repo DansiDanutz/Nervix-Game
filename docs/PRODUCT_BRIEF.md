@@ -32,7 +32,7 @@ spec (`MASTER_PROMPT.md`) still governs everything it does not override.
 
 ## First playable slice
 
-`plaza → OpenPoker → DanGG → plaza`, with the independent **Test Builder** house preserved.
+`plaza → OpenPoker → OpenPlayers → plaza`, with the independent **Test Builder** house preserved.
 
 Tests (fixtures, no production data):
 - normal mouse + keyboard navigation along the route;

@@ -60,7 +60,7 @@ test("without manifest plots, the legacy doors are kept only for listed houses, 
 
 test("a directory that has not loaded (null) opens no door: nothing can be entered before the listing is known", () => {
   // A suspended or unlisted merchant's legacy door must not be enterable while GET /world/houses is in flight.
-  const fallbackDoors = [legacy("bld_test", "prop_a"), legacy("bld_dangg", "prop_dangg")];
+  const fallbackDoors = [legacy("bld_test", "prop_a"), legacy("bld_openplayers", "prop_openplayers")];
   const view = joinHouseDirectory({ houses: null, plots: [plot("plot_a")], fallbackDoors });
   assert.deepEqual(view.doors, []);
   assert.deepEqual(view.closedPlots, ["plot_a"]);

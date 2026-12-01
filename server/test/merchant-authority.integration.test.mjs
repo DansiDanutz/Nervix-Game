@@ -79,7 +79,7 @@ test.after(async () => {
 const it = (name, fn) => test(name, { skip: available ? false : "Postgres not reachable at PGHOST" }, fn);
 
 it("a subscriber without a merchant record gets 403 on provision, businesses and products", async () => {
-  for (const [method, path] of [["POST", "/merchants/provision"], ["POST", "/businesses"], ["POST", "/businesses/prop_dangg/products"]]) {
+  for (const [method, path] of [["POST", "/merchants/provision"], ["POST", "/businesses"], ["POST", "/businesses/prop_openplayers/products"]]) {
     const res = await call(method, path, "sub", { userId: "usr_sub", businessType: "merchant", sku: "s1-sub", ...PRODUCT });
     assert.equal(res.status, 403, `${method} ${path}`);
     assert.equal(res.body.error, "not_merchant", `${method} ${path}`);
@@ -101,17 +101,17 @@ it("visitors and anonymous callers cannot provision", async () => {
 });
 
 it("provision ignores a userId in the body and uses the session user", async () => {
-  const res = await call("POST", "/merchants/provision", "dangg", { userId: "usr_sub", businessType: "merchant" });
+  const res = await call("POST", "/merchants/provision", "openplayers", { userId: "usr_sub", businessType: "merchant" });
   assert.equal(res.status, 200);
-  assert.equal(res.body.property.ownerId, "usr_dangg");
-  assert.equal(res.body.property.id, "prop_dangg");
-  assert.equal(res.body.property.merchantId, "mer_dangg");
+  assert.equal(res.body.property.ownerId, "usr_openplayers");
+  assert.equal(res.body.property.id, "prop_openplayers");
+  assert.equal(res.body.property.merchantId, "mer_openplayers");
   assert.equal(res.body.created, false);
   assert.equal((await sql("SELECT count(*)::int AS n FROM properties WHERE owner_id = 'usr_sub'"))[0].n, 0);
 });
 
 it("a new house persists merchant_id equal to the caller's verified merchant", async () => {
-  const first = await call("POST", "/businesses", "fresh", { userId: "usr_dangg" });
+  const first = await call("POST", "/businesses", "fresh", { userId: "usr_openplayers" });
   assert.equal(first.status, 200);
   assert.equal(first.body.created, true);
   assert.equal(first.body.property.ownerId, EXTRA.fresh.user);
@@ -128,49 +128,49 @@ it("a new house persists merchant_id equal to the caller's verified merchant", a
 });
 
 it("the owner adds a product under the house's merchant, and the catalogue shows it", async () => {
-  const res = await call("POST", "/businesses/prop_dangg/products", "dangg", { sku: "s1-chip", ...PRODUCT });
+  const res = await call("POST", "/businesses/prop_openplayers/products", "openplayers", { sku: "s1-chip", ...PRODUCT });
   assert.equal(res.status, 200);
   assert.equal(res.body.product.sku, "s1-chip");
-  assert.deepEqual(await sql("SELECT merchant_id FROM products WHERE sku = 's1-chip'"), [{ merchant_id: "mer_dangg" }]);
-  const catalog = await call("GET", "/businesses/prop_dangg/catalog", "visitor");
+  assert.deepEqual(await sql("SELECT merchant_id FROM products WHERE sku = 's1-chip'"), [{ merchant_id: "mer_openplayers" }]);
+  const catalog = await call("GET", "/businesses/prop_openplayers/catalog", "visitor");
   assert.ok(catalog.body.items.some((i) => i.sku === "s1-chip"));
 });
 
 it("product writes are denied across owners, to unverified merchants and to visitors", async () => {
   const cases = [
-    ["dangg", "/businesses/prop_test/products", "cross_owner"],
+    ["openplayers", "/businesses/prop_test/products", "cross_owner"],
     ["unverified", "/businesses/prop_unverified/products", "unverified_merchant"],
-    ["visitor", "/businesses/prop_dangg/products", "insufficient_level"],
+    ["visitor", "/businesses/prop_openplayers/products", "insufficient_level"],
     ["split", "/businesses/prop_s1_split/products", "unverified_merchant"],
-    ["dangg", "/businesses/prop_nope/products", "unknown_house"],
+    ["openplayers", "/businesses/prop_nope/products", "unknown_house"],
   ];
   for (const [who, path, code] of cases) {
     const res = await call("POST", path, who, { sku: `s1-${who}`, ...PRODUCT });
     assert.equal(res.status, 403, `${who} ${path}`);
     assert.equal(res.body.error, code, `${who} ${path}`);
   }
-  assert.equal((await sql("SELECT count(*)::int AS n FROM products WHERE sku IN ('s1-dangg', 's1-unverified', 's1-visitor', 's1-split')"))[0].n, 0);
+  assert.equal((await sql("SELECT count(*)::int AS n FROM products WHERE sku IN ('s1-openplayers', 's1-unverified', 's1-visitor', 's1-split')"))[0].n, 0);
 });
 
 it("unsafe app urls on products are rejected, including IP literals", async () => {
   for (const appUrl of ["https://127.0.0.1/x", "http://127.0.0.1/x", "https://10.0.0.5/", "http://10.1.2.3/", "https://[::1]/"]) {
-    const res = await call("POST", "/businesses/prop_dangg/products", "dangg", { sku: "s1-unsafe", ...PRODUCT, appUrl });
+    const res = await call("POST", "/businesses/prop_openplayers/products", "openplayers", { sku: "s1-unsafe", ...PRODUCT, appUrl });
     assert.equal(res.body.error, "unsafe_app_url", appUrl);
   }
 });
 
 it("a visitor never sees an unapproved knowledge item; the verified owner does", async () => {
-  const added = await call("POST", "/merchants/mer_dangg/knowledge", "dangg", { content: "S1 private draft." });
+  const added = await call("POST", "/merchants/mer_openplayers/knowledge", "openplayers", { content: "S1 private draft." });
   assert.equal(added.status, 200);
   assert.equal(added.body.approved, false);
   const draft = (items) => items.some((k) => k.content === "S1 private draft.");
   for (const who of [null, "visitor", "test", "sub"]) {
-    const res = await call("GET", "/merchants/mer_dangg/knowledge", who);
+    const res = await call("GET", "/merchants/mer_openplayers/knowledge", who);
     assert.equal(res.status, 200, String(who));
     assert.equal(draft(res.body.items), false, `${who} saw a draft`);
     assert.ok(res.body.items.every((k) => k.approved === true), String(who));
   }
-  const owner = await call("GET", "/merchants/mer_dangg/knowledge", "dangg");
+  const owner = await call("GET", "/merchants/mer_openplayers/knowledge", "openplayers");
   assert.equal(draft(owner.body.items), true);
 });
 
@@ -193,19 +193,19 @@ it("a verified owner with no house yet edits their catalogue as a draft nobody e
 });
 
 it("the verified owner still edits their own catalogue; other owners cannot", async () => {
-  const own = await call("POST", "/builders/bld_dangg/offerings", "dangg", { name: "S1 Seat", priceMinor: 900 });
+  const own = await call("POST", "/builders/bld_openplayers/offerings", "openplayers", { name: "S1 Seat", priceMinor: 900 });
   assert.equal(own.status, 200);
   assert.equal(own.body.offering.name, "S1 Seat");
-  const cross = await call("POST", "/builders/bld_test/offerings", "dangg", { name: "x", priceMinor: 1 });
+  const cross = await call("POST", "/builders/bld_test/offerings", "openplayers", { name: "x", priceMinor: 1 });
   assert.equal(cross.status, 403);
   assert.equal(cross.body.error, "cross_owner");
-  const anon = await call("POST", "/builders/bld_dangg/offerings", null, { name: "x", priceMinor: 1 });
+  const anon = await call("POST", "/builders/bld_openplayers/offerings", null, { name: "x", priceMinor: 1 });
   assert.equal(anon.status, 401);
 });
 
 it("builder offerings reject IP-literal app urls", async () => {
   for (const appUrl of ["https://127.0.0.1/", "https://10.2.3.4/app", "http://10.0.0.1/"]) {
-    const res = await call("POST", "/builders/bld_dangg/offerings", "dangg", { name: "x", priceMinor: 100, appUrl });
+    const res = await call("POST", "/builders/bld_openplayers/offerings", "openplayers", { name: "x", priceMinor: 100, appUrl });
     assert.equal(res.body.error, "unsafe_app_url", appUrl);
   }
 });

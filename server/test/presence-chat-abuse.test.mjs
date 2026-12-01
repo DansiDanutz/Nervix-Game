@@ -108,7 +108,7 @@ test("says sent while a join is still resolving are metered at once, not queued"
 test("a wrong-place line costs a token like any other", withClock({ sayLimit: { burst: 1, perSecond: 0.1 } }, async (url) => {
   const a = await open(url);
   await joined(a);
-  await say(a, "from the house", { place: "prop_dangg" });
+  await say(a, "from the house", { place: "prop_openplayers" });
   await say(a, "hello");
   assert.deepEqual(reasons(a), ["wrong place", "rate limited"]);
   assert.deepEqual(frames(a, "say"), []);

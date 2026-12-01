@@ -11,7 +11,7 @@ const KIT_DIR = join(ROOT, 'app', 'public', 'kits', 'k2');
 const MANIFEST = join(KIT_DIR, 'manifest.json');
 const MAX_BYTES = 5 * 1024 * 1024;
 const MAX_TRIANGLES = 350_000;
-const BANNED = ['dangg', 'openpoker', 'test builder', 'test_builder', 'nervixpay', 'usr_', 'demo_'];
+const BANNED = ['openplayers', 'openpoker', 'test builder', 'test_builder', 'nervixpay', 'usr_', 'demo_'];
 const SIZES = ['small', 'medium', 'large'];
 const FACADES = ['shutters', 'awning', 'loggia'];
 

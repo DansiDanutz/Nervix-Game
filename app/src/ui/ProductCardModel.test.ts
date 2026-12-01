@@ -37,7 +37,7 @@ test("productCardView strips markup-like and control characters from text", () =
 
 test("findCardListing returns the listing only when this house shows it", () => {
   assert.equal(findCardListing(LISTINGS, "off_b")?.name, "Pin");
-  assert.equal(findCardListing(LISTINGS, "off_dangg_1"), null);
+  assert.equal(findCardListing(LISTINGS, "off_openplayers_1"), null);
   assert.equal(findCardListing(LISTINGS, null), null);
 });
 

@@ -18,7 +18,7 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { api, type WorldHouse } from "../net/api";
 import type { HouseDoor } from "../scene/HouseDoors";
-import { danggDoor, testBuilderDoor, type SliceLayout } from "../scene/slice";
+import { openplayersDoor, testBuilderDoor, type SliceLayout } from "../scene/slice";
 import { joinHouseDirectory, loadWorldHouses, type SlicePlot } from "./houseDirectory";
 import { builtPlotIds, clearOfSightline } from "./plotGuards";
 import { constructionSiteStore } from "./constructionSites";
@@ -40,7 +40,7 @@ export const NO_PLOTS: readonly SlicePlot[] = Object.freeze([]);
 
 export function worldDirectory(houses: readonly WorldHouse[] | null, layout: SliceLayout | null, plots: readonly SlicePlot[] = layout?.plots ?? NO_PLOTS): WorldDirectory {
   const plazaFallback = [testBuilderDoor(layout)];
-  const salonFallback = layout ? [danggDoor(layout)] : [];
+  const salonFallback = layout ? [openplayersDoor(layout)] : [];
   const plaza = joinHouseDirectory({ houses, plots, fallbackDoors: plazaFallback });
   // The salon house is reached inside the venue, never on a street plot.
   const salon = joinHouseDirectory({ houses, plots: NO_PLOTS, fallbackDoors: salonFallback });

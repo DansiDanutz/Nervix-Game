@@ -27,7 +27,7 @@ async function call(method, path, key, body) {
   return { status: res.status, body: await res.json() };
 }
 
-const houseOf = async (key, prop = "prop_dangg") => (await call("GET", `/houses/${prop}`, key)).body;
+const houseOf = async (key, prop = "prop_openplayers") => (await call("GET", `/houses/${prop}`, key)).body;
 const ids = (house) => house.house.listings.map((l) => l.id);
 
 test.before(async () => {
@@ -48,7 +48,7 @@ const it = (name, fn) => test(name, { skip: available ? false : "Postgres not re
 
 it("the database rejects an unknown category, an out-of-range slot or sort order", async () => {
   const insert = (col, value) => pool.query(
-    `INSERT INTO builder_offerings (id, builder_id, name, price_minor, currency, ${col}) VALUES ($1, 'bld_dangg', 'x', 1, 'EUR', $2)`,
+    `INSERT INTO builder_offerings (id, builder_id, name, price_minor, currency, ${col}) VALUES ($1, 'bld_openplayers', 'x', 1, 'EUR', $2)`,
     [`off_chk_${col}`, value]);
   await assert.rejects(insert("category", "weapon"), /check/i);
   await assert.rejects(insert("display_slot", 999), /check/i);
@@ -57,7 +57,7 @@ it("the database rejects an unknown category, an out-of-range slot or sort order
 
 it("getHouse returns description, category, slot, sort order and active per listing", async () => {
   const house = await houseOf("visitor");
-  const seat = house.house.listings.find((l) => l.id === "off_dangg_1");
+  const seat = house.house.listings.find((l) => l.id === "off_openplayers_1");
   assert.deepEqual(Object.keys(seat).sort(), ["active", "category", "currency", "description", "id", "name", "priceMinor", "slot", "sortOrder"]);
   assert.equal(seat.category, "seat");
   assert.equal(seat.active, true);
@@ -65,13 +65,13 @@ it("getHouse returns description, category, slot, sort order and active per list
 });
 
 it("an invalid category or slot is rejected on add and on edit", async () => {
-  const add = await call("POST", "/houses/prop_dangg/listings", "dangg", { name: "Bad", priceMinor: 1, category: "weapon" });
+  const add = await call("POST", "/houses/prop_openplayers/listings", "openplayers", { name: "Bad", priceMinor: 1, category: "weapon" });
   assert.equal(add.body.error, "invalid_category");
-  const slot = await call("POST", "/houses/prop_dangg/listings", "dangg", { name: "Bad", priceMinor: 1, slot: 999 });
+  const slot = await call("POST", "/houses/prop_openplayers/listings", "openplayers", { name: "Bad", priceMinor: 1, slot: 999 });
   assert.equal(slot.body.error, "invalid_slot");
-  const edit = await call("PATCH", "/houses/prop_dangg/listings/off_dangg_1", "dangg", { category: "nope" });
+  const edit = await call("PATCH", "/houses/prop_openplayers/listings/off_openplayers_1", "openplayers", { category: "nope" });
   assert.equal(edit.body.error, "invalid_category");
-  const rows = await sql("SELECT category FROM builder_offerings WHERE id = 'off_dangg_1'");
+  const rows = await sql("SELECT category FROM builder_offerings WHERE id = 'off_openplayers_1'");
   assert.equal(rows[0].category, "seat");
 });
 
@@ -88,56 +88,56 @@ it("the owner adds a listing with display fields and can clear its category", as
 });
 
 it("cross-owner and subscription-only deactivation is denied and changes nothing", async () => {
-  const cross = await call("PATCH", "/houses/prop_test/listings/off_test_1", "dangg", { active: false });
+  const cross = await call("PATCH", "/houses/prop_test/listings/off_test_1", "openplayers", { active: false });
   assert.equal(cross.status, 403);
-  const foreign = await call("PATCH", "/houses/prop_dangg/listings/off_test_1", "dangg", { active: false });
+  const foreign = await call("PATCH", "/houses/prop_openplayers/listings/off_test_1", "openplayers", { active: false });
   assert.equal(foreign.status, 403);
-  const sub = await call("PATCH", "/houses/prop_dangg/listings/off_dangg_2", "sub", { active: false });
+  const sub = await call("PATCH", "/houses/prop_openplayers/listings/off_openplayers_2", "sub", { active: false });
   assert.equal(sub.status, 403);
-  const visitor = await call("PATCH", "/houses/prop_dangg/listings/off_dangg_2", "visitor", { active: false });
+  const visitor = await call("PATCH", "/houses/prop_openplayers/listings/off_openplayers_2", "visitor", { active: false });
   assert.equal(visitor.status, 403);
-  const rows = await sql("SELECT id, active FROM builder_offerings WHERE id IN ('off_test_1', 'off_dangg_2') ORDER BY id");
+  const rows = await sql("SELECT id, active FROM builder_offerings WHERE id IN ('off_test_1', 'off_openplayers_2') ORDER BY id");
   assert.deepEqual(rows.map((r) => r.active), [true, true]);
 });
 
 it("a deactivated listing is hidden from visitors everywhere but stays visible to its owner", async () => {
-  const off = await call("PATCH", "/houses/prop_dangg/listings/off_dangg_2", "dangg", { active: false });
+  const off = await call("PATCH", "/houses/prop_openplayers/listings/off_openplayers_2", "openplayers", { active: false });
   assert.equal(off.status, 200);
   try {
-    assert.ok(!ids(await houseOf("visitor")).includes("off_dangg_2"));
-    assert.ok(!ids(await houseOf("test")).includes("off_dangg_2"));
-    const owner = await houseOf("dangg");
-    assert.equal(owner.house.listings.find((l) => l.id === "off_dangg_2").active, false);
-    const deep = await call("GET", "/houses/prop_dangg?listing=off_dangg_2", "visitor");
+    assert.ok(!ids(await houseOf("visitor")).includes("off_openplayers_2"));
+    assert.ok(!ids(await houseOf("test")).includes("off_openplayers_2"));
+    const owner = await houseOf("openplayers");
+    assert.equal(owner.house.listings.find((l) => l.id === "off_openplayers_2").active, false);
+    const deep = await call("GET", "/houses/prop_openplayers?listing=off_openplayers_2", "visitor");
     assert.equal(deep.body.error, "listing_mismatch");
     const builders = (await call("GET", "/builders", "visitor")).body.builders;
-    const offerings = builders.find((b) => b.id === "bld_dangg").offerings.map((o) => o.id);
-    assert.ok(!offerings.includes("off_dangg_2"));
+    const offerings = builders.find((b) => b.id === "bld_openplayers").offerings.map((o) => o.id);
+    assert.ok(!offerings.includes("off_openplayers_2"));
   } finally {
-    await call("PATCH", "/houses/prop_dangg/listings/off_dangg_2", "dangg", { active: true });
+    await call("PATCH", "/houses/prop_openplayers/listings/off_openplayers_2", "openplayers", { active: true });
   }
-  assert.ok(ids(await houseOf("visitor")).includes("off_dangg_2"));
+  assert.ok(ids(await houseOf("visitor")).includes("off_openplayers_2"));
 });
 
 it("a foreign featured id is rejected, the house's own ids are kept", async () => {
-  const foreign = await call("PATCH", "/houses/prop_dangg/profile", "dangg", { display: { featuredListingIds: ["off_dangg_1", "off_test_1"] } });
+  const foreign = await call("PATCH", "/houses/prop_openplayers/profile", "openplayers", { display: { featuredListingIds: ["off_openplayers_1", "off_test_1"] } });
   assert.equal(foreign.status, 400);
   assert.equal(foreign.body.error, "invalid_profile");
-  const unknown = await call("PATCH", "/houses/prop_dangg/profile", "dangg", { display: { featuredListingIds: ["off_made_up"] } });
+  const unknown = await call("PATCH", "/houses/prop_openplayers/profile", "openplayers", { display: { featuredListingIds: ["off_made_up"] } });
   assert.equal(unknown.status, 400);
-  const own = await call("PATCH", "/houses/prop_dangg/profile", "dangg", { display: { featuredListingIds: ["off_dangg_2"] } });
+  const own = await call("PATCH", "/houses/prop_openplayers/profile", "openplayers", { display: { featuredListingIds: ["off_openplayers_2"] } });
   assert.equal(own.status, 200);
-  assert.deepEqual(own.body.profile.display.featuredListingIds, ["off_dangg_2"]);
+  assert.deepEqual(own.body.profile.display.featuredListingIds, ["off_openplayers_2"]);
 });
 
 it("visitors never see an inactive listing among the featured ids", async () => {
-  await call("PATCH", "/houses/prop_dangg/profile", "dangg", { display: { featuredListingIds: ["off_dangg_1", "off_dangg_2"] } });
-  await call("PATCH", "/houses/prop_dangg/listings/off_dangg_1", "dangg", { active: false });
+  await call("PATCH", "/houses/prop_openplayers/profile", "openplayers", { display: { featuredListingIds: ["off_openplayers_1", "off_openplayers_2"] } });
+  await call("PATCH", "/houses/prop_openplayers/listings/off_openplayers_1", "openplayers", { active: false });
   try {
-    assert.deepEqual((await houseOf("visitor")).house.profile.display.featuredListingIds, ["off_dangg_2"]);
-    assert.deepEqual((await houseOf("dangg")).house.profile.display.featuredListingIds, ["off_dangg_1", "off_dangg_2"]);
+    assert.deepEqual((await houseOf("visitor")).house.profile.display.featuredListingIds, ["off_openplayers_2"]);
+    assert.deepEqual((await houseOf("openplayers")).house.profile.display.featuredListingIds, ["off_openplayers_1", "off_openplayers_2"]);
   } finally {
-    await call("PATCH", "/houses/prop_dangg/listings/off_dangg_1", "dangg", { active: true });
+    await call("PATCH", "/houses/prop_openplayers/listings/off_openplayers_1", "openplayers", { active: true });
   }
 });
 
@@ -154,11 +154,11 @@ it("a slot collision resolves deterministically in the house response", async ()
 });
 
 it("a cleared welcome is stored and returned as null, not \"null\"", async () => {
-  await call("PATCH", "/houses/prop_dangg/profile", "dangg", { welcome: "Hello" });
-  const cleared = await call("PATCH", "/houses/prop_dangg/profile", "dangg", { welcome: null });
+  await call("PATCH", "/houses/prop_openplayers/profile", "openplayers", { welcome: "Hello" });
+  const cleared = await call("PATCH", "/houses/prop_openplayers/profile", "openplayers", { welcome: null });
   assert.equal(cleared.status, 200);
   assert.equal(cleared.body.profile.welcome, null);
-  const rows = await sql("SELECT welcome FROM house_profiles WHERE property_id = 'prop_dangg'");
+  const rows = await sql("SELECT welcome FROM house_profiles WHERE property_id = 'prop_openplayers'");
   assert.equal(rows[0].welcome, null);
 });
 
@@ -166,7 +166,7 @@ it("an unpublished house is unknown to visitors but readable by its owner", asyn
   await sql("UPDATE properties SET published = false WHERE id = 'prop_test'");
   try {
     assert.equal((await houseOf("visitor", "prop_test")).error, "unknown_house");
-    assert.equal((await houseOf("dangg", "prop_test")).error, "unknown_house");
+    assert.equal((await houseOf("openplayers", "prop_test")).error, "unknown_house");
     const owner = await houseOf("test", "prop_test");
     assert.equal(owner.canEdit, true);
     assert.equal(owner.house.propertyId, "prop_test");
@@ -202,30 +202,30 @@ it("description:null clears the description instead of storing \"null\"", async 
 });
 
 it("a stale foreign featured id stored before P1 is hidden from the editor too", async () => {
-  await sql(`UPDATE house_profiles SET display = '{"featuredListingIds": ["off_dangg_1", "off_test_1"]}'::jsonb WHERE property_id = 'prop_dangg'`);
-  assert.deepEqual((await houseOf("dangg")).house.profile.display.featuredListingIds, ["off_dangg_1"]);
-  assert.deepEqual((await houseOf("visitor")).house.profile.display.featuredListingIds, ["off_dangg_1"]);
+  await sql(`UPDATE house_profiles SET display = '{"featuredListingIds": ["off_openplayers_1", "off_test_1"]}'::jsonb WHERE property_id = 'prop_openplayers'`);
+  assert.deepEqual((await houseOf("openplayers")).house.profile.display.featuredListingIds, ["off_openplayers_1"]);
+  assert.deepEqual((await houseOf("visitor")).house.profile.display.featuredListingIds, ["off_openplayers_1"]);
 });
 
 it("cross-owner and subscription-only {active:false} through the builders route is 403 and changes nothing", async () => {
-  const cross = await call("PATCH", "/builders/bld_test/offerings/off_test_1", "dangg", { active: false });
+  const cross = await call("PATCH", "/builders/bld_test/offerings/off_test_1", "openplayers", { active: false });
   assert.equal(cross.status, 403);
-  const sub = await call("PATCH", "/builders/bld_dangg/offerings/off_dangg_2", "sub", { active: false });
+  const sub = await call("PATCH", "/builders/bld_openplayers/offerings/off_openplayers_2", "sub", { active: false });
   assert.equal(sub.status, 403);
-  const foreign = await call("PATCH", "/builders/bld_dangg/offerings/off_test_1", "dangg", { active: false });
+  const foreign = await call("PATCH", "/builders/bld_openplayers/offerings/off_test_1", "openplayers", { active: false });
   assert.equal(foreign.status, 403);
-  const rows = await sql("SELECT active FROM builder_offerings WHERE id IN ('off_test_1', 'off_dangg_2') ORDER BY id");
+  const rows = await sql("SELECT active FROM builder_offerings WHERE id IN ('off_test_1', 'off_openplayers_2') ORDER BY id");
   assert.deepEqual(rows.map((r) => r.active), [true, true]);
 });
 
 it("re-seeding keeps a category the owner changed and fills only a missing one", async () => {
-  await call("PATCH", "/houses/prop_dangg/listings/off_dangg_1", "dangg", { category: "food" });
-  await call("PATCH", "/houses/prop_dangg/listings/off_dangg_2", "dangg", { category: null });
+  await call("PATCH", "/houses/prop_openplayers/listings/off_openplayers_1", "openplayers", { category: "food" });
+  await call("PATCH", "/houses/prop_openplayers/listings/off_openplayers_2", "openplayers", { category: null });
   try {
     await applySliceFixtures(pool);
-    const rows = await sql("SELECT id, category FROM builder_offerings WHERE id IN ('off_dangg_1', 'off_dangg_2') ORDER BY id");
+    const rows = await sql("SELECT id, category FROM builder_offerings WHERE id IN ('off_openplayers_1', 'off_openplayers_2') ORDER BY id");
     assert.deepEqual(rows.map((r) => r.category), ["food", "bundle"]);
   } finally {
-    await sql("UPDATE builder_offerings SET category = 'seat' WHERE id = 'off_dangg_1'");
+    await sql("UPDATE builder_offerings SET category = 'seat' WHERE id = 'off_openplayers_1'");
   }
 });

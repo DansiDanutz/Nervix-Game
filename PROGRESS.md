@@ -172,7 +172,7 @@ None external. The 2026-11-27 blockers are resolved: Blender 5.3.0 is installed,
 
 Superseded by B2–B4 and P3–P5. Each house's listings now render as product objects in its own room, and owner edits are visible to visitors while cross-owner edits are denied. Both are covered by `app/e2e/products.spec.ts`, `route.spec.ts` and `house-catalogue.spec.ts`, which passed in the last E2E run. The notes below are the original record.
 
-- Authoritative bindings (Postgres): `prop_dangg` → `usr_dangg` → **DanGG Studio** → `https://dangg.live/` (2 listings); `prop_test` → `usr_test` → **Test Builder** → `http://localhost:8790/app` (2 listings).
+- Authoritative bindings (Postgres): `prop_openplayers` → `usr_openplayers` → **OpenPlayers Studio** → `https://openplayers.live/` (2 listings); `prop_test` → `usr_test` → **Test Builder** → `http://localhost:8790/app` (2 listings).
 - Server route `GET /houses/:propertyId` resolves owner, app and listings; rejects `listing_mismatch` / `app_mismatch` (verified by curl).
 - Walking verified: plaza → OpenPoker door (9, -8.4) → interior (owner name shown) → exit (9, -5.6); plaza → Test Builder door (6, 4) → interior → exit (6, 6.8).
 - **Was open (since resolved, see above):** browser catalogue still showed “Loading…” (page fetch of `/api/houses/...` unresolved); app link therefore not yet rendered. No transaction requests observed (only a Vite `.tsx` source URL, not an API call).

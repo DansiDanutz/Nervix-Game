@@ -23,7 +23,7 @@ const REQUIRED_JOINTS = ["root", "hips", "spine", "chest", "neck", "head", "uppe
 const REQUIRED_ANCHORS = ["label", "head_top", "hand_L", "hand_R", "back", "hip_R"];
 const EXCLUSIVE_CATEGORIES = ["garment", "hair"];
 // Identity-free: nothing merchant-specific may be baked into the kit.
-const FORBIDDEN_WORDS = ["dangg", "openpoker", "test builder", "merchant_", "usr_", "demo_"];
+const FORBIDDEN_WORDS = ["openplayers", "openpoker", "test builder", "merchant_", "usr_", "demo_"];
 const HEX = /^#[0-9a-f]{6}$/;
 
 const manifest = JSON.parse(readFileSync(MANIFEST_PATH, "utf8"));

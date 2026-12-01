@@ -2,8 +2,8 @@ import { test, expect, type Browser, type Page } from "@playwright/test";
 
 /**
  * P5 one catalogue source per house. The merchant agent of each house answers
- * from that house's visible listings (builder_offerings) only: DanGG's agent
- * knows DanGG's listings, Test Builder's agent knows Test Builder's, and
+ * from that house's visible listings (builder_offerings) only: OpenPlayers's agent
+ * knows OpenPlayers's listings, Test Builder's agent knows Test Builder's, and
  * neither leaks the other's. Fixture sessions only (NODE_ENV=test server,
  * throwaway database). No payment is made: no checkout is confirmed here.
  */
@@ -34,15 +34,15 @@ async function listingNames(page: Page, propertyId: string): Promise<string[]> {
 
 test("each house's merchant agent answers from its own visible listings only", async ({ browser }) => {
   const page = await openAs(browser, "sess_fixture_visitor");
-  const danggNames = await listingNames(page, "prop_dangg");
+  const openplayersNames = await listingNames(page, "prop_openplayers");
   const testNames = await listingNames(page, "prop_test");
-  expect(danggNames).toContain("DanGG Starter Bundle");
+  expect(openplayersNames).toContain("OpenPlayers Starter Bundle");
   expect(testNames).toContain("Test Builder Widget");
 
-  expect((await ask(page, "prop_dangg", "starter bundle")).text).toContain("DanGG Starter Bundle");
+  expect((await ask(page, "prop_openplayers", "starter bundle")).text).toContain("OpenPlayers Starter Bundle");
   expect((await ask(page, "prop_test", "widget")).text).toContain("Test Builder Widget");
 
-  expect((await ask(page, "prop_test", "starter bundle")).text).not.toContain("DanGG");
-  expect((await ask(page, "prop_dangg", "widget")).text).not.toContain("Test Builder Widget");
+  expect((await ask(page, "prop_test", "starter bundle")).text).not.toContain("OpenPlayers");
+  expect((await ask(page, "prop_openplayers", "widget")).text).not.toContain("Test Builder Widget");
   await page.context().close();
 });
