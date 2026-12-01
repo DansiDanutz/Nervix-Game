@@ -31,12 +31,12 @@ async function expectOwnProducts(page: Page, propertyId: string, foreignPrefix: 
   await expect(page.getByRole("button", { name: /buy|checkout|pay/i })).toHaveCount(0);
 }
 
-test("DanGG's room shows only DanGG's listings as product objects", async ({ page }) => {
+test("OpenPlayers's room shows only OpenPlayers's listings as product objects", async ({ page }) => {
   test.setTimeout(240_000);
   await slice.signInAs(page, "sess_fixture_visitor");
   const L = await slice.layout(page);
-  await slice.walkIntoDangg(page, L);
-  await expectOwnProducts(page, "prop_dangg", "off_test_");
+  await slice.walkIntoOpenPlayers(page, L);
+  await expectOwnProducts(page, "prop_openplayers", "off_test_");
 });
 
 test("Test Builder's room shows only Test Builder's listings as product objects", async ({ page }) => {
@@ -48,7 +48,7 @@ test("Test Builder's room shows only Test Builder's listings as product objects"
   await walk.walkToTestBuilderDoor(page, L);
   await page.keyboard.press("e");
   await expect.poll(() => walk.placeOf(page)).toBe("house:slot-12");
-  await expectOwnProducts(page, "prop_test", "off_dangg_");
+  await expectOwnProducts(page, "prop_test", "off_openplayers_");
   expect(requests.filter((u) => /^\/api\/(orders\b|.*payment[-_]?link)/i.test(new URL(u).pathname))).toEqual([]);
 });
 

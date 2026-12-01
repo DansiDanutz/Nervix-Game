@@ -1,7 +1,8 @@
 /**
  * Public demo seed: a populated city with NO sign-in material. Idempotent.
  *
- * It applies the slice districts, plots, fixture users (without the admin),
+ * It first removes retired fixture rows (fixtures/retired.mjs), then applies
+ * the slice districts, plots, fixture users (without the admin),
  * avatars, merchants, houses, directory houses, builders, offerings and the
  * walker characters, but never a session. It then removes what must not exist
  * on a public demo database: every sess_fixture* session (the ids are in this
@@ -21,6 +22,7 @@ import { applyOfferings } from "./fixtures/offerings.mjs";
 import { applyDirectoryHouses } from "./fixtures/directory.mjs";
 import { applyAvatars } from "./fixtures/avatars.mjs";
 import { applyWalkerCharacters } from "./fixtures/walkers.mjs";
+import { removeRetiredFixtures } from "./fixtures/retired.mjs";
 import { databaseName, DEMO_DB_MARKER, FIXTURE_SESSION_PREFIX } from "../src/public-demo.mjs";
 
 /** Seeded users: every fixture user except the admin. They are never public accounts (no usr_pub_ prefix). */
@@ -38,7 +40,7 @@ async function removeSignInMaterial(q) {
 }
 
 const STEPS = Object.freeze([
-  applyDistricts, applyPlots, applySeedUsers, applySeedAvatars, applyMerchants, applyProperties,
+  removeRetiredFixtures, applyDistricts, applyPlots, applySeedUsers, applySeedAvatars, applyMerchants, applyProperties,
   applyDirectoryHouses, applyBuilders, applyOfferings, applyWalkerCharacters, removeSignInMaterial,
 ]);
 

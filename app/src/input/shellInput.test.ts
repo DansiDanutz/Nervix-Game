@@ -35,3 +35,15 @@ test("event fields are copied through (Enter on a focused button stays with the 
   assert.equal(input.hasTarget, true);
   assert.deepEqual(shellKeyActions(input), []);
 });
+
+test("seated at a poker table, Esc leaves the table", () => {
+  const stack = createEscapeStack();
+  const input = shellInput(esc(), state({ placeKind: "venue", seated: true }), stack);
+  assert.equal(input.seated, true);
+  assert.deepEqual(shellKeyActions(input), ["leave-table"]);
+});
+
+test("not seated unless the shell says so", () => {
+  const input = shellInput(esc(), state({ placeKind: "venue" }), createEscapeStack());
+  assert.equal(input.seated, false);
+});

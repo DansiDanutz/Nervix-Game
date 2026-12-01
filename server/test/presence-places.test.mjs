@@ -21,7 +21,7 @@ test("the validator accepts contract ids and known properties only", async () =>
   const validate = createPlaceValidator({ isKnownProperty: async (id) => id === "prop_extra" });
   for (const id of CONTRACT_PLACE_IDS) assert.equal(await validate(id), id);
   assert.equal(await validate("prop_extra"), "prop_extra");
-  for (const bad of ["prop_ghost", "PROP_EXTRA", "prop_", `prop_${"x".repeat(60)}`, "house:bld_dangg", "usr_dangg", "", null, 3, {}]) {
+  for (const bad of ["prop_ghost", "PROP_EXTRA", "prop_", `prop_${"x".repeat(60)}`, "house:bld_openplayers", "usr_openplayers", "", null, 3, {}]) {
     assert.equal(await validate(bad), null, JSON.stringify(bad));
   }
 });
@@ -44,9 +44,9 @@ test("a failing store lookup rejects the place and reports the error", async () 
 test("each place has its own bounds; unknown houses use the room box", () => {
   assert.deepEqual(boundsFor("plaza"), { minX: -42, maxX: 40, minZ: -40, maxZ: 40 });
   assert.deepEqual(boundsFor("openpoker"), { minX: -6.9, maxX: 6.9, minZ: -8.9, maxZ: 6.9 });
-  assert.deepEqual(boundsFor("prop_dangg"), { minX: -5.6, maxX: 5.6, minZ: -4.2, maxZ: 4.2 });
+  assert.deepEqual(boundsFor("prop_openplayers"), { minX: -5.6, maxX: 5.6, minZ: -4.2, maxZ: 4.2 });
   assert.deepEqual(boundsFor("prop_extra"), boundsFor("prop_test"));
-  assert.deepEqual(clampTo(boundsFor("prop_dangg"), 9, -9), { x: 5.6, z: -4.2 });
+  assert.deepEqual(clampTo(boundsFor("prop_openplayers"), 9, -9), { x: 5.6, z: -4.2 });
 });
 
 test("bounds can be overridden per place", () => {
@@ -74,7 +74,7 @@ test("only a strictly newer non-negative integer sequence is accepted", () => {
 });
 
 test("the default preset is deterministic per seed and always in the contract", () => {
-  const seeds = ["usr_dangg", "usr_test", "usr_visitor", "p_0123456789ab", "p_ba9876543210", ""];
+  const seeds = ["usr_openplayers", "usr_test", "usr_visitor", "p_0123456789ab", "p_ba9876543210", ""];
   for (const seed of seeds) {
     assert.ok(PRESET_IDS.includes(defaultPreset(seed)));
     assert.equal(defaultPreset(seed), defaultPreset(seed));
@@ -92,23 +92,23 @@ test("a stored preset is kept only when it is a contract id", () => {
 test("store resolvers: no store means no extra properties and no stored preset", async () => {
   const { isKnownProperty, resolvePreset } = presenceStoreResolvers({ db: { store: null } });
   assert.equal(await isKnownProperty("prop_extra"), false);
-  assert.equal(await resolvePreset("usr_dangg"), null);
+  assert.equal(await resolvePreset("usr_openplayers"), null);
 });
 
 test("store resolvers read properties and the stored preset from the store", async () => {
   const store = {
     getProperty: async (id) => (id === "prop_extra" ? { id, published: true } : null),
-    getAvatar: async (userId) => (userId === "usr_dangg" ? { preset: "terracotta", updatedAt: null } : null),
+    getAvatar: async (userId) => (userId === "usr_openplayers" ? { preset: "terracotta", updatedAt: null } : null),
   };
   const { isKnownProperty, resolvePreset } = presenceStoreResolvers({ db: { store } });
   assert.equal(await isKnownProperty("prop_extra"), true);
   assert.equal(await isKnownProperty("prop_ghost"), false);
-  assert.equal(await resolvePreset("usr_dangg"), "terracotta");
+  assert.equal(await resolvePreset("usr_openplayers"), "terracotta");
   assert.equal(await resolvePreset("usr_test"), null, "no row means no stored preset");
   assert.equal(await resolvePreset(null), null, "guests are never looked up");
 });
 
 test("store resolvers tolerate a store without the avatar method yet", async () => {
   const { resolvePreset } = presenceStoreResolvers({ db: { store: { getProperty: async () => null } } });
-  assert.equal(await resolvePreset("usr_dangg"), null);
+  assert.equal(await resolvePreset("usr_openplayers"), null);
 });

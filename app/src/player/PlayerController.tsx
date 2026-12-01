@@ -18,7 +18,7 @@ import { LocalAvatar } from "./LocalAvatar";
 import { applyLook, moveVector, PITCH_LIMITS, pulledInCamera, resolveMove, VIEW, type Box, type Look } from "./cameraRig";
 import { followPivot, type Pivot } from "./cameraFollow";
 import { playerState } from "./playerState";
-import { arrivalDrawn, holdsMovement } from "../scene/arrivalReady";
+import { arrivalDrawn, holdsWalking } from "../scene/arrivalReady";
 import { zoomedRig } from "./zoomRig";
 
 const INTERACT_DISTANCE = 2.6;
@@ -44,6 +44,10 @@ export interface PlayerControllerProps {
   cameraBlockers?: readonly Box[];
   /** Hold walking until the place's world has been drawn (the arrival square, arrivalReady.ts). */
   waitForWorld?: boolean;
+  /** Seated at a casino poker table: no walking, turning or looking until the player stands up. */
+  locked?: boolean;
+  /** The seat the avatar sits on (its yaw faces the table), or null when standing. */
+  seated?: { yaw: number } | null;
 }
 
 /** Look delta (px) after the player's sensitivity and invert-Y settings. */
@@ -74,6 +78,8 @@ export function PlayerController({
   preset = null,
   cameraBlockers = obstacles,
   waitForWorld = false,
+  locked = false,
+  seated = null,
 }: PlayerControllerProps) {
   const group = useRef<THREE.Group>(null);
   const look = useRef<Look>({ yaw: spawn.yaw ?? 0, pitch: interior ? VIEW.interior.pitch : VIEW.exterior.pitch });
@@ -95,6 +101,8 @@ export function PlayerController({
   const turnS = useRef(0);
   const walkS = useRef(0);
   onNearbyRef.current = onNearby;
+  const lockedRef = useRef(locked);
+  lockedRef.current = locked;
 
   // Exposed for tests: the arrival view must be pedestrian height and level.
   if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).__nervixView = { exterior: VIEW.exterior, interior: VIEW.interior };
@@ -127,6 +135,7 @@ export function PlayerController({
     clock.current?.aim(performance.now(), a, rebase);
   }), [gl]);
   useDragLook(gl.domElement, (dx, dy) => {
+    if (lockedRef.current) return;
     look.current = settledLook(look.current, dx, dy);
   });
   // CT5: optional pointer lock (a local preference), camera boom pull-in and reduced motion.
@@ -140,6 +149,7 @@ export function PlayerController({
   useEffect(() => {
     if (!settings.pointerLock) return undefined;
     return bindPointerLockLook(gl.domElement, document, (dx, dy) => {
+      if (lockedRef.current) return;
       look.current = settledLook(look.current, dx, dy);
     });
   }, [gl, settings.pointerLock]);
@@ -169,7 +179,8 @@ export function PlayerController({
     // moves the player by exactly the interval it is on screen for (no judder at a steady 60 fps).
     const startX = g.position.x, startZ = g.position.z;
     // Until the world is drawn time passes but nobody walks (no empty-world walk, no banked motion).
-    const held = holdsMovement(waitForWorld, arrivalDrawn.get());
+    // Seated at a poker table the player stays put as well.
+    const held = holdsWalking(waitForWorld, arrivalDrawn.get(), locked);
     clock.current?.advance(now, (drive, dt) => {
       simMs.current += dt * 1000;
       if (held) {
@@ -241,7 +252,7 @@ export function PlayerController({
         zoom: zoomTarget, shownZoom: +shownZoom.current.toFixed(3), steer: +steerRate.current.toFixed(3),
         // Test-visible simulated state: the frame time this pose reflects, whether walking is held,
         // and cumulative simulated seconds of signed Q/R turning and of walking (unheld steps only).
-        t: now, held, turnS: turnS.current, walkS: walkS.current,
+        t: now, held, locked, turnS: turnS.current, walkS: walkS.current,
       };
     }
 
@@ -268,7 +279,8 @@ export function PlayerController({
 
   return (
     <group ref={group} name="player" position={[spawn.x, 0, spawn.z]}>
-      <LocalAvatar preset={preset} spawnYaw={spawn.yaw ?? 0} />
+      {/* Remounted on sitting down so the figure faces the table at once. */}
+      <LocalAvatar preset={preset} key={seated ? "seated" : "standing"} spawnYaw={seated?.yaw ?? spawn.yaw ?? 0} seated={seated} />
     </group>
   );
 }

@@ -87,7 +87,7 @@ it("an unpublished house's catalogue is not_found except for its editor", async 
   const anon = await call("GET", `/businesses/${id}/catalog`, null);
   assert.equal(anon.status, 403);
   assert.equal(anon.body.items, undefined);
-  for (const who of ["visitor", "dangg", "sub", "unverified"]) {
+  for (const who of ["visitor", "openplayers", "sub", "unverified"]) {
     const res = await call("GET", `/businesses/${id}/catalog`, who);
     assert.equal(res.body.error, "not_found", String(who));
     assert.equal(res.body.items, undefined, String(who));
@@ -95,7 +95,7 @@ it("an unpublished house's catalogue is not_found except for its editor", async 
   const own = await call("GET", `/businesses/${id}/catalog`, "b1r_draft");
   assert.equal(own.status, 200);
   assert.ok(own.body.items.some((i) => i.sku === "draft-1"));
-  const published = await call("GET", "/businesses/prop_dangg/catalog", "visitor");
+  const published = await call("GET", "/businesses/prop_openplayers/catalog", "visitor");
   assert.ok(Array.isArray(published.body.items));
 });
 
@@ -126,15 +126,15 @@ it("GET /builders hides catalogues of unpublished or unbound houses, except from
   assert.equal(made.status, 200);
   const id = made.body.builder.id;
   assert.equal((await call("POST", `/builders/${id}/offerings`, "b1r_vis", { name: "Draft seat", priceMinor: 1, currency: "EUR" })).status, 200);
-  await sql("INSERT INTO builders (id, owner_id, name) VALUES ('bld_b1r_unbound', 'usr_dangg', 'Unbound')");
-  for (const who of ["visitor", "dangg", "sub"]) {
+  await sql("INSERT INTO builders (id, owner_id, name) VALUES ('bld_b1r_unbound', 'usr_openplayers', 'Unbound')");
+  for (const who of ["visitor", "openplayers", "sub"]) {
     const res = await call("GET", "/builders", who);
     assert.equal(res.status, 200, String(who));
     assert.ok(!builderIds(res).includes(id), `draft catalogue leaked to ${who}`);
-    assert.ok(builderIds(res).includes("bld_dangg"), String(who));
+    assert.ok(builderIds(res).includes("bld_openplayers"), String(who));
   }
   assert.ok(!builderIds(await call("GET", "/builders", "visitor")).includes("bld_b1r_unbound"));
-  assert.ok(builderIds(await call("GET", "/builders", "dangg")).includes("bld_b1r_unbound"));
+  assert.ok(builderIds(await call("GET", "/builders", "openplayers")).includes("bld_b1r_unbound"));
   const own = await call("GET", "/builders", "b1r_vis");
   assert.ok(own.body.builders.find((b) => b.id === id).offerings.some((o) => o.name === "Draft seat"));
 });

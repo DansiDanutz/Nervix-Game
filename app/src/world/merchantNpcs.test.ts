@@ -15,7 +15,7 @@ const kit = parseK2(JSON.parse(readFileSync(new URL("../../public/kits/k2/manife
 const house = (propertyId: string, plotId: string, merchantName: string): WorldHouse =>
   Object.freeze({ plotId, propertyId, merchantName, verified: true, theme: "merchant_house", accent: "#c98b3a" });
 
-const DANGG = house("prop_dangg", "slot-11", "DanGG");
+const OPENPLAYERS = house("prop_openplayers", "slot-11", "OpenPlayers");
 const TEST = house("prop_test", "slot-12", "Test Builder");
 
 const plot = (id: string, x: number, z: number, outward: { x: number; z: number }): SlicePlot =>
@@ -31,9 +31,9 @@ const frameOf = (npc: MerchantNpc, p: SlicePlot): StationFrame => {
 const close = (a: number, b: number, eps = 1e-9) => assert.ok(Math.abs(a - b) < eps, `${a} ≈ ${b}`);
 
 test("one NPC per listed house, named from the API and labelled AI representative", () => {
-  const npcs = merchantNpcs([DANGG, TEST], PRESETS);
+  const npcs = merchantNpcs([OPENPLAYERS, TEST], PRESETS);
   assert.deepEqual(npcs.map((n) => [n.propertyId, n.name, n.role, n.affiliation]), [
-    ["prop_dangg", "DanGG", NPC_ROLE, VERIFIED_AFFILIATION],
+    ["prop_openplayers", "OpenPlayers", NPC_ROLE, VERIFIED_AFFILIATION],
     ["prop_test", "Test Builder", NPC_ROLE, VERIFIED_AFFILIATION],
   ]);
   assert.equal(NPC_ROLE, "AI representative");
@@ -43,14 +43,14 @@ test("one NPC per listed house, named from the API and labelled AI representativ
 
 test("no NPC for an unverified entry, even if one slips past the parser; duplicates keep the first", () => {
   const unverified = { ...house("prop_unverified", "slot-13", "Unverified Shop"), verified: false } as unknown as WorldHouse;
-  const npcs = merchantNpcs([DANGG, unverified, { ...DANGG, merchantName: "Copy" }], PRESETS);
-  assert.deepEqual(npcs.map((n) => n.name), ["DanGG"]);
+  const npcs = merchantNpcs([OPENPLAYERS, unverified, { ...OPENPLAYERS, merchantName: "Copy" }], PRESETS);
+  assert.deepEqual(npcs.map((n) => n.name), ["OpenPlayers"]);
 });
 
 test("the API parser plus merchantNpcs: unverified and malformed directory rows never get an NPC", () => {
-  const body = { houses: [DANGG, TEST, { ...house("prop_unverified", "slot-13", "Unverified Shop"), verified: false }, { propertyId: "x" }] };
+  const body = { houses: [OPENPLAYERS, TEST, { ...house("prop_unverified", "slot-13", "Unverified Shop"), verified: false }, { propertyId: "x" }] };
   const names = merchantNpcs(parseWorldHouses(body), PRESETS).map((n) => n.name);
-  assert.deepEqual(names, ["DanGG", "Test Builder"]);
+  assert.deepEqual(names, ["OpenPlayers", "Test Builder"]);
 });
 
 test("no names are invented: an empty directory has no NPCs", () => {
@@ -58,11 +58,11 @@ test("no names are invented: an empty directory has no NPCs", () => {
 });
 
 test("the preset is a contract preset, chosen deterministically from the property id", () => {
-  const a = merchantNpcs([DANGG, TEST], PRESETS);
-  const b = merchantNpcs([TEST, DANGG], PRESETS);
+  const a = merchantNpcs([OPENPLAYERS, TEST], PRESETS);
+  const b = merchantNpcs([TEST, OPENPLAYERS], PRESETS);
   for (const n of a) assert.ok(PRESETS.includes(n.preset as (typeof PRESETS)[number]));
   assert.equal(a[0].preset, b[1].preset);
-  assert.equal(merchantNpcs([DANGG], []).at(0)?.preset, "teal", "falls back to the first contract preset id");
+  assert.equal(merchantNpcs([OPENPLAYERS], []).at(0)?.preset, "teal", "falls back to the first contract preset id");
 });
 
 test("stationPose maps a variant-local station to world space with three.js rotation.y", () => {
@@ -80,9 +80,9 @@ test("stationPose maps a variant-local station to world space with three.js rota
 
 test("street NPCs stand at the K2 station inside their house and face out of the facade", () => {
   const plots = [plot("slot-12", 20, 6, { x: 0, z: -1 }), plot("slot-15", -5, 10, { x: 1, z: 0 })];
-  const npcs = merchantNpcs([DANGG, TEST], PRESETS);
+  const npcs = merchantNpcs([OPENPLAYERS, TEST], PRESETS);
   const placed = placeStreetNpcs(npcs, plots, frameOf);
-  assert.deepEqual(placed.map((p) => p.npc.propertyId), ["prop_test"], "DanGG has no street plot (its house is in the salon)");
+  assert.deepEqual(placed.map((p) => p.npc.propertyId), ["prop_test"], "OpenPlayers has no street plot (its house is in the salon)");
   const [testNpc] = placed;
   const variant = selectVariant(kit, "prop_test", "small");
   const [dx, , dz] = variant.door.position;
@@ -95,16 +95,16 @@ test("street NPCs stand at the K2 station inside their house and face out of the
 
 test("a frame that cannot be resolved drops only that NPC", () => {
   const plots = [plot("slot-11", 0, 0, { x: 0, z: 1 }), plot("slot-12", 5, 0, { x: 0, z: 1 })];
-  const placed = placeStreetNpcs(merchantNpcs([DANGG, TEST], PRESETS), plots, (npc, p) => (npc.propertyId === "prop_dangg" ? null : frameOf(npc, p)));
+  const placed = placeStreetNpcs(merchantNpcs([OPENPLAYERS, TEST], PRESETS), plots, (npc, p) => (npc.propertyId === "prop_openplayers" ? null : frameOf(npc, p)));
   assert.deepEqual(placed.map((p) => p.npc.name), ["Test Builder"]);
 });
 
 test("debug view lists every NPC with its label and whether it is placed, and no ids beyond the property", () => {
-  const npcs = merchantNpcs([DANGG, TEST], PRESETS);
+  const npcs = merchantNpcs([OPENPLAYERS, TEST], PRESETS);
   const placed = placeStreetNpcs(npcs, [plot("slot-12", 5, 0, { x: 0, z: 1 })], frameOf);
   const view = npcDebugView(npcs, placed);
   assert.deepEqual(view, [
-    { propertyId: "prop_dangg", name: "DanGG", role: NPC_ROLE, affiliation: VERIFIED_AFFILIATION, placed: false },
+    { propertyId: "prop_openplayers", name: "OpenPlayers", role: NPC_ROLE, affiliation: VERIFIED_AFFILIATION, placed: false },
     { propertyId: "prop_test", name: "Test Builder", role: NPC_ROLE, affiliation: VERIFIED_AFFILIATION, placed: true },
   ]);
   assert.doesNotMatch(JSON.stringify(view), /usr_|mer_/);
@@ -112,10 +112,10 @@ test("debug view lists every NPC with its label and whether it is placed, and no
 
 test("AV2: each named merchant wears a hero body, chosen deterministically from the property id; K1 without heroes", () => {
   const HEROES = ["a13_merchant", "a15_traveler"] as const;
-  const a = merchantNpcs([DANGG, TEST], PRESETS, HEROES);
-  const b = merchantNpcs([TEST, DANGG], PRESETS, HEROES);
+  const a = merchantNpcs([OPENPLAYERS, TEST], PRESETS, HEROES);
+  const b = merchantNpcs([TEST, OPENPLAYERS], PRESETS, HEROES);
   for (const n of a) assert.ok(HEROES.includes(n.body as (typeof HEROES)[number]), n.body);
   assert.equal(a[0].body, b[1].body);
-  assert.deepEqual(a.map((n) => n.preset), merchantNpcs([DANGG, TEST], PRESETS).map((n) => n.preset), "the preset spread is unchanged");
-  assert.equal(merchantNpcs([DANGG], PRESETS).at(0)?.body, "k1", "no hero list: the K1 body");
+  assert.deepEqual(a.map((n) => n.preset), merchantNpcs([OPENPLAYERS, TEST], PRESETS).map((n) => n.preset), "the preset spread is unchanged");
+  assert.equal(merchantNpcs([OPENPLAYERS], PRESETS).at(0)?.body, "k1", "no hero list: the K1 body");
 });

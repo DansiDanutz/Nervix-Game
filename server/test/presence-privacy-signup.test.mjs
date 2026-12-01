@@ -29,7 +29,7 @@ test("the neutral default name itself passes the display-name policy", () => {
 });
 
 test("signup with a disallowed display name stores the neutral default", async () => {
-  for (const bad of ["Sh1t Lord", "usr_dangg", "Admin", "x", "see https://evil.example"]) {
+  for (const bad of ["Sh1t Lord", "usr_openplayers", "Admin", "x", "see https://evil.example"]) {
     const { stored, routes } = routesWithStore();
     const res = await routes["POST /auth/signup"]({ email: "dan@example.invalid", displayName: bad }, LOCAL);
     assert.equal(res.displayName, NEUTRAL_DISPLAY_NAME, bad);

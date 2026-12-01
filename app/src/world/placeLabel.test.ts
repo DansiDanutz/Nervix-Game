@@ -8,3 +8,10 @@ test("the plaza controls hint mentions mouse steering only while it is on", () =
   assert.doesNotMatch(placeLabel({ kind: "plaza" }, { mouseSteer: false }), /mouse steers/);
   assert.match(placeLabel({ kind: "plaza" }, { mouseSteer: false }), /drag to look · Q\/R turn/);
 });
+
+test("the casino salon hint tells the player they can take a seat at a poker table", () => {
+  const text = placeLabel({ kind: "venue", id: "openpoker" }, { mouseSteer: false });
+  assert.match(text, /^OpenPlayers Casino salon · /);
+  assert.match(text, /take a seat at a poker table to play/);
+  assert.match(text, /Esc returns to the plaza$/);
+});

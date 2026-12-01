@@ -17,7 +17,7 @@ test("the scene draws the crowd, chat bubbles and directory houses, and the canv
   assert.match(scene, /doors=\{\[\.\.\.props\.directory\.plazaDoors\]\}/);
   assert.match(scene, /doors=\{\[\.\.\.props\.directory\.salonDoors\]\}/);
   assert.match(scene, /touchAction: "none"/);
-  assert.doesNotMatch(scene, /RemotePlayers|testBuilderDoor\(|danggDoor\(/);
+  assert.doesNotMatch(scene, /RemotePlayers|testBuilderDoor\(|openplayersDoor\(/);
   assert.equal(existsSync(join(SRC, "scene", "RemotePlayers.tsx")), false);
 });
 
@@ -28,7 +28,7 @@ test("the house room lays out the K2 template with live products and the merchan
   assert.match(room, /<ProductDisplays house=\{listings\} slots=\{template\.displaySlots\} onSelect=\{onSelect\} \/>/);
   assert.match(room, /productSelection\.select\(door\.propertyId, id\)/);
   assert.match(room, /<InteriorMerchantNpc house=\{house\} station=\{template\.npcStation\} \/>/);
-  assert.doesNotMatch(room, /isDangg|interiorFor|bld_dangg/);
+  assert.doesNotMatch(room, /isOpenPlayers|interiorFor|bld_openplayers/);
   assert.doesNotMatch(read("scene", "HouseDoors.tsx"), /HOUSE_INTERIORS|interiorFor/);
 });
 
@@ -49,7 +49,8 @@ test("the shell mounts the a11y layer and the always-on pad, and registers priva
   const app = read("App.tsx");
   assert.match(app, /<A11yLayer place=\{place\} target=\{target\} \/>/);
   assert.match(app, /<InteriorCatalog door=\{interior\} onHouse=\{houseSnapshot\.set\} \/>/);
-  assert.match(app, /targetAt\(place, layout, x, z, directory\)/);
+  // The casino also passes seat occupancy (seatFlowWiring.test.ts).
+  assert.match(app, /targetAt\(place, layout, x, z, directory(, occupied)?\)/);
   assert.doesNotMatch(app, /\{entered && target && \(\s*<TouchControls/);
   const panels = read("features", "sidePanels.tsx");
   assert.match(panels, /avatarPanel, privacyPanel, controlSettingsPanel(, \w+)*\]/);

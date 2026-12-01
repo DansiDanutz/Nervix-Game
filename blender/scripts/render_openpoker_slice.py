@@ -57,6 +57,10 @@ def set_visibility(shot):
     for o in bpy.data.objects:
         if o.get("nervix_salon_light"):
             o.hide_render = shot == "facade"
+        elif o.get("nervix_exterior"):
+            o.hide_render = shot == "salon"
+        elif o.get("nervix_salon_backdrop"):
+            o.hide_render = shot != "salon"
 
 
 def shift_salon(delta):

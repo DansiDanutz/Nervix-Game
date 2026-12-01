@@ -83,7 +83,7 @@ export function isZoomResetKey(e: KeyEventLike): boolean {
   return keyName(e) === "z";
 }
 
-export type ShellAction = "toggle-guide" | "close-panels" | "close-guide" | "leave-place" | "activate-target" | "collect-seal";
+export type ShellAction = "toggle-guide" | "close-panels" | "close-guide" | "leave-place" | "activate-target" | "collect-seal" | "leave-table";
 
 export interface ShellKeyInput extends KeyEventLike {
   /** A side panel or menu is open and visible (Esc closes it before anything else). */
@@ -92,6 +92,8 @@ export interface ShellKeyInput extends KeyEventLike {
   /** A door or exit is in reach. */
   readonly hasTarget: boolean;
   readonly canCollectSeal: boolean;
+  /** Sitting at a poker table (table app seat flow): Esc leaves the table, world keys are off. */
+  readonly seated?: boolean;
 }
 
 const NONE: readonly ShellAction[] = Object.freeze([]);
@@ -101,6 +103,7 @@ function escapeActions(input: ShellKeyInput): readonly ShellAction[] {
   if (input.panelsOpen) return only("close-panels");
   // Holding Esc may close panels one by one, but never also closes the guide or leaves.
   if (input.repeat) return NONE;
+  if (input.seated) return only("leave-table");
   return input.atPlaza ? only("close-guide") : only("close-guide", "leave-place");
 }
 
@@ -117,10 +120,18 @@ export function shellKeyActions(input: ShellKeyInput): readonly ShellAction[] {
   if (input.metaKey || input.ctrlKey || input.altKey) return NONE;
   const key = keyName(input);
   if (key === "escape") return escapeActions(input);
+  if (input.seated) return NONE;
   if (key === "g") return input.repeat ? NONE : only("toggle-guide");
   if (key === "e" || key === "enter") return useActions(key, input);
   return NONE;
 }
+
+/**
+ * A key that activated a target is consumed (preventDefault): activating can move focus
+ * onto a button (the poker-table card focuses Leave table), and the same Enter press
+ * must not then click it.
+ */
+export const consumesKey = (actions: readonly ShellAction[]): boolean => actions.includes("activate-target");
 
 interface VisibilitySource extends EventTarget {
   readonly visibilityState: string;

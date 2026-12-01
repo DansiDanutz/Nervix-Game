@@ -37,15 +37,15 @@ function identityHits(dir: string, names: readonly string[]): string[] {
 
 test("the fixture name list is not empty (guards against a vacuous scan)", async () => {
   const names = await fixtureNames();
-  assert.ok(names.includes("DanGG") && names.includes("Lantern Books"), names.join(", "));
+  assert.ok(names.includes("OpenPlayers") && names.includes("Lantern Books"), names.join(", "));
   assert.equal(kitFiles().filter((f) => f.endsWith(".glb")).length, 9);
 });
 
 test("the scan catches a planted name (guards against a scan that never fires)", async () => {
   const dir = mkdtempSync(join(tmpdir(), "k2-scan-"));
   try {
-    writeFileSync(join(dir, "house_planted.glb"), Buffer.from("glTF\u0000node:sign_board text:DANGG"));
-    assert.deepEqual(identityHits(dir, await fixtureNames()), ["house_planted.glb: dangg"]);
+    writeFileSync(join(dir, "house_planted.glb"), Buffer.from("glTF\u0000node:sign_board text:OPENPLAYERS"));
+    assert.deepEqual(identityHits(dir, await fixtureNames()), ["house_planted.glb: openplayers"]);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

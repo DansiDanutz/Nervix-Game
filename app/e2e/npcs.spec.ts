@@ -17,7 +17,7 @@ const VISITOR = "sess_fixture_visitor";
 const ADMIN = "sess_fixture_admin";
 const ROLE = "AI representative";
 /** A merchant the fixtures always list: once its NPC is published, the directory has loaded. */
-const ALWAYS_LISTED = "DanGG";
+const ALWAYS_LISTED = "OpenPlayers";
 const NPC_WAIT_MS = 30_000;
 
 const npcs = (page: Page) => page.evaluate(() => (window as unknown as { __nervixNpcs?: NpcEntry[] }).__nervixNpcs ?? null);
@@ -56,7 +56,7 @@ test("one AI representative per directory house, named from the API, never for t
     expect(n.affiliation).toBe("Verified merchant");
   }
   const names = list.map((n) => n.name);
-  expect(names).toContain("DanGG");
+  expect(names).toContain("OpenPlayers");
   expect(names).toContain("Test Builder");
   expect(names).not.toContain("Unverified Shop");
   expect(list.map((n) => n.propertyId)).not.toContain("prop_unverified");

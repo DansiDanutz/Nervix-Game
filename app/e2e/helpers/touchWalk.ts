@@ -106,6 +106,6 @@ export async function touchIntoOpenPoker(page: Page, L: Layout) {
   const route = planRoute({ x: p.x, z: p.z }, { x: fx, z: fz }, L.plaza?.obstacles ?? []);
   for (const wp of route.slice(0, -1)) await touchWalkTo(page, wp.x, wp.z, 0.9);
   await touchWalkTo(page, fx, fz, 1.0);
-  await expect(page.getByTestId("place-hint")).toContainText("Enter OpenPoker");
+  await expect(page.getByTestId("place-hint")).toContainText("Enter OpenPlayers Casino");
   await padButton(page, "Enter").tap();
 }

@@ -17,7 +17,7 @@ import k3_spec as spec  # noqa: E402
 TOL = 0.002
 MAX_MATERIALS_PER_MESH = 2
 MAX_PRODUCT_TRIS = 12_000
-BANNED = ("dangg", "openpoker", "test builder", "workshop")
+BANNED = ("openplayers", "openpoker", "test builder", "workshop")
 
 
 def _tris(mesh):

@@ -2,7 +2,7 @@
 
 // userId -> preset id from shared/contracts/avatar-presets.json
 export const AVATARS = Object.freeze({
-  usr_dangg: "burgundy",
+  usr_openplayers: "burgundy",
   usr_test: "linen",
   usr_visitor: "teal",
   usr_sub: "traveller",

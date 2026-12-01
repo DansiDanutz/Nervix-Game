@@ -36,7 +36,7 @@ export default defineConfig({
         NODE_ENV: "test",
         PORT: String(API_PORT),
         DATABASE_URL: `postgres:///${DB}?host=%2Ftmp`,
-        NERVIX_WORLD_TEST_SUBSCRIBER: "usr_dangg,usr_test,usr_sub,usr_unverified",
+        NERVIX_WORLD_TEST_SUBSCRIBER: "usr_openplayers,usr_test,usr_sub,usr_unverified",
         NERVIXPAY_AGENT_TOKEN: "",
         RESEND_API_KEY: "",
         // Business Passport website checks read this test-only zone file and never reach the network.
@@ -50,7 +50,9 @@ export default defineConfig({
       url: `http://127.0.0.1:${WEB_PORT}`,
       reuseExistingServer: false,
       // Presence must use the throwaway test server, never another running instance.
-      env: { VITE_API_TARGET: `http://127.0.0.1:${API_PORT}`, VITE_WS_URL: `ws://127.0.0.1:${API_PORT}/presence` },
+      env: { VITE_API_TARGET: `http://127.0.0.1:${API_PORT}`, VITE_WS_URL: `ws://127.0.0.1:${API_PORT}/presence`,
+        // The poker seat opens a stub app (openplayers-seat.spec.ts routes it); E2E never reaches dangg.live.
+        VITE_TABLE_APP_URL: "https://openplayers.e2e.test/play" },
     },
   ],
 });

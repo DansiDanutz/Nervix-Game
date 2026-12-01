@@ -1,6 +1,6 @@
 # Nervix World reference gallery
 
-A01 sets the street arrival composition. A02–A15 guide city assets and people. A16–A18 guide OpenPoker and DanGG. The four original concept sheets and alternate roulette design are retained separately. Verify with `shasum -a 256 -c SHA256SUMS` from this folder.
+A01 sets the street arrival composition. A02–A15 guide city assets and people. A16–A18 guide OpenPoker and OpenPlayers. The four original concept sheets and alternate roulette design are retained separately. Verify with `shasum -a 256 -c SHA256SUMS` from this folder.
 
 ### A01-plaza
 

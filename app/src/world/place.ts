@@ -11,8 +11,11 @@ export const PLAZA: Place = Object.freeze({ kind: "plaza" });
 
 /** Mirrors shared/contracts/place-ids.json (v1, frozen); a test guards drift. */
 export const KNOWN_PLACE_IDS: readonly string[] = Object.freeze([
-  "plaza", "openpoker", "prop_dangg", "prop_test", "prop_unverified",
+  "plaza", "openpoker", "prop_openplayers", "prop_test", "prop_unverified",
 ]);
+
+/** The venue's display name: the "openpoker" label in shared/contracts/place-ids.json; a test guards drift. */
+export const VENUE_LABEL = "OpenPlayers Casino";
 
 export function isKnownPlaceId(id: unknown): id is string {
   return typeof id === "string" && KNOWN_PLACE_IDS.includes(id);

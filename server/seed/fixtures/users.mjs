@@ -1,9 +1,9 @@
 /** Fixture users and their sessions. Test/demo data only. */
 
-export const SUBSCRIBERS = ["usr_dangg", "usr_test", "usr_sub", "usr_unverified"];
+export const SUBSCRIBERS = ["usr_openplayers", "usr_test", "usr_sub", "usr_unverified"];
 
 export const SESSIONS = Object.freeze({
-  dangg: "sess_fixture_dangg",
+  openplayers: "sess_fixture_openplayers",
   test: "sess_fixture_test",
   visitor: "sess_fixture_visitor",
   sub: "sess_fixture_sub",
@@ -13,7 +13,7 @@ export const SESSIONS = Object.freeze({
 
 /** Session key -> fixture user id. */
 export const SESSION_OWNERS = Object.freeze({
-  dangg: "usr_dangg",
+  openplayers: "usr_openplayers",
   test: "usr_test",
   visitor: "usr_visitor",
   sub: "usr_sub",
@@ -23,7 +23,7 @@ export const SESSION_OWNERS = Object.freeze({
 
 // [id, displayName, role]
 export const USERS = Object.freeze([
-  ["usr_dangg", "DanGG", "player"],
+  ["usr_openplayers", "OpenPlayers", "player"],
   ["usr_test", "Test Builder", "player"],
   ["usr_visitor", "Visitor", "player"],
   ["usr_sub", "Subscriber Only", "player"],

@@ -1,5 +1,5 @@
 /**
- * Fixtures for the first playable slice (plaza → OpenPoker → DanGG → plaza,
+ * Fixtures for the first playable slice (plaza → OpenPoker → OpenPlayers → plaza,
  * plus the independent Test Builder house). Test/demo data only: no real
  * payments, no production records. Idempotent. The data and loaders live in
  * seed/fixtures/*.mjs; this file keeps the public exports and the CLI.

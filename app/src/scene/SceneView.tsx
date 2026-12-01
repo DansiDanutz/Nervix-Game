@@ -53,6 +53,12 @@ export interface SceneProps {
   directory: WorldDirectory;
   /** The arrival GLB failed to load; the plaza then draws no world and App shows the error. */
   onArrivalError?: (message: string) => void;
+  /** Seated at a casino poker table: no walking, looking or door keys. */
+  locked?: boolean;
+  /** The table app window is open: draw on demand only. */
+  paused?: boolean;
+  /** The seat the avatar sits on (lowered onto the chair, facing the table), or null when standing. */
+  seated?: { yaw: number } | null;
 }
 
 const ROOM_BOUNDS = { minX: -5.6, maxX: 5.6, minZ: -4.2, maxZ: 4.2 };
@@ -203,6 +209,7 @@ export default function SceneView(props: SceneProps) {
   return (
     <Canvas
       key={key}
+      frameloop={props.paused ? "demand" : "always"}
       // CT4: a touch drag on the world looks around; the browser never scrolls or zooms the page.
       style={{ touchAction: "none" }}
       // PCF shadow maps for every place (three r180+ removed PCFSoftShadowMap; PCF is filtered).
@@ -224,7 +231,7 @@ export default function SceneView(props: SceneProps) {
       {arrival && <PlazaWorld props={props} plaza={arrival} far={cameraFar} onArrivalFailed={onArrivalFailed} />}
       {venue && (
         <Suspense fallback={null}>
-          {isDefaultDistrict(props.district) && <SalonScene exit={layout.salon.exit} danggDoor={layout.salon.danggDoor} houseLabel={props.directory.salonDoors[0]?.label ?? null} />}
+          {isDefaultDistrict(props.district) && <SalonScene exit={layout.salon.exit} chandeliers={layout.salon.chandeliers} innerDoors={layout.salon.innerDoors} openplayersDoor={layout.salon.openplayersDoor} houseLabel={props.directory.salonDoors[0]?.label ?? null} />}
           <HouseDoors doors={[...props.directory.salonDoors]} onDoorClick={props.onEnterHouse} />
         </Suspense>
       )}
@@ -250,6 +257,8 @@ export default function SceneView(props: SceneProps) {
         preset={preset}
         cameraBlockers={cameraBlockers}
         waitForWorld={!!arrival}
+        locked={props.locked}
+        seated={props.seated}
       />
       {/* DEV only, after the rig: ?cam=a01 pins the judged A01 pose (blender/scripts/arrival_camera.py). */}
       {/* Follow-up: the A01 pose file lives in /slice/; pinned only in the default district for now. */}

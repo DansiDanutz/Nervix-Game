@@ -153,5 +153,5 @@ curl -X POST "$NERVIXPAY_BASE_URL/api/v1/webhook" \
 and `devCode` is `null`. Verified: signup returns `{ emailed: true, devCode: null }`.
 
 The sender is `no-reply@nervix.space` — the domain verified under this Resend key's account
-(`GET /domains` → `nervix.space verified`, `dangg.live not_started`). `nervixpay.live` belongs to a
+(`GET /domains` → `nervix.space verified`, `openplayers.live not_started`). `nervixpay.live` belongs to a
 different Resend account and returns 403 for this key.

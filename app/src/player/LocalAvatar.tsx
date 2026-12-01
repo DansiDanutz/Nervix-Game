@@ -18,11 +18,21 @@ import { useMyBody } from "./useMyPreset";
 /** rotation.y that faces the look direction (forward = (-sin yaw, -cos yaw)); 0 faces +z. */
 const headingOf = (yaw: number) => Math.atan2(-Math.sin(yaw), -Math.cos(yaw));
 
-export function LocalAvatar({ preset, spawnYaw }: { preset: string | null; spawnYaw: number }) {
+/** Metres the figure is lowered onto a casino chair while seated (no sitting clip yet). */
+export const SEAT_DROP = 0.3;
+
+interface LocalAvatarProps {
+  preset: string | null;
+  spawnYaw: number;
+  /** Seated at a poker table: lowered onto the chair, no floor contact shadow. */
+  seated?: { yaw: number } | null;
+}
+
+export function LocalAvatar({ preset, spawnYaw, seated = null }: LocalAvatarProps) {
   const body = useMyBody();
   return (
-    <>
-      <ContactShadow height={AVATAR_HEIGHT} />
+    <group position={[0, seated ? -SEAT_DROP : 0, 0]}>
+      {!seated && <ContactShadow height={AVATAR_HEIGHT} />}
       <SkinnedAvatar
         preset={preset ?? DEFAULT_PRESET}
         body={body}
@@ -32,6 +42,6 @@ export function LocalAvatar({ preset, spawnYaw }: { preset: string | null; spawn
         rim
         fallback={<Avatar palette={LOCAL_PALETTE} shadow={false} />}
       />
-    </>
+    </group>
   );
 }

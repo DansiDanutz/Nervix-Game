@@ -36,7 +36,7 @@ test("AdsPanel shows the refusal when a non-owner creates a campaign", async ({ 
 });
 
 test("campaign writes need the owner, and pay never trusts verified:true", async ({ browser }) => {
-  const page = await openAs(browser, "sess_fixture_dangg");
+  const page = await openAs(browser, "sess_fixture_openplayers");
   try {
     const cross = await page.request.post("/api/campaigns", { data: { ...DRAFT, merchantId: "mer_test" } });
     expect(cross.status()).toBe(403);
@@ -48,7 +48,7 @@ test("campaign writes need the owner, and pay never trusts verified:true", async
 });
 
 test("form posts get 415 and cross-site cookie writes get 403", async ({ browser }) => {
-  const page = await openAs(browser, "sess_fixture_dangg");
+  const page = await openAs(browser, "sess_fixture_openplayers");
   try {
     const form = await page.request.post("/api/me/profile", { form: { x: "1" } });
     expect(form.status()).toBe(415);
