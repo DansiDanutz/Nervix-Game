@@ -9,6 +9,9 @@ import math
 
 from openpoker_builder import Frame
 from openpoker_common import FACADE, FACADE_OFFSET, PI
+from openpoker_entry import build_entry
+from openpoker_kit import tag_swap
+from openpoker_swap import apply_swaps
 
 DOOR_X = 1.3          # half width of the door opening
 DOOR_SILL = 0.6       # sill height above the plaza (top of the four steps)
@@ -24,34 +27,19 @@ THRESHOLD_LOCAL = (0.0, 1.2, DOOR_SILL)   # door plane, inside the 1.2 m reveal
 
 def build_facade(coll, m):
     f = Frame(coll, FACADE_OFFSET)
-    _stairs_and_plinths(f, m)
+    before = set(coll.objects)
     _door_surround(f, m)
-    _lanterns(f, m)
     _loggia_dressing(f, m)
-    _banners(f, m)
     _pediment(f, m)
     _roof_and_cornice(f, m)
+    tag_swap([o for o in coll.objects if o not in before], "casino_facade", "facade")
+    build_entry(f, m)
     _markers(f)
+    apply_swaps(coll)
     f.merge_by_material()
     return f
 
 
-def _stairs_and_plinths(f, m):
-    # Broad shallow stair, four treads, rising 0.15 m each, plum runner.
-    for k in range(1, 5):
-        y0, y1 = -1.2 + 0.3 * (k - 1), -1.2 + 0.3 * k
-        top = 0.15 * k
-        ym = (y0 + y1) / 2.0
-        f.box(f"fac_step_{k}", (5.6, 0.3, top), (0, ym, top / 2.0), m["limestone_pale"])
-        f.box(f"fac_runner_{k}", (1.8, 0.28, 0.02), (0, ym, top + 0.01), m["plum"], keep=True)
-        for sx in (-0.92, 0.92):
-            f.box(f"fac_runner_gold_{k}_{sx:+.0f}", (0.06, 0.28, 0.025), (sx, ym, top + 0.012),
-                  m["gold"], keep=True)
-    # Olive plinths with gold urns, flanking the stair.
-    for sx in (-4.0, 4.0):
-        f.box("fac_plinth", (1.0, 0.8, 1.0), (sx, -0.6, 0.5), m["limestone_pale"])
-        f.cyl("fac_urn", 0.42, 0.5, (sx, -0.6, 1.25), m["gold"], verts=20)
-        f.sph("fac_olive", 0.62, (sx, -0.6, 1.95), m["olive"], scale=(1, 1, 1.1))
 
 
 def _door_surround(f, m):
@@ -63,12 +51,6 @@ def _door_surround(f, m):
     f.box("fac_door_sill", (2.8, 0.7, 0.12), (0, -0.35, DOOR_SILL + 0.06), m["limestone_pale"])
 
 
-def _lanterns(f, m):
-    for sx in (-1.0, 1.0):
-        x = sx * 2.8
-        f.box("fac_lantern_base", (0.34, 0.34, 0.08), (x, -0.25, 3.0), m["brass"])
-        f.box("fac_lantern_cap", (0.34, 0.34, 0.08), (x, -0.25, 3.62), m["brass"])
-        f.sph("fac_lantern_glow", 0.2, (x, -0.25, 3.31), m["glow"], scale=(0.85, 0.85, 1.25))
 
 
 def _loggia_dressing(f, m):
@@ -84,13 +66,6 @@ def _loggia_dressing(f, m):
         f.box("fac_loggia_rail", (2.4, 0.14, 0.12), (cx, 0.6, 5.65), m["limestone_pale"])
 
 
-def _banners(f, m):
-    for sx in (-1.0, 1.0):
-        x = sx * 6.8
-        f.box("fac_banner", (1.1, 0.12, 4.0), (x, -0.3, 5.5), m["plum"], keep=True)
-        f.box("fac_banner_diamond", (0.5, 0.1, 0.5), (x, -0.37, 5.0), m["gold"], rot=(0, PI / 4, 0), keep=True)
-        f.sph("fac_banner_knob", 0.12, (x, -0.3, 7.6), m["gold"])
-        f.cyl("fac_banner_rod", 0.04, 1.3, (x, -0.3, 7.7), m["gold"], rot=(0, PI / 2, 0), verts=8)
 
 
 def _pediment(f, m):

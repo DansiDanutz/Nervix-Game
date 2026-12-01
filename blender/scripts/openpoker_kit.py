@@ -1,0 +1,213 @@
+"""Geometry kit and extra PBR materials for the OpenPlayers casino dressing.
+
+Conventions shared by every prop builder in openpoker_decor / openpoker_textiles:
+  * a builder works at the frame-local origin, z = 0 on the floor, its front facing -Y;
+  * place() runs a builder and moves / turns everything it created into position;
+  * tag_swap() marks a placed group as a stand-in that openpoker_swap may replace.
+"""
+
+import math
+
+import bmesh
+import bpy
+from mathutils import Matrix, Vector
+
+from openpoker_common import new_material, srgb, textured_material
+from openpoker_textures import make_marble_textures
+
+SHARP_ANGLE = math.radians(35.0)
+SWAP_SLOT = "nervix_swap_slot"
+SWAP_INSTANCE = "nervix_swap_instance"
+
+
+# ---- materials -------------------------------------------------------------------------
+def _principled(mat):
+    return next(n for n in mat.node_tree.nodes if n.type == "BSDF_PRINCIPLED")
+
+
+def _set_inputs(mat, **values):
+    bsdf = _principled(mat)
+    for key, value in values.items():
+        name = key.replace("_", " ")
+        if name in bsdf.inputs:
+            bsdf.inputs[name].default_value = value
+    return mat
+
+
+def _velvet(name, hex_colour, sheen_hex):
+    mat = new_material(name, srgb(hex_colour), rough=0.85)
+    mat.use_backface_culling = False
+    return _set_inputs(mat, Sheen_Weight=1.0, Sheen_Roughness=0.35,
+                       Sheen_Tint=(*srgb(sheen_hex), 1.0))
+
+
+def _crystal(name):
+    mat = new_material(name, srgb("#F4F8FF"), rough=0.02)
+    return _set_inputs(mat, Transmission_Weight=1.0, IOR=1.55, Coat_Weight=0.5)
+
+
+def _polished(mat, rough):
+    _set_inputs(mat, Roughness=rough, Coat_Weight=0.6, Coat_Roughness=0.05)
+    return mat
+
+
+def build_kit_materials():
+    tex = make_marble_textures()
+    floor = textured_material("oc_marble_floor_bands", tex["floor"], rough=0.2, tex_scale=1.0)
+    if "uv_tex_scale" in floor:   # planar UV authored by openpoker_reception, not box projected
+        del floor["uv_tex_scale"]
+    return {
+        "marble_floor": _polished(floor, 0.18),
+        "marble_burgundy": _polished(textured_material("oc_marble_burgundy", tex["burgundy"],
+                                                       rough=0.25, tex_scale=1.2), 0.22),
+        "marble_cream": _polished(textured_material("oc_marble_cream", tex["cream"],
+                                                    rough=0.2, tex_scale=1.5), 0.18),
+        "gold_bright": new_material("oc_gold_polished", srgb("#E2B455"), rough=0.16, metal=1.0),
+        "velvet_burgundy": _velvet("oc_velvet_burgundy", "#5C0F20", "#C76A7A"),
+        "velvet_red": _velvet("oc_velvet_red", "#7E0E1C", "#E07A80"),
+        "velvet_purple": _velvet("oc_velvet_purple", "#4A1858", "#B98AD0"),
+        "leather": new_material("oc_leather_burgundy", srgb("#5B1120"), rough=0.42),
+        "lacquer": _polished(new_material("oc_lacquer_burgundy", srgb("#5A0F1E"), rough=0.3), 0.25),
+        "crystal": _crystal("oc_crystal"),
+        "candle": new_material("oc_candle_glow", srgb("#FFE2B0"), rough=0.4, emit=12.0,
+                               emit_colour=srgb("#FFC070")),
+        "window_warm": new_material("oc_window_warm", srgb("#FFE0B0"), rough=0.3, emit=3.5,
+                                    emit_colour=srgb("#FFD49A")),
+        "bougainvillea": new_material("oc_bougainvillea", srgb("#C2187A"), rough=0.6),
+        "bougainvillea_deep": new_material("oc_bougainvillea_deep", srgb("#8A0E58"), rough=0.6),
+        "leaf": new_material("oc_leaf_green", srgb("#3D6B2A"), rough=0.6),
+        "white_stone": new_material("oc_white_balustrade", srgb("#F1EBDF"), rough=0.35),
+        "paper": new_material("oc_ledger_paper", srgb("#F3E9D2"), rough=0.8),
+        "screen": new_material("oc_tablet_screen", srgb("#0E1420"), rough=0.1, emit=0.6,
+                               emit_colour=srgb("#3A5A8A")),
+        "sandstone": new_material("oc_sandstone", srgb("#D9B47E"), rough=0.85),
+    }
+
+
+# ---- primitives ------------------------------------------------------------------------
+def _new_object(f, name, bm, loc, m, rot=(0, 0, 0), keep=False, smooth=False, sharp=True):
+    me = bpy.data.meshes.new(name)
+    bm.to_mesh(me)
+    bm.free()
+    me.materials.append(m)
+    if smooth:
+        me.polygons.foreach_set("use_smooth", [True] * len(me.polygons))
+        if sharp:
+            me.set_sharp_from_angle(angle=SHARP_ANGLE)
+    o = bpy.data.objects.new(name, me)
+    o.location = f.p(loc)
+    o.rotation_euler = rot
+    if keep:
+        o["nervix_keep"] = True
+    f.coll.objects.link(o)
+    return o
+
+
+def bbox(f, name, size, loc, m, bevel=0.015, rot=(0, 0, 0), keep=False, segs=2):
+    """Box with bevelled edges (real dimensions in the mesh, so the bevel is not stretched)."""
+    bm = bmesh.new()
+    bmesh.ops.create_cube(bm, size=1.0)
+    bmesh.ops.scale(bm, vec=Vector(size), verts=bm.verts)
+    width = min(bevel, min(size) * 0.45)
+    if width > 1e-4:
+        bmesh.ops.bevel(bm, geom=bm.edges[:] + bm.verts[:], offset=width, segments=segs,
+                        profile=0.5, affect="EDGES", clamp_overlap=True)
+    return _new_object(f, name, bm, loc, m, rot, keep, smooth=True)
+
+
+def _ring_verts(bm, r, z, segs):
+    if r < 1e-6:
+        return [bm.verts.new((0.0, 0.0, z))]
+    return [bm.verts.new((r * math.cos(2 * math.pi * k / segs), r * math.sin(2 * math.pi * k / segs), z))
+            for k in range(segs)]
+
+
+def _bridge(bm, a, b, segs):
+    if len(a) == 1 and len(b) == 1:
+        return
+    for k in range(segs):
+        j = (k + 1) % segs
+        if len(a) == 1:
+            bm.faces.new((a[0], b[k], b[j]))
+        elif len(b) == 1:
+            bm.faces.new((a[k], a[j], b[0]))
+        else:
+            bm.faces.new((a[k], a[j], b[j], b[k]))
+
+
+def lathe(f, name, profile, loc, m, segs=16, rot=(0, 0, 0), keep=False, scale=(1, 1, 1)):
+    """Revolve a (radius, z) profile, bottom to top, around the local Z axis."""
+    bm = bmesh.new()
+    rings = [_ring_verts(bm, r, z, segs) for r, z in profile]
+    for a, b in zip(rings, rings[1:]):
+        _bridge(bm, a, b, segs)
+    if len(rings[0]) > 1:
+        bm.faces.new(list(reversed(rings[0])))
+    if len(rings[-1]) > 1:
+        bm.faces.new(rings[-1])
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
+    o = _new_object(f, name, bm, loc, m, rot, keep, smooth=True)
+    o.scale = scale
+    return o
+
+
+def tube(f, name, points, radius, m, segs=8, keep=False):
+    """A round tube through frame-local points (rope, rods, chandelier arms)."""
+    bm = bmesh.new()
+    rings = []
+    pts = [Vector(p) for p in points]
+    for i, p in enumerate(pts):
+        d = (pts[min(i + 1, len(pts) - 1)] - pts[max(i - 1, 0)]).normalized()
+        side = d.cross(Vector((0, 0, 1)))
+        if side.length < 1e-4:
+            side = d.cross(Vector((1, 0, 0)))
+        side.normalize()
+        up = side.cross(d).normalized()
+        rings.append([bm.verts.new(p + radius * (math.cos(2 * math.pi * k / segs) * side
+                                                 + math.sin(2 * math.pi * k / segs) * up))
+                      for k in range(segs)])
+    for a, b in zip(rings, rings[1:]):
+        _bridge(bm, a, b, segs)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
+    return _new_object(f, name, bm, (0, 0, 0), m, keep=keep, smooth=True)
+
+
+def ico(f, name, r, loc, m, scale=(1, 1, 1), subdiv=1):
+    bm = bmesh.new()
+    bmesh.ops.create_icosphere(bm, subdivisions=subdiv, radius=r)
+    o = _new_object(f, name, bm, loc, m, smooth=True, sharp=False)
+    o.scale = scale
+    return o
+
+
+def grid_mesh(f, name, nu, nv, point_fn, m, keep=True):
+    """A (nu x nv) quad sheet; point_fn(u, v) -> frame-local (x, y, z), u and v in [0, 1]."""
+    bm = bmesh.new()
+    rows = [[bm.verts.new(point_fn(i / nu, j / nv)) for i in range(nu + 1)] for j in range(nv + 1)]
+    for j in range(nv):
+        for i in range(nu):
+            bm.faces.new((rows[j][i], rows[j][i + 1], rows[j + 1][i + 1], rows[j + 1][i]))
+    return _new_object(f, name, bm, (0, 0, 0), m, keep=keep, smooth=True)
+
+
+# ---- placement -------------------------------------------------------------------------
+def place(f, build, xy, z=0.0, rz=0.0):
+    """Run build() (which authors around the frame-local origin) and move what it made."""
+    before = set(f.coll.objects)
+    build()
+    created = [o for o in f.coll.objects if o not in before]
+    off = Vector(f.off)
+    to_origin = Matrix.Translation(-off)
+    turn = Matrix.Rotation(rz, 4, "Z")
+    to_target = Matrix.Translation(off + Vector((xy[0], xy[1], z)))
+    xform = to_target @ turn @ to_origin
+    for o in created:
+        o.matrix_basis = xform @ o.matrix_basis
+    return created
+
+
+def tag_swap(objs, slot, instance):
+    for o in objs:
+        o[SWAP_SLOT] = slot
+        o[SWAP_INSTANCE] = instance
+    return objs

@@ -26,7 +26,11 @@ from openpoker_common import (  # noqa: E402
 from mesh_canon import canonicalize_collections  # noqa: E402
 from openpoker_facade import build_facade  # noqa: E402
 from openpoker_common import set_box_projection_uv  # noqa: E402
+from openpoker_inner_doors import lantern_light_points as door_lantern_points  # noqa: E402
+from openpoker_inner_doors import vista_light_points  # noqa: E402
+from openpoker_kit import build_kit_materials  # noqa: E402
 from openpoker_materials import build_materials  # noqa: E402
+from openpoker_reception import chandelier_light_points, lantern_light_points  # noqa: E402
 from openpoker_salon import SALON_ORIGIN_NOTE, SPAWN, build_salon  # noqa: E402
 
 
@@ -64,12 +68,13 @@ def add_lights_and_cameras(coll, materials):
     sun.rotation_euler = Vector((0.0, 0.0, -1.0)).rotation_difference(travel).to_euler()
     sun.location = (0.0, 0.0, 12.0)
 
-    lanterns = [(-6.7, -5.6, 2.6), (-6.7, 2.9, 2.6), (6.7, -5.6, 2.6), (6.7, 2.9, 2.6),
-                (-6.2, 8.7, 3.2), (6.2, 8.7, 3.2), (0.0, -6.3, 5.8)]
-    for i, (x, y, z) in enumerate(lanterns):
+    lights = ([(p, 160.0, (1.0, 0.68, 0.38)) for p in lantern_light_points() + door_lantern_points()]
+              + [(p, 420.0, (1.0, 0.8, 0.55)) for p in chandelier_light_points()]
+              + [(p, 300.0, (1.0, 0.78, 0.5)) for p in vista_light_points()])
+    for i, ((x, y, z), energy, colour) in enumerate(lights):
         ld = bpy.data.lights.new(f"lantern_light_{i + 1}", "POINT")
-        ld.energy = 220.0
-        ld.color = (1.0, 0.7, 0.4)
+        ld.energy = energy
+        ld.color = colour
         ld.shadow_soft_size = 0.25
         ld.use_shadow = False
         lo = bpy.data.objects.new(f"lantern_light_{i + 1}", ld)
@@ -155,7 +160,7 @@ def main():
     open_slice_copy()
     scene = bpy.context.scene
     hide_old_casino()
-    materials = build_materials()
+    materials = {**build_materials(), **build_kit_materials()}
 
     facade_coll = resolve_collection(scene, FACADE)
     salon_coll = resolve_collection(scene, SALON)
