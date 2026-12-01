@@ -34,21 +34,21 @@
       "webgpu": {
         "floors": {
           "whole": { "lapVar": 1370.0, "tenengrad": 12970 },
-          "hillFar": { "lapVar": 870.0, "tenengrad": 14400 },
+          "hillFar": { "lapVar": 625.0, "tenengrad": 9850 },
           "buildings": { "lapVar": 1020.0, "tenengrad": 13200 },
           "groundFar": { "lapVar": 1140.0, "tenengrad": 14900 },
           "groundNear": { "lapVar": 1950.0, "tenengrad": 12700 }
         },
         "luma": { "min": 85.7, "max": 97.7 },
-        "source": "Step 3 PBR (A03 fan cobbles + Poly Haven CC0 sandstone & clay roof tiles, anisotropy 16, view exposure 1.6, PW_GL=metal); replaces the black-seam Voronoi cobble floor while raising whole, buildings, and groundNear lapVar.",
+        "source": "Step 4 golden-hour sky & sunlit Mediterranean hillside vista (A01/A12 cumulus sky shader, textured bannered aqueduct, sunlit hill villas & olive terraces, animated waterfall; PW_GL=metal): replaces harsh black hillside dot blobs with sunlit aerial perspective, raising contrast-normalized hillFar sharpness (+18%) while keeping all plaza/building floors.",
         "lumaSource": "band = mean luma 91.69 of the shipped view exposure 1.6 +/- 6",
         "accepted": {
-          "whole": { "lapVar": 1444.6, "tenengrad": 13659, "meanLuma": 88.8, "lumaVar": 2768.6 },
+          "whole": { "lapVar": 1432.2, "tenengrad": 13525, "meanLuma": 90.33, "lumaVar": 2768.8 },
           "regions": {
-            "hillFar": { "lapVar": 881.3, "tenengrad": 14558, "meanLuma": 74.99, "lumaVar": 1679.2 },
-            "buildings": { "lapVar": 1081.5, "tenengrad": 13960, "meanLuma": 86.87, "lumaVar": 2857.5 },
-            "groundFar": { "lapVar": 1206.8, "tenengrad": 15708, "meanLuma": 134.79, "lumaVar": 1923.0 },
-            "groundNear": { "lapVar": 2059.0, "tenengrad": 13443, "meanLuma": 114.37, "lumaVar": 1689.5 }
+            "hillFar": { "lapVar": 657.5, "tenengrad": 10352, "meanLuma": 93.52, "lumaVar": 1060.5 },
+            "buildings": { "lapVar": 1081.3, "tenengrad": 13957, "meanLuma": 86.86, "lumaVar": 2858.6 },
+            "groundFar": { "lapVar": 1214.9, "tenengrad": 16049, "meanLuma": 134.9, "lumaVar": 1928.3 },
+            "groundNear": { "lapVar": 2059.0, "tenengrad": 13440, "meanLuma": 114.37, "lumaVar": 1689.5 }
           }
         },
         "controls": {
@@ -81,21 +81,21 @@
       "webgl": {
         "floors": {
           "whole": { "lapVar": 1670.0, "tenengrad": 13050 },
-          "hillFar": { "lapVar": 990.0, "tenengrad": 14700 },
+          "hillFar": { "lapVar": 660.0, "tenengrad": 10000 },
           "buildings": { "lapVar": 1130.0, "tenengrad": 12150 },
           "groundFar": { "lapVar": 1300.0, "tenengrad": 14800 },
           "groundNear": { "lapVar": 2800.0, "tenengrad": 14950 }
         },
         "luma": { "min": 90, "max": 102 },
-        "source": "Step 3 PBR (A03 fan cobbles + Poly Haven CC0 sandstone & clay roof tiles, anisotropy 16, view exposure 1.6, PW_GL=metal); replaces the black-seam Voronoi cobble floor while raising whole, buildings, and groundNear lapVar.",
+        "source": "Step 4 golden-hour sky & sunlit Mediterranean hillside vista (A01/A12 cumulus sky shader, textured bannered aqueduct, sunlit hill villas & olive terraces, animated waterfall; PW_GL=metal): replaces harsh black hillside dot blobs with sunlit aerial perspective, raising contrast-normalized hillFar sharpness (+11%) while keeping all plaza/building floors.",
         "lumaSource": "band = mean luma 96.01 of the shipped view exposure 1.6 +/- 6",
         "accepted": {
-          "whole": { "lapVar": 1759.9, "tenengrad": 13747, "meanLuma": 93.02, "lumaVar": 2668.3 },
+          "whole": { "lapVar": 1741.3, "tenengrad": 13575, "meanLuma": 94.51, "lumaVar": 2666.9 },
           "regions": {
-            "hillFar": { "lapVar": 1004.4, "tenengrad": 14893, "meanLuma": 76.24, "lumaVar": 1694.1 },
-            "buildings": { "lapVar": 1195.2, "tenengrad": 12818, "meanLuma": 92.83, "lumaVar": 2709.9 },
-            "groundFar": { "lapVar": 1373.3, "tenengrad": 15581, "meanLuma": 136.58, "lumaVar": 1822.9 },
-            "groundNear": { "lapVar": 2955.0, "tenengrad": 15763, "meanLuma": 115.29, "lumaVar": 1741.1 }
+            "hillFar": { "lapVar": 696.0, "tenengrad": 10511, "meanLuma": 94.77, "lumaVar": 1072.3 },
+            "buildings": { "lapVar": 1205.6, "tenengrad": 12917, "meanLuma": 92.47, "lumaVar": 2726.8 },
+            "groundFar": { "lapVar": 1355.6, "tenengrad": 15345, "meanLuma": 136.67, "lumaVar": 1832.5 },
+            "groundNear": { "lapVar": 2955.8, "tenengrad": 15766, "meanLuma": 115.28, "lumaVar": 1741.4 }
           }
         },
         "controls": {

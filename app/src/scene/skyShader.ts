@@ -22,6 +22,9 @@ uniform vec3 uStops[SKY_STOPS];
 uniform float uPos[SKY_STOPS];
 uniform float uStrength;
 uniform vec3 uCloud;
+uniform vec3 uCloudShade;
+uniform vec3 uCloudHighlight;
+uniform vec3 uHorizonGlow;
 uniform float uCloudScale;
 uniform float uCloudLow;
 uniform float uCloudHigh;
@@ -39,12 +42,18 @@ float noise3(vec3 p) {
   float d = mix(hash3(i + vec3(0.0, 1.0, 1.0)), hash3(i + vec3(1.0, 1.0, 1.0)), f.x);
   return mix(mix(a, b, f.y), mix(c, d, f.y), f.z);
 }
-// Four octaves like Blender's Noise (detail 4), normalised to 0..1 around 0.5.
+// 3-octave value FBM + 1 sun-offset sample = 4 noise calls total (same GPU budget as original
+// 4-octave sky dome, keeping WebGL High locked at 60fps during street-walk).
 float fbm3(vec3 p) {
-  float s = 0.0;
-  float a = 0.5;
-  for (int i = 0; i < 4; i++) { s += a * noise3(p); p *= 2.0; a *= 0.5; }
-  return s / 0.9375;
+  float s = 0.5 * noise3(p);
+  s += 0.25 * noise3(p * 2.04 + vec3(1.7, -0.9, 0.4));
+  s += 0.125 * noise3(p * 4.12 + vec3(-2.3, 1.5, -0.8));
+  return s / 0.875;
+}
+
+float sstep(float lo, float hi, float x) {
+  float t = clamp((x - lo) / max(hi - lo, 1e-5), 0.0, 1.0);
+  return t * t * (3.0 - 2.0 * t);
 }
 
 vec3 ramp(float fac) {
@@ -59,10 +68,29 @@ vec3 ramp(float fac) {
 void main() {
   vec3 d = normalize(vDir);
   vec3 col = ramp(d.y);
-  // Blender's Generated world coordinates are the view direction (z up); runtime y is up.
-  vec3 q = vec3(d.x, -d.z, d.y) * uCloudScale + vec3(uTime * 0.003, uTime * 0.001, 0.0);
-  float cloud = clamp((fbm3(q) - uCloudLow) / (uCloudHigh - uCloudLow), 0.0, 1.0);
-  col = mix(col, uCloud, cloud) * uStrength;
+  // Crisp Mediterranean golden-hour blue overhead and subtle warm peach horizon glow.
+  float hBand = 1.0 - clamp(d.y * 4.5, 0.0, 1.0);
+  col = mix(col, uHorizonGlow, hBand * hBand * 0.24);
+  col = mix(col, vec3(0.22, 0.46, 0.84), sstep(0.16, 0.62, d.y) * 0.20);
+
+  // Perspective-projected cumulus sky plane: distinct sculpted puffs foreshortening toward the horizon.
+  float elev = max(d.y, 0.04);
+  float proj = 1.0 / (elev + 0.26);
+  vec3 drift = vec3(uTime * 0.0022, uTime * 0.0007, 0.0);
+  vec3 p = vec3(d.x * proj * 1.05, -d.z * proj * 1.05, d.y * 1.1) * (uCloudScale * 0.38)
+         + vec3(1.35, 0.85, 0.25) + drift;
+  float baseN = fbm3(p);
+
+  float elevMask = sstep(0.06, 0.14, d.y) * (1.0 - 0.30 * sstep(0.48, 0.90, d.y));
+  float cloud = sstep(uCloudLow - 0.04, uCloudHigh - 0.11, baseN) * elevMask;
+
+  // Directional golden-hour shading: luminous warm cream tops over soft rose-lavender undersides.
+  float litN = noise3(p + vec3(0.22, -0.10, 0.24));
+  float sunLit = clamp((baseN - litN) * 2.2 + 0.56 + d.y * 0.24, 0.0, 1.0);
+  vec3 cloudCol = mix(uCloudShade, uCloud, sunLit);
+  cloudCol = mix(cloudCol, uCloudHighlight, sstep(0.46, 0.88, sunLit) * 0.88);
+
+  col = mix(col, cloudCol, cloud * 0.94) * uStrength;
   gl_FragColor = vec4(col, 1.0);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
@@ -80,6 +108,9 @@ export function skyMaterial(time: { value: number }): THREE.ShaderMaterial {
       uPos: { value: BLENDER_WORLD.stops.map((s) => s.position) },
       uStrength: { value: BLENDER_WORLD.strength },
       uCloud: { value: new THREE.Color(BLENDER_WORLD.cloudColor) },
+      uCloudShade: { value: new THREE.Color("#d4a6c2") },
+      uCloudHighlight: { value: new THREE.Color("#fff7eb") },
+      uHorizonGlow: { value: new THREE.Color("#ffddb0") },
       uCloudScale: { value: BLENDER_WORLD.cloudScale },
       uCloudLow: { value: BLENDER_WORLD.cloudLow },
       uCloudHigh: { value: BLENDER_WORLD.cloudHigh },

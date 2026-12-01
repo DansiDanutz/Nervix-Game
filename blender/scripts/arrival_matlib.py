@@ -137,10 +137,26 @@ def build_fid_materials():
         "clay": _glazed("ar_clay_pot", "#B8683C", rough=0.35),
         "cloud": _cloud("ar_cloud", "#FBE2D2", "#FFD9C2", 1.4),
         "cloud_shade": _cloud("ar_cloud_shade", "#E9B9BE", "#F2B7B4", 1.1),
-        "mountain": _flat("ar_mountain", "#9A8AA8", 0.95),
-        "mountain_far": _flat("ar_mountain_far", "#B9A9C0", 0.95),
+        # Step 4 vista materials: reuse packed sandstone & clay roof PBR maps (0 extra GLB bytes)
+        # with warm golden-hour atmospheric bounce so backlit east-facing aqueduct, cliff, temple
+        # and hill-villa masonry glows honey-sandstone like A01/A12 instead of flat shadow brown.
+        "haze_stone": _image_material("ar_haze_stone", sandstone, 0.9, 3.4, tint="#FFE2C2",
+                                      normal=sandstone_n, normal_strength=0.75,
+                                      emit=0.12, emit_hex="#F2C69C"),
+        "haze_stone_pale": _image_material("ar_haze_stone_pale", sandstone, 0.86, 3.0, tint="#FFF0DC",
+                                           normal=sandstone_n, normal_strength=0.6,
+                                           emit=0.15, emit_hex="#FCE0BC"),
+        "terrace": _image_material("ar_terrace_wall", sandstone, 0.92, 2.8, tint="#F0CEAA",
+                                   emit=0.08, emit_hex="#E2B88C"),
+        "hill_roof": _image_material("ar_hill_roof", roof, 0.72, 2.4, tint="#FFC4A4",
+                                     emit=0.05, emit_hex="#D68662"),
+        # Sunlit Mediterranean aerial-haze foliage for the distant hillside (A12 golden-sage tones).
+        "hill_cypress": _flat("ar_hill_cypress", "#54704E", 0.88, emit=0.02, emit_hex="#688462"),
+        "hill_olive": _flat("ar_hill_olive", "#8A9E5C", 0.85, emit=0.04, emit_hex="#9EAE70"),
+        "hill_olive_sun": _flat("ar_hill_olive_sun", "#B4BE74", 0.84, emit=0.06, emit_hex="#D2CA86"),
+        "mountain": _flat("ar_mountain", "#9DB0D6", 0.95, emit=0.28, emit_hex="#B4C4E4"),
+        "mountain_far": _flat("ar_mountain_far", "#BCC7E2", 0.95, emit=0.34, emit_hex="#CDD8F0"),
         "skin": _flat("ar_skin", "#D9A47E", 0.6),
-        "terrace": _flat("ar_terrace_wall", "#C9A47E", 0.95),
         "pool_floor": _flat("ar_pool_floor", "#2A747C", 0.5),
         "water": _water("ar_water"),
     }
