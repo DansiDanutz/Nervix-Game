@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { Marker } from "./scene/CityScene";
+import type { Marker } from "./scene/marker";
 import { Hud } from "./ui/Hud";
 import { GuidePanel } from "./ui/GuidePanel";
 import { AccessGate } from "./ui/AccessGate";
@@ -10,6 +10,7 @@ import { InteriorPanelHost } from "./ui/InteriorPanelHost";
 import { PlayerChat } from "./ui/PlayerChat";
 import { arrival, loadSliceLayout, streetSpawn, type Anchor, type SliceLayout } from "./scene/slice";
 import { resolveDistrict } from "./scene/districts";
+import { missingArrivalMessage } from "./scene/arrivalMissing";
 import { usePresence } from "./net/presence";
 import { api, type Session } from "./net/api";
 import { PLAZA, VENUE_LABEL, placeKey, placeStore, resetPlace, type Place } from "./world/place";
@@ -46,6 +47,11 @@ const ArrivalPreload = lazy(() => import("./loading/ArrivalPreload"));
 const EXPLORE_DISTANCE = 1.0;
 const SIGN_IN_REQUIRED = "Sign in to step inside businesses.";
 const NO_SESSION: Session = { userId: "", displayName: "", role: "player", demo: true };
+/**
+ * Point-of-interest markers came from the retired root /manifest.json (CityScene, E1). The arrival
+ * square carries none yet, so the HUD, guide and player controller get an empty list.
+ */
+const NO_MARKERS: Marker[] = [];
 
 export function App() {
   const [entered, setEntered] = useState(false);
@@ -55,14 +61,12 @@ export function App() {
     void profile.checkAfterSignIn();
   });
   const arrivalLoad = useArrivalLoad();
-  const [markers, setMarkers] = useState<Marker[]>([]);
   const [nearby, setNearby] = useState<Marker | null>(null);
   const [fps, setFps] = useState(0);
   const quality = useQuality();
   const params = new URLSearchParams(window.location.search);
   // FPS and presence diagnostics are for developers only: ?debug=1.
   const debug = params.get("debug") === "1";
-  const sceneMode = params.get("scene") === "full" ? "full" : "chunks";
   // ?district=<id>: resolved once per mount; a bad id falls back to the default with a notice.
   const [{ district, notice: districtNotice }] = useState(() => resolveDistrict(params));
   const [exploring, setExploring] = useState(false);
@@ -80,10 +84,6 @@ export function App() {
   const [authError, setAuthError] = useState<string | null>(null);
   const [arrivalError, setArrivalError] = useState<string | null>(null);
   const interior = place.kind === "house" ? place.door : null;
-  const onMarkers = useCallback((m: Marker[]) => setMarkers(m), []);
-  // District markers were authored for the legacy plaza chunks: never shown outside the plaza,
-  // and not on top of the Blender arrival square that supersedes those chunks.
-  const districtMarkers = place.kind === "plaza" && !layout?.plaza ? markers : [];
   const directory = useWorldDirectory(layout);
   const { players, status: presence, sendMove } = usePresence({
     userId: session?.userId ?? "guest",
@@ -198,6 +198,7 @@ export function App() {
     },
   }), [session, propertyId, entered, showGuide, district, setSession, setQuest, profile.checkAfterSignIn]);
   const arrivalExpected = !!layout?.plaza;
+  const missingArrival = missingArrivalMessage(layout, district.base);
   // The district notice shares the layout error banner; both are null for the default district.
   const layoutBanner = [districtNotice, layoutError].filter(Boolean).join(" ");
 
@@ -213,14 +214,12 @@ export function App() {
       {/* The scene mounts once the layout is known and the square downloaded, so the first frame is the real arrival. */}
       {entered && (layout || layoutError) && (!arrivalExpected || downloadSettled(arrivalLoad)) && <Suspense fallback={null}>
         <SceneView
-          markers={districtMarkers}
-          onMarkers={onMarkers}
+          markers={NO_MARKERS}
           onNearby={setNearby}
           onMove={sendMove}
           onFps={setFps}
           players={players}
           selfId={session?.userId ?? ""}
-          mode={sceneMode}
           teleportTo={teleport}
           onPosition={onPosition}
           place={place}
@@ -250,10 +249,8 @@ export function App() {
       {entered && layoutBanner && <div className="app__notice" role="alert">{layoutBanner}</div>}
       {entered && arrivalError && place.kind === "plaza" && <div className="app__notice" role="alert">{arrivalError}</div>}
       {entered && deepLinkNotice && place.kind === "plaza" && <div className="app__notice" role="status" data-testid="deep-link-notice">{deepLinkNotice}</div>}
-      {entered && layout && !layout.plaza && place.kind === "plaza" && (
-        <div className="app__notice" role="status" data-testid="arrival-missing">
-          Arrival square not exported yet (no runtime_layout.plaza in {district.base}manifest.json): showing the legacy district.
-        </div>
+      {entered && missingArrival && place.kind === "plaza" && (
+        <div className="app__notice" role="alert" data-testid="arrival-missing">{missingArrival}</div>
       )}
       {/* CT4: always mounted; on a desktop mouse the pad shows only near a door (TouchControls.css). */}
       {entered && <TouchControls interior={target?.kind === "exit"} canEnter={!!target && target.kind !== "exit"}
@@ -285,7 +282,7 @@ export function App() {
         <PanelHost registry={sidePanels} ctx={shellCtx} />
         {entered && nameChip && place.kind === "plaza" && <NameChip onOpen={profile.askForName} />}
         {/* G toggles the guide even while the menu is closed. */}
-        {entered && showGuide && <GuidePanel markers={districtMarkers} onClose={() => setShowGuide(false)} />}
+        {entered && showGuide && <GuidePanel markers={NO_MARKERS} onClose={() => setShowGuide(false)} />}
       </div>
     </div>
   );

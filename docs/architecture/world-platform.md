@@ -613,7 +613,7 @@ This section is the single plan of record. Since 2026-11-30 it also replaces `do
 | B | Foundation: `build-district.mjs`, deterministic build with input stamp | PR #36 open, CI green | M | A1, A2 | Dan merges #36 |
 | D | Foundation: generic district loader, district-scoped ids, `?district=` | PR #37 open, CI green | M | A1 | Dan merges #37 after #36 (both edit `scripts/check-world.mjs`) |
 | E0 | Foundation: E2E suite green on `main` | open | M | none | 16 of 113 fail on `35f267f` under heavy load (STATUS.md). Re-run on an idle machine with a fresh E2E database; fix or quarantine each remaining failure. Comes before E1 |
-| E1 | Foundation: retire `CityScene` and the `/manifest.json` fallback | open | S | B, D merged; E0 | Move the `Marker` type out of `CityScene.tsx`, delete `CityScene` and the fallback, keep E2E green |
+| E1 | Foundation: retire `CityScene` and the `/manifest.json` fallback | PR #43 open | S | B, D merged; E0 | `CityScene`, `placement.ts`, `PlazaDressing.tsx` and `SetDressing.tsx` deleted, `Marker` moved to `scene/marker.ts`; a district without `runtime_layout.plaza` shows an error alert (`arrival-missing.spec.ts`). Merge #43 once E2E is confirmed against `main` |
 | C | Foundation: binary reconcile; consumers read the district spec | blocked | M | B, D; the main-checkout sessions finishing | One owner rebuilds GLB, manifest and lightmaps with `build-district.mjs`; Blender, app and server read the spec, not drift-tested constants; clean `git status` |
 | F | Foundation: one plan of record, STATUS pinned to a commit | in progress (`docs/plan-of-record`) | S | none; re-pin after B, D, E2 merge | Merge this branch; re-pin STATUS after the foundation PRs merge and a full E2E run finishes |
 | B5 | Second street / district chunks | open | L | B, D | After #37: migration 020, second-street content in the district `.blend`, `district2` E2E. Acceptance: chunks load and unload per district; a keyboard and mouse E2E walks to the new-street door and back to the right threshold; chunk budget holds per district; desktop and mobile frame times recorded |
@@ -778,7 +778,7 @@ Goal: 95-99% on the judged A01 rubric from the matching camera, at least 60 fps 
   | `ArrivalAmbientOcclusion.tsx` | WebGL `EffectComposer` chain; `gl.getContext()` tier probe | TSL post-processing (`PostProcessing`, GTAO node); probe via renderer backend |
   | `Pedestrians.tsx`, `ArrivalSquare.tsx` | `renderTier(rendererName(gl.getContext()))` probes | backend-neutral tier detection |
 
-  2D `canvas.getContext("2d")` uses (`ContactShadow.tsx`, `PlazaDressing.tsx`, `SetDressing.tsx`, `world/signboard.ts`, label textures in `world3d/`) feed `CanvasTexture` and work on both backends. Acceptance: the A01 camera renders on both backends; existing E2E green with the flag on and off; an fps gate per tier; before/after frames from the same camera.
+  2D `canvas.getContext("2d")` uses (`ContactShadow.tsx`, `world/signboard.ts`, label textures in `world3d/`) feed `CanvasTexture` and work on both backends. Acceptance: the A01 camera renders on both backends; existing E2E green with the flag on and off; an fps gate per tier; before/after frames from the same camera.
 - **Q3 - Asset quality and delivery (M).** **State: open.** KTX2/Basis textures, meshopt geometry and LOD chains via gltf-transform; HDR environment lighting; higher-detail landmark meshes. Acceptance: the budgets in `shared/contracts/districts/nervix_city_district_01.json` hold (enforced by `check-world`); load time and fps gates pass.
 
 ## 11. Risks and open decisions
