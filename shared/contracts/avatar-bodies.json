@@ -2,11 +2,11 @@
   "contract": "avatar-bodies",
   "version": 1,
   "frozen": true,
-  "note": "Avatar body ids, the single source for the server (server/src/avatar.mjs) and the client (app/src/net/api/avatar.ts). k1 is the stylised K1 kit body dressed by the player's preset; the av2 bodies are the A13/A15 hero GLBs (app/public/kits/av2/manifest.json heroes). Players store a body id, never a model URL. Additive changes only.",
-  "default": "k1",
+  "note": "Avatar body ids, the single source for the server (server/src/avatar.mjs) and the client (app/src/net/api/avatar.ts). The av2 bodies (A15 traveler default, A13 merchant) are the sculpted hero GLBs (app/public/kits/av2/manifest.json heroes); k1 is the stylised Classic kit body dressed by the player's preset. Players store a body id, never a model URL. Additive changes only.",
+  "default": "a15_traveler",
   "bodies": [
-    { "id": "k1", "label": "Classic", "kit": "k1" },
     { "id": "a13_merchant", "label": "Merchant", "kit": "av2" },
-    { "id": "a15_traveler", "label": "Traveler", "kit": "av2" }
+    { "id": "a15_traveler", "label": "Traveler", "kit": "av2" },
+    { "id": "k1", "label": "Classic", "kit": "k1" }
   ]
 }

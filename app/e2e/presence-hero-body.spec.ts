@@ -8,7 +8,8 @@ import { player, signInAs, walkTo } from "./helpers/sliceWalk";
  * window.__nervixCrowd (each planned player's body and tier) and window.__nervixScene.
  */
 const HERO = "a13_merchant";
-const DEFAULT_BODY = "k1";
+const DEFAULT_BODY = "a15_traveler";
+const CLASSIC_BODY = "k1";
 
 type CrowdEntry = { id: string; body: string; tier: string };
 
@@ -38,7 +39,7 @@ async function nudge(page: Page) {
   await walkTo(page, p.x - 1.2, p.z, 0.6);
 }
 
-const saveBody = (page: Page, body: string) => page.request.put("/api/me/avatar", { data: { preset: "teal", body } });
+const saveBody = (page: Page, body: string, preset = "teal") => page.request.put("/api/me/avatar", { data: { preset, body } });
 
 test("another player sees a saved hero body on a remote figure, and K1 again after switching back", async ({ browser }) => {
   test.setTimeout(180_000);
@@ -61,8 +62,8 @@ test("another player sees a saved hero body on a remote figure, and K1 again aft
     await expect.poll(() => nearFigures(b, remote.id), { timeout: 30_000 }).toEqual([`hero_avatar_${HERO}`]);
     await b.screenshot({ path: "../docs/evidence/presence-hero/remote-hero.png" });
 
-    expect((await saveBody(a, DEFAULT_BODY)).ok()).toBe(true);
-    await expect.poll(async () => (await crowdBodies(b)).find((e) => e.id === remote.id)?.body, { timeout: 15_000 }).toBe(DEFAULT_BODY);
+    expect((await saveBody(a, CLASSIC_BODY)).ok()).toBe(true);
+    await expect.poll(async () => (await crowdBodies(b)).find((e) => e.id === remote.id)?.body, { timeout: 15_000 }).toBe(CLASSIC_BODY);
     await expect.poll(async () => (await nearFigures(b, remote.id))?.some((n) => n.startsWith("hero_avatar_")), { timeout: 15_000 }).toBe(false);
   } finally {
     await saveBody(a, DEFAULT_BODY).catch(() => undefined);
@@ -70,7 +71,7 @@ test("another player sees a saved hero body on a remote figure, and K1 again aft
   }
 });
 
-test("an anonymous player's saved hero body is never shown: B sees K1", async ({ browser }) => {
+test("an anonymous player's saved hero body is never shown: B sees the default body", async ({ browser }) => {
   test.setTimeout(180_000);
   const ctxA = await browser.newContext();
   const ctxB = await browser.newContext();
@@ -78,20 +79,20 @@ test("an anonymous player's saved hero body is never shown: B sees K1", async ({
   const b = await ctxB.newPage();
   const setPrivacy = (anonymous: boolean) => a.request.put("/api/me/privacy", { data: { hideName: false, anonymous } });
   try {
-    await Promise.all([signInAs(a, "sess_fixture_visitor"), signInAs(b, "sess_fixture_test")]);
-    expect((await saveBody(a, HERO)).ok()).toBe(true);
+    await Promise.all([signInAs(a, "sess_fixture_openplayers"), signInAs(b, "sess_fixture_test")]);
+    expect((await saveBody(a, HERO, "burgundy")).ok()).toBe(true);
     await nudge(a);
     await expect.poll(async () => (await crowdBodies(b)).length, { timeout: 15_000 }).toBeGreaterThan(0);
     const [remote] = await crowdBodies(b);
     await expect.poll(async () => (await presenceBodies(b))[remote.id], { timeout: 15_000, message: "B sees the saved hero while A is public" }).toBe(HERO);
 
     expect((await setPrivacy(true)).ok()).toBe(true);
-    await expect.poll(async () => (await presenceBodies(b))[remote.id], { timeout: 15_000, message: "anonymous A falls back to k1" }).toBe(DEFAULT_BODY);
+    await expect.poll(async () => (await presenceBodies(b))[remote.id], { timeout: 15_000, message: "anonymous A falls back to default body" }).toBe(DEFAULT_BODY);
     await expect.poll(async () => (await crowdBodies(b)).find((e) => e.id === remote.id)?.body, { timeout: 15_000 }).toBe(DEFAULT_BODY);
-    await expect.poll(async () => (await nearFigures(b, remote.id))?.some((n) => n.startsWith("hero_avatar_")), { timeout: 15_000 }).toBe(false);
+    await expect.poll(() => nearFigures(b, remote.id), { timeout: 15_000 }).toEqual([`hero_avatar_${DEFAULT_BODY}`]);
   } finally {
     await setPrivacy(false).catch(() => undefined);
-    await saveBody(a, DEFAULT_BODY).catch(() => undefined);
+    await saveBody(a, DEFAULT_BODY, "burgundy").catch(() => undefined);
     await Promise.all([ctxA.close(), ctxB.close()]);
   }
 });

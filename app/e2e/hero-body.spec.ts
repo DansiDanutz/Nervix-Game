@@ -158,14 +158,14 @@ test("a fresh player picks the Merchant hero body in the creator and walks in it
   test.setTimeout(180_000);
   const warnings = watchWarnings(page);
   await enterAsFreshPlayer(page);
-  expect((await myAvatar(page)).body, "a new player starts on the K1 body").toBe("k1");
+  expect((await myAvatar(page)).body, "a new player starts on the A15 Traveler hero body").toBe("a15_traveler");
 
   await page.getByTestId("side-menu").click();
   await page.getByRole("button", { name: "Appearance" }).click();
   const picker = page.getByTestId("avatar-picker");
   await expect(picker).toBeVisible();
-  await expect(picker.getByTestId("avatar-body-k1")).toHaveAttribute("aria-checked", "true");
-  await expect(picker.getByTestId("avatar-body-a15_traveler")).toBeVisible();
+  await expect(picker.getByTestId("avatar-body-a15_traveler")).toHaveAttribute("aria-checked", "true");
+  await expect(picker.getByTestId("avatar-body-k1")).toBeVisible();
   await picker.getByTestId(`avatar-body-${HERO}`).click();
   await expect(picker.getByTestId(`avatar-body-${HERO}`)).toHaveAttribute("aria-checked", "true");
   await picker.getByRole("button", { name: "Save appearance" }).click();

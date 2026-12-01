@@ -7,6 +7,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 
 import { createMeRoutes, AVATAR_WRITES_PER_WINDOW, AVATAR_WRITE_WINDOW_MS } from "../src/routes/me.mjs";
+import { DEFAULT_BODY } from "../src/avatar.mjs";
 import { AccessError } from "../src/entitlement.mjs";
 import { createFakeClock } from "./helpers/fakeClock.mjs";
 
@@ -47,9 +48,9 @@ test("another user keeps their own budget, and the window reopens after a minute
   const { ctx } = fakeCtx(clock);
   const put = createMeRoutes(ctx)["PUT /me/avatar"];
   for (let i = 0; i < AVATAR_WRITES_PER_WINDOW; i += 1) await put({ preset: "sage" }, params("tok_a"));
-  assert.deepEqual(await put({ preset: "teal" }, params("tok_b")), { preset: "teal", body: "k1", source: "saved" });
+  assert.deepEqual(await put({ preset: "teal" }, params("tok_b")), { preset: "teal", body: DEFAULT_BODY, source: "saved" });
   clock.advance(AVATAR_WRITE_WINDOW_MS);
-  assert.deepEqual(await put({ preset: "linen" }, params("tok_a")), { preset: "linen", body: "k1", source: "saved" });
+  assert.deepEqual(await put({ preset: "linen" }, params("tok_a")), { preset: "linen", body: DEFAULT_BODY, source: "saved" });
 });
 
 test("invalid bodies are rejected before the limiter and do not spend the budget", async () => {
@@ -59,7 +60,7 @@ test("invalid bodies are rejected before the limiter and do not spend the budget
   for (let i = 0; i < AVATAR_WRITES_PER_WINDOW + 2; i += 1) {
     await assert.rejects(put({ preset: "purple" }, params("tok_a")), { name: "invalid_avatar" });
   }
-  assert.deepEqual(await put({ preset: "sage" }, params("tok_a")), { preset: "sage", body: "k1", source: "saved" });
+  assert.deepEqual(await put({ preset: "sage" }, params("tok_a")), { preset: "sage", body: DEFAULT_BODY, source: "saved" });
   assert.equal(writes.length, 1);
 });
 

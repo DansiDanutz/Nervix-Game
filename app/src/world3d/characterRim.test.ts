@@ -2,14 +2,16 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as THREE from "three";
-import { RIM_BRIGHT_SCALE, RIM_CACHE_KEY, RIM_COLOR, RIM_INTENSITY, RIM_POWER, rimAlbedoScale, rimEnabled, rimFragment, withRimShader } from "./characterRim.ts";
+import { BOUNCE_COLOR, BOUNCE_INTENSITY, RIM_BRIGHT_SCALE, RIM_CACHE_KEY, RIM_COLOR, RIM_INTENSITY, RIM_POWER, rimAlbedoScale, rimEnabled, rimFragment, withRimShader } from "./characterRim.ts";
 
-test("the rim is a soft warm cream: low intensity, a thin fresnel edge", () => {
+test("the rim and bounce are warm golden-hour tones with balanced intensity", () => {
   assert.ok(RIM_COLOR.r >= RIM_COLOR.g && RIM_COLOR.g >= RIM_COLOR.b, "warm: red >= green >= blue");
-  assert.ok(RIM_COLOR.b > 0.5, "cream, not orange");
-  assert.ok(RIM_INTENSITY >= 0.03 && RIM_INTENSITY <= 0.07, `intensity ${RIM_INTENSITY} should be a faint ~0.05 (higher haloes the hair)`);
-  assert.equal(RIM_POWER, 5);
-  assert.ok(Object.isFrozen(RIM_COLOR));
+  assert.ok(RIM_COLOR.b > 0.5, "cream-gold, not neon orange");
+  assert.ok(RIM_INTENSITY >= 0.12 && RIM_INTENSITY <= 0.30, `intensity ${RIM_INTENSITY} gives clear golden-hour separation without glowing`);
+  assert.ok(RIM_POWER >= 2.5 && RIM_POWER <= 4.5, `power ${RIM_POWER} keeps a smooth sculpted wrap`);
+  assert.ok(BOUNCE_COLOR.r >= BOUNCE_COLOR.g && BOUNCE_COLOR.g >= BOUNCE_COLOR.b, "warm sandstone bounce");
+  assert.ok(BOUNCE_INTENSITY >= 0.08 && BOUNCE_INTENSITY <= 0.22, "gentle albedo-tinted shadow lift");
+  assert.ok(Object.isFrozen(RIM_COLOR) && Object.isFrozen(BOUNCE_COLOR));
 });
 
 test("the rim scales with inverse albedo luminance: full on black, RIM_BRIGHT_SCALE on white, monotonic between", () => {
@@ -24,7 +26,7 @@ test("the rim scales with inverse albedo luminance: full on black, RIM_BRIGHT_SC
   }
   assert.ok(rimAlbedoScale({ r: 0, g: 1, b: 0 }) < rimAlbedoScale({ r: 0, g: 0, b: 1 }), "green weighs more than blue");
   assert.equal(rimAlbedoScale({ r: 4, g: 4, b: 4 }), RIM_BRIGHT_SCALE, "clamped above white");
-  assert.ok(RIM_INTENSITY * rimAlbedoScale({ r: 0.8, g: 0.75, b: 0.65 }) < 0.07, "a pale tunic gets a faint rim");
+  assert.ok(RIM_INTENSITY * rimAlbedoScale({ r: 0.8, g: 0.75, b: 0.65 }) < 0.15, "a pale tunic gets a restrained rim");
 });
 
 test("the rim draws on Medium and above, never on Low", () => {

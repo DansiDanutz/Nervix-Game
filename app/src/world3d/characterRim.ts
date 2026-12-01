@@ -15,16 +15,20 @@
 import type { MeshStandardMaterial, WebGLProgramParametersWithUniforms } from "three";
 import type { QualityTier } from "../render/qualityTier";
 
-/** Warm cream (linear RGB), the late-afternoon bounce off the sandstone. */
-export const RIM_COLOR = Object.freeze({ r: 1, g: 0.86, b: 0.66 });
+/** Warm cream-gold (linear RGB), the late-afternoon bounce off the sandstone. */
+export const RIM_COLOR = Object.freeze({ r: 1, g: 0.86, b: 0.64 });
 /** Peak emissive added at a grazing silhouette edge on a black albedo. */
-export const RIM_INTENSITY = 0.05;
+export const RIM_INTENSITY = 0.22;
 /** Rim scale left on a white albedo; the scale falls linearly with albedo luminance from 1 at black. */
-export const RIM_BRIGHT_SCALE = 0.35;
+export const RIM_BRIGHT_SCALE = 0.4;
 /** Rec. 709 luminance weights (linear RGB). */
 export const RIM_LUMA = Object.freeze({ r: 0.2126, g: 0.7152, b: 0.0722 });
-/** Fresnel exponent: higher keeps the rim to a thin edge. */
-export const RIM_POWER = 5;
+/** Fresnel exponent: soft golden-hour wrap along shoulders, hair and robes without haloing flat faces. */
+export const RIM_POWER = 3.2;
+/** Warm sandstone indirect bounce lifted proportionally to albedo so shaded backs keep texture and colour. */
+export const BOUNCE_COLOR = Object.freeze({ r: 1, g: 0.88, b: 0.72 });
+/** Indirect albedo-tinted fill strength: lifts crushed shadows without washing out fabrics or skin. */
+export const BOUNCE_INTENSITY = 0.14;
 /** Tiers that draw the rim (Low skips it). */
 export const RIM_TIERS: ReadonlySet<QualityTier> = new Set<QualityTier>(["medium", "high", "ultra"]);
 
@@ -39,17 +43,18 @@ export function rimAlbedoScale(albedo: { r: number; g: number; b: number }): num
 }
 
 /** The program cache key shared by every rim-patched material. */
-export const RIM_CACHE_KEY = `character-rim:${RIM_POWER}:${RIM_BRIGHT_SCALE}`;
+export const RIM_CACHE_KEY = `character-rim:${RIM_POWER}:${RIM_BRIGHT_SCALE}:${BOUNCE_INTENSITY}`;
 
 /**
- * Fresnel rim, after the emissive map: `normal` and `vViewPosition` are view space there and
- * `diffuseColor` already holds the mapped albedo, whose luminance scales the rim down.
+ * Fresnel rim + albedo-tinted warm bounce, after the emissive map: `normal` and `vViewPosition`
+ * are view space there and `diffuseColor` already holds the mapped albedo.
  */
 export const RIM_GLSL = `#include <emissivemap_fragment>
 {
   float rimFacing = clamp(dot(normalize(normal), normalize(vViewPosition)), 0.0, 1.0);
   float rimLuma = clamp(dot(diffuseColor.rgb, vec3(${RIM_LUMA.r}, ${RIM_LUMA.g}, ${RIM_LUMA.b})), 0.0, 1.0);
   float rimAlbedo = 1.0 - (1.0 - uRimBrightScale) * rimLuma;
+  totalEmissiveRadiance += diffuseColor.rgb * uBounceColor * uBounceIntensity;
   totalEmissiveRadiance += uRimColor * (uRimIntensity * rimAlbedo * pow(1.0 - rimFacing, uRimPower));
 }`;
 
@@ -57,7 +62,9 @@ const RIM_DECL = `#include <common>
 uniform vec3 uRimColor;
 uniform float uRimIntensity;
 uniform float uRimPower;
-uniform float uRimBrightScale;`;
+uniform float uRimBrightScale;
+uniform vec3 uBounceColor;
+uniform float uBounceIntensity;`;
 
 /** The fragment shader with the rim declared and added; throws if three's chunks moved. */
 export function rimFragment(fragmentShader: string): string {
@@ -80,6 +87,8 @@ export function withRimShader(source: MeshStandardMaterial): MeshStandardMateria
       uRimIntensity: { value: RIM_INTENSITY },
       uRimPower: { value: RIM_POWER },
       uRimBrightScale: { value: RIM_BRIGHT_SCALE },
+      uBounceColor: { value: { ...BOUNCE_COLOR, isColor: true } },
+      uBounceIntensity: { value: BOUNCE_INTENSITY },
     });
     shader.fragmentShader = rimFragment(shader.fragmentShader);
   };

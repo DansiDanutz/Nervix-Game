@@ -1,13 +1,13 @@
 import { useEffect, useReducer, useRef, type KeyboardEvent } from "react";
 import { api, ApiError, AVATAR_PRESETS, type AvatarPreset } from "../net/api";
-import { AVATAR_BODIES } from "../net/api/avatar";
+import { AVATAR_BODIES, DEFAULT_BODY } from "../net/api/avatar";
 import { INITIAL_PICKER, canSave, createPickerReducer, radioKeyTarget, radioTabIndex, type PickerState } from "./avatarPickerModel";
 import { myBodyStore, myPresetStore } from "../player/useMyPreset";
 import "./AvatarPicker.css";
 
 const PRESET_IDS: readonly string[] = AVATAR_PRESETS.map((p) => p.id);
 const BODY_IDS: readonly string[] = AVATAR_BODIES.map((b) => b.id);
-const reducer = createPickerReducer(PRESET_IDS, BODY_IDS);
+const reducer = createPickerReducer(PRESET_IDS, BODY_IDS, DEFAULT_BODY);
 /** What each body is, under its label (the hero bodies follow the A13/A15 reference sheets). */
 const BODY_HINTS: Readonly<Record<string, string>> = Object.freeze({ k1: "Stylised, wears your colours", a13_merchant: "A13 hero", a15_traveler: "A15 hero" });
 

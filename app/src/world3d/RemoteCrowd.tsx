@@ -132,6 +132,7 @@ function NearSkinned({ player, source, groups }: { player: NearPlayer; source: S
         preset={player.preset}
         body={player.body}
         heroLod
+        rim
         source={source}
         initialHeading={player.heading}
         fallback={<Avatar palette={paletteOf(player.preset)} shadow={false} />}
@@ -167,7 +168,10 @@ function PartSet({ parts, shadow, meshes }: { parts: readonly CrowdPart[]; shado
 }
 
 const NO_STAND_INS: ReadonlyMap<string, string> = new Map();
-const hasHeroBody = (p: RemotePlayer) => typeof p.body === "string" && p.body.length > 0 && p.body !== DEFAULT_BODY;
+const hasHeroBody = (p: RemotePlayer) => {
+  const body = typeof p.body === "string" && p.body.length > 0 ? p.body : DEFAULT_BODY;
+  return body !== "k1";
+};
 
 /**
  * Hero id to K1 stand-in preset, for the tiers that never draw a hero. The hero kit is fetched only

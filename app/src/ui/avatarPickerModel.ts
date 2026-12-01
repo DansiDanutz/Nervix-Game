@@ -39,25 +39,32 @@ function onFailed(state: PickerState, error: string): PickerState {
 
 export type PickerReducer = (state: PickerState, event: PickerEvent) => PickerState;
 
-export const createPickerReducer = (knownIds: readonly string[], knownBodies: readonly string[] = [K1_BODY]): PickerReducer => (state, event) => {
-  switch (event.type) {
-    case "loaded":
-    case "saved":
-      return settled(event.preset, event.body !== undefined && knownBodies.includes(event.body) ? event.body : K1_BODY);
-    case "choose":
-      if (!knownIds.includes(event.preset) || state.status !== "ready" || event.preset === state.chosen) return state;
-      return Object.freeze({ ...state, chosen: event.preset, error: null });
-    case "chooseBody":
-      if (!knownBodies.includes(event.body) || state.status !== "ready" || event.body === state.chosenBody) return state;
-      return Object.freeze({ ...state, chosenBody: event.body, error: null });
-    case "save":
-      return canSave(state) ? Object.freeze({ ...state, status: "saving", error: null }) : state;
-    case "failed":
-      return onFailed(state, event.error);
-    case "retry":
-      // Only a failed load restarts; a failed save stays "ready" with its error.
-      return state.status === "error" ? INITIAL_PICKER : state;
-  }
+export const createPickerReducer = (
+  knownIds: readonly string[],
+  knownBodies: readonly string[] = [K1_BODY],
+  defaultBody: string = knownBodies[0] ?? K1_BODY,
+): PickerReducer => {
+  const fallbackBody = knownBodies.includes(defaultBody) ? defaultBody : knownBodies[0] ?? K1_BODY;
+  return (state, event) => {
+    switch (event.type) {
+      case "loaded":
+      case "saved":
+        return settled(event.preset, event.body !== undefined && knownBodies.includes(event.body) ? event.body : fallbackBody);
+      case "choose":
+        if (!knownIds.includes(event.preset) || state.status !== "ready" || event.preset === state.chosen) return state;
+        return Object.freeze({ ...state, chosen: event.preset, error: null });
+      case "chooseBody":
+        if (!knownBodies.includes(event.body) || state.status !== "ready" || event.body === state.chosenBody) return state;
+        return Object.freeze({ ...state, chosenBody: event.body, error: null });
+      case "save":
+        return canSave(state) ? Object.freeze({ ...state, status: "saving", error: null }) : state;
+      case "failed":
+        return onFailed(state, event.error);
+      case "retry":
+        // Only a failed load restarts; a failed save stays "ready" with its error.
+        return state.status === "error" ? INITIAL_PICKER : state;
+    }
+  };
 };
 
 export function canSave(state: PickerState): boolean {

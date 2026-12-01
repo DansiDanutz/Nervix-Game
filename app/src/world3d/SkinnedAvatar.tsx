@@ -140,7 +140,7 @@ function rimCopy(material: THREE.Material, nodes: boolean): THREE.Material | nul
  * materials; on unmount (or a tier change) the copy's own materials come back and the clones are
  * disposed. Only the dressed copy's meshes are re-pointed: the source materials are not modified.
  */
-function useRimLight(root: THREE.Object3D, enabled: boolean): void {
+export function useRimLight(root: THREE.Object3D, enabled: boolean): void {
   const { tier } = useQuality();
   const gl = useThree((s) => s.gl);
   const on = enabled && rimEnabled(tier);
