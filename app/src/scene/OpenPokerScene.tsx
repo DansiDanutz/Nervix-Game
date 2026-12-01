@@ -20,9 +20,10 @@ function useShadowed(url: string, grade?: typeof ARRIVAL_MATERIAL_GRADE) {
 
 /**
  * A17 salon from Blender. Lighting approximates the Blender render: warm sun from the left windows.
- * `houseLabel` is the salon merchant's name from the world directory; null (not listed) hides it.
+ * The salon's merchant door is labelled once, by HouseDoors (blockout) from SceneView. `danggDoor` and
+ * `houseLabel` are still passed by SceneView and are unused here (follow-up: drop them there).
  */
-export function SalonScene({ exit, danggDoor, houseLabel }: { exit: Anchor; danggDoor: Anchor; houseLabel: string | null }) {
+export function SalonScene({ exit }: { exit: Anchor; danggDoor: Anchor; houseLabel: string | null }) {
   const root = useShadowed(SALON_GLB);
   return (
     <group name="openpoker_salon">
@@ -31,14 +32,6 @@ export function SalonScene({ exit, danggDoor, houseLabel }: { exit: Anchor; dang
       <directionalLight position={[-12, 9, 2]} intensity={2.4} color="#ffc98a" castShadow shadow-mapSize-width={1024} shadow-mapSize-height={1024} />
       <pointLight position={[-4, 3, 4]} intensity={6} distance={9} color="#ffb766" />
       <pointLight position={[4, 3, -2]} intensity={6} distance={9} color="#ffb766" />
-      {houseLabel && (
-        <WorldLabel position={[danggDoor.x, 3.1, danggDoor.z]} center distanceFactor={9}>
-          <div className="door-label" data-testid="label-dangg-door">
-            <strong>{houseLabel}</strong>
-            <small>merchant house · E or click</small>
-          </div>
-        </WorldLabel>
-      )}
       <WorldLabel position={[exit.x, 2.6, exit.z]} center distanceFactor={9}>
         <div className="door-label">
           <strong>Plaza</strong>

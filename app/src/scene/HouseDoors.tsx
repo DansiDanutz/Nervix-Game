@@ -1,6 +1,7 @@
 import { WorldLabel } from "./WorldLabel";
 import { useNearFade } from "./useNearFade";
 import { isDeliberateClick } from "./clickGuard";
+import { BracketSign } from "../world3d/BracketSign";
 
 export interface HouseDoor {
   id: string;
@@ -30,6 +31,7 @@ function DoorTarget({ door, onDoorClick }: { door: HouseDoor; onDoorClick: (door
         <boxGeometry args={[2.0, 2.8, 0.6]} />
         <meshBasicMaterial transparent opacity={0} depthWrite={false} />
       </mesh>
+      <BracketSign id={door.id} label={door.label} accent={door.trim} />
       <WorldLabel position={[0, 3.6, 0]} center distanceFactor={10}>
         <div ref={label} className="door-label" data-testid={`label-${door.id}`}>
           <strong>{door.label}</strong>

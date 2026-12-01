@@ -4,7 +4,8 @@
  * fidelity lane's soft ContactShadow composed beside it. If the K1 kit or GLB
  * fails, SkinnedAvatar's error boundary falls back to the stylised Avatar. With an AV2
  * hero body (A13 merchant, A15 traveler) the hero GLB is drawn, K1 while it loads.
- * SkinnedAvatar turns itself toward travel: the parent must not set rotation.y.
+ * SkinnedAvatar turns itself toward travel: the parent must not set rotation.y. Only the local
+ * player gets the warm rim light (world3d/characterRim.ts) on its own cloned materials.
  */
 import { DEFAULT_PRESET } from "../net/api/avatar";
 import { ContactShadow } from "../scene/ContactShadow";
@@ -28,6 +29,7 @@ export function LocalAvatar({ preset, spawnYaw }: { preset: string | null; spawn
         source={playerState.ref}
         initialHeading={headingOf(spawnYaw)}
         debug
+        rim
         fallback={<Avatar palette={LOCAL_PALETTE} shadow={false} />}
       />
     </>

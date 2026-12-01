@@ -14,9 +14,14 @@
  * same locomotion with its own gait profile (heroGait: playback follows its authored stride), and
  * idle_happy as the talk clip. While the hero GLB loads, if it fails, or (with `heroLod`) beyond the
  * kit's LOD distance from the camera, the figure is drawn as K1 in the hero's stand-in preset.
+ *
+ * Idle life (idleLife.ts) layers breath, weight shift and glances over the idle clip: always for
+ * the local player, and for NPCs and remote players only while their hero body is drawn (hero LOD).
+ * `rim` (the local player) swaps the copy's materials for rim-lit clones (characterRim.ts) on
+ * Medium tier and above; the shared GLTF materials are never touched.
  */
 import { Component, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { useFrame } from "@react-three/fiber";
+import { useFrame, useThree } from "@react-three/fiber";
 import { useGLTF } from "@react-three/drei";
 import * as THREE from "three";
 import { resolvePreset, type K1Kit } from "../world/locomotionKit";
@@ -30,6 +35,10 @@ import { AV2_KIT_DIR, dressHero, heroClips, useHeroKit } from "./heroDress";
 import { actionWeights, bindClipActions, type BoundActions } from "./avatarMixer";
 import { avatarDebugView, avatarLook, dominantClip, type AvatarDebugView } from "../world/avatarLook";
 import { easeTalk, nextTalking, withTalk } from "../world/npcTalk";
+import { useQuality } from "../render/qualityStore";
+import { isNodeRenderer, nodeKit } from "../render/nodeKit";
+import { rimEnabled, withRimShader } from "./characterRim";
+import { applyIdleLife, createIdleClock, createIdleRig, idleSeed, stepIdleClock } from "./idleLife";
 const CLIPS = ["idle", "walk", "run", "talk"] as const;
 type ClipName = (typeof CLIPS)[number];
 /** Longest mixer step (s): a stalled tab resumes mid-stride instead of skipping cycles. */
@@ -61,14 +70,21 @@ interface MixerProps {
   talk: NumberRef;
   /** The body this figure draws once mounted ("k1" or a hero id), for the debug readout. */
   drawn: { current: string | null };
+  /** Layer idle life over the idle clip. */
+  life: boolean;
+  /** Rim-light this figure's materials (local player). */
+  rim: boolean;
 }
 
 /**
  * One AnimationMixer on `root` driven by the locomotion machine: weights and playback rates come
  * from the body's gait profile at the smoothed ground speed, walk and run share one gait phase.
  */
-function useGaitMixer(root: THREE.Object3D, animations: readonly THREE.AnimationClip[], gait: GaitProfile, body: string, { loco, bound, talk, drawn }: MixerProps) {
+function useGaitMixer(root: THREE.Object3D, animations: readonly THREE.AnimationClip[], gait: GaitProfile, body: string, { loco, bound, talk, drawn, life }: MixerProps) {
   const mixer = useMemo(() => new THREE.AnimationMixer(root), [root]);
+  // Built in the copy's bind pose, before the mixer first poses it.
+  const idleRig = useMemo(() => (life ? createIdleRig(root) : null), [root, life]);
+  const idleClock = useMemo(() => createIdleClock(idleSeed(root.uuid)), [root]);
   // Actions live only between an effect mount and its cleanup (see avatarMixer.ts): a StrictMode
   // remount after uncacheRoot() gets fresh ones instead of replaying stale bindings. `bound` is
   // owned by SkinnedAvatar, so its DEV hook can tell a mounted skinned figure from the fallback.
@@ -106,7 +122,48 @@ function useGaitMixer(root: THREE.Object3D, animations: readonly THREE.Animation
       action.time = phase.current * durations[name];
     }
     mixer.update(dt);
+    if (!idleRig) return;
+    stepIdleClock(idleClock, dt);
+    applyIdleLife(idleRig, idleClock, weights.idle);
   });
+}
+
+/** A rim-lit clone of a standard material for this backend, or null for any other material. */
+function rimCopy(material: THREE.Material, nodes: boolean): THREE.Material | null {
+  const std = material as THREE.MeshStandardMaterial;
+  if (!std.isMeshStandardMaterial) return null;
+  return nodes ? nodeKit().characterRimNodeMaterial(std) : withRimShader(std);
+}
+
+/**
+ * While `enabled` and the tier allows it, the copy under `root` draws rim-lit clones of its
+ * materials; on unmount (or a tier change) the copy's own materials come back and the clones are
+ * disposed. Only the dressed copy's meshes are re-pointed: the source materials are not modified.
+ */
+function useRimLight(root: THREE.Object3D, enabled: boolean): void {
+  const { tier } = useQuality();
+  const gl = useThree((s) => s.gl);
+  const on = enabled && rimEnabled(tier);
+  const nodes = isNodeRenderer(gl);
+  useEffect(() => {
+    if (!on) return undefined;
+    const copies = new Map<THREE.Material, THREE.Material | null>();
+    const swapped: { mesh: THREE.Mesh; original: THREE.Material | THREE.Material[] }[] = [];
+    const rimmed = (m: THREE.Material) => {
+      if (!copies.has(m)) copies.set(m, rimCopy(m, nodes));
+      return copies.get(m) ?? m;
+    };
+    root.traverse((o) => {
+      const mesh = o as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      swapped.push({ mesh, original: mesh.material });
+      mesh.material = Array.isArray(mesh.material) ? mesh.material.map(rimmed) : rimmed(mesh.material);
+    });
+    return () => {
+      for (const { mesh, original } of swapped) mesh.material = original;
+      for (const copy of copies.values()) copy?.dispose();
+    };
+  }, [root, on, nodes]);
 }
 
 interface DressedProps extends MixerProps {
@@ -120,6 +177,7 @@ function Dressed({ kit, preset, ...mixer }: DressedProps) {
   const dressed = useMemo(() => dressK1(scene, kit, presetId), [scene, kit, presetId]);
   useEffect(() => () => dressed.dispose(), [dressed]);
   useGaitMixer(dressed.root, animations, K1_GAIT, "k1", mixer);
+  useRimLight(dressed.root, mixer.rim);
   return <primitive object={dressed.root} name={`skinned_avatar_${presetId}`} />;
 }
 
@@ -137,6 +195,7 @@ function HeroDressed({ hero, ...mixer }: HeroDressedProps) {
     return heroGait(walk, run, hero.clips.find((c) => c.name === "run")?.durationS);
   }, [hero]);
   useGaitMixer(dressed.root, clips, gait, hero.id, mixer);
+  useRimLight(dressed.root, mixer.rim);
   // A GLB that does not match its manifest would stand in its bind pose: KitBoundary warns and draws K1.
   const problem = useMemo(() => heroClipProblem(hero, animations), [hero, animations]);
   if (problem) throw new Error(problem);
@@ -199,6 +258,8 @@ export interface SkinnedAvatarProps {
   /** Someone to talk to (merchant NPCs: the local player): the talk clip plays while they are near. */
   readonly listener?: LocomotionSource;
   readonly fallback?: ReactNode;
+  /** A warm rim light on this figure's own material copies (the local player), Medium tier and up. */
+  readonly rim?: boolean;
 }
 
 /** The hero this figure should draw now, or null for K1 (no hero body, kit not ready, out of range). */
@@ -219,7 +280,7 @@ function useHeroChoice(heroKit: HeroKit | null, body: string, heroLod: boolean, 
 }
 
 export function SkinnedAvatar({
-  preset, body = "k1", heroLod = false, source, initialHeading = 0, debug = false, listener, fallback = null,
+  preset, body = "k1", heroLod = false, source, initialHeading = 0, debug = false, listener, fallback = null, rim = false,
 }: SkinnedAvatarProps) {
   const { kit, status } = useK1Kit();
   const wantsHero = body !== "k1";
@@ -238,7 +299,7 @@ export function SkinnedAvatar({
   // The K1 stand-in: the hero's own look-alike preset while it loads, fails or is far away.
   const standIn = heroKit && wantsHero ? heroById(heroKit, body)?.k1Preset ?? preset : preset;
   const presetId = kit ? resolvePreset(kit, standIn) : standIn;
-  const mixer = { loco, bound, talk, drawn };
+  const mixer = { loco, bound, talk, drawn, rim };
 
   useFrame((_, delta) => {
     loco.current = stepLocomotion(loco.current, source.current);
@@ -264,7 +325,7 @@ export function SkinnedAvatar({
   const k1Figure = kit ? (
     <KitBoundary fallback={fallback} onFail={() => (failed.current = true)}>
       <Suspense fallback={fallback}>
-        <Dressed kit={kit} preset={standIn} {...mixer} />
+        <Dressed kit={kit} preset={standIn} {...mixer} life={!heroLod} />
       </Suspense>
     </KitBoundary>
   ) : (
@@ -276,7 +337,7 @@ export function SkinnedAvatar({
       {hero && !heroFailed.current ? (
         <KitBoundary key={hero.id} fallback={k1Figure} onFail={() => (heroFailed.current = true)}>
           <Suspense fallback={k1Figure}>
-            <HeroDressed hero={hero} {...mixer} />
+            <HeroDressed hero={hero} {...mixer} life />
           </Suspense>
         </KitBoundary>
       ) : (

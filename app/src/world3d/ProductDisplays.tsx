@@ -2,7 +2,7 @@
  * P3: the house's live listings as K3 product meshes on the interior display
  * slots. One InstancedMesh per display category; one empty group per listing
  * named `product_<listingId>` (the E2E and P4 click target) carrying the
- * runtime label "demo · display only". Display only: nothing here can order.
+ * hanging price tag (name and a "demo · display only" stamp). Display only: nothing here can order.
  *
  * P4: clicking a product reports its listing id through `onSelect` (the house
  * panel then shows a read-only card). Nothing here can order or pay.
@@ -21,11 +21,11 @@ import type { ThreeEvent } from "@react-three/fiber";
 import * as THREE from "three";
 import { houseDisplay, type HouseDisplaySource } from "../world/productSlotsHouse";
 import { assignListingsToSlots, type DisplaySlot, type ProductLayout } from "../world/productSlots";
-import { DISPLAY_LABEL, k3NodeName, parseK3, productInstances, type K3Kit, type ProductInstanceGroup } from "../world/productSlotsKit";
+import { acquirePriceTag, priceTagKey, releasePriceTag, TAG_SIZE } from "./priceTag";
+import { k3NodeName, parseK3, productInstances, type K3Kit, type ProductInstanceGroup } from "../world/productSlotsKit";
 
 export const K3_DIR = "/kits/k3";
 const LABEL_LIFT = 0.12;
-const LABEL_SIZE: readonly [number, number] = [0.44, 0.07];
 /** Invisible click target: drawn into neither colour nor depth, but still raycast. */
 const HIT_MATERIAL = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false, colorWrite: false });
 
@@ -43,24 +43,6 @@ export function useK3Kit(): K3Kit | null {
     };
   }, []);
   return kit;
-}
-
-function labelTexture(): THREE.CanvasTexture | null {
-  const canvas = document.createElement("canvas");
-  canvas.width = 512;
-  canvas.height = 80;
-  const ctx = canvas.getContext("2d");
-  if (!ctx) return null;
-  ctx.fillStyle = "rgba(20, 16, 12, 0.72)";
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
-  ctx.fillStyle = "#f3ead8";
-  ctx.font = "500 40px system-ui, sans-serif";
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  ctx.fillText(DISPLAY_LABEL, canvas.width / 2, canvas.height / 2);
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  return texture;
 }
 
 /** Meshes under the category node, each with its transform relative to that node. */
@@ -140,7 +122,29 @@ function clickTo(onSelect: Select, listingId: string) {
   };
 }
 
-function ProductMarkers({ groups, kit, label, onSelect }: { readonly groups: readonly ProductInstanceGroup[]; readonly kit: K3Kit; readonly label: THREE.Texture | null; readonly onSelect: Select }) {
+/**
+ * The hanging price tag for one product (cached texture per listing and name). The texture is
+ * acquired on mount and released on unmount, so the bounded cache never disposes it while shown.
+ */
+function PriceTag({ listingId, name, lift }: { readonly listingId: string; readonly name: string; readonly lift: number }) {
+  const [map, setMap] = useState<THREE.CanvasTexture | null>(null);
+  useEffect(() => {
+    const key = priceTagKey(listingId, name);
+    setMap(acquirePriceTag(key, name));
+    return () => {
+      setMap(null);
+      releasePriceTag(key);
+    };
+  }, [listingId, name]);
+  if (!map) return null;
+  return (
+    <sprite position={[0, lift, 0]} scale={[TAG_SIZE[0], TAG_SIZE[1], 1]} raycast={() => null}>
+      <spriteMaterial map={map} transparent depthWrite={false} />
+    </sprite>
+  );
+}
+
+function ProductMarkers({ groups, kit, names, onSelect }: { readonly groups: readonly ProductInstanceGroup[]; readonly kit: K3Kit; readonly names: ReadonlyMap<string, string>; readonly onSelect: Select }) {
   return (
     <>
       {groups.flatMap((g) =>
@@ -153,11 +157,7 @@ function ProductMarkers({ groups, kit, label, onSelect }: { readonly groups: rea
                   <boxGeometry args={[w, h, d]} />
                 </mesh>
               )}
-              {label && (
-                <sprite position={[0, h + LABEL_LIFT, 0]} scale={[LABEL_SIZE[0], LABEL_SIZE[1], 1]}>
-                  <spriteMaterial map={label} transparent depthWrite={false} />
-                </sprite>
-              )}
+              <PriceTag listingId={item.listingId} name={names.get(item.listingId) ?? ""} lift={h + LABEL_LIFT + TAG_SIZE[1] / 2} />
             </group>
           );
         }),
@@ -199,13 +199,12 @@ export function ProductDisplays({ house, slots, onLayout, onSelect }: ProductDis
   const kit = useK3Kit();
   const display = useMemo(() => houseDisplay(house), [house]);
   const propertyId = display?.propertyId ?? "";
-  const label = useMemo(() => labelTexture(), []);
-  useEffect(() => () => label?.dispose(), [label]);
   const layout = useMemo(
     () => (kit && display ? assignListingsToSlots(display.listings, slots, { featuredIds: display.featuredIds, categories: kit.categoryIds }) : null),
     [kit, display, slots],
   );
   const groups = useMemo(() => (kit && layout ? productInstances(layout, kit) : []), [kit, layout]);
+  const names = useMemo(() => new Map((layout?.placed ?? []).map((p) => [p.listingId, p.name] as const)), [layout]);
   useEffect(() => {
     if (!layout) return;
     exposeForTests(propertyId, layout, onSelect);
@@ -214,7 +213,7 @@ export function ProductDisplays({ house, slots, onLayout, onSelect }: ProductDis
   if (!kit || !layout) return null;
   return (
     <group name="product_displays" userData={{ propertyId }}>
-      <ProductMarkers groups={groups} kit={kit} label={label} onSelect={onSelect} />
+      <ProductMarkers groups={groups} kit={kit} names={names} onSelect={onSelect} />
       <KitBoundary>
         <Suspense fallback={null}>
           {groups.map((g) => (
