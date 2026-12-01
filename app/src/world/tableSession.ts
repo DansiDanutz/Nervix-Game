@@ -1,5 +1,5 @@
 /**
- * The poker-seat session: sit at a casino table, play in the OpenPlayers app
+ * The poker-seat session: sit at a casino table, play in the table app
  * window, and return to the street when the app closes. Pure: no runtime
  * imports, every state is frozen and unchanged events keep the same reference.
  *

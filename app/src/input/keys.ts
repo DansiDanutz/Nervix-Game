@@ -92,7 +92,7 @@ export interface ShellKeyInput extends KeyEventLike {
   /** A door or exit is in reach. */
   readonly hasTarget: boolean;
   readonly canCollectSeal: boolean;
-  /** Sitting at a poker table (OpenPlayers seat flow): Esc leaves the table, world keys are off. */
+  /** Sitting at a poker table (table app seat flow): Esc leaves the table, world keys are off. */
   readonly seated?: boolean;
 }
 

@@ -59,7 +59,7 @@ export interface SceneProps {
   onArrivalError?: (message: string) => void;
   /** Seated at a casino poker table: no walking, looking or door keys. */
   locked?: boolean;
-  /** The OpenPlayers window is open: draw on demand only. */
+  /** The table app window is open: draw on demand only. */
   paused?: boolean;
   /** The seat the avatar sits on (lowered onto the chair, facing the table), or null when standing. */
   seated?: { yaw: number } | null;

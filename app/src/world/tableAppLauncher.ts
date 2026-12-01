@@ -1,5 +1,5 @@
 /**
- * Opens the OpenPlayers app (https://dangg.live by default) in its own named
+ * Opens the table app (https://dangg.live by default) in its own named
  * window and reports when the player closes it. The game never sees or passes
  * credentials: the player signs in inside that window.
  *
@@ -13,7 +13,7 @@
  */
 import type { LaunchOutcome, TableEvent } from "./tableSession.ts";
 
-export const DEFAULT_OPENPLAYERS_URL = "https://dangg.live";
+export const DEFAULT_TABLE_APP_URL = "https://dangg.live";
 export const WINDOW_NAME = "openplayers";
 export const WINDOW_FEATURES = "popup=yes,width=1280,height=860";
 export const CLOSED_POLL_MS = 500;
@@ -60,8 +60,8 @@ export type LaunchResult =
 const refuse = (reason: string): UrlCheck => Object.freeze({ ok: false, reason });
 const BLOCKED: LaunchResult = Object.freeze({ kind: "blocked" });
 
-export function validateOpenPlayersUrl(raw: string | undefined, dev: boolean): UrlCheck {
-  const text = raw && raw.trim() ? raw.trim() : DEFAULT_OPENPLAYERS_URL;
+export function validateTableAppUrl(raw: string | undefined, dev: boolean): UrlCheck {
+  const text = raw && raw.trim() ? raw.trim() : DEFAULT_TABLE_APP_URL;
   let url: URL;
   try {
     url = new URL(text);
@@ -137,15 +137,15 @@ function watchWindow(win: WindowLike, fresh: boolean, deps: LauncherDeps, onClos
   return Object.freeze({ stop, close });
 }
 
-export function launchOpenPlayers(url: string, deps: LauncherDeps, onClosed: (how: CloseKind) => void, dev = false): LaunchResult {
-  const check = validateOpenPlayersUrl(url, dev);
+export function launchTableApp(url: string, deps: LauncherDeps, onClosed: (how: CloseKind) => void, dev = false): LaunchResult {
+  const check = validateTableAppUrl(url, dev);
   if (!check.ok) return Object.freeze({ kind: "invalid", reason: check.reason });
   const opened = openOrReattach(check.url, deps);
   if (!opened) return BLOCKED;
   return Object.freeze({ kind: "opened", handle: watchWindow(opened.win, opened.fresh, deps, onClosed) });
 }
 
-/** One launch attempt from the sit (or Open OpenPlayers) gesture, as the table outcome it produces. */
+/** One launch attempt from the sit (or Open the table app) gesture, as the table outcome it produces. */
 export interface LaunchAttempt {
   readonly launch: LaunchOutcome;
   /** Set only when the window opened: stop or close it later. */
@@ -156,10 +156,10 @@ const BLOCKED_ATTEMPT: LaunchAttempt = Object.freeze({ launch: Object.freeze({ o
 const unavailable = (reason: string): LaunchAttempt =>
   Object.freeze({ launch: Object.freeze({ outcome: "unavailable", reason }), handle: null });
 
-/** A bad VITE_OPENPLAYERS_URL is reported as unavailable with its reason, never as a blocked popup. */
+/** A bad VITE_TABLE_APP_URL is reported as unavailable with its reason, never as a blocked popup. */
 export function attemptLaunch(url: UrlCheck, deps: LauncherDeps, onClosed: (how: CloseKind) => void, dev: boolean): LaunchAttempt {
   if (!url.ok) return unavailable(url.reason);
-  const result = launchOpenPlayers(url.url, deps, onClosed, dev);
+  const result = launchTableApp(url.url, deps, onClosed, dev);
   if (result.kind === "invalid") return unavailable(result.reason);
   if (result.kind === "blocked") return BLOCKED_ATTEMPT;
   return Object.freeze({ launch: Object.freeze({ outcome: "opened" }), handle: result.handle });

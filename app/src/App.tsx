@@ -131,7 +131,7 @@ export function App() {
     setNearby(null);
     placeStore.set(next);
   }, [layout, place]);
-  // Poker seat: OpenPlayers opens in its own window; closing it (or Leave table) lands on the street outside.
+  // Poker seat: the table app opens in its own window; closing it (or Leave table) lands on the street outside.
   const table = useTableSession(useCallback((exit: Anchor) => moveTo(PLAZA, exit), [moveTo]));
   const seatedAt = useMemo(() => SEAT_SPEC.seats.find((s) => s.id === table.seatId) ?? null, [table.seatId]);
   // Presence hears the chair position at once: the controller sends nothing while seated.

@@ -1,12 +1,12 @@
 import { test, expect, type Page } from "@playwright/test";
 import { layout, placeOf, player, signInAs, walkIntoOpenPoker, walkTo } from "./helpers/walk";
 import { casinoExit, SEAT_SPEC } from "../src/world/seats";
-import { CLOSE_GRACE_MS } from "../src/world/openPlayersLauncher";
+import { CLOSE_GRACE_MS } from "../src/world/tableAppLauncher";
 import { BLOCKED_ANNOUNCEMENT, PLAYING_ANNOUNCEMENT } from "../src/world/tableAnnounce";
 
 /**
- * The OpenPlayers seat flow: take a seat at a casino poker table, the
- * OpenPlayers app opens in its own window (a stub here: VITE_OPENPLAYERS_URL
+ * The casino seat flow: take a seat at a casino poker table, the table app
+ * (OpenPlayers in production) opens in its own window (a stub here: VITE_TABLE_APP_URL
  * in playwright.config.ts), and closing it lands the player on the street
  * outside the casino. The real https://dangg.live is never contacted.
  */
@@ -24,8 +24,8 @@ const liveRegion = (page: Page) => page.getByTestId("live-region");
 const seatGap = (p: { x: number; z: number }) => Math.hypot(p.x - SEAT.x, p.z - SEAT.z);
 const yawGap = (yaw: number) => Math.abs(Math.atan2(Math.sin(yaw - SEAT.yaw), Math.cos(yaw - SEAT.yaw)));
 
-/** Stub the OpenPlayers app and record any attempt to reach the real one. */
-async function stubOpenPlayers(page: Page) {
+/** Stub the table app and record any attempt to reach the real one. */
+async function stubTableApp(page: Page) {
   const realHits: string[] = [];
   await page.context().route("https://openplayers.e2e.test/**", (r) =>
     r.fulfill({ contentType: "text/html", body: "<!doctype html><title>OpenPlayers stub</title><p>stub table</p>" }));
@@ -83,9 +83,9 @@ async function sitWith(page: Page, key: string) {
 /** A close this soon after opening reads as a popup blocker, so a player's close comes after the grace period. */
 const pastCloseGrace = (page: Page) => page.waitForTimeout(CLOSE_GRACE_MS + 250);
 
-test("E at a free seat sits facing the table and opens OpenPlayers in its own window", async ({ page }) => {
+test("E at a free seat sits facing the table and opens the table app in its own window", async ({ page }) => {
   test.setTimeout(240_000);
-  const realHits = await stubOpenPlayers(page);
+  const realHits = await stubTableApp(page);
   await walkToSeat(page);
   const popup = await sitWith(page, "e");
   await expectOnSeat(page);
@@ -93,9 +93,9 @@ test("E at a free seat sits facing the table and opens OpenPlayers in its own wi
   await popup.close();
 });
 
-test("closing the OpenPlayers app returns the player to the street outside the casino", async ({ page }) => {
+test("closing the table app returns the player to the street outside the casino", async ({ page }) => {
   test.setTimeout(240_000);
-  const realHits = await stubOpenPlayers(page);
+  const realHits = await stubTableApp(page);
   await walkToSeat(page);
   const popup = await sitWith(page, "Enter");
   await pastCloseGrace(page);
@@ -106,7 +106,7 @@ test("closing the OpenPlayers app returns the player to the street outside the c
 
 test("Esc while seated leaves the table, closes the app window and returns to the street", async ({ page }) => {
   test.setTimeout(240_000);
-  const realHits = await stubOpenPlayers(page);
+  const realHits = await stubTableApp(page);
   await walkToSeat(page);
   const popup = await sitWith(page, "e");
   await page.bringToFront();
@@ -129,9 +129,9 @@ async function holdForward(page: Page) {
   await expect.poll(async () => (await player(page))!.t, { timeout: 20_000 }).toBeGreaterThan(released);
 }
 
-test("a blocked window keeps the player seated and still, and Open OpenPlayers retries it", async ({ page }) => {
+test("a blocked window keeps the player seated and still, and Open the table app retries it", async ({ page }) => {
   test.setTimeout(240_000);
-  const realHits = await stubOpenPlayers(page);
+  const realHits = await stubTableApp(page);
   // The first open is refused like a popup blocker; the retry is let through.
   await page.addInitScript(() => {
     const real = window.open.bind(window);
@@ -140,7 +140,7 @@ test("a blocked window keeps the player seated and still, and Open OpenPlayers r
   await walkToSeat(page);
   await page.keyboard.press("e");
   await expect(overlay(page)).toHaveAttribute("data-table-state", "blocked");
-  await expect(page.getByTestId("open-openplayers")).toBeFocused();
+  await expect(page.getByTestId("open-table-app")).toBeFocused();
   await expect(liveRegion(page)).toContainText(BLOCKED_ANNOUNCEMENT);
   await expectOnSeat(page);
   const before = (await player(page))!;
@@ -152,7 +152,7 @@ test("a blocked window keeps the player seated and still, and Open OpenPlayers r
 
   await page.evaluate(() => { (window as unknown as { __allowOpen?: boolean }).__allowOpen = true; });
   const popupOpened = page.waitForEvent("popup");
-  await page.getByTestId("open-openplayers").click();
+  await page.getByTestId("open-table-app").click();
   const popup = await popupOpened;
   await expectAppWindow(popup);
   await expect(overlay(page)).toHaveAttribute("data-table-state", "playing");

@@ -3,49 +3,49 @@ import assert from "node:assert/strict";
 import {
   CLOSE_GRACE_MS,
   CLOSED_POLL_MS,
-  DEFAULT_OPENPLAYERS_URL,
+  DEFAULT_TABLE_APP_URL,
   WINDOW_FEATURES,
   WINDOW_NAME,
   attemptLaunch,
   closedEvent,
-  launchOpenPlayers,
-  validateOpenPlayersUrl,
+  launchTableApp,
+  validateTableAppUrl,
   type CloseKind,
   type LauncherDeps,
   type WindowLike,
-} from "./openPlayersLauncher.ts";
+} from "./tableAppLauncher.ts";
 
-test("the default OpenPlayers URL is dangg.live over https", () => {
-  assert.equal(DEFAULT_OPENPLAYERS_URL, "https://dangg.live");
-  assert.deepEqual(validateOpenPlayersUrl(undefined, false), { ok: true, url: "https://dangg.live/" });
-  assert.deepEqual(validateOpenPlayersUrl("", false), { ok: true, url: "https://dangg.live/" });
+test("the default table app URL is dangg.live over https", () => {
+  assert.equal(DEFAULT_TABLE_APP_URL, "https://dangg.live");
+  assert.deepEqual(validateTableAppUrl(undefined, false), { ok: true, url: "https://dangg.live/" });
+  assert.deepEqual(validateTableAppUrl("", false), { ok: true, url: "https://dangg.live/" });
 });
 
 test("an https URL is accepted and normalised", () => {
-  assert.deepEqual(validateOpenPlayersUrl("https://openplayers.e2e.test/play", false), {
+  assert.deepEqual(validateTableAppUrl("https://openplayers.e2e.test/play", false), {
     ok: true,
     url: "https://openplayers.e2e.test/play",
   });
 });
 
 test("plain http is refused outside dev, and allowed only for localhost in dev", () => {
-  assert.equal(validateOpenPlayersUrl("http://dangg.live", false).ok, false);
-  assert.equal(validateOpenPlayersUrl("http://localhost:3000", false).ok, false);
-  assert.equal(validateOpenPlayersUrl("http://localhost:3000", true).ok, true);
-  assert.equal(validateOpenPlayersUrl("http://127.0.0.1:3000/x", true).ok, true);
-  assert.equal(validateOpenPlayersUrl("http://dangg.live", true).ok, false);
+  assert.equal(validateTableAppUrl("http://dangg.live", false).ok, false);
+  assert.equal(validateTableAppUrl("http://localhost:3000", false).ok, false);
+  assert.equal(validateTableAppUrl("http://localhost:3000", true).ok, true);
+  assert.equal(validateTableAppUrl("http://127.0.0.1:3000/x", true).ok, true);
+  assert.equal(validateTableAppUrl("http://dangg.live", true).ok, false);
 });
 
 test("credentials in the URL, other schemes and junk are refused", () => {
-  assert.equal(validateOpenPlayersUrl("https://user:pw@dangg.live", false).ok, false);
-  assert.equal(validateOpenPlayersUrl("https://user@dangg.live", false).ok, false);
-  assert.equal(validateOpenPlayersUrl("javascript:alert(1)", true).ok, false);
-  assert.equal(validateOpenPlayersUrl("ftp://dangg.live", true).ok, false);
-  assert.equal(validateOpenPlayersUrl("not a url", true).ok, false);
+  assert.equal(validateTableAppUrl("https://user:pw@dangg.live", false).ok, false);
+  assert.equal(validateTableAppUrl("https://user@dangg.live", false).ok, false);
+  assert.equal(validateTableAppUrl("javascript:alert(1)", true).ok, false);
+  assert.equal(validateTableAppUrl("ftp://dangg.live", true).ok, false);
+  assert.equal(validateTableAppUrl("not a url", true).ok, false);
 });
 
 test("a refused URL carries a reason", () => {
-  const check = validateOpenPlayersUrl("http://dangg.live", false);
+  const check = validateTableAppUrl("http://dangg.live", false);
   assert.ok(!check.ok && check.reason.length > 0);
 });
 
@@ -124,7 +124,7 @@ const closes = () => {
 test("launch opens a blank named popup, keeps its handle, then sends it to the app", () => {
   const win = makeWindow();
   const f = fakeDeps(win);
-  const result = launchOpenPlayers(APP, f.deps, () => {});
+  const result = launchTableApp(APP, f.deps, () => {});
   assert.equal(result.kind, "opened");
   assert.deepEqual(f.calls, [{ url: "", name: WINDOW_NAME, features: WINDOW_FEATURES }]);
   assert.equal(WINDOW_NAME, "openplayers");
@@ -138,7 +138,7 @@ test("a window already showing the app is reattached and focused, never reloaded
   const win = makeWindow({ href: APP, crossOrigin: true });
   const f = fakeDeps(win);
   const c = closes();
-  const result = launchOpenPlayers(APP, f.deps, c.onClosed);
+  const result = launchTableApp(APP, f.deps, c.onClosed);
   assert.equal(result.kind, "opened");
   assert.deepEqual(win.log, [], "no navigation of a live app window");
   assert.equal(win.focuses, 1);
@@ -152,7 +152,7 @@ test("onClosed fires once as closed after the grace period, and watching stops",
   const win = makeWindow();
   const f = fakeDeps(win);
   const c = closes();
-  launchOpenPlayers(APP, f.deps, c.onClosed);
+  launchTableApp(APP, f.deps, c.onClosed);
   f.fire();
   assert.deepEqual(c.seen, []);
   f.advance(CLOSE_GRACE_MS + 1);
@@ -168,7 +168,7 @@ test("a window closed at once, before the game lost focus, was closed by a block
   const win = makeWindow();
   const f = fakeDeps(win);
   const c = closes();
-  launchOpenPlayers(APP, f.deps, c.onClosed);
+  launchTableApp(APP, f.deps, c.onClosed);
   f.advance(CLOSED_POLL_MS);
   win.closed = true;
   f.fire();
@@ -179,7 +179,7 @@ test("a quick close after the game lost focus to the app is the player closing i
   const win = makeWindow();
   const f = fakeDeps(win);
   const c = closes();
-  launchOpenPlayers(APP, f.deps, c.onClosed);
+  launchTableApp(APP, f.deps, c.onClosed);
   f.away();
   f.advance(CLOSED_POLL_MS);
   win.closed = true;
@@ -191,7 +191,7 @@ test("coming back to the game checks at once, without waiting for a throttled po
   const win = makeWindow();
   const f = fakeDeps(win);
   const c = closes();
-  launchOpenPlayers(APP, f.deps, c.onClosed);
+  launchTableApp(APP, f.deps, c.onClosed);
   f.away();
   f.advance(60_000);
   win.closed = true;
@@ -202,18 +202,18 @@ test("coming back to the game checks at once, without waiting for a throttled po
 });
 
 test("a null window, a throwing open or a window already closed at open is blocked", () => {
-  assert.equal(launchOpenPlayers(APP, fakeDeps(null).deps, () => {}).kind, "blocked");
-  assert.equal(launchOpenPlayers(APP, fakeDeps("throw").deps, () => {}).kind, "blocked");
+  assert.equal(launchTableApp(APP, fakeDeps(null).deps, () => {}).kind, "blocked");
+  assert.equal(launchTableApp(APP, fakeDeps("throw").deps, () => {}).kind, "blocked");
   const shut = makeWindow({ closed: true });
   const f = fakeDeps(shut);
-  assert.equal(launchOpenPlayers(APP, f.deps, () => {}).kind, "blocked");
+  assert.equal(launchTableApp(APP, f.deps, () => {}).kind, "blocked");
   assert.deepEqual(shut.log, [], "a closed window is never navigated");
   assert.equal(f.interval(), null, "nothing is watched");
 });
 
 test("an invalid URL is never opened", () => {
   const f = fakeDeps(makeWindow());
-  const result = launchOpenPlayers("http://evil.example", f.deps, () => {});
+  const result = launchTableApp("http://evil.example", f.deps, () => {});
   assert.equal(result.kind, "invalid");
   assert.equal(f.calls.length, 0);
 });
@@ -222,7 +222,7 @@ test("stop ends watching without firing onClosed; close also closes the window",
   const win = makeWindow();
   const f = fakeDeps(win);
   const c = closes();
-  const result = launchOpenPlayers(APP, f.deps, c.onClosed);
+  const result = launchTableApp(APP, f.deps, c.onClosed);
   if (result.kind !== "opened") throw new Error("expected opened");
   result.handle.stop();
   result.handle.stop();
@@ -235,7 +235,7 @@ test("stop ends watching without firing onClosed; close also closes the window",
 
   const win2 = makeWindow();
   const g = fakeDeps(win2);
-  const r2 = launchOpenPlayers(APP, g.deps, c.onClosed);
+  const r2 = launchTableApp(APP, g.deps, c.onClosed);
   if (r2.kind !== "opened") throw new Error("expected opened");
   r2.handle.close();
   assert.equal(win2.closes, 1);
