@@ -5,12 +5,23 @@ Alpha cards use Texture Alpha -> Math ROUND -> BSDF Alpha, which the glTF export
 alphaMode MASK (cutoff 0.5), double sided.
 """
 
+import os
+
 import bpy
 
-from arrival_materials import _flat, _image_material, _n
-from arrival_tex_r2 import make_barrel_tiles, make_leaf_card, make_sandstone
-from arrival_textures import make_card, make_cobbles, make_fabric
+from arrival_materials import TEX_DIR, _flat, _image_material, _n
+from arrival_tex_r2 import make_leaf_card
+from arrival_textures import make_card, make_fabric
 from openpoker_common import srgb
+
+PBR_DIR = os.path.join(TEX_DIR, "pbr")
+
+
+def _pbr(filename):
+    path = os.path.join(PBR_DIR, filename)
+    if not os.path.isfile(path):
+        raise FileNotFoundError(f"missing PBR texture: {path}")
+    return path
 
 # Fidelity r2: warmer sand-to-rose setts (A01 reads darker and richer than r1's pale cream).
 COBBLE_WARM = ["#D6A27F", "#E0B48C", "#C88E72", "#D4987F", "#E4BC96", "#BE8468", "#D8A888", "#B57E68",
@@ -85,30 +96,36 @@ def _glazed(name, hex_c, rough=0.22):
 
 
 def build_fid_materials():
-    # Warm field: r1-sized setts with near-black joints so they still read when minified far off.
-    warm = make_cobbles("ar_cobble_warm.png", COBBLE_WARM, "#2A1A12", 13, cells=18, grout=0.11,
-                        stone_gain=1.12)
-    plum = make_cobbles("ar_cobble_plum.png", COBBLE_PLUM, "#2C0C18", 31, cells=22, grout=0.08)
-    cream = make_cobbles("ar_cobble_cream.png", COBBLE_CREAM, "#8A6E52", 41, cells=16, grout=0.07)
+    # Step 3 PBR: A03 fan-cobble paving + CC0 Poly Haven sandstone masonry & terracotta clay roof tiles.
+    warm = _pbr("a03_cobble_warm.jpg")
+    warm_n = _pbr("a03_cobble_warm_n.jpg")
+    plum = _pbr("a03_cobble_plum.jpg")
+    cream = _pbr("a03_cobble_cream.jpg")
+    sandstone = _pbr("sandstone_blocks_05_diffuse.jpg")
+    sandstone_n = _pbr("sandstone_blocks_05_nor_gl.jpg")
+    sandstone_r = _pbr("sandstone_blocks_05_rough.jpg")
+    roof = _pbr("clay_roof_tiles_02_diffuse.jpg")
+    roof_n = _pbr("clay_roof_tiles_02_nor_gl.jpg")
+    roof_r = _pbr("clay_roof_tiles_02_rough.jpg")
     olive_card = make_leaf_card("ar_card_olive.png", "olive", 5)
     lavender_card = make_leaf_card("ar_card_lavender.png", "lavender", 6)
-    roof = make_barrel_tiles()
     bloom = make_card("ar_card_bloom.png", "bloom", 3)
     vine = make_card("ar_card_vine.png", "vine", 4)
     fabric = make_fabric()
-    rubble = make_sandstone()
     out = {
-        "ashlar": _image_material("ar_ashlar", rubble, 0.9, 3.2, normal=_n(rubble), normal_strength=1.0),
-        "ashlar_shade": _image_material("ar_ashlar_shade", rubble, 0.9, 3.2, tint="#B8A49A", normal=_n(rubble),
-                                        normal_strength=1.0),
-        "cobble": _image_material("ar_cobble", warm, 0.88, 3.0, normal=_n(warm), normal_strength=1.0),
-        "plum_band": _image_material("ar_plum_band", plum, 0.8, 2.4, normal=_n(plum), normal_strength=1.0),
-        "pale_band": _image_material("ar_pale_band", cream, 0.82, 2.6, normal=_n(cream), normal_strength=0.9),
+        "ashlar": _image_material("ar_ashlar", sandstone, 0.88, 2.6, tint="#FFE0B5",
+                                  normal=sandstone_n, normal_strength=1.0, rough_map=sandstone_r),
+        "ashlar_shade": _image_material("ar_ashlar_shade", sandstone, 0.88, 2.6, tint="#D2B6A6",
+                                        normal=sandstone_n, normal_strength=1.0, rough_map=sandstone_r),
+        "cobble": _image_material("ar_cobble", warm, 0.86, 2.5, normal=warm_n, normal_strength=1.25),
+        "plum_band": _image_material("ar_plum_band", plum, 0.82, 2.4, normal=warm_n, normal_strength=1.1),
+        "pale_band": _image_material("ar_pale_band", cream, 0.82, 2.4, normal=warm_n, normal_strength=1.05),
         "card_bloom": _card_material("ar_card_bloom", bloom),
         "card_vine": _card_material("ar_card_vine", vine),
         "card_olive": _card_material("ar_card_olive", olive_card),
         "card_lavender": _card_material("ar_card_lavender", lavender_card),
-        "roof": _image_material("ar_roof_tiles", roof, 0.62, 2.4, normal=_n(roof), normal_strength=1.0),
+        "roof": _image_material("ar_roof_tiles", roof, 0.65, 2.2, tint="#FFCEAA",
+                                normal=roof_n, normal_strength=1.1, rough_map=roof_r),
         "drape": _image_material("ar_drape_plum", fabric, 0.85, 1.2, tint="#7C2348", normal=_n(fabric)),
         "awning_cloth": _image_material("ar_awning_cloth", fabric, 0.85, 1.0, tint="#3C978C", normal=_n(fabric)),
         "banner_cloth": _image_material("ar_banner_cloth", fabric, 0.85, 0.8, tint="#7A2445", normal=_n(fabric),

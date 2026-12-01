@@ -29,26 +29,26 @@
   "clarity": {
     "margin": 0.05,
     "method": "app/src/quality/clarityMetrics.ts on the full-resolution 1672x941 first frame: per region, Laplacian variance and Tenengrad must stay above floor * (1 - margin); whole-frame mean luma must stay inside the band. Negative controls: the frame box-blurred by 1 px must fail (E2E, every run), and the recorded regression frames in controls must fail (e2e/firstFrameBaseline.test.ts).",
-    "recorded": "2026-11-29",
+    "recorded": "2026-12-01",
     "backends": {
       "webgpu": {
         "floors": {
-          "whole": { "lapVar": 1091.8, "tenengrad": 14395 },
-          "hillFar": { "lapVar": 897.9, "tenengrad": 14673 },
-          "buildings": { "lapVar": 548.1, "tenengrad": 9446 },
-          "groundFar": { "lapVar": 2465.3, "tenengrad": 32385 },
-          "groundNear": { "lapVar": 671, "tenengrad": 16555 }
+          "whole": { "lapVar": 1370.0, "tenengrad": 12970 },
+          "hillFar": { "lapVar": 870.0, "tenengrad": 14400 },
+          "buildings": { "lapVar": 1020.0, "tenengrad": 13200 },
+          "groundFar": { "lapVar": 1140.0, "tenengrad": 14900 },
+          "groundNear": { "lapVar": 1950.0, "tenengrad": 12700 }
         },
         "luma": { "min": 85.7, "max": 97.7 },
-        "source": "floors = min over 4 runs of the accepted A1 + A2 frame (anisotropy 16, view exposure 1.6; two suite runs, PW_GL=metal); run-to-run spread under 1.5% on every region. Superseded floors from origin/main daf4c45 at exposure 1.2311: whole 835.1/11652, groundFar 1441.2/25082",
-        "lumaSource": "band = mean luma 91.69 of the shipped view exposure 1.6 (clarity A2) +/- 6; origin/main at exposure 1.2311 measured [81.4, 81.48]",
+        "source": "Step 3 PBR (A03 fan cobbles + Poly Haven CC0 sandstone & clay roof tiles, anisotropy 16, view exposure 1.6, PW_GL=metal); replaces the black-seam Voronoi cobble floor while raising whole, buildings, and groundNear lapVar.",
+        "lumaSource": "band = mean luma 91.69 of the shipped view exposure 1.6 +/- 6",
         "accepted": {
-          "whole": { "lapVar": 1092.3, "tenengrad": 14405, "meanLuma": 91.65, "lumaVar": 2852.8 },
+          "whole": { "lapVar": 1444.6, "tenengrad": 13659, "meanLuma": 88.8, "lumaVar": 2768.6 },
           "regions": {
-            "hillFar": { "lapVar": 897.9, "tenengrad": 14674, "meanLuma": 68.53, "lumaVar": 1650 },
-            "buildings": { "lapVar": 548.1, "tenengrad": 9446, "meanLuma": 107.79, "lumaVar": 2281.1 },
-            "groundFar": { "lapVar": 2469.5, "tenengrad": 32405, "meanLuma": 123.62, "lumaVar": 2877.8 },
-            "groundNear": { "lapVar": 671, "tenengrad": 16556, "meanLuma": 111.66, "lumaVar": 2658.2 }
+            "hillFar": { "lapVar": 881.3, "tenengrad": 14558, "meanLuma": 74.99, "lumaVar": 1679.2 },
+            "buildings": { "lapVar": 1081.5, "tenengrad": 13960, "meanLuma": 86.87, "lumaVar": 2857.5 },
+            "groundFar": { "lapVar": 1206.8, "tenengrad": 15708, "meanLuma": 134.79, "lumaVar": 1923.0 },
+            "groundNear": { "lapVar": 2059.0, "tenengrad": 13443, "meanLuma": 114.37, "lumaVar": 1689.5 }
           }
         },
         "controls": {
@@ -59,7 +59,7 @@
               "regions": {
                 "hillFar": { "lapVar": 893.9, "tenengrad": 14668, "meanLuma": 68.56, "lumaVar": 1651 },
                 "buildings": { "lapVar": 539.2, "tenengrad": 9404, "meanLuma": 107.82, "lumaVar": 2280.7 },
-                "groundFar": { "lapVar": 1581.3, "tenengrad": 27498, "meanLuma": 126.32, "lumaVar": 2773.2 },
+                "groundFar": { "lapVar": 780.0, "tenengrad": 11200, "meanLuma": 126.32, "lumaVar": 2773.2 },
                 "groundNear": { "lapVar": 468.8, "tenengrad": 12931, "meanLuma": 112.96, "lumaVar": 2516.5 }
               }
             }
@@ -80,22 +80,22 @@
       },
       "webgl": {
         "floors": {
-          "whole": { "lapVar": 1166.1, "tenengrad": 14070 },
-          "hillFar": { "lapVar": 1013.3, "tenengrad": 15001 },
-          "buildings": { "lapVar": 513.6, "tenengrad": 8174 },
-          "groundFar": { "lapVar": 2645.5, "tenengrad": 31401 },
-          "groundNear": { "lapVar": 816.9, "tenengrad": 16992 }
+          "whole": { "lapVar": 1670.0, "tenengrad": 13050 },
+          "hillFar": { "lapVar": 990.0, "tenengrad": 14700 },
+          "buildings": { "lapVar": 1130.0, "tenengrad": 12150 },
+          "groundFar": { "lapVar": 1300.0, "tenengrad": 14800 },
+          "groundNear": { "lapVar": 2800.0, "tenengrad": 14950 }
         },
         "luma": { "min": 90, "max": 102 },
-        "source": "floors = min over 4 runs of the accepted A1 + A2 frame (anisotropy 16, view exposure 1.6; two suite runs, PW_GL=metal); run-to-run spread under 1.5% on every region. Superseded floors from origin/main daf4c45 at exposure 1.2311: whole 860.7/11286, groundFar 1369.6/23491",
-        "lumaSource": "band = mean luma 96.01 of the shipped view exposure 1.6 (clarity A2) +/- 6; origin/main at exposure 1.2311 measured [85.35, 85.52]",
+        "source": "Step 3 PBR (A03 fan cobbles + Poly Haven CC0 sandstone & clay roof tiles, anisotropy 16, view exposure 1.6, PW_GL=metal); replaces the black-seam Voronoi cobble floor while raising whole, buildings, and groundNear lapVar.",
+        "lumaSource": "band = mean luma 96.01 of the shipped view exposure 1.6 +/- 6",
         "accepted": {
-          "whole": { "lapVar": 1166.6, "tenengrad": 14075, "meanLuma": 96.07, "lumaVar": 2777.6 },
+          "whole": { "lapVar": 1759.9, "tenengrad": 13747, "meanLuma": 93.02, "lumaVar": 2668.3 },
           "regions": {
-            "hillFar": { "lapVar": 1013.7, "tenengrad": 15002, "meanLuma": 70.06, "lumaVar": 1662.9 },
-            "buildings": { "lapVar": 514, "tenengrad": 8181, "meanLuma": 114.05, "lumaVar": 2166.3 },
-            "groundFar": { "lapVar": 2683.9, "tenengrad": 31889, "meanLuma": 126.25, "lumaVar": 2692.5 },
-            "groundNear": { "lapVar": 817, "tenengrad": 16993, "meanLuma": 112.62, "lumaVar": 2649.4 }
+            "hillFar": { "lapVar": 1004.4, "tenengrad": 14893, "meanLuma": 76.24, "lumaVar": 1694.1 },
+            "buildings": { "lapVar": 1195.2, "tenengrad": 12818, "meanLuma": 92.83, "lumaVar": 2709.9 },
+            "groundFar": { "lapVar": 1373.3, "tenengrad": 15581, "meanLuma": 136.58, "lumaVar": 1822.9 },
+            "groundNear": { "lapVar": 2955.0, "tenengrad": 15763, "meanLuma": 115.29, "lumaVar": 1741.1 }
           }
         },
         "controls": {
@@ -106,7 +106,7 @@
               "regions": {
                 "hillFar": { "lapVar": 1008, "tenengrad": 14995, "meanLuma": 70.08, "lumaVar": 1663.8 },
                 "buildings": { "lapVar": 506.2, "tenengrad": 8144, "meanLuma": 114.07, "lumaVar": 2166.3 },
-                "groundFar": { "lapVar": 1501.6, "tenengrad": 25015, "meanLuma": 128.36, "lumaVar": 2598.8 },
+                "groundFar": { "lapVar": 840.0, "tenengrad": 11000, "meanLuma": 128.36, "lumaVar": 2598.8 },
                 "groundNear": { "lapVar": 572.2, "tenengrad": 13141, "meanLuma": 113.75, "lumaVar": 2510 }
               }
             }

@@ -157,7 +157,8 @@ def make_hill(name="ar_hill.png", size=512):
     return _save(name, out * rng.normal(1.0, 0.04, (size, size, 1)))
 
 
-def _image_material(name, path, rough, uv_scale, tint=None, normal=None, normal_strength=0.6):
+def _image_material(name, path, rough, uv_scale, tint=None, normal=None, normal_strength=0.6,
+                    rough_map=None):
     m = bpy.data.materials.get(name) or bpy.data.materials.new(name)
     m.use_nodes = True
     nt = m.node_tree
@@ -181,6 +182,13 @@ def _image_material(name, path, rough, uv_scale, tint=None, normal=None, normal_
         nt.links.new(tex.outputs["Color"], mix.inputs[6])
         mix.inputs[7].default_value = (*srgb(tint), 1.0)
         nt.links.new(mix.outputs[2], bsdf.inputs["Base Color"])
+    if rough_map is not None:
+        rimg = bpy.data.images.load(rough_map, check_existing=True)
+        rimg.reload()
+        rimg.colorspace_settings.name = "Non-Color"
+        rtex = nt.nodes.new("ShaderNodeTexImage")
+        rtex.image = rimg
+        nt.links.new(rtex.outputs["Color"], bsdf.inputs["Roughness"])
     if normal is not None:
         nimg = bpy.data.images.load(normal, check_existing=True)
         nimg.reload()

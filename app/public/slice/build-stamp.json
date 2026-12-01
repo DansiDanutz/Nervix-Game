@@ -3,7 +3,7 @@
   "version": 1,
   "district": "nervix_city_district_01",
   "blender_version": "5.3.0",
-  "input_sha256": "b2227d41004060651a6a1399110bba888fe807b7f82e61dce80114782a88b36e",
+  "input_sha256": "e5b4e4105c9d4f706ffa47017e95631ce4d048c293ea9b125eb8329e4dd0f7c3",
   "inputs": [
     {
       "path": "app/public/kits/k1/k1_pedestrian.glb",
@@ -75,11 +75,11 @@
     },
     {
       "path": "blender/scripts/arrival_materials.py",
-      "sha256": "5c8c5d54575df3b5e19005e64ee481de906036869ca17ba331e678077767a0d8"
+      "sha256": "131f62f9d545a3b02ec28636b68c5e9987e10b4365734f5e004ccd127ffd3cc6"
     },
     {
       "path": "blender/scripts/arrival_matlib.py",
-      "sha256": "8ce4c4b927b78234271bef0134ca3b07122095b1ae105e794253e1c24dc95401"
+      "sha256": "68ce3dd502dbc526ca52a0c2d3bbbaf560b3cc925bfd3b66966abdfe10b0d75c"
     },
     {
       "path": "blender/scripts/arrival_obstacle_top.py",
@@ -394,6 +394,46 @@
       "sha256": "da927c4b7e0a25dad9f88c844153c662db9d3911f0f77170a0305a5f59311969"
     },
     {
+      "path": "blender/textures/arrival/pbr/a03_cobble_cream.jpg",
+      "sha256": "809c0d97fcf0bc2f5f3b3dde91f28975caee124342fb1125958caddefe749378"
+    },
+    {
+      "path": "blender/textures/arrival/pbr/a03_cobble_plum.jpg",
+      "sha256": "776c40f1890b26957518ee4faa9bc319bd493d3e50a7c30c982bcc97f4b8bcb7"
+    },
+    {
+      "path": "blender/textures/arrival/pbr/a03_cobble_warm.jpg",
+      "sha256": "3c7fbc06383c10d70e176dbd96f1fd76310c6b1ce6cadf4f8d8c8432430037fa"
+    },
+    {
+      "path": "blender/textures/arrival/pbr/a03_cobble_warm_n.jpg",
+      "sha256": "fca502492cedcc12454b11451d857fe55ea20d5a1513c45aa7b9c719ce74cd83"
+    },
+    {
+      "path": "blender/textures/arrival/pbr/clay_roof_tiles_02_diffuse.jpg",
+      "sha256": "227a062b38b170e02c27eaa513dae45dc8bc893a62cbd8d0c08e2c32b381fc25"
+    },
+    {
+      "path": "blender/textures/arrival/pbr/clay_roof_tiles_02_nor_gl.jpg",
+      "sha256": "1548d3ebce335a4590d9e421556c4189a7b63852c793a568c71b9e533f8b62d5"
+    },
+    {
+      "path": "blender/textures/arrival/pbr/clay_roof_tiles_02_rough.jpg",
+      "sha256": "6d7596c4f3644ac50237381aeadf58f9b68a6dddeb66b6eef4f64462dcbbf82f"
+    },
+    {
+      "path": "blender/textures/arrival/pbr/sandstone_blocks_05_diffuse.jpg",
+      "sha256": "d17c322d9e793ab9fc198948a34f2632595560471ff8714f2b0e052bc75c9ee3"
+    },
+    {
+      "path": "blender/textures/arrival/pbr/sandstone_blocks_05_nor_gl.jpg",
+      "sha256": "ab42361855310d8de9b11470c6b21e512c9926decd5548dc9e9d72bd6cc06f3e"
+    },
+    {
+      "path": "blender/textures/arrival/pbr/sandstone_blocks_05_rough.jpg",
+      "sha256": "4f4d27fc3186e18db5423ddbd41902cd5c5bd5642d4cdea89610c1b5d1f9821d"
+    },
+    {
       "path": "blender/textures/openpoker/ashlar_honey.png",
       "sha256": "eacda204c228eec68407d25f47c9d4f6efc97ed6bd73e56558f1f6207234a9ce"
     },
@@ -453,13 +493,13 @@
   "outputs": [
     {
       "path": "app/public/slice/manifest.json",
-      "sha256": "4aecb30e21480c0836a01a8b7668a706c857e89c49f7b982236eb66e28de5f06",
+      "sha256": "47075a4bb084bf1d2c5f0d82c188c3c1885c1b901fbec7d5fc60b9ea81cc360b",
       "bytes": 57719
     },
     {
       "path": "app/public/slice/nervix_arrival_square.glb",
-      "sha256": "7c689f00c1650e013f528aca256e574a2d46ca8e7a03338fb9004f2d36d3e41f",
-      "bytes": 15147260
+      "sha256": "a6eb2c458a4433d6ec0cfb7d724d43fb08fdc4af974bd783e1601cf8051a0274",
+      "bytes": 19645180
     },
     {
       "path": "app/public/slice/nervix_openpoker_facade.glb",
