@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
-import type { Marker } from "../scene/CityScene";
+import type { Marker } from "../scene/marker";
 import { touch, touchPad, withTouch } from "../net/input";
 import { useDragLook } from "../input/useDragLook";
 import { bindHeldKeys, EMPTY_KEYS, isZoomResetKey } from "../input/keys";

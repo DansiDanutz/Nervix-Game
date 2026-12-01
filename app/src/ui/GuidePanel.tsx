@@ -1,4 +1,4 @@
-import type { Marker } from "../scene/CityScene";
+import type { Marker } from "../scene/marker";
 import { LINK_REL } from "./repoBadgeModel";
 import { useRepoMeta } from "./useRepoMeta";
 
