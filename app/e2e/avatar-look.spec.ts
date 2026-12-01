@@ -264,7 +264,7 @@ async function startBots(browser: Browser, count: number) {
   return ctx;
 }
 
-/** A signed-in fixture player (sess_fixture_dangg: saved preset burgundy) standing near the street spawn. */
+/** A signed-in fixture player (sess_fixture_openplayers: saved preset burgundy) standing near the street spawn. */
 async function startPlayerBot(browser: Browser, session: string, x: number, z: number): Promise<BrowserContext> {
   const ctx = await browser.newContext();
   await ctx.addCookies([{ name: "nervix_session", value: session, domain: "127.0.0.1", path: "/" }]);
@@ -311,7 +311,7 @@ test("remote players: near ones skinned in their own preset (burgundy in the lon
   const warnings = watchWarnings(page);
   const bots = await startBots(browser, 8);
   // 4 m in front of the visitor's street spawn (19, 0.6): inside the 8 m skinned near tier.
-  const burgundy = await startPlayerBot(browser, "sess_fixture_dangg", 15, -0.6);
+  const burgundy = await startPlayerBot(browser, "sess_fixture_openplayers", 15, -0.6);
   try {
     await signInAs(page, "sess_fixture_visitor");
     await expect.poll(async () => (await page.evaluate(() => (window as unknown as { __nervixCrowd?: { full: number } }).__nervixCrowd?.full ?? 0)), { timeout: 30_000 })

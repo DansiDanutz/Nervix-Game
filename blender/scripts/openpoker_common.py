@@ -101,6 +101,8 @@ def set_box_projection_uv(obj):
     scale = float(obj.data.materials[0].get("uv_tex_scale", 2.0))
     if not me.uv_layers:
         me.uv_layers.new(name="UVMap")
+    if me.uv_layers.active is None:
+        me.uv_layers.active_index = 0
     layer = me.uv_layers.active.data
     mw = obj.matrix_world
     rot = mw.to_3x3()

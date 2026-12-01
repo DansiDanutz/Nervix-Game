@@ -15,7 +15,7 @@ import { closeAll, join, next, open, send, sync, withPresence } from "./helpers/
 
 const TICK = 100;
 const frames = (ws, type) => ws.frames.map((f) => JSON.parse(f)).filter((f) => f.type === type);
-const known = async (id) => id === "prop_dangg";
+const known = async (id) => id === "prop_openplayers";
 
 function withClock(options, fn) {
   const clock = createFakeClock();
@@ -105,7 +105,7 @@ test("a say reaches everyone in the same place, the sender included, and nobody 
   const c = await open(url);
   const wa = await joined(a);
   await joined(b);
-  await joined(c, { place: "prop_dangg" });
+  await joined(c, { place: "prop_openplayers" });
 
   const heard = next(b, "say");
   const echoed = next(a, "say");
@@ -142,11 +142,11 @@ test("after a place change a say goes to the new room only", withClock({}, async
   const house = await open(url);
   await joined(a);
   await joined(plaza);
-  await joined(house, { place: "prop_dangg" });
-  send(a, { type: "place", place: "prop_dangg" });
+  await joined(house, { place: "prop_openplayers" });
+  send(a, { type: "place", place: "prop_openplayers" });
   const heard = next(house, "say");
   await say(a, "knock knock");
-  assert.equal((await heard).place, "prop_dangg");
+  assert.equal((await heard).place, "prop_openplayers");
   await sync(plaza);
   assert.deepEqual(frames(plaza, "say"), []);
   closeAll(a, plaza, house);
@@ -157,7 +157,7 @@ test("a line stamped for a place the sender has left is refused", withClock({}, 
   const b = await open(url);
   await joined(a);
   await joined(b);
-  await say(a, "from the house", { place: "prop_dangg" });
+  await say(a, "from the house", { place: "prop_openplayers" });
   await sync(b);
   assert.deepEqual(frames(a, "say-rejected").map((f) => f.reason), ["wrong place"]);
   assert.deepEqual(frames(b, "say"), []);

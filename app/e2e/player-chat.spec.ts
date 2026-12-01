@@ -1,12 +1,12 @@
 import { test, expect, type Page } from "@playwright/test";
-import { enterDanggFromOpenPokerDoor, layout, player, signInAs, walkToOpenPokerDoor } from "./helpers/sliceWalk";
+import { enterOpenPlayersFromOpenPokerDoor, layout, player, signInAs, walkToOpenPokerDoor } from "./helpers/sliceWalk";
 import { whileFrozen } from "./helpers/freeze";
 import { freshPose, untilSimulated } from "./helpers/frames";
 
 /**
  * CT3 player chat, two browser contexts on fixture sessions. B hears A's line
  * on the plaza; typing "w" into the chat never moves A; a moderated line is
- * refused; once A is inside DanGG's house, B on the plaza hears nothing.
+ * refused; once A is inside OpenPlayers's house, B on the plaza hears nothing.
  * Reads the DEV-only `window.__nervixChat` hook from src/net/presenceChatStore.ts:
  * { place, lines: [{ name, text, self }], notice, bubbles }.
  * Needs the lead's App hookup (<PlayerChat />) before it can pass.
@@ -101,7 +101,7 @@ test("a moderated line is refused with a notice and reaches nobody", async ({ br
   }
 });
 
-test("a line said inside DanGG's house never reaches the plaza", async ({ browser }) => {
+test("a line said inside OpenPlayers's house never reaches the plaza", async ({ browser }) => {
   test.setTimeout(180_000);
   const ctxA = await browser.newContext();
   const ctxB = await browser.newContext({ viewport: LISTENER_VIEWPORT });
@@ -115,9 +115,9 @@ test("a line said inside DanGG's house never reaches the plaza", async ({ browse
     // house, so A's frames and GLB loads are not starved by B's software-rendered plaza.
     await whileFrozen([b], async () => {
       await walkToOpenPokerDoor(a, L);
-      await enterDanggFromOpenPokerDoor(a, L);
+      await enterOpenPlayersFromOpenPokerDoor(a, L);
     });
-    await expect.poll(async () => (await chat(a))?.place, { timeout: 10_000 }).toBe("prop_dangg");
+    await expect.poll(async () => (await chat(a))?.place, { timeout: 10_000 }).toBe("prop_openplayers");
     await sayLine(a, "private to the house");
     await expect.poll(() => texts(a), { timeout: 10_000 }).toContain("private to the house");
     await b.waitForTimeout(1500);

@@ -27,6 +27,7 @@ from openpoker_common import (  # noqa: E402
     runtime_of,
 )
 from openpoker_facade import THRESHOLD_LOCAL  # noqa: E402
+from openpoker_reception import chandelier_light_points  # noqa: E402
 from openpoker_salon import SALON_ENTRANCE_LOCAL, WALK_BOUNDS, solid_obstacles  # noqa: E402
 
 SCHEMA_VERSION = 1
@@ -172,7 +173,12 @@ def runtime_layout(manifest):
         "salon": {
             "spawn": {**local("openpoker_salon_spawn"), "yaw": 0.0},
             "exit": local("openpoker_salon_exit"),
-            "dangg_door": local("openpoker_dangg_door"),
+            "openplayers_door": local("openpoker_openplayers_door"),
+            "reception": local("openpoker_reception"),
+            "inner_doors": local("openpoker_inner_doors"),
+            # Reception chandelier bulbs (salon-local runtime x, y, z) for the warm interior point lights.
+            "chandeliers": [{"x": round(x, 3) + 0.0, "y": round(z, 3) + 0.0, "z": round(-y, 3) + 0.0}
+                            for x, y, z in chandelier_light_points()],
             "bounds": {"minX": walk["x"][0], "maxX": walk["x"][1], "minZ": walk["z"][0], "maxZ": walk["z"][1]},
             "obstacles": [
                 {"minX": c["runtime_asset"]["x"][0], "maxX": c["runtime_asset"]["x"][1],

@@ -72,7 +72,7 @@ function params(ip = "203.0.113.1") {
 }
 
 const SEEDED = Object.freeze([
-  { id: "usr_dangg", email: "usr_dangg@fixture.nervix.invalid", role: "player", verified: true },
+  { id: "usr_openplayers", email: "usr_openplayers@fixture.nervix.invalid", role: "player", verified: true },
   { id: "usr_admin_fixture", email: "usr_admin_fixture@fixture.nervix.invalid", role: "admin", verified: true },
   { id: "usr_merchant", email: "owner@example.com", role: "merchant_owner", verified: true },
   { id: "usr_0123456789ab", email: "old@example.com", role: "player", verified: true },
@@ -125,7 +125,7 @@ test("src/index.mjs exits non-zero with a clear message on an unsafe public demo
   const cases = [
     [{ ...SAFE_ENV, NODE_ENV: "test" }, /NODE_ENV=test/],
     [{ ...SAFE_ENV, RESEND_API_KEY: "re_xxx" }, /RESEND_API_KEY must not be set/],
-    [{ ...SAFE_ENV, NERVIX_WORLD_TEST_SUBSCRIBER: "usr_dangg" }, /NERVIX_WORLD_TEST_SUBSCRIBER/],
+    [{ ...SAFE_ENV, NERVIX_WORLD_TEST_SUBSCRIBER: "usr_openplayers" }, /NERVIX_WORLD_TEST_SUBSCRIBER/],
     [{ ...SAFE_ENV, DATABASE_URL: "postgres:///nervix_world?host=%2Ftmp" }, /containing "demo"/],
     [{ NERVIX_WORLD_PUBLIC_DEMO: "1", NODE_ENV: "production" }, /DATABASE_URL is required/],
   ];
@@ -167,7 +167,7 @@ test("in public demo mode sess_fixture* ids never resolve, for HTTP and presence
   assert.equal(isFixtureSessionId("sess_fixture_admin"), true);
   assert.equal(await resolveUser({ db: { store }, publicDemo: true }, { req: req("sess_fixture_admin") }), null);
   assert.equal(await resolveUser({ db: { store }, publicDemo: true }, { req: { headers: { authorization: "Bearer sess_fixture_walker_ada" } } }), null);
-  assert.equal(await presenceSessionResolver({ db: { store }, publicDemo: true })(req("sess_fixture_dangg")), null);
+  assert.equal(await presenceSessionResolver({ db: { store }, publicDemo: true })(req("sess_fixture_openplayers")), null);
   assert.deepEqual(await resolveUser({ db: { store }, publicDemo: true }, { req: req("sess_abc") }), { id: "user_of_sess_abc" });
   assert.deepEqual(await resolveUser({ db: { store } }, { req: req("sess_fixture_admin") }), { id: "user_of_sess_fixture_admin" }, "unchanged outside the demo");
 });
@@ -251,7 +251,7 @@ test("POST /session in public demo mode ignores the body's userId and writes not
   const signedIn = { ...params(), req: { socket: { remoteAddress: "203.0.113.1" }, headers: { cookie: "nervix_session=sess_9" } } };
   store.users.set("usr_pub_aaaa", { id: "usr_pub_aaaa", displayName: "Me" });
   store.sessions.set("sess_9", "usr_pub_aaaa");
-  assert.equal((await routes["POST /session"]({ userId: "usr_dangg" }, signedIn)).userId, "usr_pub_aaaa", "a signed-in caller gets their own id, from the cookie");
+  assert.equal((await routes["POST /session"]({ userId: "usr_openplayers" }, signedIn)).userId, "usr_pub_aaaa", "a signed-in caller gets their own id, from the cookie");
   const legacy = await demoRoutes(store, { publicDemo: false, testMode: true })["POST /session"]({ userId: "demo_x" }, params());
   assert.equal(legacy.userId, "demo_x", "a test run outside the demo may still name its user");
 });

@@ -48,7 +48,7 @@ test("parseAvatarInput returns a frozen { preset } for a valid body", () => {
 });
 
 test("parseAvatarInput ignores a client userId: identity is never read from the body", () => {
-  assert.deepEqual(parseAvatarInput({ preset: "sage", userId: "usr_dangg" }), { preset: "sage" });
+  assert.deepEqual(parseAvatarInput({ preset: "sage", userId: "usr_openplayers" }), { preset: "sage" });
 });
 
 test("parseAvatarInput rejects missing, unknown and non-string presets with AvatarError", () => {

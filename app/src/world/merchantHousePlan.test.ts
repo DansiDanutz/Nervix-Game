@@ -23,5 +23,5 @@ test("no houses or no plots draw nothing", () => {
 });
 
 test("the scene node is named merchant_house_<propertyId>", () => {
-  assert.equal(merchantHouseName("prop_dangg"), "merchant_house_prop_dangg");
+  assert.equal(merchantHouseName("prop_openplayers"), "merchant_house_prop_openplayers");
 });

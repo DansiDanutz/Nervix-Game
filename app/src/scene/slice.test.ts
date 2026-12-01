@@ -13,7 +13,7 @@ const LEGACY = {
     salon: {
       spawn: { x: 0, z: 6, yaw: 0 },
       exit: { x: 0, z: 7.6 },
-      dangg_door: { x: 6.95, z: 3 },
+      openplayers_door: { x: 6.95, z: 3 },
       bounds: { minX: -6.9, maxX: 6.9, minZ: -8.9, maxZ: 6.9 },
       obstacles: [],
     },
@@ -63,7 +63,7 @@ test("plaza is parsed into the runtime layout", () => {
   assert.equal(p.lighting.fog.far, 190);
   // Existing fields stay intact.
   assert.deepEqual(layout.facadeDoor, LEGACY.runtime_layout.facade_door);
-  assert.equal(layout.salon.danggDoor.x, 6.95);
+  assert.equal(layout.salon.openplayersDoor.x, 6.95);
 });
 
 test("spawn and Test Builder door come from the plaza when present", () => {
@@ -93,10 +93,10 @@ test("leaving the Test Builder house without a plaza uses the legacy spot", () =
   assert.deepEqual(back, { x: 6, z: 6.8, yaw: 0 });
 });
 
-test("leaving DanGG returns in front of the OpenPoker doors", () => {
+test("leaving OpenPlayers returns in front of the OpenPoker doors", () => {
   const layout = parseSliceManifest(withPlaza(PLAZA), "m.json");
-  const dangg: Place = { kind: "house", door: { ...TEST_BUILDER_DOOR, id: "bld_dangg" }, from: "openpoker" };
-  const back = arrival({ kind: "plaza" }, dangg, layout);
+  const openplayers: Place = { kind: "house", door: { ...TEST_BUILDER_DOOR, id: "bld_openplayers" }, from: "openpoker" };
+  const back = arrival({ kind: "plaza" }, openplayers, layout);
   close(back.x, 0);
   close(back.z, -9.7 + 2.6);
 });
@@ -308,4 +308,50 @@ test("a missing manifest names the base it looked in", async () => {
     });
     await assert.rejects(loadSliceLayout({ base: "/districts/test_annex/", district: "test_annex" }), /app\/public\/districts\/test_annex\/manifest\.json is missing/);
   } finally { f.restore(); }
+});
+
+const withSalon = (extra: Record<string, unknown>) => ({
+  ...LEGACY,
+  runtime_layout: { ...LEGACY.runtime_layout, salon: { ...LEGACY.runtime_layout.salon, ...extra } },
+});
+
+test("a salon without reception fields keeps no chandeliers and no inner doors", () => {
+  const { salon } = parseSliceManifest(LEGACY, "m.json");
+  assert.deepEqual(salon.chandeliers, []);
+  assert.equal(salon.innerDoors, undefined);
+  assert.equal(salon.reception, undefined);
+});
+
+test("reception, inner doors and chandelier bulbs are parsed from the salon layout", () => {
+  const { salon } = parseSliceManifest(
+    withSalon({
+      reception: { x: 2, z: 2.15, yaw: 0 },
+      inner_doors: { x: 4.4, z: -8.5, yaw: 0 },
+      chandeliers: [{ x: -2.6, y: 5.95, z: 3.4 }, { x: 0, y: 5.95, z: -1.2 }],
+    }),
+    "m.json",
+  );
+  assert.deepEqual(salon.reception, { x: 2, z: 2.15 });
+  assert.deepEqual(salon.innerDoors, { x: 4.4, z: -8.5 });
+  assert.deepEqual(salon.chandeliers, [{ x: -2.6, y: 5.95, z: 3.4 }, { x: 0, y: 5.95, z: -1.2 }]);
+});
+
+test("malformed or over-budget chandeliers fail fast with the offending path", () => {
+  assert.throws(() => parseSliceManifest(withSalon({ chandeliers: {} }), "m.json"), /salon\.chandeliers must be an array/);
+  assert.throws(() => parseSliceManifest(withSalon({ chandeliers: [{ x: 0, y: "high", z: 0 }] }), "m.json"), /chandeliers\[0\]\.y must be a finite number/);
+  const five = Array.from({ length: 5 }, (_, i) => ({ x: i, y: 5, z: 0 }));
+  assert.throws(() => parseSliceManifest(withSalon({ chandeliers: five }), "m.json"), /interior budget is 4/);
+  assert.throws(() => parseSliceManifest(withSalon({ inner_doors: { x: 1 } }), "m.json"), /inner_doors\.z must be a finite number/);
+});
+
+test("the shipped manifest's reception carries inner doors and warm chandeliers within budget", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const raw = JSON.parse(await readFile(new URL("../../public/slice/manifest.json", import.meta.url), "utf8"));
+  const { salon } = parseSliceManifest(raw, "public/slice/manifest.json");
+  assert.ok(salon.innerDoors, "salon.inner_doors");
+  assert.ok(salon.reception, "salon.reception");
+  assert.ok(salon.chandeliers.length > 0 && salon.chandeliers.length <= 4);
+  for (const c of salon.chandeliers) {
+    assert.ok(c.x >= salon.bounds.minX && c.x <= salon.bounds.maxX && c.z >= salon.bounds.minZ && c.z <= salon.bounds.maxZ);
+  }
 });

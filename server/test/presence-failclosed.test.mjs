@@ -100,7 +100,7 @@ test("a refused join names the place too, and nothing reaches any room", withPre
 test("the refused place is echoed only when it is place-shaped", withPresence({}, async (url) => {
   const ws = await open(url);
   await join(ws);
-  for (const place of ["usr_dangg", "house:bld_dangg", 42, `prop_${"x".repeat(80)}`]) {
+  for (const place of ["usr_openplayers", "house:bld_openplayers", 42, `prop_${"x".repeat(80)}`]) {
     const error = next(ws, "error", (m) => m.message === "unknown place");
     send(ws, { type: "place", place });
     assert.equal((await error).place, null, JSON.stringify(place));

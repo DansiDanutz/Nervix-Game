@@ -16,7 +16,7 @@ export type Pt = { x: number; z: number };
 export type Door = Pt & { yaw: number };
 export type Layout = {
   facade_door: Pt & { yaw?: number };
-  salon: { spawn: Pt; exit: Pt; dangg_door: Pt };
+  salon: { spawn: Pt; exit: Pt; openplayers_door: Pt };
   plaza?: { spawn: Door; bounds: Box; obstacles: Box[]; test_builder_door: Door };
 };
 
@@ -141,7 +141,7 @@ export async function walkIntoOpenPoker(page: Page, L: Layout) {
   const fx = L.facade_door.x + Math.sin(L.facade_door.yaw ?? 0) * 2;
   const fz = L.facade_door.z + Math.cos(L.facade_door.yaw ?? 0) * 2;
   await walkRoute(page, fx, fz, 1.0, L);
-  await expect(page.getByTestId("place-hint")).toContainText("Enter OpenPoker");
+  await expect(page.getByTestId("place-hint")).toContainText("Enter OpenPlayers Casino");
   await page.keyboard.press("e");
   await expect.poll(() => placeOf(page)).toBe("venue");
 }

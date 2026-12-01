@@ -64,9 +64,9 @@ it("migration 017 seeds the plots with the former slot ids, in the former order"
 });
 
 it("fixture houses sit on real plots: plot_id equals slot_id", async () => {
-  const rows = await sql("SELECT id, plot_id, slot_id FROM properties WHERE id IN ('prop_dangg','prop_test','prop_unverified') ORDER BY id");
+  const rows = await sql("SELECT id, plot_id, slot_id FROM properties WHERE id IN ('prop_openplayers','prop_test','prop_unverified') ORDER BY id");
   assert.deepEqual(rows, [
-    { id: "prop_dangg", plot_id: "slot-11", slot_id: "slot-11" },
+    { id: "prop_openplayers", plot_id: "slot-11", slot_id: "slot-11" },
     { id: "prop_test", plot_id: "slot-12", slot_id: "slot-12" },
     { id: "prop_unverified", plot_id: "slot-13", slot_id: "slot-13" },
   ]);
@@ -84,7 +84,7 @@ it("the database rejects a second house bound to one merchant, but allows unboun
   const owner = await addMerchantUser("b1_twice");
   const code = await rejection(
     `INSERT INTO properties (id, owner_id, merchant_id, slot_id, district, template, address)
-     VALUES ('prop_b1_twice', 'usr_dangg', 'mer_dangg', 'b1-twice', 'merchant-quarter', 'merchant_house', 'x')`);
+     VALUES ('prop_b1_twice', 'usr_openplayers', 'mer_openplayers', 'b1-twice', 'merchant-quarter', 'merchant_house', 'x')`);
   assert.ok(["23505", "23503"].includes(code), String(code));
   await sql(`INSERT INTO properties (id, owner_id, slot_id, district, template, address)
              VALUES ('prop_b1_unbound', $1, 'b1-unbound', 'merchant-quarter', 'merchant_house', 'x')`, [owner.userId]);
@@ -97,22 +97,22 @@ it("the database rejects a house whose owner is not the merchant's owner", async
     `INSERT INTO properties (id, owner_id, merchant_id, slot_id, district, template, address)
      VALUES ('prop_b1_cross', $1, $2, 'b1-cross', 'merchant-quarter', 'merchant_house', 'x')`, [other.userId, houseless.merchantId]);
   assert.equal(code, "23503");
-  assert.equal(await rejection("UPDATE properties SET merchant_id = $1 WHERE id = 'prop_dangg'", [houseless.merchantId]), "23503");
+  assert.equal(await rejection("UPDATE properties SET merchant_id = $1 WHERE id = 'prop_openplayers'", [houseless.merchantId]), "23503");
 });
 
 it("the database rejects a catalogue bound to another owner's merchant, or a second one per merchant", async () => {
   const other = await addMerchantUser("b1_bld");
   const target = await addMerchantUser("b1_bld_target");
   assert.equal(await rejection("INSERT INTO builders (id, owner_id, name, merchant_id) VALUES ('bld_b1_cross', $1, 'x', $2)", [other.userId, target.merchantId]), "23503");
-  assert.equal(await rejection("INSERT INTO builders (id, owner_id, name, merchant_id) VALUES ('bld_b1_dup', 'usr_dangg', 'x', 'mer_dangg')"), "23505");
+  assert.equal(await rejection("INSERT INTO builders (id, owner_id, name, merchant_id) VALUES ('bld_b1_dup', 'usr_openplayers', 'x', 'mer_openplayers')"), "23505");
 });
 
 it("getHouse returns the catalogue bound to the house's merchant, even when the owner has several", async () => {
-  await sql("INSERT INTO builders (id, owner_id, name) VALUES ('bld_a_dangg_extra', 'usr_dangg', 'Extra')");
-  await sql("INSERT INTO builder_offerings (id, builder_id, name, price_minor, currency) VALUES ('off_b1_extra', 'bld_a_dangg_extra', 'Extra', 1, 'EUR')");
+  await sql("INSERT INTO builders (id, owner_id, name) VALUES ('bld_a_openplayers_extra', 'usr_openplayers', 'Extra')");
+  await sql("INSERT INTO builder_offerings (id, builder_id, name, price_minor, currency) VALUES ('off_b1_extra', 'bld_a_openplayers_extra', 'Extra', 1, 'EUR')");
   for (let i = 0; i < 3; i++) {
-    const house = await store.getHouse("prop_dangg");
-    assert.equal(house.builderId, "bld_dangg");
+    const house = await store.getHouse("prop_openplayers");
+    assert.equal(house.builderId, "bld_openplayers");
     assert.ok(!house.listings.some((l) => l.id === "off_b1_extra"));
   }
 });
@@ -150,10 +150,10 @@ it("concurrent allocations for one caller create exactly one house", async () =>
 });
 
 it("an existing house is returned with its stored merchant binding", async () => {
-  const again = await allocateHouse(store, { userId: "usr_dangg", merchantId: "mer_dangg", businessType: "merchant" });
+  const again = await allocateHouse(store, { userId: "usr_openplayers", merchantId: "mer_openplayers", businessType: "merchant" });
   assert.equal(again.created, false);
-  assert.equal(again.property.id, "prop_dangg");
-  assert.equal(again.property.merchantId, "mer_dangg");
+  assert.equal(again.property.id, "prop_openplayers");
+  assert.equal(again.property.merchantId, "mer_openplayers");
   assert.equal(again.property.slotId, "slot-11");
 });
 

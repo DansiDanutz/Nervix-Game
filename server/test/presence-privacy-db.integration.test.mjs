@@ -78,18 +78,18 @@ it("GET and PUT /me/privacy without a session are 401 and write nothing", async 
 
 it("PUT /me/privacy writes the caller's own row and GET reads it back", async () => {
   assert.deepEqual((await call("GET", "/me/privacy", "visitor")).body, { hideName: false, anonymous: false, source: "default" });
-  const put = await call("PUT", "/me/privacy", "visitor", { hideName: true, userId: "usr_dangg" });
+  const put = await call("PUT", "/me/privacy", "visitor", { hideName: true, userId: "usr_openplayers" });
   assert.equal(put.status, 200);
   assert.deepEqual(put.body, { hideName: true, anonymous: false, source: "saved" });
   assert.deepEqual(await row("usr_visitor"), { hide_name: true, anonymous: false });
-  assert.equal(await row("usr_dangg"), null, "a body userId is ignored");
+  assert.equal(await row("usr_openplayers"), null, "a body userId is ignored");
 });
 
 it("a malformed PUT /me/privacy is 400 invalid_privacy", async () => {
-  const r = await call("PUT", "/me/privacy", "dangg", { hideName: "yes" });
+  const r = await call("PUT", "/me/privacy", "openplayers", { hideName: "yes" });
   assert.equal(r.status, 400);
   assert.equal(r.body.error, "invalid_privacy");
-  assert.equal(await row("usr_dangg"), null);
+  assert.equal(await row("usr_openplayers"), null);
 });
 
 it("the presence resolver reads the stored settings, and null for a user without a row", async () => {
@@ -100,13 +100,13 @@ it("the presence resolver reads the stored settings, and null for a user without
 });
 
 it("POST /me/profile with a disallowed name is 400 invalid_display_name and keeps the stored name", async () => {
-  const before = await displayName("usr_dangg");
+  const before = await displayName("usr_openplayers");
   for (const name of ["Guest", "Sh1t Lord", "usr_admin"]) {
-    const r = await call("POST", "/me/profile", "dangg", { displayName: name });
+    const r = await call("POST", "/me/profile", "openplayers", { displayName: name });
     assert.equal(r.status, 400, name);
     assert.equal(r.body.error, "invalid_display_name", name);
   }
-  assert.equal(await displayName("usr_dangg"), before);
-  const ok = await call("POST", "/me/profile", "dangg", { displayName: "DanGG" });
+  assert.equal(await displayName("usr_openplayers"), before);
+  const ok = await call("POST", "/me/profile", "openplayers", { displayName: "OpenPlayers" });
   assert.equal(ok.status, 200);
 });

@@ -63,7 +63,7 @@ it("the owner adds a categorised listing on a slot; it shows only in their own h
   const own = await listing("visitor", "prop_test", id);
   assert.equal(own.category, "drink");
   assert.equal(own.slot, 4);
-  assert.equal(await listing("visitor", "prop_dangg", id), undefined);
+  assert.equal(await listing("visitor", "prop_openplayers", id), undefined);
 });
 
 it("the owner edits category, slot, sort order and name, then deactivates", async () => {
@@ -81,24 +81,24 @@ it("the owner edits category, slot, sort order and name, then deactivates", asyn
 });
 
 it("cross-owner, subscription-only, visitor and anonymous listing edits are refused and change nothing", async () => {
-  const before = await row("off_dangg_1");
-  const callers = [["dangg", "prop_test", "off_dangg_1"], ["dangg", "prop_dangg", "off_test_1"], ["sub", "prop_dangg", "off_dangg_1"], ["visitor", "prop_dangg", "off_dangg_1"]];
+  const before = await row("off_openplayers_1");
+  const callers = [["openplayers", "prop_test", "off_openplayers_1"], ["openplayers", "prop_openplayers", "off_test_1"], ["sub", "prop_openplayers", "off_openplayers_1"], ["visitor", "prop_openplayers", "off_openplayers_1"]];
   for (const [key, prop, id] of callers) {
     for (const patch of EDITS) {
       const r = await call("PATCH", `/houses/${prop}/listings/${id}`, key, patch);
       assert.equal(r.status, 403, `${key} ${prop}/${id} ${JSON.stringify(patch)} → ${r.status}`);
     }
   }
-  const anon = await call("PATCH", "/houses/prop_dangg/listings/off_dangg_1", null, { active: false });
+  const anon = await call("PATCH", "/houses/prop_openplayers/listings/off_openplayers_1", null, { active: false });
   assert.equal(anon.status, 401);
-  assert.deepEqual(await row("off_dangg_1"), before);
+  assert.deepEqual(await row("off_openplayers_1"), before);
 });
 
 it("subscription-only and cross-owner callers cannot add listings to a house", async () => {
-  const sub = await call("POST", "/houses/prop_dangg/listings", "sub", { name: "Sub item", priceMinor: 1, category: "drink" });
+  const sub = await call("POST", "/houses/prop_openplayers/listings", "sub", { name: "Sub item", priceMinor: 1, category: "drink" });
   assert.equal(sub.status, 403);
   assert.equal(sub.body.error, "not_merchant");
-  const cross = await call("POST", "/houses/prop_test/listings", "dangg", { name: "Cross item", priceMinor: 1, category: "drink" });
+  const cross = await call("POST", "/houses/prop_test/listings", "openplayers", { name: "Cross item", priceMinor: 1, category: "drink" });
   assert.equal(cross.status, 403);
   assert.equal(cross.body.error, "cross_owner");
   const { rows } = await pool.query("SELECT count(*)::int AS n FROM builder_offerings WHERE name IN ('Sub item', 'Cross item')");

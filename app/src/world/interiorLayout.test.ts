@@ -14,7 +14,7 @@ test("the K2 facade sits on the room's front wall, so the K2 door is the room's 
 
 test("every display slot, the counter and the NPC station land inside the walk-in room", () => {
   for (const size of ["small", "medium", "large"]) {
-    const t = templateOf("prop_dangg", size);
+    const t = templateOf("prop_openplayers", size);
     const layout = interiorRoomLayout(t, ROOM_FRAME);
     const inRoom = ([x, , z]: readonly number[]) => {
       const wx = x + layout.origin[0];

@@ -244,28 +244,28 @@ test("a pending merchant member completes the three steps, reaches ready, and th
 });
 
 test("the admin rejects a ready passport with a reason, and the owner sees the reason", async ({ browser }) => {
-  const [owner, admin] = await bootTogether(browser, "sess_fixture_dangg");
+  const [owner, admin] = await bootTogether(browser, "sess_fixture_openplayers");
   try {
     const panel = await openPassport(owner);
     // The offer first this time: the order of the steps is the merchant's choice.
-    await chooseOffer(panel, "DanGG Table Seat · 17.50 EUR");
+    await chooseOffer(panel, "OpenPlayers Table Seat · 17.50 EUR");
     // An unknown NervixPay account is refused by the server's lookup (the demo adapter knows only demo_ ids).
     await panel.getByLabel("NervixPay merchant id").fill("npm_not_a_demo_account");
     await panel.getByRole("button", { name: "Connect" }).click();
     await expect(panel.getByTestId("passport-error")).toHaveText("No NervixPay account has that id.");
     await expectStep(panel, "nervixpay", "todo");
-    const { token, host } = await connectAndProve(panel, { account: "demo_dangg", origin: "https://dangg-shop.example.com" });
+    const { token, host } = await connectAndProve(panel, { account: "demo_openplayers", origin: "https://openplayers-shop.example.com" });
     publishTxt(`_nervix.${host}`, `nervix-verify=${token}`);
     await panel.getByRole("button", { name: "Check" }).click();
     await expect(panel.getByTestId("passport-status")).toHaveAttribute("data-status", "ready");
 
-    const { queue, row } = await openQueueRow(admin, "mer_dangg");
+    const { queue, row } = await openQueueRow(admin, "mer_openplayers");
     // A reject needs a reason: the client says so before the server would.
-    await row.getByRole("button", { name: "Reject mer_dangg" }).click();
+    await row.getByRole("button", { name: "Reject mer_openplayers" }).click();
     await expect(row.getByRole("alert")).toHaveText("Give a reason for the merchant.");
-    await row.getByLabel("Reason for rejecting mer_dangg").fill("The website is a parked domain");
-    await row.getByRole("button", { name: "Reject mer_dangg" }).click();
-    await expect(queue.getByTestId("passport-queue-notice")).toHaveText("mer_dangg: rejected.");
+    await row.getByLabel("Reason for rejecting mer_openplayers").fill("The website is a parked domain");
+    await row.getByRole("button", { name: "Reject mer_openplayers" }).click();
+    await expect(queue.getByTestId("passport-queue-notice")).toHaveText("mer_openplayers: rejected.");
 
     await admin.context().close();
     const after = await reopenPassport(owner);
@@ -280,13 +280,13 @@ test("the admin rejects a ready passport with a reason, and the owner sees the r
     await expect(status).toHaveAttribute("data-status", "rejected");
 
     // A real fix: another website, proven, then Check puts it back in the queue.
-    await after.getByLabel("Website").fill("https://dangg-real.example.com");
+    await after.getByLabel("Website").fill("https://openplayers-real.example.com");
     await after.getByRole("button", { name: "Start website proof" }).click();
-    await expect(after.getByTestId("passport-dns-name")).toHaveText("_nervix.dangg-real.example.com");
+    await expect(after.getByTestId("passport-dns-name")).toHaveText("_nervix.openplayers-real.example.com");
     const fixedToken = (await after.getByTestId("passport-token").textContent())?.trim() ?? "";
     expect(fixedToken).not.toBe(token);
     expect(fixedToken).toMatch(TOKEN);
-    publishTxt("_nervix.dangg-real.example.com", `nervix-verify=${fixedToken}`);
+    publishTxt("_nervix.openplayers-real.example.com", `nervix-verify=${fixedToken}`);
     // The owner's checks are budgeted (3, then one per interval): retry until the budget refills.
     await expect(async () => {
       await after.getByRole("button", { name: "Check" }).click();

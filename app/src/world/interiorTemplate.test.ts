@@ -48,7 +48,7 @@ test("variant choice is deterministic per property and stays within the plot siz
   const a = selectVariant(KIT, "prop_demo_lantern", "large");
   assert.equal(selectVariant(KIT, "prop_demo_lantern", "large").id, a.id);
   assert.equal(a.sizeClass, "large");
-  for (const id of ["prop_dangg", "prop_test", "prop_demo_kettle", "prop_demo_atlas"]) {
+  for (const id of ["prop_openplayers", "prop_test", "prop_demo_kettle", "prop_demo_atlas"]) {
     assert.equal(selectVariant(KIT, id, "small").sizeClass, "small");
   }
   assert.equal(variantHash("prop_x"), variantHash("prop_x"));

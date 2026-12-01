@@ -17,8 +17,8 @@ test("parseMyPrivacy keeps real booleans and a known source only", () => {
 test("anonymous implies a hidden name, and shownAs is what others see", () => {
   assert.equal(isNameHidden({ hideName: false, anonymous: true }), true);
   assert.equal(isNameHidden(DEFAULT_PRIVACY), false);
-  assert.equal(shownAs(DEFAULT_PRIVACY, "DanGG"), "DanGG");
-  assert.equal(shownAs({ hideName: true, anonymous: false }, "DanGG"), ANON_NAME);
+  assert.equal(shownAs(DEFAULT_PRIVACY, "OpenPlayers"), "OpenPlayers");
+  assert.equal(shownAs({ hideName: true, anonymous: false }, "OpenPlayers"), ANON_NAME);
   assert.equal(ANON_NAME, "Anonymous", "matches the server label");
 });
 

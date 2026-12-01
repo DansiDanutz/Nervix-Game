@@ -20,7 +20,7 @@ const params = () => ({ req: { socket: { remoteAddress: "127.0.0.1" }, headers: 
 test("outside test, a body userId is refused with a 400-class error and no ensureUser", async () => {
   const store = recordingStore();
   const routes = routesFor(store);
-  await assert.rejects(routes["POST /session"]({ userId: "usr_dangg", displayName: "Hijack" }, params()), (error) => {
+  await assert.rejects(routes["POST /session"]({ userId: "usr_openplayers", displayName: "Hijack" }, params()), (error) => {
     assert.equal(error.name, "user_id_not_allowed");
     assert.ok(!(error instanceof TypeError));
     return true;
@@ -47,7 +47,7 @@ test("in a test run (ctx.testMode) the body userId is still honoured", async () 
 
 test("the public demo keeps ignoring the body userId (guest, no row)", async () => {
   const store = { ...recordingStore(), getSession: async () => null };
-  const out = await routesFor(store, { publicDemo: true, clock: { now: () => 0 } })["POST /session"]({ userId: "usr_dangg" }, params());
+  const out = await routesFor(store, { publicDemo: true, clock: { now: () => 0 } })["POST /session"]({ userId: "usr_openplayers" }, params());
   assert.match(out.userId, /^guest_[0-9a-f]{12}$/);
   assert.deepEqual(store.ensured, []);
 });
