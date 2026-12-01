@@ -5,9 +5,12 @@
 import type { Place } from "../scene/slice";
 import type { Target } from "./targets";
 
+export const SEAT_TARGET_ANNOUNCEMENT = "Take a seat at the poker table, E";
+
 /** What a door in reach offers: "Enter <venue>", "Enter <merchant name>", "Exit to Plaza". */
 export function targetAnnouncement(t: Target | null): string | null {
   if (!t) return null;
+  if (t.kind === "seat") return SEAT_TARGET_ANNOUNCEMENT;
   return t.kind === "exit" ? `Exit to ${t.label}` : `Enter ${t.label}`;
 }
 
@@ -31,7 +34,8 @@ function placeKeyOf(place: Place): string {
 
 function targetKeyOf(t: Target | null): string | null {
   if (!t) return null;
-  return t.kind === "house" ? `house:${t.door.id}` : `${t.kind}:${t.label}`;
+  if (t.kind === "house") return `house:${t.door.id}`;
+  return t.kind === "seat" ? `seat:${t.seat.id}` : `${t.kind}:${t.label}`;
 }
 
 export function worldFocus(place: Place, target: Target | null): WorldFocus {
