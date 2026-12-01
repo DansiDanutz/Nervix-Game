@@ -115,11 +115,9 @@ test("the parsed manifest plots and OpenPoker door are the spec plots and venue"
   close([layout.facadeDoor.x, layout.facadeDoor.z, layout.facadeDoor.yaw ?? NaN], [op.threshold_runtime[0], op.threshold_runtime[2], op.yaw], "facadeDoor");
 });
 
-test("App.tsx presence district is the spec's presence alias", () => {
-  const m = /usePresence\(\{[^}]*?district:\s*"([^"]+)"/s.exec(read("../App.tsx"));
-  assert.ok(m, "App.tsx passes a literal presence district");
-  const presence = spec.aliases.filter((a) => a.scope === "presence").map((a) => a.id);
-  assert.deepEqual(presence, [m[1]]);
+// The alias value itself is pinned to the spec by districts.test.ts (drift test).
+test("App.tsx joins presence with the resolved district's presence alias", () => {
+  assert.match(read("../App.tsx"), /usePresence\(\{[^}]*?district:\s*district\.presence\b/s);
 });
 
 test("every spec place id is a known app place id", () => {

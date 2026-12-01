@@ -20,11 +20,11 @@ function OpenButton({ open, onOpen }: { open: boolean; onOpen: () => void }) {
 
 export const deedWizardPanel: PanelFeature = {
   id: DEED_PANEL_ID, slot: "side", order: 17.5,
-  render: ({ isOpen, setOpen, session }) => session && (
+  render: ({ isOpen, setOpen, session, district }) => session && (
     <>
       <OpenButton open={isOpen(DEED_PANEL_ID)} onOpen={() => setOpen(DEED_PANEL_ID, true)} />
       {isOpen(DEED_PANEL_ID) && (
-        <DeedWizard onClose={() => setOpen(DEED_PANEL_ID, false)}
+        <DeedWizard district={district} onClose={() => setOpen(DEED_PANEL_ID, false)}
           onOpenPassport={() => { setOpen(DEED_PANEL_ID, false); setOpen(PASSPORT_PANEL_ID, true); }}
           onOpenMembership={() => { setOpen(DEED_PANEL_ID, false); setOpen(MEMBERSHIP_PANEL_ID, true); }} />
       )}

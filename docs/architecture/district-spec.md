@@ -180,3 +180,34 @@ spec agree, so no known-drift file exists.
 - Manifest assets record no sha256 yet. The sha256 check is ready but dormant until phase C,
   when the exporters write it. A stale GLB with the same byte count is caught only by its
   triangle count and its marker nodes until then.
+
+## Loading a district by id (phase D)
+
+- **Registry**: `shared/contracts/districts/district-registry.mjs` loads every spec in the
+  spec directory (not `__fixtures__/`). It drops a spec that fails its own checks, that has a
+  `version` other than 1, whose file name is not `<id>.json`, or that clashes with another spec.
+  `byPresenceName(name)` accepts a presence alias or a canonical id. The default is
+  `nervix_city_district_01`.
+- **Server**: a presence `join` may name a `district` (a presence alias or a canonical id). If
+  it is absent, the player joins the default district; if it is unknown, the server sends the
+  `"unknown district"` error and the socket may retry. Rooms are keyed `<districtId>:<place>`,
+  the district is fixed for the socket, and frames carry only the bare place. The welcome adds
+  the presence alias as `district`.
+- **App**: `?district=<id>` picks a row of `app/src/scene/districts.ts`, which holds the
+  presence alias, the asset folder and the spawn. A malformed or unknown id falls back to the
+  default and shows a notice. The slice manifest must have `schema_version` 1 and its
+  `district` must match the requested one.
+- **Adding a district**: add the spec file plus one row in `districts.ts`. A test fails if the
+  table and the spec directory disagree. The loader, the resolver and the server need no change.
+- **Exit check** (a second district with no code change): the `test_annex` fixture loads through
+  the registry (`district-registry.test.mjs`), its rooms are kept apart from the default's
+  (`server/test/presence-districts.test.mjs`), and the app resolves it from an injected table
+  (`districts.test.ts`). A full in-browser render needs its own GLB and manifest, so it waits
+  for the per-district export in PR #36.
+- **Follow-ups**:
+  - The OpenPoker salon and facade assets, and the devCamera A01 pose, are shown only in the
+    default district.
+  - In other districts, the chunks hidden for the facade stay hidden and the venue door can
+    still be entered.
+  - CityScene still loads the global `/manifest.json`.
+  - The deed wizard's plot list is not filtered by district.

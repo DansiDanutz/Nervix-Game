@@ -30,6 +30,7 @@ import { ContactShadowSun } from "./ContactShadow";
 import { arrivalRig } from "./arrivalLighting";
 import { sunDirection } from "./fountainWater";
 import type { Anchor, Place, PlazaLayout, PlazaLighting, SliceLayout } from "./slice";
+import { isDefaultDistrict, type District } from "./districts";
 import { arrivalView, type ToneMappingName } from "./postFx";
 import { installAgxPunchy } from "./agxToneMapping";
 import type { RemotePlayer } from "../net/presence";
@@ -47,6 +48,8 @@ export interface SceneProps {
   onPosition?: (x: number, z: number) => void;
   place: Place;
   layout: SliceLayout | null;
+  /** District whose asset folder holds the layout's GLBs (App's ?district=). */
+  district: District;
   spawn: Anchor;
   onEnterHouse: (door: HouseDoor) => void;
   onEnterVenue: () => void;
@@ -131,7 +134,9 @@ function StreetHouses({ directory }: { directory: WorldDirectory }) {
 }
 
 function PlazaWorld({ props, plaza, far, onArrivalFailed }: { props: SceneProps; plaza: PlazaLayout | null; far: number; onArrivalFailed: (message: string) => void }) {
-  const { layout } = props;
+  const { layout, district } = props;
+  // Follow-up: OpenPoker's facade and salon GLBs are hardcoded to /slice/; drawn only in the default district for now.
+  const openPoker = isDefaultDistrict(district);
   // The arrival square supersedes these district chunks and both runtime dressings; never draw both.
   const hide = plaza ? [...plaza.replacesChunks, ...FACADE_REPLACES] : layout ? FACADE_REPLACES : [];
   return (
@@ -144,12 +149,12 @@ function PlazaWorld({ props, plaza, far, onArrivalFailed }: { props: SceneProps;
       {plaza && (
         <ArrivalBoundary onError={onArrivalFailed}>
           <Suspense fallback={null}>
-            <ArrivalSquare plaza={plaza} />
+            <ArrivalSquare plaza={plaza} base={district.base} />
           </Suspense>
         </ArrivalBoundary>
       )}
       {plaza && <Pedestrians plaza={plaza} />}
-      {layout && (
+      {layout && openPoker && (
         <Suspense fallback={null}>
           <FacadeModel door={layout.facadeDoor} onClickDoor={props.onEnterVenue} />
         </Suspense>
@@ -244,7 +249,7 @@ export default function SceneView(props: SceneProps) {
       {plaza && <PlazaWorld props={props} plaza={arrival} far={cameraFar} onArrivalFailed={onArrivalFailed} />}
       {venue && (
         <Suspense fallback={null}>
-          <SalonScene exit={layout.salon.exit} danggDoor={layout.salon.danggDoor} houseLabel={props.directory.salonDoors[0]?.label ?? null} />
+          {isDefaultDistrict(props.district) && <SalonScene exit={layout.salon.exit} danggDoor={layout.salon.danggDoor} houseLabel={props.directory.salonDoors[0]?.label ?? null} />}
           <HouseDoors doors={[...props.directory.salonDoors]} onDoorClick={props.onEnterHouse} />
         </Suspense>
       )}
@@ -272,7 +277,8 @@ export default function SceneView(props: SceneProps) {
         waitForWorld={!!arrival}
       />
       {/* DEV only, after the rig: ?cam=a01 pins the judged A01 pose (blender/scripts/arrival_camera.py). */}
-      {import.meta.env.DEV && <DevCamera />}
+      {/* Follow-up: the A01 pose file lives in /slice/; pinned only in the default district for now. */}
+      {import.meta.env.DEV && isDefaultDistrict(props.district) && <DevCamera />}
       <PerfMeter onFps={props.onFps} />
       {import.meta.env.DEV && <DevRaycast />}
       {import.meta.env.DEV && <DevSceneHook />}

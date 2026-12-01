@@ -105,9 +105,15 @@ test("no frame sent to anyone contains a usr_ or demo_ id", withPresence({ resol
   const watcher = await open(url);
   await join(watcher);
   const member = await open(url, { cookie: FIXTURE_COOKIE });
-  const wm = await join(member, { userId: "usr_dangg", district: "usr_dangg" });
   const guest = await open(url);
-  const wg = await join(guest, { userId: "demo_abc123", name: "demo_abc123", district: "demo_abc123" });
+  // A district shaped like a user id is refused without echoing it; the retry joins the default district.
+  for (const [ws, claimed] of [[member, "usr_dangg"], [guest, "demo_abc123"]]) {
+    const refused = next(ws, "error");
+    ws.send(JSON.stringify({ type: "join", userId: claimed, name: claimed, district: claimed }));
+    assert.equal((await refused).message, "unknown district");
+  }
+  const wm = await join(member, { userId: "usr_dangg" });
+  const wg = await join(guest, { userId: "demo_abc123", name: "demo_abc123" });
 
   for (const [ws, id] of [[member, wm.id], [guest, wg.id]]) {
     const seen = nextRoom(watcher, (v) => selfIn(v, id)?.x === 2);
@@ -131,7 +137,10 @@ test("no frame sent to anyone contains a usr_ or demo_ id", withPresence({ resol
 
 test("a client-sent district is never broadcast (C9 dropped the legacy field)", withPresence({}, async (url) => {
   const ws = await open(url);
-  const w = await join(ws, { district: "Bad District!" });
+  const refused = next(ws, "error");
+  ws.send(JSON.stringify({ type: "join", district: "Bad District!" }));
+  assert.equal((await refused).message, "unknown district");
+  const w = await join(ws, { district: "central-plaza" });
   assert.equal(w.players[0].district, undefined);
   const moved = nextRoom(ws, (v) => selfIn(v, w.id)?.x === 1);
   ws.send(JSON.stringify({ type: "move", x: 1, z: 1, district: "merchant-quarter" }));

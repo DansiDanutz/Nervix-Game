@@ -8,7 +8,8 @@ import { TouchControls } from "./ui/TouchControls";
 import { PanelHost } from "./ui/PanelHost";
 import { InteriorPanelHost } from "./ui/InteriorPanelHost";
 import { PlayerChat } from "./ui/PlayerChat";
-import { arrival, loadSliceLayout, STREET_SPAWN, streetSpawn, type Anchor, type SliceLayout } from "./scene/slice";
+import { arrival, loadSliceLayout, streetSpawn, type Anchor, type SliceLayout } from "./scene/slice";
+import { resolveDistrict } from "./scene/districts";
 import { usePresence } from "./net/presence";
 import { api, type Session } from "./net/api";
 import { PLAZA, placeKey, placeStore, resetPlace, type Place } from "./world/place";
@@ -58,6 +59,8 @@ export function App() {
   // FPS and presence diagnostics are for developers only: ?debug=1.
   const debug = params.get("debug") === "1";
   const sceneMode = params.get("scene") === "full" ? "full" : "chunks";
+  // ?district=<id>: resolved once per mount; a bad id falls back to the default with a notice.
+  const [{ district, notice: districtNotice }] = useState(() => resolveDistrict(params));
   const [exploring, setExploring] = useState(false);
   const [questPinned, setQuestPinned] = useState<boolean | null>(null);
   const questOpen = questPinned ?? exploring;
@@ -67,7 +70,7 @@ export function App() {
   const hintsSettled = useHintsSettled(entered, placeKey(place));
   const [layout, setLayout] = useState<SliceLayout | null>(null);
   const [layoutError, setLayoutError] = useState<string | null>(null);
-  const [spawn, setSpawn] = useState<Anchor>(STREET_SPAWN);
+  const [spawn, setSpawn] = useState<Anchor>(district.spawn);
   const [target, setTarget] = useState<Target | null>(null);
   const [teleport] = useState<{ x: number; z: number; key: number; yaw?: number } | null>(null);
   const [authError, setAuthError] = useState<string | null>(null);
@@ -82,17 +85,17 @@ export function App() {
   useEffect(() => {
     // Lets the arrival overlay wait until every scene asset is in (loading/sceneAssets.ts).
     void import("./loading/watchLoadingManager").then((m) => m.watchLoadingManager()).catch(() => undefined);
-    loadSliceLayout()
+    loadSliceLayout({ base: district.base, district: district.id })
       .then((l) => {
         setLayout(l);
         // Fetch the arrival square and the 3D code while the gate is still open (ArrivalLoader shows the rest).
-        if (l.plaza) startArrivalLoad(arrivalGlbUrl(l.plaza));
+        if (l.plaza) startArrivalLoad(arrivalGlbUrl(district.base, l.plaza));
         void loadSceneView();
         // Arrive where the Blender camera study put the street spawn, when exported.
-        setSpawn(streetSpawn(l));
+        setSpawn(streetSpawn(l, district.spawn));
       })
       .catch((e: Error) => setLayoutError(e.message));
-  }, []);
+  }, [district]);
 
   /** What the player can interact with from where they stand. */
   const onPosition = useCallback(
@@ -148,21 +151,23 @@ export function App() {
   const { players, status: presence, sendMove } = usePresence({
     userId: session?.userId ?? "guest",
     name: session?.displayName ?? "Traveler",
-    district: "central-plaza",
+    district: district.presence,
   });
 
   useWorldKeys({ session, nearby, quest, place, target, goPlaza, activate, toggleGuide, closeGuide, onQuest: setQuest });
 
   const shellCtx = useMemo<ShellContext>(() => ({
-    session, propertyId, entered, showGuide,
+    session, propertyId, entered, showGuide, district,
     openGuide: () => setShowGuide(true),
     onSignedIn: (s) => {
       setSession(s);
       void profile.checkAfterSignIn();
       void api.progress(s.userId).then((r) => setQuest(r.progress));
     },
-  }), [session, propertyId, entered, showGuide, setSession, setQuest, profile.checkAfterSignIn]);
+  }), [session, propertyId, entered, showGuide, district, setSession, setQuest, profile.checkAfterSignIn]);
   const arrivalExpected = !!layout?.plaza;
+  // The district notice shares the layout error banner; both are null for the default district.
+  const layoutBanner = [districtNotice, layoutError].filter(Boolean).join(" ");
 
   return (
     <div className="app">
@@ -171,7 +176,7 @@ export function App() {
       {!entered && <AccessGate onEnter={() => { setEntered(true); void profile.checkAfterSignIn(); }} />}
       {/* Parses the downloaded square into the loader cache the scene reads, even behind the gate. */}
       {layout?.plaza && arrivalLoad.phase === "preparing" && <Suspense fallback={null}>
-        <ArrivalPreload url={arrivalGlbUrl(layout.plaza)} onReady={markArrivalPrepared} onError={markArrivalFailed} />
+        <ArrivalPreload url={arrivalGlbUrl(district.base, layout.plaza)} onReady={markArrivalPrepared} onError={markArrivalFailed} />
       </Suspense>}
       {/* The scene mounts once the layout is known and the square downloaded, so the first frame is the real arrival. */}
       {entered && (layout || layoutError) && (!arrivalExpected || downloadSettled(arrivalLoad)) && <Suspense fallback={null}>
@@ -188,6 +193,7 @@ export function App() {
           onPosition={onPosition}
           place={place}
           layout={layout}
+          district={district}
           spawn={spawn}
           onEnterHouse={(door) => activate({ kind: "house", door, label: door.label })}
           onEnterVenue={() => activate({ kind: "venue", label: "OpenPoker" })}
@@ -205,12 +211,12 @@ export function App() {
       {entered && <InteriorPanelHost ctx={shellCtx} />}
       {entered && <PlayerChat enterFocuses={target === null} />}
       {entered && <HintStack place={place} target={target} settled={hintsSettled} />}
-      {entered && layoutError && <div className="app__notice" role="alert">{layoutError}</div>}
+      {entered && layoutBanner && <div className="app__notice" role="alert">{layoutBanner}</div>}
       {entered && arrivalError && place.kind === "plaza" && <div className="app__notice" role="alert">{arrivalError}</div>}
       {entered && deepLinkNotice && place.kind === "plaza" && <div className="app__notice" role="status" data-testid="deep-link-notice">{deepLinkNotice}</div>}
       {entered && layout && !layout.plaza && place.kind === "plaza" && (
         <div className="app__notice" role="status" data-testid="arrival-missing">
-          Arrival square not exported yet (no runtime_layout.plaza in /slice/manifest.json): showing the legacy district.
+          Arrival square not exported yet (no runtime_layout.plaza in {district.base}manifest.json): showing the legacy district.
         </div>
       )}
       {/* CT4: always mounted; on a desktop mouse the pad shows only near a door (TouchControls.css). */}

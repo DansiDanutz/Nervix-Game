@@ -40,7 +40,7 @@ export interface PlazaLighting {
 
 /** Blender arrival square (A01): one GLB in the district frame, fountain at the origin. */
 export interface PlazaLayout {
-  /** File name inside /slice/. */
+  /** File name inside the district asset folder (DEFAULT_SLICE_BASE for the default district). */
   glb: string;
   spawn: Anchor;
   fountain: { x: number; z: number; radius: number; topY: number };
@@ -111,8 +111,8 @@ export function danggDoor(layout: SliceLayout): HouseDoor {
 export const STREET_SPAWN: Anchor = { x: 19, z: 0.6, yaw: Math.PI / 2 };
 
 /** Where a fresh player arrives: the Blender camera study's spawn when exported. */
-export function streetSpawn(layout: SliceLayout | null): Anchor {
-  return layout?.plaza?.spawn ?? STREET_SPAWN;
+export function streetSpawn(layout: SliceLayout | null, fallback: Anchor = STREET_SPAWN): Anchor {
+  return layout?.plaza?.spawn ?? fallback;
 }
 
 export const DOOR_REACH = 2.4;
@@ -144,6 +144,7 @@ export function arrival(next: Place, prev: Place, layout: SliceLayout): Anchor {
 
 interface SliceManifest {
   schema_version: number;
+  district?: unknown;
   runtime_layout?: {
     facade_door: Anchor;
     salon: { spawn: Anchor; exit: Anchor; dangg_door: Anchor; bounds: Box; obstacles: Box[] };
@@ -265,7 +266,7 @@ export function parsePlaza(raw: unknown, source: string): PlazaLayout | undefine
   if (raw === undefined || raw === null) return undefined;
   const r = reader(`slice manifest ${source}: runtime_layout.plaza`);
   const p = r.obj(raw, "(root)");
-  const glb = typeof p.glb === "string" && GLB_NAME.test(p.glb) ? p.glb : r.fail("glb", "must be a .glb file name inside /slice/");
+  const glb = typeof p.glb === "string" && GLB_NAME.test(p.glb) ? p.glb : r.fail("glb", "must be a .glb file name inside the district asset folder");
   const spawn = r.anchor(p.spawn, "spawn");
   const f = r.obj(p.fountain, "fountain");
   const fountain = { x: r.num(f.x, "fountain.x"), z: r.num(f.z, "fountain.z"), radius: r.num(f.radius, "fountain.radius"), topY: r.num(f.top_y, "fountain.top_y") };
@@ -327,13 +328,26 @@ export function parsePlots(raw: unknown, source: string, plaza: PlazaLayout | un
   return Object.freeze(plots);
 }
 
+export const SLICE_SCHEMA_VERSION = 1;
+
+/** schema_version must be the one this app reads; the district id is checked only when one is expected. */
+function checkManifestHeader(m: SliceManifest, source: string, expectedDistrict?: string): void {
+  if (m.schema_version !== SLICE_SCHEMA_VERSION) {
+    throw new Error(`slice manifest ${source} has schema_version ${String(m.schema_version)}; this app reads schema_version ${SLICE_SCHEMA_VERSION} only`);
+  }
+  if (expectedDistrict === undefined || m.district === expectedDistrict) return;
+  const got = typeof m.district === "string" ? m.district : "(none)";
+  throw new Error(`slice manifest ${source} is for district "${got}", not "${expectedDistrict}"`);
+}
+
 /** Parses the Blender slice manifest. Throws a readable error when it is missing or incomplete. */
-export function parseSliceManifest(raw: unknown, source: string): SliceLayout {
+export function parseSliceManifest(raw: unknown, source: string, expectedDistrict?: string): SliceLayout {
   const m = raw as SliceManifest;
   const r = m?.runtime_layout;
   if (!r?.facade_door || !r.salon?.spawn || !r.salon.exit || !r.salon.dangg_door || !r.salon.bounds) {
     throw new Error(`slice manifest ${source} has no runtime_layout; re-run the Blender slice export`);
   }
+  checkManifestHeader(m, source, expectedDistrict);
   const plaza = parsePlaza(r.plaza, source);
   const plots = parsePlots(r.plots, source, plaza);
   return {
@@ -351,11 +365,25 @@ export function parseSliceManifest(raw: unknown, source: string): SliceLayout {
   };
 }
 
-export async function loadSliceLayout(url = "/slice/manifest.json"): Promise<SliceLayout> {
+/** Asset folder of the default district (the Blender slice export). */
+export const DEFAULT_SLICE_BASE = "/slice/";
+
+/** URL of a file inside a district's asset folder; base ends with "/". */
+export const districtAssetUrl = (base: string, file: string): string => `${base}${file}`;
+
+export interface SliceSource {
+  /** District asset folder, ending with "/". */
+  base?: string;
+  /** Expected manifest district id; unchecked when absent. */
+  district?: string;
+}
+
+export async function loadSliceLayout({ base = DEFAULT_SLICE_BASE, district }: SliceSource = {}): Promise<SliceLayout> {
+  const url = districtAssetUrl(base, "manifest.json");
   const res = await fetch(url);
   const type = res.headers.get("content-type") ?? "";
   if (!res.ok || !type.includes("json")) {
-    throw new Error("OpenPoker venue not exported yet: run the Blender slice export (app/public/slice/manifest.json is missing).");
+    throw new Error(`OpenPoker venue not exported yet: run the Blender slice export (app/public${url} is missing).`);
   }
-  return parseSliceManifest(await res.json(), url);
+  return parseSliceManifest(await res.json(), url, district);
 }

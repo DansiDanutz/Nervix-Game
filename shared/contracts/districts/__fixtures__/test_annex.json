@@ -1,0 +1,327 @@
+{
+  "$schema": "./district.schema.json",
+  "contract": "district",
+  "version": 1,
+  "frozen": true,
+  "note": "Test fixture only: a second district for the loader exit check. No binaries; never a live spec.",
+  "id": "test_annex",
+  "label": "Test Annex (fixture)",
+  "aliases": [
+    {
+      "id": "test-annex",
+      "scope": "presence",
+      "where": "test fixture"
+    },
+    {
+      "id": "test-annex-plots",
+      "scope": "plots",
+      "where": "test fixture"
+    },
+    {
+      "id": "test_annex_square",
+      "scope": "asset",
+      "where": "test fixture"
+    }
+  ],
+  "plot_district": "test-annex-plots",
+  "place_id": "plaza",
+  "coordinates": {
+    "units": "metres",
+    "blender": "Z-up: x east, y north (toward OpenPoker), z up",
+    "runtime": "three.js Y-up: runtime = (bx, bz, -by)",
+    "plan_direction": "Blender plan (x, y) -> runtime [x, z] = [x, -y]",
+    "yaw": "radians, atan2(outward_x, outward_z) of the runtime outward vector",
+    "precision": {
+      "point": 3,
+      "direction": 6,
+      "yaw": 6
+    }
+  },
+  "bounds": {
+    "blender": {
+      "x0": -42.0,
+      "x1": 34.0,
+      "y0": -13.0,
+      "y1": 13.0
+    },
+    "runtime": {
+      "minX": -42.0,
+      "maxX": 34.0,
+      "minZ": -13.0,
+      "maxZ": 13.0
+    }
+  },
+  "spawn": {
+    "marker": "arrival_spawn",
+    "blender": [
+      19.0,
+      -0.6,
+      0.0
+    ],
+    "runtime": [
+      19.0,
+      0.0,
+      0.6
+    ],
+    "yaw": 1.570796
+  },
+  "plots": [
+    {
+      "id": "annex-slot-12",
+      "marker": "plot_merchant-quarter_12",
+      "facade": "house",
+      "size_class": "large",
+      "door_blender": [
+        15.0,
+        -3.7,
+        0.0
+      ],
+      "outward_blender": [
+        0.0,
+        1.0
+      ],
+      "door_runtime": [
+        15.0,
+        0.0,
+        3.7
+      ],
+      "outward_runtime": [
+        0.0,
+        -1.0
+      ],
+      "yaw": 3.141593
+    },
+    {
+      "id": "annex-slot-13",
+      "marker": "plot_merchant-quarter_13",
+      "facade": "arcade_bay_07",
+      "size_class": "small",
+      "door_blender": [
+        -10.59375,
+        -10.4,
+        0.0
+      ],
+      "outward_blender": [
+        0.0,
+        1.0
+      ],
+      "door_runtime": [
+        -10.594,
+        0.0,
+        10.4
+      ],
+      "outward_runtime": [
+        0.0,
+        -1.0
+      ],
+      "yaw": 3.141593
+    },
+    {
+      "id": "annex-slot-14",
+      "marker": "plot_merchant-quarter_14",
+      "facade": "street_right_02",
+      "size_class": "medium",
+      "door_blender": [
+        27.725,
+        3.1,
+        0.0
+      ],
+      "outward_blender": [
+        0.0,
+        -1.0
+      ],
+      "door_runtime": [
+        27.725,
+        0.0,
+        -3.1
+      ],
+      "outward_runtime": [
+        0.0,
+        1.0
+      ],
+      "yaw": 0.0
+    },
+    {
+      "id": "annex-slot-15",
+      "marker": "plot_merchant-quarter_15",
+      "facade": "arcade_bay_06",
+      "size_class": "small",
+      "door_blender": [
+        -14.78125,
+        -10.4,
+        0.0
+      ],
+      "outward_blender": [
+        0.0,
+        1.0
+      ],
+      "door_runtime": [
+        -14.781,
+        0.0,
+        10.4
+      ],
+      "outward_runtime": [
+        0.0,
+        -1.0
+      ],
+      "yaw": 3.141593
+    },
+    {
+      "id": "annex-slot-16",
+      "marker": "plot_merchant-quarter_16",
+      "facade": "arcade_bay_05",
+      "size_class": "small",
+      "door_blender": [
+        -18.96875,
+        -10.4,
+        0.0
+      ],
+      "outward_blender": [
+        0.0,
+        1.0
+      ],
+      "door_runtime": [
+        -18.969,
+        0.0,
+        10.4
+      ],
+      "outward_runtime": [
+        0.0,
+        -1.0
+      ],
+      "yaw": 3.141593
+    },
+    {
+      "id": "annex-slot-17",
+      "marker": "plot_merchant-quarter_17",
+      "facade": "arcade_bay_04",
+      "size_class": "small",
+      "door_blender": [
+        -23.15625,
+        -10.4,
+        0.0
+      ],
+      "outward_blender": [
+        0.0,
+        1.0
+      ],
+      "door_runtime": [
+        -23.156,
+        0.0,
+        10.4
+      ],
+      "outward_runtime": [
+        0.0,
+        -1.0
+      ],
+      "yaw": 3.141593
+    },
+    {
+      "id": "annex-slot-18",
+      "marker": "plot_merchant-quarter_18",
+      "facade": "arcade_bay_03",
+      "size_class": "small",
+      "door_blender": [
+        -27.34375,
+        -10.4,
+        0.0
+      ],
+      "outward_blender": [
+        0.0,
+        1.0
+      ],
+      "door_runtime": [
+        -27.344,
+        0.0,
+        10.4
+      ],
+      "outward_runtime": [
+        0.0,
+        -1.0
+      ],
+      "yaw": 3.141593
+    }
+  ],
+  "doors": [
+    {
+      "id": "test_builder_door",
+      "marker": "arrival_test_builder_door",
+      "slot": "test-builder-house",
+      "place_id": "prop_test",
+      "plot_id": "annex-slot-12",
+      "position_blender": [
+        15.0,
+        -3.7,
+        0.0
+      ],
+      "outward_blender": [
+        0.0,
+        1.0
+      ],
+      "runtime": {
+        "x": 15.0,
+        "z": 3.7,
+        "yaw": 3.141593
+      }
+    }
+  ],
+  "venues": [
+    {
+      "id": "openpoker",
+      "aliases": [
+        "casino"
+      ],
+      "place_id": "openpoker",
+      "chunk": "nervix_casino",
+      "marker": "openpoker_facade_threshold",
+      "threshold_blender": [
+        0.0,
+        9.7,
+        0.6
+      ],
+      "outward_blender": [
+        0.0,
+        -1.0
+      ],
+      "threshold_runtime": [
+        0.0,
+        0.6,
+        -9.7
+      ],
+      "yaw": 0.0
+    }
+  ],
+  "chunks": {
+    "required": [
+      "nervix_plaza",
+      "nervix_street",
+      "nervix_merchanthouse",
+      "nervix_cafe",
+      "nervix_props",
+      "nervix_cafeinterior",
+      "nervix_npcs"
+    ],
+    "collections": {
+      "Plaza": "nervix_plaza",
+      "Street": "nervix_street",
+      "MerchantHouse": "nervix_merchanthouse",
+      "Cafe": "nervix_cafe",
+      "Casino": "nervix_casino",
+      "CafeInterior": "nervix_cafeinterior",
+      "NPCs": "nervix_npcs",
+      "Props": "nervix_props"
+    }
+  },
+  "budgets": {
+    "note": "Exclusive limits: an observed value must be strictly below each one. bytes and triangles are the exporter's asserts; meshes, materials and primitives (the draw-call proxy) are the GLB measured at cb67c84 (497, 114, 854) plus about 20% headroom.",
+    "glb": {
+      "asset_id": "test_annex_square",
+      "file": "test_annex_square.glb",
+      "bytes_below": 20971520,
+      "triangles_below": 350000,
+      "meshes_below": 600,
+      "materials_below": 140,
+      "primitives_below": 1000
+    }
+  }
+}

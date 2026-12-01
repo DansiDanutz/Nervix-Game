@@ -38,5 +38,5 @@ test("the arrival marks itself drawn after a rendered frame and the plaza player
 
 test("the arrival GLB starts downloading as soon as the layout is known, before entering", () => {
   const app = read("App.tsx");
-  assert.match(app, /startArrivalLoad\(arrivalGlbUrl\(l\.plaza\)\)/);
+  assert.match(app, /startArrivalLoad\(arrivalGlbUrl\(district\.base, l\.plaza\)\)/);
 });

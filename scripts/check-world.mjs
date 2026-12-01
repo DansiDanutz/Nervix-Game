@@ -25,6 +25,7 @@ import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { isSpecFile } from "../shared/contracts/districts/district-registry.mjs";
 import { canonical, crossSpecConsistency, loadSpec, toRuntimePoint } from "../shared/contracts/districts/district-spec.mjs";
 import { STAMP_PATH, verifyStamp } from "./build-stamp.mjs";
 
@@ -40,8 +41,6 @@ const DEFAULTS = {
   stampRoot: ROOT,
 };
 const TOL = 1e-6;
-/** Files in the spec dir that are not district specs. */
-const NOT_SPECS = new Set(["district.schema.json", "known-drift.json"]);
 /** An asset file is a plain name next to the manifest: no separators, no leading dot. */
 const SAFE_FILE = /^[A-Za-z0-9_][A-Za-z0-9_.-]*$/;
 /** Largest asset file check-world reads (the district GLB budget is 20 MiB). */
@@ -334,7 +333,7 @@ function knownDriftGrowth(entries, baseEntries) {
 /** Every district spec: --spec plus each *.json in the spec dir, once per resolved path. */
 function specPaths(specPath, specDir) {
   const inDir = existsSync(specDir)
-    ? readdirSync(specDir).filter((f) => f.endsWith(".json") && !NOT_SPECS.has(f)).sort().map((f) => join(specDir, f))
+    ? readdirSync(specDir).filter(isSpecFile).sort().map((f) => join(specDir, f))
     : [];
   return [...new Set([specPath, ...inDir].map((p) => resolve(p)))];
 }
