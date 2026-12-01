@@ -1,6 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
 import { enterOpenPlayersFromOpenPokerDoor, layout, placeOf, signInAs, walkToOpenPokerDoor, walkTo, player } from "./helpers/sliceWalk";
 import { whileFrozen } from "./helpers/freeze";
+import { nextFrame, standStill } from "./helpers/frames";
 
 /**
  * C3 place-scoped presence, two browser contexts on fixture sessions.
@@ -65,7 +66,15 @@ test("a player in OpenPlayers's house leaves plaza presence and comes back on ex
 
     // Walks back from the nudge to the door, re-checks its prompt, then goes in; B is frozen again so
     // the salon and house loads are not starved. B's queued presence frames are applied on resume.
-    await whileFrozen([b], () => enterOpenPlayersFromOpenPokerDoor(a, L));
+    // The place flips to the house before the house is drawn: under SwiftShader A's first house frame
+    // then takes ~20 s and the next few ~1-4 s, and while that runs one evaluate on A outlasts the 5 s
+    // poll below. Wait (still with B frozen) for that first frame and for A to stand still, so the
+    // poll times presence, not the house load.
+    await whileFrozen([b], async () => {
+      await enterOpenPlayersFromOpenPokerDoor(a, L);
+      await nextFrame(a);
+      await standStill(a);
+    });
     await expect.poll(async () => (await presence(a))?.place, { timeout: 10_000 }).toBe("prop_openplayers");
     await expect.poll(() => shows(b, a), { timeout: 10_000 }).toBe(false);
     await nudge(b);
