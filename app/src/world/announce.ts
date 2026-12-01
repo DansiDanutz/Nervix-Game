@@ -5,7 +5,7 @@
 import type { Place } from "../scene/slice";
 import type { Target } from "./targets";
 
-/** What a door in reach offers: "Enter OpenPoker", "Enter <merchant name>", "Exit to Plaza". */
+/** What a door in reach offers: "Enter OpenPlayers Casino", "Enter <merchant name>", "Exit to Plaza". */
 export function targetAnnouncement(t: Target | null): string | null {
   if (!t) return null;
   return t.kind === "exit" ? `Exit to ${t.label}` : `Enter ${t.label}`;
@@ -14,7 +14,7 @@ export function targetAnnouncement(t: Target | null): string | null {
 /** Where the player now is. */
 export function placeAnnouncement(place: Place): string {
   if (place.kind === "plaza") return "On the plaza";
-  if (place.kind === "venue") return "Inside the OpenPoker salon";
+  if (place.kind === "venue") return "Inside the OpenPlayers Casino salon";
   return `Inside ${place.door.label}`;
 }
 

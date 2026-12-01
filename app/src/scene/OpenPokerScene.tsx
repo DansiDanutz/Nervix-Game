@@ -20,10 +20,10 @@ function useShadowed(url: string, grade?: typeof ARRIVAL_MATERIAL_GRADE) {
 
 /**
  * A17 salon from Blender. Lighting approximates the Blender render: warm sun from the left windows.
- * The salon's merchant door is labelled once, by HouseDoors (blockout) from SceneView. `danggDoor` and
+ * The salon's merchant door is labelled once, by HouseDoors (blockout) from SceneView. `openplayersDoor` and
  * `houseLabel` are still passed by SceneView and are unused here (follow-up: drop them there).
  */
-export function SalonScene({ exit }: { exit: Anchor; danggDoor: Anchor; houseLabel: string | null }) {
+export function SalonScene({ exit }: { exit: Anchor; openplayersDoor: Anchor; houseLabel: string | null }) {
   const root = useShadowed(SALON_GLB);
   return (
     <group name="openpoker_salon">
@@ -63,7 +63,7 @@ export function FacadeModel({ door, onClickDoor }: { door: Anchor; onClickDoor: 
       </mesh>
       <WorldLabel position={[door.x, 4.2, door.z]} center distanceFactor={11}>
         <div ref={label} className="door-label" data-testid="label-openpoker">
-          <strong>OpenPoker</strong>
+          <strong>OpenPlayers Casino</strong>
           <small>open platform venue · E or click</small>
         </div>
       </WorldLabel>

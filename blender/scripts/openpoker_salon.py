@@ -16,14 +16,14 @@ ROOM_Y0, ROOM_Y1 = -7.0, 9.0
 RC = (-2.8, 2.5)          # roulette centre
 COUNTER_C = (-6.2, -1.2)  # reception arc centre
 CARD_C = (5.3, -1.6)      # card table centre (alcove, kept inside the wide threshold frame)
-DANGG_Y = -3.0            # Dangg door centreline on the alcove back wall
+OPENPLAYERS_Y = -3.0            # OpenPlayers door centreline on the alcove back wall
 SPAWN = (0.0, -6.0, 0.0)
 EXIT = (0.0, -7.6, 0.0)
 RECEPTION = (-5.6, -1.2, 0.0)
 ROULETTE = (RC[0], RC[1], 0.0)
 CARD_TABLE = (CARD_C[0], CARD_C[1], 0.0)
-DANGG_DOOR = (6.95, DANGG_Y, 0.0)
-DANGG_SIGN = (6.94, DANGG_Y, 3.25)
+OPENPLAYERS_DOOR = (6.95, OPENPLAYERS_Y, 0.0)
+OPENPLAYERS_SIGN = (6.94, OPENPLAYERS_Y, 3.25)
 STAIR_X = (2.4, 4.4)
 STAIR_STEPS = 24
 STAIR_RUN = 6.0
@@ -70,7 +70,7 @@ def _shell(f, m):
         f.box("salon_window_glass", (0.04, 1.2, 3.1), (-7.4, yc, 2.95), m["glass"], shadow=False)
         f.box("salon_window_bar", (0.06, 0.05, 3.1), (-7.4, yc, 2.95), m["iron"])
     right = f.box("salon_wall_right", (0.8, 16.0, 8.0), (7.4, 1.0, 4.0), m["ashlar"])
-    f.cut(right, "y", DANGG_Y, 1.3, 0.0, 2.85, 7.4)
+    f.cut(right, "y", OPENPLAYERS_Y, 1.3, 0.0, 2.85, 7.4)
     back = f.box("salon_wall_back", (15.6, 0.8, 8.0), (0, 9.4, 4.0), m["ashlar"])
     for xc in (-4.4, 0.0, 4.4):
         f.cut(back, "x", xc, 2.2, 4.4, 3.1, 9.4)
@@ -206,9 +206,9 @@ def _alcove(f, m):
         f.box("salon_chair_seat", (0.5, 0.5, 0.08), (px, py, 0.46), m["plum"], rot=(0, 0, rot))
         bx, by = px + 0.22 * math.cos(rot), py + 0.22 * math.sin(rot)
         f.box("salon_chair_back", (0.07, 0.5, 0.5), (bx, by, 0.75), m["plum"], rot=(0, 0, rot))
-    # Dangg house door: walnut leaf set into the alcove back wall, blank sign above it.
-    f.box("salon_dangg_door", (0.1, 1.2, 2.2), (7.35, DANGG_Y, 1.1), m["walnut"], keep=True)
-    f.box("salon_dangg_sign", (0.12, 2.0, 0.5), DANGG_SIGN, m["sign"], keep=True)
+    # OpenPlayers house door: walnut leaf set into the alcove back wall, blank sign above it.
+    f.box("salon_openplayers_door", (0.1, 1.2, 2.2), (7.35, OPENPLAYERS_Y, 1.1), m["walnut"], keep=True)
+    f.box("salon_openplayers_sign", (0.12, 2.0, 0.5), OPENPLAYERS_SIGN, m["sign"], keep=True)
 
 
 def _lanterns_and_banner(f, m):
@@ -249,8 +249,8 @@ def _markers(f):
     f.marker("openpoker_roulette", ROULETTE, "roulette", "openpoker_roulette", slot="openpoker-roulette")
     f.marker("openpoker_card_table", CARD_TABLE, "card_table", "openpoker_card_table",
              slot="openpoker-cards")
-    f.marker("openpoker_dangg_door", DANGG_DOOR, "door", "openpoker_dangg_door", slot="dangg-house")
-    f.marker("openpoker_dangg_sign", DANGG_SIGN, "sign", "openpoker_dangg_sign", slot="dangg-house")
+    f.marker("openpoker_openplayers_door", OPENPLAYERS_DOOR, "door", "openpoker_openplayers_door", slot="openplayers-house")
+    f.marker("openpoker_openplayers_sign", OPENPLAYERS_SIGN, "sign", "openpoker_openplayers_sign", slot="openplayers-house")
 
 
 def solid_obstacles():

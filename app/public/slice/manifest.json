@@ -1047,9 +1047,9 @@
         ]
       },
       {
-        "id": "openpoker_dangg_door",
+        "id": "openpoker_openplayers_door",
         "kind": "door",
-        "slot": "dangg-house",
+        "slot": "openplayers-house",
         "asset": "nervix_openpoker_salon",
         "position_blender_asset": [
           6.95,
@@ -1073,9 +1073,9 @@
         ]
       },
       {
-        "id": "openpoker_dangg_sign",
+        "id": "openpoker_openplayers_sign",
         "kind": "sign",
-        "slot": "dangg-house",
+        "slot": "openplayers-house",
         "asset": "nervix_openpoker_salon",
         "position_blender_asset": [
           6.94,
@@ -1116,7 +1116,7 @@
         "x": 0.0,
         "z": 7.6
       },
-      "dangg_door": {
+      "openplayers_door": {
         "x": 6.95,
         "z": 3.0
       },

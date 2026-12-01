@@ -21,7 +21,7 @@ for (const [name, listKey] of Object.entries(CONTRACTS)) {
 
 test("place ids cover the slice places and the fixture houses", () => {
   const ids = load("place-ids").places.map((p) => p.id);
-  for (const id of ["plaza", "openpoker", "prop_dangg", "prop_test"]) assert.ok(ids.includes(id), id);
+  for (const id of ["plaza", "openpoker", "prop_openplayers", "prop_test"]) assert.ok(ids.includes(id), id);
 });
 
 test("avatar presets carry every palette slot as a hex colour", () => {

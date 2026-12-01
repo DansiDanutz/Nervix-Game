@@ -36,7 +36,7 @@ async function call(method, path, sessionKey, body) {
   return { status: res.status, body: await res.json() };
 }
 
-const seatOrder = (extra = {}) => ({ merchantId: "mer_dangg", items: [{ sku: "seat", quantity: 2 }], ...extra });
+const seatOrder = (extra = {}) => ({ merchantId: "mer_openplayers", items: [{ sku: "seat", quantity: 2 }], ...extra });
 
 async function createPaidOrder() {
   const created = await call("POST", "/orders", "visitor", seatOrder());
@@ -58,8 +58,8 @@ test.before(async () => {
   await applySliceFixtures(pool);
   await pool.query(
     `INSERT INTO products (merchant_id, sku, name, unit_amount_minor, currency, fulfillment, active) VALUES
-       ('mer_dangg', 'seat', 'Salon seat', 1750, 'EUR', 'digital', true),
-       ('mer_dangg', 'retired', 'Retired', 5, 'EUR', 'digital', false),
+       ('mer_openplayers', 'seat', 'Salon seat', 1750, 'EUR', 'digital', true),
+       ('mer_openplayers', 'retired', 'Retired', 5, 'EUR', 'digital', false),
        ('mer_unverified', 'thing', 'Thing', 100, 'EUR', 'digital', true)`);
   await pool.query("INSERT INTO quests (id, title) VALUES ('lost-seals', 'The Lost Seals') ON CONFLICT (id) DO NOTHING");
   server = await startServer({
@@ -87,7 +87,7 @@ it("a tampered unitAmountMinor gives a server-priced total, and buyerId comes fr
   assert.equal(r.body.order.totalMinor, 3500);
   assert.equal(r.body.order.currency, "EUR");
   assert.equal(r.body.order.buyerId, "usr_visitor");
-  assert.equal(r.body.order.merchantId, "mer_dangg");
+  assert.equal(r.body.order.merchantId, "mer_openplayers");
   assert.deepEqual(r.body.order.items.map((i) => [i.sku, i.name, i.unitAmountMinor, i.lineTotalMinor]), [["seat", "Salon seat", 1750, 3500]]);
   const row = (await pool.query("SELECT buyer_id, total_minor FROM orders WHERE id = $1", [r.body.order.id])).rows[0];
   assert.deepEqual(row, { buyer_id: "usr_visitor", total_minor: 3500 });
@@ -217,8 +217,8 @@ it("fulfilment and terms are set by the server, not the client", async () => {
 it("concurrent fulfil and refund never leave the stored state behind a reported success", async () => {
   const id = await createPaidOrder();
   const [fulfilled, refunded] = await Promise.all([
-    call("POST", `/orders/${id}/fulfil`, "dangg", {}),
-    call("POST", `/orders/${id}/refund`, "dangg", { reason: "race" }),
+    call("POST", `/orders/${id}/fulfil`, "openplayers", {}),
+    call("POST", `/orders/${id}/refund`, "openplayers", { reason: "race" }),
   ]);
   const stored = (await pool.query("SELECT state FROM orders WHERE id = $1", [id])).rows[0].state;
   const won = [fulfilled, refunded].filter((r) => r.body.order).map((r) => r.body.order.state);
@@ -243,8 +243,8 @@ it("the store refuses a save whose expected state is stale", async () => {
 
 it("the merchant owner can fulfil and refund, and the buyer sees the result", async () => {
   const id = await createPaidOrder();
-  assert.equal((await call("POST", `/orders/${id}/fulfil`, "dangg", {})).body.order.state, "fulfilled");
-  assert.equal((await call("POST", `/orders/${id}/refund`, "dangg", { reason: "test" })).body.order.state, "refunded");
+  assert.equal((await call("POST", `/orders/${id}/fulfil`, "openplayers", {})).body.order.state, "fulfilled");
+  assert.equal((await call("POST", `/orders/${id}/refund`, "openplayers", { reason: "test" })).body.order.state, "refunded");
   const seen = await call("GET", `/orders/${id}`, "visitor");
   assert.equal(seen.body.order.state, "refunded");
 });
@@ -264,7 +264,7 @@ it("visitor A cannot read B's orders", async () => {
   assert.deepEqual(theirs.body.orders, []);
   const one = await call("GET", `/orders/${id}`, "test");
   assert.deepEqual(one.body, { error: "not_found" });
-  assert.equal((await call("GET", `/orders/${id}`, "dangg")).body.order.id, id, "the merchant owner can read it");
+  assert.equal((await call("GET", `/orders/${id}`, "openplayers")).body.order.id, id, "the merchant owner can read it");
   assert.equal((await call("GET", "/orders?buyerId=usr_visitor")).status, 401);
   assert.equal((await call("GET", `/orders/${id}`)).status, 401);
 });

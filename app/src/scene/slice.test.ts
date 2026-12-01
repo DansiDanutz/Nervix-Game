@@ -13,7 +13,7 @@ const LEGACY = {
     salon: {
       spawn: { x: 0, z: 6, yaw: 0 },
       exit: { x: 0, z: 7.6 },
-      dangg_door: { x: 6.95, z: 3 },
+      openplayers_door: { x: 6.95, z: 3 },
       bounds: { minX: -6.9, maxX: 6.9, minZ: -8.9, maxZ: 6.9 },
       obstacles: [],
     },
@@ -63,7 +63,7 @@ test("plaza is parsed into the runtime layout", () => {
   assert.equal(p.lighting.fog.far, 190);
   // Existing fields stay intact.
   assert.deepEqual(layout.facadeDoor, LEGACY.runtime_layout.facade_door);
-  assert.equal(layout.salon.danggDoor.x, 6.95);
+  assert.equal(layout.salon.openplayersDoor.x, 6.95);
 });
 
 test("spawn and Test Builder door come from the plaza when present", () => {
@@ -93,10 +93,10 @@ test("leaving the Test Builder house without a plaza uses the legacy spot", () =
   assert.deepEqual(back, { x: 6, z: 6.8, yaw: 0 });
 });
 
-test("leaving DanGG returns in front of the OpenPoker doors", () => {
+test("leaving OpenPlayers returns in front of the OpenPoker doors", () => {
   const layout = parseSliceManifest(withPlaza(PLAZA), "m.json");
-  const dangg: Place = { kind: "house", door: { ...TEST_BUILDER_DOOR, id: "bld_dangg" }, from: "openpoker" };
-  const back = arrival({ kind: "plaza" }, dangg, layout);
+  const openplayers: Place = { kind: "house", door: { ...TEST_BUILDER_DOOR, id: "bld_openplayers" }, from: "openpoker" };
+  const back = arrival({ kind: "plaza" }, openplayers, layout);
   close(back.x, 0);
   close(back.z, -9.7 + 2.6);
 });

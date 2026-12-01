@@ -24,7 +24,7 @@ ADULT_HEIGHT = 1.8
 REQUIRED_MARKERS = {
     "spawn", "exit", "reception", "roulette", "card_table", "door", "sign", "threshold",
 }
-DOOR_LEAVES = ("salon_door_leaf_L", "salon_door_leaf_R", "salon_dangg_door")
+DOOR_LEAVES = ("salon_door_leaf_L", "salon_door_leaf_R", "salon_openplayers_door")
 FAILURES = []
 
 

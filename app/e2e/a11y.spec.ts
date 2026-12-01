@@ -52,16 +52,16 @@ test("the live region is a polite atomic status, present before anything is anno
   await expect(region(page)).toHaveText("");
 });
 
-test("reaching the OpenPoker doors announces Enter OpenPoker, then the salon on entry", async ({ page }) => {
+test("reaching the OpenPoker doors announces Enter OpenPlayers Casino, then the salon on entry", async ({ page }) => {
   await signInAs(page, VISITOR);
   const L = await layout(page);
   const fx = L.facade_door.x + Math.sin(L.facade_door.yaw ?? 0) * 2;
   const fz = L.facade_door.z + Math.cos(L.facade_door.yaw ?? 0) * 2;
   await walkRoute(page, fx, fz, 1.0, L);
-  await expect(region(page)).toHaveText("Enter OpenPoker");
+  await expect(region(page)).toHaveText("Enter OpenPlayers Casino");
   await page.keyboard.press("e");
   await expect.poll(() => placeOf(page)).toBe("venue");
-  await expect(region(page)).toHaveText("Inside the OpenPoker salon");
+  await expect(region(page)).toHaveText("Inside the OpenPlayers Casino salon");
   // The door prompt that had focus is gone: focus is parked on the anchor, not lost on <body>.
   await expect(page.getByTestId("focus-anchor")).toBeFocused();
 });

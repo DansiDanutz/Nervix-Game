@@ -21,8 +21,8 @@ import { pickTestPort } from "./helpers/ports.mjs";
 import { closeAll, closed, has, join, next, nextRoom, open, selfIn, settle, withPresence as withPresenceOn } from "./helpers/presenceClient.mjs";
 
 const USER_ID = /usr_|demo_/;
-const FIXTURE_COOKIE = "sess_unit_dangg";
-const FIXTURE_USER = Object.freeze({ id: "usr_dangg", displayName: "DanGG" });
+const FIXTURE_COOKIE = "sess_unit_openplayers";
+const FIXTURE_USER = Object.freeze({ id: "usr_openplayers", displayName: "OpenPlayers" });
 
 /** Unit resolver: one known session token, everything else is a guest. */
 async function fakeResolver(req) {
@@ -61,11 +61,11 @@ test("messages before join are ignored", withPresence({}, async (url) => {
   a.close();
 }));
 
-test("a join claiming usr_dangg gets a server handle and the guest name", withPresence({ resolveSession: fakeResolver }, async (url) => {
+test("a join claiming usr_openplayers gets a server handle and the guest name", withPresence({ resolveSession: fakeResolver }, async (url) => {
   const ws = await open(url);
-  const w = await join(ws, { userId: "usr_dangg", name: "DanGG", id: "usr_dangg" });
+  const w = await join(ws, { userId: "usr_openplayers", name: "OpenPlayers", id: "usr_openplayers" });
   assert.match(w.id, HANDLE_PATTERN);
-  assert.notEqual(w.id, "usr_dangg");
+  assert.notEqual(w.id, "usr_openplayers");
   assert.equal(w.players[0].id, w.id);
   assert.equal(w.players[0].name, GUEST_NAME, "a claimed name is ignored without a session");
   ws.close();
@@ -74,7 +74,7 @@ test("a join claiming usr_dangg gets a server handle and the guest name", withPr
 test("a session cookie on the upgrade gives the session display name, not the id", withPresence({ resolveSession: fakeResolver }, async (url) => {
   const ws = await open(url, { cookie: FIXTURE_COOKIE });
   const w = await join(ws, { name: "Somebody Else" });
-  assert.equal(w.players[0].name, "DanGG");
+  assert.equal(w.players[0].name, "OpenPlayers");
   assert.match(w.id, HANDLE_PATTERN);
   assert.doesNotMatch(JSON.stringify(w), USER_ID);
   ws.close();
@@ -107,21 +107,21 @@ test("no frame sent to anyone contains a usr_ or demo_ id", withPresence({ resol
   const member = await open(url, { cookie: FIXTURE_COOKIE });
   const guest = await open(url);
   // A district shaped like a user id is refused without echoing it; the retry joins the default district.
-  for (const [ws, claimed] of [[member, "usr_dangg"], [guest, "demo_abc123"]]) {
+  for (const [ws, claimed] of [[member, "usr_openplayers"], [guest, "demo_abc123"]]) {
     const refused = next(ws, "error");
     ws.send(JSON.stringify({ type: "join", userId: claimed, name: claimed, district: claimed }));
     assert.equal((await refused).message, "unknown district");
   }
-  const wm = await join(member, { userId: "usr_dangg" });
+  const wm = await join(member, { userId: "usr_openplayers" });
   const wg = await join(guest, { userId: "demo_abc123", name: "demo_abc123" });
 
   for (const [ws, id] of [[member, wm.id], [guest, wg.id]]) {
     const seen = nextRoom(watcher, (v) => selfIn(v, id)?.x === 2);
-    ws.send(JSON.stringify({ type: "move", x: 2, z: 2, district: "usr_dangg" }));
+    ws.send(JSON.stringify({ type: "move", x: 2, z: 2, district: "usr_openplayers" }));
     await seen;
   }
   const emoted = next(watcher, "emote");
-  guest.send(JSON.stringify({ type: "emote", emote: "usr_dangg" }));
+  guest.send(JSON.stringify({ type: "emote", emote: "usr_openplayers" }));
   const emote = await emoted;
   assert.match(emote.id, HANDLE_PATTERN);
 
@@ -252,7 +252,7 @@ test("the session is resolved lazily on join, not on connection", async () => {
     await settle(50);
     assert.equal(lookups, 0, "no database lookup before a join");
     const w = await join(idle[2]);
-    assert.equal(w.players[0].name, "DanGG");
+    assert.equal(w.players[0].name, "OpenPlayers");
     assert.equal(lookups, 1);
     closeAll(...idle);
   })();
@@ -300,7 +300,7 @@ test("a socket whose session has ended is closed on the next recheck", async () 
   await withPresence({ resolveSession: resolver, sessionRecheckMs: 40 }, async (url) => {
     const member = await open(url, { cookie: FIXTURE_COOKIE });
     const w = await join(member);
-    assert.equal(w.players[0].name, "DanGG");
+    assert.equal(w.players[0].name, "OpenPlayers");
     const shut = closed(member);
     signedIn = false;
     assert.equal(await shut, 4001, "session ended");
@@ -333,15 +333,15 @@ test("the real routes context resolves a fixture cookie to the fixture display n
     await new Promise((r) => server.listen(port, "127.0.0.1", r));
     const url = `ws://127.0.0.1:${port}/presence`;
 
-    const member = await open(url, { cookie: SESSIONS.dangg });
+    const member = await open(url, { cookie: SESSIONS.openplayers });
     const wm = await join(member, { userId: "usr_test", name: "Test Builder" });
-    assert.equal(wm.players[0].name, "DanGG");
+    assert.equal(wm.players[0].name, "OpenPlayers");
     assert.match(wm.id, HANDLE_PATTERN);
 
     const stranger = await open(url, { cookie: "sess_does_not_exist" });
     const ws = await join(stranger);
     const names = ws.players.map((p) => p.name).sort();
-    assert.deepEqual(names, ["DanGG", GUEST_NAME].sort());
+    assert.deepEqual(names, ["OpenPlayers", GUEST_NAME].sort());
     for (const frame of [...member.frames, ...stranger.frames]) assert.doesNotMatch(frame, USER_ID, frame);
     closeAll(member, stranger);
   } finally {

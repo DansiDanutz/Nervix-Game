@@ -11,7 +11,7 @@ export const PLAZA: Place = Object.freeze({ kind: "plaza" });
 
 /** Mirrors shared/contracts/place-ids.json (v1, frozen); a test guards drift. */
 export const KNOWN_PLACE_IDS: readonly string[] = Object.freeze([
-  "plaza", "openpoker", "prop_dangg", "prop_test", "prop_unverified",
+  "plaza", "openpoker", "prop_openplayers", "prop_test", "prop_unverified",
 ]);
 
 export function isKnownPlaceId(id: unknown): id is string {

@@ -3,8 +3,8 @@
 // [id, builder, name, description, priceMinor, category]; categories are contract ids.
 // Re-seeding fills a NULL category only; a category an owner set on a fixture row is kept.
 export const OFFERINGS = Object.freeze([
-  ["off_dangg_1", "bld_dangg", "DanGG Table Seat", "Sample seating (demo listing).", 1750, "seat"],
-  ["off_dangg_2", "bld_dangg", "DanGG Starter Bundle", "Sample bundle (demo listing).", 3999, "bundle"],
+  ["off_openplayers_1", "bld_openplayers", "OpenPlayers Table Seat", "Sample seating (demo listing).", 1750, "seat"],
+  ["off_openplayers_2", "bld_openplayers", "OpenPlayers Starter Bundle", "Sample bundle (demo listing).", 3999, "bundle"],
   ["off_test_1", "bld_test", "Test Builder Widget", "Local test listing (demo).", 750, "merch"],
 ]);
 

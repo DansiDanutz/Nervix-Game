@@ -16,7 +16,7 @@ type WorldHouse = { plotId: string; propertyId: string; slug: string; stage: "op
 /** Door labels appear once the scene and the directory have loaded; a cold page under full-suite load can take >5 s. */
 const DOOR_MS = 20_000;
 const ADMIN = "sess_fixture_admin";
-const FIXTURE_NAMES = ["DanGG", "Test Builder", "Unverified Shop", "Lantern Books", "Copper Kettle", "Juniper Florist", "Atlas Map Room"];
+const FIXTURE_NAMES = ["OpenPlayers", "Test Builder", "Unverified Shop", "Lantern Books", "Copper Kettle", "Juniper Florist", "Atlas Map Room"];
 
 /** Pages opened with openAs hold live presence sockets; close them so no player lingers into later specs. */
 test.afterEach(async ({ browser, context }) => {

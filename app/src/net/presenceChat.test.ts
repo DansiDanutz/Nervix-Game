@@ -18,14 +18,14 @@ test("cleanSay strips controls and bidi characters and collapses whitespace", ()
 });
 
 test("sayMessage stamps the place so the server can refuse a line meant for a room just left", () => {
-  assert.deepEqual(sayMessage(" hello ", "prop_dangg"), { type: "say", text: "hello", place: "prop_dangg" });
+  assert.deepEqual(sayMessage(" hello ", "prop_openplayers"), { type: "say", text: "hello", place: "prop_openplayers" });
 });
 
 test("a say for this place is logged; a say for another place is ignored", () => {
   const start = emptyChat("plaza");
   const one = receiveChatFrame(start, sayFrame("p_a", "hello"), "p_me", 1000);
   assert.deepEqual(one.lines.map((l) => [l.from, l.name, l.text, l.self, l.at]), [["p_a", "Ana", "hello", false, 1000]]);
-  assert.equal(receiveChatFrame(one, sayFrame("p_b", "psst", "prop_dangg"), "p_me", 1001), one);
+  assert.equal(receiveChatFrame(one, sayFrame("p_b", "psst", "prop_openplayers"), "p_me", 1001), one);
   assert.equal(start.lines.length, 0, "never mutated");
 });
 
@@ -73,8 +73,8 @@ test("the store clears the log on a place change and keeps it for the same place
   store.receive(sayFrame("p_a", "hi"), null, 1);
   store.enterPlace("plaza");
   assert.equal(store.get().lines.length, 1);
-  store.enterPlace("prop_dangg");
-  assert.deepEqual(store.get(), emptyChat("prop_dangg"));
+  store.enterPlace("prop_openplayers");
+  assert.deepEqual(store.get(), emptyChat("prop_openplayers"));
 });
 
 test("the store notifies subscribers and stops after unsubscribe", () => {

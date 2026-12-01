@@ -59,7 +59,7 @@ export interface SliceLayout {
   salon: {
     spawn: Anchor;
     exit: Anchor;
-    danggDoor: Anchor;
+    openplayersDoor: Anchor;
     bounds: Box;
     obstacles: Box[];
   };
@@ -96,10 +96,10 @@ export function testBuilderDoor(layout: SliceLayout | null): HouseDoor {
 }
 
 /** The salon merchant house is reached from inside OpenPoker; its identity and label load from the server. */
-export function danggDoor(layout: SliceLayout): HouseDoor {
+export function openplayersDoor(layout: SliceLayout): HouseDoor {
   return {
-    id: "bld_dangg", propertyId: "prop_dangg", owner: "usr_dangg", label: FALLBACK_DOOR_LABEL,
-    position: [layout.salon.danggDoor.x, 0, layout.salon.danggDoor.z], colour: "#5b3a5e", trim: "#c9a441",
+    id: "bld_openplayers", propertyId: "prop_openplayers", owner: "usr_openplayers", label: FALLBACK_DOOR_LABEL,
+    position: [layout.salon.openplayersDoor.x, 0, layout.salon.openplayersDoor.z], colour: "#5b3a5e", trim: "#c9a441",
   };
 }
 
@@ -147,7 +147,7 @@ interface SliceManifest {
   district?: unknown;
   runtime_layout?: {
     facade_door: Anchor;
-    salon: { spawn: Anchor; exit: Anchor; dangg_door: Anchor; bounds: Box; obstacles: Box[] };
+    salon: { spawn: Anchor; exit: Anchor; openplayers_door: Anchor; bounds: Box; obstacles: Box[] };
     plaza?: unknown;
     plots?: unknown;
   };
@@ -344,7 +344,7 @@ function checkManifestHeader(m: SliceManifest, source: string, expectedDistrict?
 export function parseSliceManifest(raw: unknown, source: string, expectedDistrict?: string): SliceLayout {
   const m = raw as SliceManifest;
   const r = m?.runtime_layout;
-  if (!r?.facade_door || !r.salon?.spawn || !r.salon.exit || !r.salon.dangg_door || !r.salon.bounds) {
+  if (!r?.facade_door || !r.salon?.spawn || !r.salon.exit || !r.salon.openplayers_door || !r.salon.bounds) {
     throw new Error(`slice manifest ${source} has no runtime_layout; re-run the Blender slice export`);
   }
   checkManifestHeader(m, source, expectedDistrict);
@@ -355,7 +355,7 @@ export function parseSliceManifest(raw: unknown, source: string, expectedDistric
     salon: {
       spawn: r.salon.spawn,
       exit: r.salon.exit,
-      danggDoor: r.salon.dangg_door,
+      openplayersDoor: r.salon.openplayers_door,
       bounds: r.salon.bounds,
       obstacles: r.salon.obstacles ?? [],
     },

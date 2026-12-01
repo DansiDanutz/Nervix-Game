@@ -36,7 +36,7 @@ export function targetAt(place: Place, layout: SliceLayout | null, x: number, z:
     if (near(layout.salon.exit, x, z)) return { kind: "exit", label: "Plaza" };
     return null;
   }
-  if (near(layout.facadeDoor, x, z, 3.0)) return { kind: "venue", label: "OpenPoker" };
+  if (near(layout.facadeDoor, x, z, 3.0)) return { kind: "venue", label: "OpenPlayers Casino" };
   return houseTargetNear(doors.plazaDoors, x, z, PLAZA_DOOR_REACH);
 }
 

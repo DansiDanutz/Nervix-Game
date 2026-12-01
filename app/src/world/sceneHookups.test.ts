@@ -17,7 +17,7 @@ test("the scene draws the crowd, chat bubbles and directory houses, and the canv
   assert.match(scene, /doors=\{\[\.\.\.props\.directory\.plazaDoors\]\}/);
   assert.match(scene, /doors=\{\[\.\.\.props\.directory\.salonDoors\]\}/);
   assert.match(scene, /touchAction: "none"/);
-  assert.doesNotMatch(scene, /RemotePlayers|testBuilderDoor\(|danggDoor\(/);
+  assert.doesNotMatch(scene, /RemotePlayers|testBuilderDoor\(|openplayersDoor\(/);
   assert.equal(existsSync(join(SRC, "scene", "RemotePlayers.tsx")), false);
 });
 
@@ -28,7 +28,7 @@ test("the house room lays out the K2 template with live products and the merchan
   assert.match(room, /<ProductDisplays house=\{listings\} slots=\{template\.displaySlots\} onSelect=\{onSelect\} \/>/);
   assert.match(room, /productSelection\.select\(door\.propertyId, id\)/);
   assert.match(room, /<InteriorMerchantNpc house=\{house\} station=\{template\.npcStation\} \/>/);
-  assert.doesNotMatch(room, /isDangg|interiorFor|bld_dangg/);
+  assert.doesNotMatch(room, /isOpenPlayers|interiorFor|bld_openplayers/);
   assert.doesNotMatch(read("scene", "HouseDoors.tsx"), /HOUSE_INTERIORS|interiorFor/);
 });
 

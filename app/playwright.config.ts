@@ -36,7 +36,7 @@ export default defineConfig({
         NODE_ENV: "test",
         PORT: String(API_PORT),
         DATABASE_URL: `postgres:///${DB}?host=%2Ftmp`,
-        NERVIX_WORLD_TEST_SUBSCRIBER: "usr_dangg,usr_test,usr_sub,usr_unverified",
+        NERVIX_WORLD_TEST_SUBSCRIBER: "usr_openplayers,usr_test,usr_sub,usr_unverified",
         NERVIXPAY_AGENT_TOKEN: "",
         RESEND_API_KEY: "",
         // Business Passport website checks read this test-only zone file and never reach the network.

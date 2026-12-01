@@ -172,7 +172,7 @@ def runtime_layout(manifest):
         "salon": {
             "spawn": {**local("openpoker_salon_spawn"), "yaw": 0.0},
             "exit": local("openpoker_salon_exit"),
-            "dangg_door": local("openpoker_dangg_door"),
+            "openplayers_door": local("openpoker_openplayers_door"),
             "bounds": {"minX": walk["x"][0], "maxX": walk["x"][1], "minZ": walk["z"][0], "maxZ": walk["z"][1]},
             "obstacles": [
                 {"minX": c["runtime_asset"]["x"][0], "maxX": c["runtime_asset"]["x"][1],

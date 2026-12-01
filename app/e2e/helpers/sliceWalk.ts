@@ -5,7 +5,7 @@ import { expectSpawned } from "./spawn";
 /**
  * Keyboard-and-mouse walking for slice specs: sign in with a fixture cookie,
  * turn by dragging, hold W, detour around plaza obstacles, and walk the
- * street → OpenPoker → DanGG route. Mirrors the private helpers in
+ * street → OpenPoker → OpenPlayers route. Mirrors the private helpers in
  * route.spec.ts (that file is not edited by C3; the lead may switch it to
  * import from here).
  */
@@ -14,7 +14,7 @@ type Box = { minX: number; maxX: number; minZ: number; maxZ: number };
 type Pt = { x: number; z: number };
 export type Layout = {
   facade_door: Pt & { yaw?: number };
-  salon: { spawn: Pt; exit: Pt; dangg_door: Pt; obstacles?: Box[] };
+  salon: { spawn: Pt; exit: Pt; openplayers_door: Pt; obstacles?: Box[] };
   plaza?: { obstacles: Box[] };
 };
 
@@ -159,7 +159,7 @@ export async function walkRoute(page: Page, tx: number, tz: number, reach: numbe
   return walkTo(page, tx, tz, reach);
 }
 
-/** The point 2 m in front of the OpenPoker facade door, where its "Enter OpenPoker" prompt shows. */
+/** The point 2 m in front of the OpenPoker facade door, where its "Enter OpenPlayers Casino" prompt shows. */
 const openPokerApproach = (L: Layout): Pt => ({
   x: L.facade_door.x + Math.sin(L.facade_door.yaw ?? 0) * 2,
   z: L.facade_door.z + Math.cos(L.facade_door.yaw ?? 0) * 2,
@@ -170,35 +170,35 @@ export async function walkToOpenPokerDoor(page: Page, L: Layout) {
   await test.step("walk to OpenPoker door", async () => {
     const door = openPokerApproach(L);
     await walkRoute(page, door.x, door.z, 1.0, L.plaza?.obstacles ?? []);
-    await expect(page.getByTestId("place-hint")).toContainText("Enter OpenPoker");
+    await expect(page.getByTestId("place-hint")).toContainText("Enter OpenPlayers Casino");
   });
 }
 
 /** The salon places the player on its spawn anchor; until then the pose is still the plaza one. */
 const atSalonSpawn = (p: Pt | null, L: Layout) => p !== null && distanceTo(p, L.salon.spawn.x, L.salon.spawn.z) < SPAWN_EPS;
 
-/** From the OpenPoker door (walking back to it if the player moved off) → salon → DanGG's house. */
-export async function enterDanggFromOpenPokerDoor(page: Page, L: Layout) {
-  await test.step("enter DanGG from the OpenPoker door", async () => {
+/** From the OpenPoker door (walking back to it if the player moved off) → salon → OpenPlayers's house. */
+export async function enterOpenPlayersFromOpenPokerDoor(page: Page, L: Layout) {
+  await test.step("enter OpenPlayers from the OpenPoker door", async () => {
     const door = openPokerApproach(L);
     await walkTo(page, door.x, door.z, 1.0);
-    await expect(page.getByTestId("place-hint")).toContainText("Enter OpenPoker");
+    await expect(page.getByTestId("place-hint")).toContainText("Enter OpenPlayers Casino");
     await page.keyboard.press("e");
     await expect.poll(() => placeOf(page)).toBe("venue");
     await page.waitForLoadState("networkidle");
     await page.waitForTimeout(1500);
     // The salon teleport can land after "venue" under load: plan the route from the salon spawn, not the plaza pose.
     await expect.poll(async () => atSalonSpawn(await player(page), L), { timeout: SALON_WAIT_MS }).toBe(true);
-    // Around the salon tables and pillars: one sits right on the straight spawn → DanGG door line.
-    await walkRoute(page, L.salon.dangg_door.x, L.salon.dangg_door.z, 1.4, L.salon.obstacles ?? []);
-    await expect(page.getByTestId("place-hint")).toContainText("Enter DanGG");
+    // Around the salon tables and pillars: one sits right on the straight spawn → OpenPlayers door line.
+    await walkRoute(page, L.salon.openplayers_door.x, L.salon.openplayers_door.z, 1.4, L.salon.obstacles ?? []);
+    await expect(page.getByTestId("place-hint")).toContainText("Enter OpenPlayers");
     await page.keyboard.press("Enter");
-    await expect.poll(() => placeOf(page)).toBe("house:bld_dangg");
+    await expect.poll(() => placeOf(page)).toBe("house:bld_openplayers");
   });
 }
 
-/** Street → OpenPoker doors → salon → DanGG's house, by keyboard and mouse only. */
-export async function walkIntoDangg(page: Page, L: Layout) {
+/** Street → OpenPoker doors → salon → OpenPlayers's house, by keyboard and mouse only. */
+export async function walkIntoOpenPlayers(page: Page, L: Layout) {
   await walkToOpenPokerDoor(page, L);
-  await enterDanggFromOpenPokerDoor(page, L);
+  await enterOpenPlayersFromOpenPokerDoor(page, L);
 }

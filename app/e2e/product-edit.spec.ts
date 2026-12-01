@@ -65,8 +65,8 @@ test("the owner adds a categorised listing and it appears as a product only in t
   await expect.poll(async () => (await products(page))?.placed ?? []).toContain(added!.id);
 
   const other = await contextAs(browser, "sess_fixture_visitor");
-  const dangg = await other.request.get("/api/houses/prop_dangg");
-  expect(((await dangg.json()) as { house: { listings: { id: string }[] } }).house.listings.map((l) => l.id)).not.toContain(added!.id);
+  const openplayers = await other.request.get("/api/houses/prop_openplayers");
+  expect(((await openplayers.json()) as { house: { listings: { id: string }[] } }).house.listings.map((l) => l.id)).not.toContain(added!.id);
   await other.context().close();
   expect(checkout).toEqual([]);
 });
@@ -114,14 +114,14 @@ test("a visitor sees no edit controls; clicking a product opens a read-only card
 
 /** PATCH cases: the listing is outside the caller's own catalogue (or they have no merchant). */
 const PATCH_CASES: readonly (readonly [string, string, string])[] = [
-  ["sess_fixture_dangg", "prop_test", "off_test_1"],
-  ["sess_fixture_dangg", "prop_dangg", "off_test_1"],
-  ["sess_fixture_sub", "prop_dangg", "off_dangg_1"],
+  ["sess_fixture_openplayers", "prop_test", "off_test_1"],
+  ["sess_fixture_openplayers", "prop_openplayers", "off_test_1"],
+  ["sess_fixture_sub", "prop_openplayers", "off_openplayers_1"],
 ];
-/** POST cases: only callers who do not own the house (DanGG owns prop_dangg, so never DanGG → prop_dangg). */
+/** POST cases: only callers who do not own the house (OpenPlayers owns prop_openplayers, so never OpenPlayers → prop_openplayers). */
 const ADD_CASES: readonly (readonly [string, string])[] = [
-  ["sess_fixture_dangg", "prop_test"],
-  ["sess_fixture_sub", "prop_dangg"],
+  ["sess_fixture_openplayers", "prop_test"],
+  ["sess_fixture_sub", "prop_openplayers"],
 ];
 
 test("cross-owner and subscription-only listing edits through the API are 403", async ({ browser }) => {

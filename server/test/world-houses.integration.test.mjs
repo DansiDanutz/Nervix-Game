@@ -61,7 +61,7 @@ it("fixtures give at least 6 verified merchants with houses (DEMO), and the unve
   assert.equal(r.status, 200);
   const ids = r.body.houses.map((h) => h.propertyId);
   assert.ok(ids.length >= 6, String(ids.length));
-  assert.ok(ids.includes("prop_dangg") && ids.includes("prop_test"));
+  assert.ok(ids.includes("prop_openplayers") && ids.includes("prop_test"));
   assert.ok(!ids.includes("prop_unverified"));
 });
 
@@ -74,8 +74,8 @@ it("is public, returns only the directory fields, and every open entry is verifi
     assert.match(h.accent, /^#[0-9a-f]{6}$/i);
     assert.equal(typeof h.merchantName, "string");
   }
-  const dangg = r.body.houses.find((h) => h.propertyId === "prop_dangg");
-  assert.deepEqual(dangg, { plotId: "slot-11", propertyId: "prop_dangg", slug: null, stage: "open", merchantName: "DanGG", verified: true, theme: "merchant_house", accent: "#e8dcc0" });
+  const openplayers = r.body.houses.find((h) => h.propertyId === "prop_openplayers");
+  assert.deepEqual(openplayers, { plotId: "slot-11", propertyId: "prop_openplayers", slug: null, stage: "open", merchantName: "OpenPlayers", verified: true, theme: "merchant_house", accent: "#e8dcc0" });
 });
 
 it("is ordered by plot order, then plot id, and is stable across calls", async () => {

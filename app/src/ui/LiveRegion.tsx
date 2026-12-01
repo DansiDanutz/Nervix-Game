@@ -5,7 +5,7 @@ import { announcer, nextAnnouncement, worldFocus, type WorldFocus } from "../wor
 import { useMotionPreferenceAttribute } from "./useControlSettings";
 import "./LiveRegion.css";
 
-/** Announces place changes and newly reached doors ("Enter OpenPoker") through the announcer. */
+/** Announces place changes and newly reached doors ("Enter OpenPlayers Casino") through the announcer. */
 function useAnnounceWorld(place: Place, target: Target | null) {
   const prev = useRef<WorldFocus | null>(null);
   useEffect(() => {

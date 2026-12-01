@@ -16,10 +16,10 @@ import { closeAll, has, join, next, nextRoom, open, selfIn, send, settle, sync, 
 
 const contract = (name) => JSON.parse(readFileSync(new URL(`../../shared/contracts/${name}.json`, import.meta.url), "utf8"));
 const PRESET_IDS = contract("avatar-presets").presets.map((p) => p.id);
-const DANGG = Object.freeze({ id: "usr_dangg", displayName: "DanGG" });
-const DANGG_COOKIE = "sess_unit_dangg";
+const OPENPLAYERS = Object.freeze({ id: "usr_openplayers", displayName: "OpenPlayers" });
+const OPENPLAYERS_COOKIE = "sess_unit_openplayers";
 
-const fakeResolver = async (req) => ((req.headers.cookie ?? "").includes(DANGG_COOKIE) ? DANGG : null);
+const fakeResolver = async (req) => ((req.headers.cookie ?? "").includes(OPENPLAYERS_COOKIE) ? OPENPLAYERS : null);
 
 const withPresence = (options, fn) => withPresenceOn(attachPresence, options, fn);
 const parsed = (ws) => ws.frames.map((f) => JSON.parse(f));
@@ -60,7 +60,7 @@ test("an unknown place is rejected on join and the socket may retry", withPresen
   const watcher = await open(url);
   const ww = await join(watcher);
   const ws = await open(url);
-  for (const place of ["house:bld_dangg", "prop_nope", "usr_dangg", "", 42, null]) {
+  for (const place of ["house:bld_openplayers", "prop_nope", "usr_openplayers", "", 42, null]) {
     const error = next(ws, "error");
     send(ws, { type: "join", place });
     assert.equal((await error).message, "unknown place", JSON.stringify(place));
@@ -98,8 +98,8 @@ test("a failing property lookup rejects the place instead of admitting it", with
   ws.close();
 }));
 
-test("a player in house prop_dangg is absent from plaza snapshots", withPresence({ resolveSession: fakeResolver }, async (url) => {
-  const a = await open(url, { cookie: DANGG_COOKIE });
+test("a player in house prop_openplayers is absent from plaza snapshots", withPresence({ resolveSession: fakeResolver }, async (url) => {
+  const a = await open(url, { cookie: OPENPLAYERS_COOKIE });
   const b = await open(url);
   const wa = await join(a);
   const wb = await join(b);
@@ -107,7 +107,7 @@ test("a player in house prop_dangg is absent from plaza snapshots", withPresence
 
   await nextRoom(b, (v) => has(v, wa.id));
   const plazaUpdate = nextRoom(b, (v) => !has(v, wa.id));
-  const mine = await changePlace(a, "prop_dangg");
+  const mine = await changePlace(a, "prop_openplayers");
   assert.deepEqual(ids(mine), [wa.id], "the mover sees only the house room");
   assert.deepEqual(ids(await plazaUpdate), [wb.id], "the plaza loses the player who went inside");
 
@@ -153,7 +153,7 @@ test("moves are clamped to the bounds of the player's own place", withPresence({
   let self = await moveTo(-500, 500, 1);
   assert.deepEqual([self.x, self.z], [-42, 40], "plaza bounds");
 
-  await changePlace(ws, "prop_dangg");
+  await changePlace(ws, "prop_openplayers");
   self = await moveTo(50, -50, 2);
   assert.deepEqual([self.x, self.z], [5.6, -4.2], "house room bounds");
 
@@ -229,7 +229,7 @@ test("capacity is per room", withPresence({ roomCapacity: 1 }, async (url) => {
 
 test("concurrent joins never push a room past its capacity while the preset lookup is slow", withPresence({
   roomCapacity: 2,
-  resolveSession: async () => DANGG,
+  resolveSession: async () => OPENPLAYERS,
   resolvePreset: () => new Promise((resolve) => setTimeout(() => resolve(null), 50)),
 }, async (url) => {
   const sockets = await Promise.all(Array.from({ length: 6 }, () => open(url)));
@@ -248,9 +248,9 @@ test("concurrent joins never push a room past its capacity while the preset look
 
 test("the snapshot carries the stored avatar preset", withPresence({
   resolveSession: fakeResolver,
-  resolvePreset: async (userId) => (userId === DANGG.id ? "terracotta" : null),
+  resolvePreset: async (userId) => (userId === OPENPLAYERS.id ? "terracotta" : null),
 }, async (url) => {
-  const ws = await open(url, { cookie: DANGG_COOKIE });
+  const ws = await open(url, { cookie: OPENPLAYERS_COOKIE });
   const w = await join(ws);
   assert.equal(w.players[0].preset, "terracotta");
   ws.close();
@@ -261,8 +261,8 @@ test("an invalid or missing stored preset falls back to a deterministic contract
     const seen = [];
     await withPresence({ resolveSession: fakeResolver, resolvePreset }, async (url) => {
       for (let i = 0; i < 2; i += 1) {
-        const ws = await open(url, { cookie: DANGG_COOKIE });
-        seen.push((await join(ws)).players.find((p) => p.name === "DanGG").preset);
+        const ws = await open(url, { cookie: OPENPLAYERS_COOKIE });
+        seen.push((await join(ws)).players.find((p) => p.name === "OpenPlayers").preset);
         ws.close();
         await settle(30);
       }
@@ -286,7 +286,7 @@ test("guests get a contract preset too", withPresence({}, async (url) => {
 }));
 
 test("the public player view exposes only public fields", withPresence({ resolveSession: fakeResolver }, async (url) => {
-  const ws = await open(url, { cookie: DANGG_COOKIE });
+  const ws = await open(url, { cookie: OPENPLAYERS_COOKIE });
   const w = await join(ws);
   assert.deepEqual(Object.keys(w.players[0]).sort(), ["body", "id", "name", "place", "preset", "x", "yaw", "z"]);
   assert.doesNotMatch(JSON.stringify(w), /usr_|demo_/);
