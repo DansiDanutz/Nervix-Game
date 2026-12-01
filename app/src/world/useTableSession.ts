@@ -1,14 +1,14 @@
 /**
  * React side of the poker-seat flow: sitting opens the OpenPlayers app in its
  * own window (from the E/Enter or click handler, so the browser allows it),
- * polls until the player closes it, then fades back to the street outside the
- * casino. The game only keeps the window handle; sign-in happens in the app.
+ * watches until the player closes it, then fades back to the street outside
+ * the casino. The game only keeps the window handle; sign-in happens in the app.
  */
 import { useCallback, useEffect, useReducer, useRef } from "react";
-import { launchOpenPlayers, type LaunchHandle, type LauncherDeps } from "./openPlayersLauncher";
+import { attemptLaunch, closedEvent, type LaunchHandle, type LauncherDeps } from "./openPlayersLauncher";
 import { openPlayersUrl } from "./openPlayersUrl";
 import { casinoExit, type Seat } from "./seats";
-import { LAUNCH_TIMEOUT_MS, ROAMING, locksInput, overlayOf, pausesWorld, returnFadeMs, seatOf, transition, type TableOverlay } from "./tableSession";
+import { ROAMING, locksInput, overlayOf, pausesWorld, returnFadeMs, seatOf, transition, unavailableReason, type TableOverlay } from "./tableSession";
 import { tableAnnouncement } from "./tableAnnounce";
 import { announcer } from "./announce";
 import { useReducedMotion } from "../ui/useControlSettings";
@@ -18,6 +18,8 @@ export type ExitPose = ReturnType<typeof casinoExit>;
 export interface TableSession {
   overlay: TableOverlay;
   seatId: string | null;
+  /** Why OpenPlayers is unavailable (configuration), or null. */
+  unavailable: string | null;
   locked: boolean;
   paused: boolean;
   sit: (seat: Seat) => void;
@@ -25,10 +27,25 @@ export interface TableSession {
   leave: () => void;
 }
 
+/** The game window going away or coming back: a hidden or covered tab throttles timers, so check on return too. */
+function watchGame(onAway: () => void, onBack: () => void): () => void {
+  const onVisibility = () => (document.visibilityState === "visible" ? onBack() : onAway());
+  window.addEventListener("blur", onAway);
+  window.addEventListener("focus", onBack);
+  document.addEventListener("visibilitychange", onVisibility);
+  return () => {
+    window.removeEventListener("blur", onAway);
+    window.removeEventListener("focus", onBack);
+    document.removeEventListener("visibilitychange", onVisibility);
+  };
+}
+
 const browserDeps: LauncherDeps = {
   open: (url, name, features) => window.open(url, name, features),
   setInterval: (fn, ms) => window.setInterval(fn, ms),
   clearInterval: (id) => window.clearInterval(id as number),
+  now: () => performance.now(),
+  watchGame,
 };
 
 /** `onReturn` moves the player to the casino exit on the street once the fade ends. */
@@ -39,22 +56,16 @@ export function useTableSession(onReturn: (exit: ExitPose) => void): TableSessio
   const onReturnRef = useRef(onReturn);
   onReturnRef.current = onReturn;
 
+  /** Opens (or reattaches to) the app window inside the current gesture. */
   const launch = useCallback(() => {
     handle.current?.stop();
-    handle.current = null;
-    const url = openPlayersUrl();
-    const result = url.ok
-      ? launchOpenPlayers(url.url, browserDeps, () => dispatch({ type: "appClosed" }), import.meta.env.DEV === true)
-      : null;
-    if (result?.kind !== "opened") return dispatch({ type: "popupBlocked" });
-    handle.current = result.handle;
-    dispatch({ type: "appOpened" });
+    const attempt = attemptLaunch(openPlayersUrl(), browserDeps, (how) => dispatch(closedEvent(how)), import.meta.env.DEV === true);
+    handle.current = attempt.handle;
+    return attempt.launch;
   }, []);
 
-  const sit = useCallback((seat: Seat) => {
-    dispatch({ type: "sit", seatId: seat.id });
-    launch();
-  }, [launch]);
+  const sit = useCallback((seat: Seat) => dispatch({ type: "sit", seatId: seat.id, ...launch() }), [launch]);
+  const retry = useCallback(() => dispatch({ type: "relaunch", ...launch() }), [launch]);
 
   const leave = useCallback(() => {
     handle.current?.close();
@@ -66,14 +77,6 @@ export function useTableSession(onReturn: (exit: ExitPose) => void): TableSessio
     const text = tableAnnouncement(state);
     if (text) announcer.announce(text);
   }, [state]);
-
-  // Watchdog: a launch that never reports offers the manual Open button.
-  const launching = state.kind === "seated" && state.phase === "launching";
-  useEffect(() => {
-    if (!launching) return;
-    const id = window.setTimeout(() => dispatch({ type: "timeout" }), LAUNCH_TIMEOUT_MS);
-    return () => window.clearTimeout(id);
-  }, [launching]);
 
   const returning = state.kind === "returning";
   useEffect(() => {
@@ -90,10 +93,11 @@ export function useTableSession(onReturn: (exit: ExitPose) => void): TableSessio
   return {
     overlay: overlayOf(state),
     seatId: seatOf(state),
+    unavailable: unavailableReason(state),
     locked: locksInput(state),
     paused: pausesWorld(state),
     sit,
-    retry: launch,
+    retry,
     leave,
   };
 }

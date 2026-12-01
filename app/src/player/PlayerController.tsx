@@ -18,7 +18,7 @@ import { LocalAvatar } from "./LocalAvatar";
 import { applyLook, moveVector, PITCH_LIMITS, pulledInCamera, resolveMove, VIEW, type Box, type Look } from "./cameraRig";
 import { followPivot, type Pivot } from "./cameraFollow";
 import { playerState } from "./playerState";
-import { arrivalDrawn, holdsMovement } from "../scene/arrivalReady";
+import { arrivalDrawn, holdsWalking } from "../scene/arrivalReady";
 import { zoomedRig } from "./zoomRig";
 
 const INTERACT_DISTANCE = 2.6;
@@ -180,7 +180,7 @@ export function PlayerController({
     const startX = g.position.x, startZ = g.position.z;
     // Until the world is drawn time passes but nobody walks (no empty-world walk, no banked motion).
     // Seated at a poker table the player stays put as well.
-    const held = holdsMovement(waitForWorld, arrivalDrawn.get()) || locked;
+    const held = holdsWalking(waitForWorld, arrivalDrawn.get(), locked);
     clock.current?.advance(now, (drive, dt) => {
       simMs.current += dt * 1000;
       if (held) {

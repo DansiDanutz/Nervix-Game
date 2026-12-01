@@ -126,6 +126,13 @@ export function shellKeyActions(input: ShellKeyInput): readonly ShellAction[] {
   return NONE;
 }
 
+/**
+ * A key that activated a target is consumed (preventDefault): activating can move focus
+ * onto a button (the poker-table card focuses Leave table), and the same Enter press
+ * must not then click it.
+ */
+export const consumesKey = (actions: readonly ShellAction[]): boolean => actions.includes("activate-target");
+
 interface VisibilitySource extends EventTarget {
   readonly visibilityState: string;
 }

@@ -36,3 +36,8 @@ export const arrivalDrawn = createReadyFlag();
 export function holdsMovement(waitForWorld: boolean, drawn: boolean): boolean {
   return waitForWorld && !drawn;
 }
+
+/** Walking is held until the world is drawn, and the whole time the player sits at a poker table. */
+export function holdsWalking(waitForWorld: boolean, drawn: boolean, seated: boolean): boolean {
+  return seated || holdsMovement(waitForWorld, drawn);
+}

@@ -28,6 +28,13 @@
   line-height: 1.4;
 }
 
+.table-overlay__detail {
+  margin: -8px 0 14px;
+  font-size: 13px;
+  line-height: 1.4;
+  opacity: 0.85;
+}
+
 .table-overlay__actions {
   display: flex;
   flex-wrap: wrap;

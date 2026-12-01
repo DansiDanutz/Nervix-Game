@@ -4,7 +4,7 @@ import { api, type QuestProgress, type Session } from "../net/api";
 import type { Place } from "../world/place";
 import type { Target } from "../world/targets";
 import { escapeLayers } from "./escapeLayers";
-import { shellKeyActions, type ShellAction } from "./keys";
+import { consumesKey, shellKeyActions, type ShellAction } from "./keys";
 import { shellInput } from "./shellInput";
 
 export interface ShellKeys {
@@ -54,6 +54,7 @@ export function useShellKeys(k: ShellKeys) {
     const onKey = (e: KeyboardEvent) => {
       const state = { placeKind: place.kind, hasTarget: target !== null, canCollectSeal: canCollect(keys), seated };
       const actions = shellKeyActions(shellInput(e, state, escapeLayers));
+      if (consumesKey(actions)) e.preventDefault();
       actions.forEach((a) => run(a, keys));
     };
     window.addEventListener("keydown", onKey);

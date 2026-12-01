@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  EMPTY_KEYS, isActivatableTarget, isTypingTarget, isZoomResetKey, keyName, pressKey, releaseKey, shellKeyActions, type ShellKeyInput,
+  EMPTY_KEYS, consumesKey, isActivatableTarget, isTypingTarget, isZoomResetKey, keyName, pressKey, releaseKey, shellKeyActions, type ShellKeyInput,
 } from "./keys.ts";
 
 const el = (tagName: string, isContentEditable = false) => ({ tagName, isContentEditable });
@@ -149,4 +149,11 @@ test("seated, E, Enter and G do nothing in the world", () => {
   for (const key of ["e", "Enter", "g"]) {
     assert.deepEqual(shellKeyActions(shell({ key, hasTarget: true, canCollectSeal: true, seated: true })), [], key);
   }
+});
+
+test("a key that activated a target is consumed, so the same Enter never clicks a button focused by the activation", () => {
+  assert.equal(consumesKey(["activate-target"]), true);
+  assert.equal(consumesKey([]), false);
+  assert.equal(consumesKey(["collect-seal"]), false);
+  assert.equal(consumesKey(["leave-table"]), false);
 });

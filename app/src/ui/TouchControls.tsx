@@ -58,11 +58,14 @@ function useReleaseOnHide() {
 export function TouchControls({
   interior,
   canEnter,
+  actionLabel = "Enter",
   onEnter,
   onExit,
 }: {
   interior: boolean;
   canEnter: boolean;
+  /** What the action button does here: "Enter" for a door, "Take a seat" at a poker table. */
+  actionLabel?: string;
   onEnter: () => void;
   onExit: () => void;
 }) {
@@ -93,8 +96,8 @@ export function TouchControls({
             </button>
           )}
           {action === "enter" && (
-            <button type="button" className="touchpad__action" onClick={onEnter}>
-              Enter
+            <button type="button" className="touchpad__action" data-testid="touch-action" onClick={onEnter}>
+              {actionLabel}
             </button>
           )}
         </div>

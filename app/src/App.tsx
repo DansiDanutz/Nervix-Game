@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Marker } from "./scene/CityScene";
 import { Hud } from "./ui/Hud";
 import { GuidePanel } from "./ui/GuidePanel";
@@ -17,6 +17,7 @@ import { usePlace } from "./world/usePlace";
 import { destinationOf, targetAt, type Target } from "./world/targets";
 import { occupiedSeats, SEAT_SPEC, type Seat } from "./world/seats";
 import { useTableSession } from "./world/useTableSession";
+import { actionLabelOf, activationOf, sitDown } from "./world/seatActivation";
 import { TableOverlay } from "./ui/TableOverlay";
 import { sidePanels } from "./features/sidePanels";
 import type { ShellContext } from "./features/panelContext";
@@ -89,6 +90,9 @@ export function App() {
     name: session?.displayName ?? "Traveler",
     district: district.presence,
   });
+  // sendMove is a new function each render; the ref keeps sitAt (and the key handlers) stable.
+  const sendMoveRef = useRef(sendMove);
+  sendMoveRef.current = sendMove;
   // Presence is place-scoped: in the casino these are the players who may hold a seat.
   const occupied = useMemo(() => occupiedSeats(SEAT_SPEC, players), [players]);
 
@@ -130,10 +134,12 @@ export function App() {
   // Poker seat: OpenPlayers opens in its own window; closing it (or Leave table) lands on the street outside.
   const table = useTableSession(useCallback((exit: Anchor) => moveTo(PLAZA, exit), [moveTo]));
   const seatedAt = useMemo(() => SEAT_SPEC.seats.find((s) => s.id === table.seatId) ?? null, [table.seatId]);
-  const sitAt = useCallback((seat: Seat) => {
-    table.sit(seat);
-    setTeleport((tp) => ({ x: seat.x, z: seat.z, yaw: seat.yaw, key: (tp?.key ?? 0) + 1 }));
-  }, [table.sit]);
+  // Presence hears the chair position at once: the controller sends nothing while seated.
+  const sitAt = useCallback((seat: Seat) => sitDown(seat, {
+    sit: table.sit,
+    teleport: (s) => setTeleport((tp) => ({ x: s.x, z: s.z, yaw: s.yaw, key: (tp?.key ?? 0) + 1 })),
+    sendMove: (x, z) => sendMoveRef.current(x, z),
+  }), [table.sit]);
 
   const go = useCallback(
     async (next: Place) => {
@@ -160,7 +166,8 @@ export function App() {
   const nameChip = showsNameChip({ needsName: profile.needsName, arrivalShotOver: exploring, cardOpen: profilePrompt !== null });
 
   const activate = useCallback((t: Target | null) => {
-    if (!t || table.locked) return;
+    const action = activationOf(t, table.locked);
+    if (action === "none" || !t) return;
     if (t.kind === "seat") sitAt(t.seat);
     else void go(destinationOf(t, place));
   }, [go, place, sitAt, table.locked]);
@@ -239,7 +246,7 @@ export function App() {
       {entered && <InteriorPanelHost ctx={shellCtx} />}
       {entered && <PlayerChat enterFocuses={target === null && !table.locked} />}
       {entered && <HintStack place={place} target={target} settled={hintsSettled} />}
-      {entered && <TableOverlay overlay={table.overlay} onOpen={table.retry} onLeave={table.leave} />}
+      {entered && <TableOverlay overlay={table.overlay} detail={table.unavailable} onOpen={table.retry} onLeave={table.leave} />}
       {entered && layoutBanner && <div className="app__notice" role="alert">{layoutBanner}</div>}
       {entered && arrivalError && place.kind === "plaza" && <div className="app__notice" role="alert">{arrivalError}</div>}
       {entered && deepLinkNotice && place.kind === "plaza" && <div className="app__notice" role="status" data-testid="deep-link-notice">{deepLinkNotice}</div>}
@@ -250,6 +257,7 @@ export function App() {
       )}
       {/* CT4: always mounted; on a desktop mouse the pad shows only near a door (TouchControls.css). */}
       {entered && <TouchControls interior={target?.kind === "exit"} canEnter={!!target && target.kind !== "exit"}
+        actionLabel={actionLabelOf(target)}
         onEnter={() => target && activate(target)} onExit={() => target && activate(target)} />}
       {entered && !interior && <Hud
           session={session ?? NO_SESSION}

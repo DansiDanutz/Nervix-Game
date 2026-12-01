@@ -1,6 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { RETURN_ANNOUNCEMENT, SEAT_PROMPT, tableAnnouncement } from "./tableAnnounce.ts";
+import {
+  BLOCKED_ANNOUNCEMENT,
+  PLAYING_ANNOUNCEMENT,
+  RETURN_ANNOUNCEMENT,
+  SEAT_PROMPT,
+  UNAVAILABLE_ANNOUNCEMENT,
+  tableAnnouncement,
+} from "./tableAnnounce.ts";
 import { ROAMING, type TableState } from "./tableSession.ts";
 
 test("the seat prompt and the return line are fixed strings", () => {
@@ -8,15 +15,21 @@ test("the seat prompt and the return line are fixed strings", () => {
   assert.equal(RETURN_ANNOUNCEMENT, "Back on the street outside the OpenPlayers Casino");
 });
 
-test("sitting announces that OpenPlayers is opening; a blocked window says how to continue", () => {
-  const launching: TableState = { kind: "seated", seatId: "t1_s30", phase: "launching" };
-  const blocked: TableState = { kind: "seated", seatId: "t1_s30", phase: "blocked" };
-  assert.match(tableAnnouncement(launching) ?? "", /Seated at the poker table/);
-  assert.match(tableAnnouncement(blocked) ?? "", /Open OpenPlayers/);
+test("playing says the player is seated and that closing the app brings them back", () => {
+  const text = tableAnnouncement({ kind: "playing", seatId: "t1_s30" });
+  assert.equal(text, PLAYING_ANNOUNCEMENT);
+  assert.match(text ?? "", /Seated at the poker table/);
+  assert.match(text ?? "", /close the app to return/);
 });
 
-test("playing tells the player that closing the app brings them back", () => {
-  assert.match(tableAnnouncement({ kind: "playing", seatId: "t1_s30" }) ?? "", /close the app to return/);
+test("a blocked window says how to continue; an unavailable app points to Leave table", () => {
+  const blocked: TableState = { kind: "seated", seatId: "t1_s30", phase: "blocked", attempts: 2, reason: null };
+  const unavailable: TableState = { kind: "seated", seatId: "t1_s30", phase: "unavailable", attempts: 0, reason: "x" };
+  assert.equal(tableAnnouncement(blocked), BLOCKED_ANNOUNCEMENT);
+  assert.match(BLOCKED_ANNOUNCEMENT, /Open OpenPlayers/);
+  assert.equal(tableAnnouncement(unavailable), UNAVAILABLE_ANNOUNCEMENT);
+  assert.match(UNAVAILABLE_ANNOUNCEMENT, /Leave table/);
+  assert.doesNotMatch(UNAVAILABLE_ANNOUNCEMENT, /Open OpenPlayers/);
 });
 
 test("the return is announced once back on the street, and nothing on a plain roam or mid-fade", () => {
