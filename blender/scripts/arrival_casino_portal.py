@@ -102,9 +102,21 @@ def _doorway(kit, m):
     frame += [P(uc + DOOR_HALF + 0.12, 0.12, z0)]
     kit.tube(d, m["gold"], frame, 0.09, 0.09, sides=6)
     kit.sphere(d, m["gold"], 0.2, P(uc, 0.2, DOOR_SPRING + DOOR_HALF + 0.25), scale=(1, 0.5, 1.3), segs=8, rings=6)
-    # Plum drape swag over the door (A01 casino portal).
-    swag = [P(uc - 1.6 + 3.2 * k / 10, 0.35, ENT0 - 0.05 - 0.25 * math.sin(math.pi * k / 10)) for k in range(11)]
-    kit.tube("casino_portal_drape", m["plum"], swag, 0.14, 0.14, sides=6)
+    # Royal plum double-loop velvet swag + gathered hanging tails + gold rosette & tassels (A01 casino portal).
+    dr = "casino_portal_drape"
+    for side in (-1.0, 1.0):
+        u_mid = uc + side * 0.82
+        loop = [P(uc + side * (1.65 * k / 10), 0.36 + 0.06 * math.sin(math.pi * k / 10),
+                  ENT0 - 0.02 - 0.34 * math.sin(math.pi * k / 10)) for k in range(11)]
+        kit.tube(dr, m["drape"], loop, 0.14, 0.13, sides=8)
+        gold_edge = [P(uc + side * (1.65 * k / 10), 0.42 + 0.06 * math.sin(math.pi * k / 10),
+                       ENT0 - 0.14 - 0.34 * math.sin(math.pi * k / 10)) for k in range(11)]
+        kit.tube(dr, m["gold"], gold_edge, 0.025, 0.025, sides=5)
+        tail = [P(uc + side * (1.65 - 0.16 * k / 6), 0.34, ENT0 - 0.06 - 0.30 * k) for k in range(7)]
+        kit.tube(dr, m["drape"], tail, 0.14, 0.08, sides=8)
+        kit.sphere(dr, m["gold"], 0.10, P(uc + side * 1.50, 0.40, ENT0 - 1.92), segs=8, rings=6)
+        kit.sphere(dr, m["gold"], 0.08, P(u_mid, 0.46, ENT0 - 0.44), segs=8, rings=5)
+    kit.sphere(dr, m["gold"], 0.14, P(uc, 0.44, ENT0 - 0.06), scale=(1.0, 0.6, 1.2), segs=10, rings=6)
 
 
 def _order(kit, m):
@@ -126,20 +138,43 @@ def _order(kit, m):
     kit.poly(g, m["limestone_pale"], [P(u, 0.8, z) for u, z in reversed(pts)])
     for (ua, za), (ub, zb) in ((pts[0], pts[1]), (pts[1], pts[2])):
         kit.tube(g, m["gold"], [P(ua, 0.82, za + 0.04), P(ub, 0.82, zb + 0.04)], 0.06, 0.06, sides=4)
-    kit.box(g, m["gold"], (0.36, 0.06, 0.36), P(uc, 0.84, ENT0 + 0.8), rot=(0, math.pi / 4, YAW))
+    kit.cyl(g, m["gold"], 0.22, 0.06, P(uc, 0.84, ENT0 + 0.72), verts=16, rot=(math.pi / 2, 0, YAW))
+    for k in range(7):   # radiating gold sunburst/shell motif in the pediment tympanum
+        a = math.pi * (k + 0.5) / 7
+        kit.tube(g, m["gold"], [P(uc, 0.85, ENT0 + 0.72),
+                                P(uc + 0.46 * math.cos(a), 0.85, ENT0 + 0.72 + 0.36 * math.sin(a))],
+                 0.025, 0.015, sides=4)
 
 
 def _banners(kit, m):
-    """Plum banners with gold diamonds either side of the order, plus bracketed lanterns."""
+    """Pleated royal-plum banners with gold borders, fleur/shell crests & tassels, plus bracketed lanterns."""
     for u in (0.75, WIDTH - 0.75):
         b = "casino_portal_banners"
-        kit.tube(b, m["gold"], [P(u - 0.5, 0.12, 4.85), P(u + 0.5, 0.12, 4.85)], 0.04, 0.04, sides=5)
-        _b(kit, b, m["plum"], u - 0.42, u + 0.42, 0.04, 0.1, 2.95, 4.8)
-        pts = [P(u - 0.42, 0.1, 2.95), P(u, 0.1, 2.6), P(u + 0.42, 0.1, 2.95)]
-        kit.poly(b, m["plum"], pts)
-        kit.poly(b, m["plum"], list(reversed(pts)))
-        _b(kit, b, m["gold"], u - 0.36, u + 0.36, 0.1, 0.12, 4.5, 4.58)
-        kit.box(b, m["gold"], (0.36, 0.04, 0.36), P(u, 0.13, 3.9), rot=(0, math.pi / 4, YAW))
+        kit.tube(b, m["gold"], [P(u - 0.54, 0.12, 4.85), P(u + 0.54, 0.12, 4.85)], 0.04, 0.04, sides=6)
+        for su in (-1.0, 1.0):
+            kit.sphere(b, m["gold"], 0.07, P(u + su * 0.55, 0.12, 4.85), segs=8, rings=5)
+        # Pleated banner cloth + swallow-tail foot
+        for k in range(6):
+            ua = u - 0.44 + 0.88 * k / 6
+            ub = u - 0.44 + 0.88 * (k + 1) / 6
+            va = 0.07 + 0.03 * (k % 2)
+            vb = 0.07 + 0.03 * ((k + 1) % 2)
+            kit.poly(b, m["banner_cloth"], [P(ua, va, 2.95), P(ub, vb, 2.95), P(ub, vb, 4.8), P(ua, va, 4.8)])
+            kit.poly(b, m["banner_cloth"], [P(ua, va, 4.8), P(ub, vb, 4.8), P(ub, vb, 2.95), P(ua, va, 2.95)])
+        pts = [P(u - 0.44, 0.09, 2.95), P(u, 0.10, 2.52), P(u + 0.44, 0.09, 2.95)]
+        kit.poly(b, m["banner_cloth"], pts)
+        kit.poly(b, m["banner_cloth"], list(reversed(pts)))
+        # Gold border trim + bottom tassel + radiating gold fleur/shell crest
+        _b(kit, b, m["gold"], u - 0.44, u + 0.44, 0.09, 0.12, 4.66, 4.74)
+        _b(kit, b, m["gold"], u - 0.44, u + 0.44, 0.09, 0.12, 2.96, 3.03)
+        for su in (-1.0, 1.0):
+            _b(kit, b, m["gold"], u + su * 0.40 - 0.03, u + su * 0.40 + 0.03, 0.09, 0.12, 2.96, 4.74)
+        kit.sphere(b, m["gold"], 0.08, P(u, 0.12, 2.48), segs=8, rings=5)
+        for k in range(5):
+            a = math.pi * (k + 1) / 6
+            kit.tube(b, m["gold"], [P(u, 0.13, 3.72), P(u + 0.30 * math.cos(a), 0.13, 3.72 + 0.34 * math.sin(a))],
+                     0.025, 0.015, sides=4)
+        kit.sphere(b, m["gold"], 0.07, P(u, 0.13, 3.68), segs=8, rings=5)
         l = "casino_portal_lanterns"
         dz = LAMP_DZ
         _b(kit, l, m["iron"], u - 0.1, u + 0.1, 0.0, 0.05, 2.0 + dz, 2.7 + dz)          # wall plate
@@ -151,15 +186,14 @@ def _banners(kit, m):
 
 
 def _stair(kit, m):
-    """Five broad steps up to the landing, carpeted red with gold edges, the runner carried out
-    across the paving toward the spawn street, stepped cheek walls and urns at the foot."""
+    """Five broad sandstone steps up to the landing, carpeted red with gold edges & brass stair rods."""
     u0, u1 = STAIR_U
     uc = WIDTH / 2
     s = "casino_portal_stair"
-    pale = m["limestone_pale"]
+    stone, pale = m["limestone"], m["limestone_pale"]
     out = [LANDING + (STEPS - 1 - k) * RUN for k in range(STEPS)]   # v extent of step k (k=0 bottom)
     for k in range(STEPS):
-        _b(kit, s, pale, u0, u1, 0.0, out[k], k * RISE, (k + 1) * RISE)
+        _b(kit, s, stone, u0, u1, 0.0, out[k], k * RISE, (k + 1) * RISE)
         _b(kit, s + "_cheek", pale, u0 - 0.32, u0, 0.0, out[k], 0.0, (k + 1) * RISE + 0.55)
         _b(kit, s + "_cheek", pale, u1, u1 + 0.32, 0.0, out[k], 0.0, (k + 1) * RISE + 0.55)
     kit.tag(s, arrival_obstacle=True)
@@ -170,6 +204,8 @@ def _stair(kit, m):
         v_back = out[k + 1] if k + 1 < STEPS else 0.0
         _b(kit, c, m["red_carpet"], uc - CARPET_HALF, uc + CARPET_HALF, v_back, out[k] + 0.01, top, top + 0.02)
         _b(kit, c, m["red_carpet"], uc - CARPET_HALF, uc + CARPET_HALF, out[k], out[k] + 0.02, k * RISE, top + 0.02)
+        kit.tube(c, m["gold"], [P(uc - CARPET_HALF - 0.06, out[k] + 0.03, k * RISE + 0.02),
+                                P(uc + CARPET_HALF + 0.06, out[k] + 0.03, k * RISE + 0.02)], 0.018, 0.018, sides=6)
         for su in (-1.0, 1.0):
             e = uc + su * CARPET_HALF
             _b(kit, c, m["gold"], e - 0.05, e + 0.05, v_back, out[k] + 0.03, top, top + 0.03)

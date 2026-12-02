@@ -40,6 +40,7 @@ from arrival_obstacles import (  # noqa: E402
     EXTRA_OBSTACLE_MESHES,
     decomposed_casino_obstacles,
 )
+from arrival_planter_spec import blocks_walking, owner_key  # noqa: E402
 from arrival_plots import read_plots, validate_plots  # noqa: E402
 from arrival_skyline import SKY_LIGHT_STRENGTH  # noqa: E402
 from arrival_view import view_exposure  # noqa: E402
@@ -153,17 +154,26 @@ def _merge(boxes, gap):
     return boxes
 
 
+def owner_parts(meshes, depsgraph):
+    """{owner: walk-band AABB parts} of the props that block walking (Poly Haven plants never do)."""
+    groups = {}
+    for o in meshes:
+        if o.name in DECOMPOSED_OBSTACLE_MESHES:
+            continue
+        if not blocks_walking(o) and o.name not in EXTRA_OBSTACLE_MESHES:
+            continue
+        parts = [b for b in _parts(o, depsgraph) if b[5] > WALK_BAND[0] and b[4] < WALK_BAND[1]]
+        key = owner_key(o.name, o.get("arrival_plant_of"))
+        groups = {**groups, key: groups.get(key, []) + parts}
+    return groups
+
+
 def obstacles(depsgraph, meshes=None):
-    """Merge per object (so a wall and the chair next to it stay separate), then convert.
+    """Merge per owner (so a wall and the chair next to it stay separate), then convert.
     `meshes` defaults to the ARRIVAL meshes of the open scene."""
     x0, x1, y0, y1 = BOUNDS_BLENDER
     result = []
-    for o in arrival_meshes() if meshes is None else meshes:
-        if o.name in DECOMPOSED_OBSTACLE_MESHES:
-            continue
-        if not o.get("arrival_obstacle") and o.name not in EXTRA_OBSTACLE_MESHES:
-            continue
-        parts = [b for b in _parts(o, depsgraph) if b[5] > WALK_BAND[0] and b[4] < WALK_BAND[1]]
+    for parts in owner_parts(arrival_meshes() if meshes is None else meshes, depsgraph).values():
         for b in _merge(parts, MERGE_GAP):
             if b[1] < x0 or b[0] > x1 or b[3] < y0 or b[2] > y1:
                 continue

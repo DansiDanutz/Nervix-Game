@@ -14,7 +14,7 @@ from arrival_fountain_fit import (BASIN_R, MESH_BASIN, MESH_CURTAIN, MESH_FALLS,
                                   URN_PREFIX, WALL_T, build_fit, curtain_sheets, landmarks, stream_points,
                                   water_layout)
 from arrival_fountain_rodin import build_rodin_tiers
-from arrival_props import urn_with_flowers
+from arrival_props import planter_bush, urn_with_flowers
 
 TAU = 2 * math.pi
 OCT = TAU / 16              # 8-sided lathe phase: one flat face looks along +x (toward the camera)
@@ -59,15 +59,16 @@ def build_fountain(kit, m, platform_top):
         urn_with_flowers(kit, f"{URN_PREFIX}{i + 1}", m, (URN_R * math.cos(a), URN_R * math.sin(a),
                                                             platform_top), URN_SIZE)
         kit.tag(f"{URN_PREFIX}{i + 1}", arrival_obstacle=True)
-    for i, ang in enumerate((22.0, -22.0)):   # plum pots on the lower step, either side of the sightline
+    for i, ang in enumerate((22.0, -22.0)):   # brass-rimmed plum pots on the lower step, either side of the sightline
         a = math.radians(ang)
         x, y, z = 4.62 * math.cos(a), 4.62 * math.sin(a), 0.16
         g = f"fountain_planter_{i + 1}"
-        kit.lathe(g, m["plum_deep"], [(0.0, 0.0), (0.25, 0.0), (0.3, 0.42), (0.33, 0.48), (0.0, 0.48)],
-                  (x, y, z), segs=16)
-        kit.blob(g, m["leaf_dark"], 0.36, (x, y, z + 0.72), scale=(1.0, 1.0, 0.8))
+        kit.lathe(g, m["plum_deep"], [(0.0, 0.0), (0.24, 0.0), (0.31, 0.36), (0.35, 0.48), (0.29, 0.48),
+                                      (0.0, 0.44)], (x, y, z), segs=20)
+        kit.lathe(g, m["gold"], [(0.34, 0.45), (0.365, 0.48), (0.33, 0.50)], (x, y, z), segs=20, cap=False)
+        planter_bush(kit, g, m, x, y, z + 0.44, r=0.38, colour="flower_magenta")
         for k in range(4):
-            kit.card(g, m["card_bloom"], (x, y, z + 0.4), 0.8, 0.75, k * math.pi / 4, cell=k)
+            kit.card(g, m["card_bloom"], (x, y, z + 0.38), 0.9, 0.85, k * math.pi / 4 + 0.2, cell=k)
         kit.tag(g, arrival_obstacle=True)
     kit.tag(MESH_BASIN, arrival_obstacle=True)
 

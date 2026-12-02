@@ -167,7 +167,8 @@ def _density(kit, m):
         urn_with_flowers(kit, name, m, (9.75 * math.cos(a), 9.75 * math.sin(a), 0.0), 0.36,
                          mat="clay" if i % 2 else "gold")
         kit.tag(name, arrival_obstacle=True)
-    for x, y, r in ((-12.2, -6.2, 0.6), (12.3, 6.0, 0.5)):
+    # Clear of the east red-carpet casino runner (which crosses ~(12.0, 5.9)); flank the right terrace cheek instead.
+    for x, y, r in ((-12.2, -6.2, 0.6), (13.6, 8.6, 0.55)):
         flower_bush(kit, "square_bougainvillea", m, x, y, 0.0, r=r)
     crates(kit, "square_clutter", m, -7.9, -6.9)
     bench(kit, "square_benches", m, 7.4, -6.9)
