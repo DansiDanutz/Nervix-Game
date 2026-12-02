@@ -365,6 +365,35 @@ test("knowledge that only shares the question's own words does not answer for a 
   assert.equal(ask(context, "Do you have parking near the coffee machine?"), PARKING);
 });
 
+test("a cheapest question about the whole catalogue is not answered by knowledge that shares a question word", () => {
+  const handmade = "Our products are handmade.";
+  const tram = "The cheapest way to reach us is tram 4.";
+  const context = contextOf({ knowledge: [fact("k1", handmade), fact("k2", tram)], catalog: CAFE });
+  assert.equal(ask(context, "What is your cheapest product?"), "The cheapest item in the catalogue is Butter croissant at 2.80 EUR.");
+  assert.equal(ask(context, "Which product is the most expensive?"), "The most expensive item in the catalogue is Gift card at 25.00 EUR.");
+  assert.equal(ask(context, "What's the cheapest?"), "The cheapest item in the catalogue is Butter croissant at 2.80 EUR.");
+});
+
+test("knowledge that is about the subject of the question still wins", () => {
+  const handmade = "Our products are handmade.";
+  const tram = "The cheapest way to reach us is tram 4.";
+  const oat = "Our latte is made with oat milk.";
+  const context = contextOf({ knowledge: [fact("k1", handmade), fact("k2", tram)], catalog: CAFE });
+  assert.equal(ask(context, "Are your products handmade?"), handmade);
+  assert.equal(ask(context, "What's the cheapest way to reach you?"), tram);
+  const aboutLatte = contextOf({ knowledge: [fact("k1", handmade), fact("k3", oat)], catalog: CAFE });
+  assert.equal(ask(aboutLatte, "What's the cheapest latte?"), oat);
+});
+
+test("knowledge keeps answering a cheapest question the catalogue cannot answer", () => {
+  const handmade = "Our products are handmade.";
+  const mixed = [product("Coffee", 350), product("Ceai", 500, "RON")];
+  for (const catalog of [[], mixed]) {
+    const context = contextOf({ knowledge: [fact("k1", handmade)], catalog });
+    assert.equal(ask(context, "What is your cheapest product?"), handmade);
+  }
+});
+
 test("unapproved knowledge is never an answer", () => {
   const context = contextOf({ knowledge: [{ id: "k9", kind: "doc", content: "Internal margins are forty percent.", approved: false }] });
   assert.equal(ask(context, "internal margins"), null);

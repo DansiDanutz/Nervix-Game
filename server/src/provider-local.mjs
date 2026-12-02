@@ -45,7 +45,8 @@ export const localProvider = Object.freeze({
     if (said.asked.size === 0) return null;
     const knowledge = bestKnowledge(context?.knowledge, said.asked);
     const question = readQuestion(said, readProducts(context?.catalog));
-    const knowledgeAnswers = knowledge.score >= KNOWLEDGE_MATCH_MIN && !outranksKnowledge(question, knowledge.hits);
-    return knowledgeAnswers ? knowledge.entry.text : answerQuestion(question);
+    const fromCatalogue = answerQuestion(question);
+    const catalogueFirst = fromCatalogue !== null && outranksKnowledge(question, knowledge.hits);
+    return knowledge.score >= KNOWLEDGE_MATCH_MIN && !catalogueFirst ? knowledge.entry.text : fromCatalogue;
   },
 });

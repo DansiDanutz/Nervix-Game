@@ -104,13 +104,16 @@ export function readQuestion(said, products) {
 }
 
 /**
- * A knowledge entry that shares only the question's own words ("have",
- * "much") with a catalogue question does not answer for a product the
- * catalogue lists: "Do you have coffee?" is about coffee, not parking.
+ * Whether a catalogue answer goes before a knowledge entry that matched on
+ * `knowledgeHits`. Knowledge that shares a word of the subject is about what
+ * was asked and wins. Knowledge that shares only the question's own words
+ * ("have", "much", "product") does not answer for a listed product ("Do you
+ * have coffee?" is about coffee, not parking) nor for the cheapest or most
+ * expensive ("What is your cheapest product?" is a price question).
  */
 export function outranksKnowledge(question, knowledgeHits) {
-  if (!question.isCatalogueQuestion || question.matches.length === 0) return false;
-  return !knowledgeHits.some((word) => question.subject.includes(word));
+  if (knowledgeHits.some((word) => question.subject.includes(word))) return false;
+  return question.extremes.length > 0 || (question.isCatalogueQuestion && question.matches.length > 0);
 }
 
 const inWords = (items) => (items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`);
