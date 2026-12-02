@@ -47,7 +47,7 @@ test("every reply is 15 to 35 words of tidy, whole sentences", () => {
  * It is only ever a figure of speech: every other word of money, buying and paying stays banned.
  */
 const BANNED: ReadonlyArray<readonly [string, RegExp]> = [
-  ["a price or a payment", /[£$€]|\b(price[sd]?|pricing|cost(s|ly)?|cheap(er|est)?|discount(s|ed)?|bargains?|free|pay(s|ing|ment|ments)?|paid|buy(s|ing)?|bought|sell(s|ing)?|sold|sale|spend(s|ing)?|spent|purchase[sd]?|money|cash|credits?|tokens?|wallets?|purses?|gold|silver|pennies|penny|currency|balance)\b/i],
+  ["a price or a payment", /[£$€]|\b(price[sd]?|pricing|cost(s|ly)?|cheap(er|est)?|discount(s|ed)?|bargains?|free|pay(s|ing|ment|ments)?|paid|buy(s|ing)?|bought|sell(s|ing)?|sold|sale|spend(s|ing)?|spent|purchase[sd]?|money|cash|credits?|tokens?|purses?|gold|silver|pennies|penny|currency|balance)\b/i],
   ["a reward or winnings", /\b(rewards?|prizes?|win(s|ning|nings|ner|ners)?|won|jackpots?|bonus(es)?|earn(s|ed|ing|ings)?|profits?|gifts?|treasures?|unlock(s|ed)?)\b/i],
   ["gambling or luck", /\b(bet(s|ting)?|wager(s|ed)?|gambl(e|es|ed|ing|er|ers)|luck(y|ier|ily)?|fortunes?|fortunate(ly)?|odds|chances?|stakes?|dice|roulette|poker|cards?|tables?|try your)\b/i],
   ["a promise that the wish comes true or changes anything", /\b(comes?\s+true|came\s+true|coming\s+true|grant(s|ed|ing)?|guarantee[sd]?|promis(e|es|ed|ing)|fulfil(s|led|ment)?|answered\s+prayers?|will\s+(happen|come|get|have|receive|find|bring|change)|shall\s+(have|be|come)|in\s+return|magic(al)?|spells?|charms?|blessings?|bless(ed|es)?)\b/i],

@@ -145,7 +145,9 @@ test("a new visitor makes a wish at the fountain: one reply a day, the same on r
     await page.keyboard.press("p");
     await expect(page.locator(".app")).toHaveClass(/is-postcard/);
     await expect(card(page)).toHaveCount(0);
-    await expect(page.getByText(first)).toBeHidden();
+    // The live region still holds the announcement; the reply itself is gone from the screen.
+    await expect(page.getByTestId("fountain-wish")).toHaveCount(0);
+    await expect(page.getByTestId("wish-reply")).toHaveCount(0);
     await page.keyboard.press("Escape");
     await expect(page.locator(".app")).not.toHaveClass(/is-postcard/);
     await page.keyboard.press("f");
