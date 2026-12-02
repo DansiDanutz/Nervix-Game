@@ -8,7 +8,7 @@ import {
 } from "./plaques.ts";
 
 const words = (text: string) => text.trim().split(/\s+/).length;
-const at = (over: Partial<PlaqueInput> = {}): PlaqueInput => ({ exploring: true, placeKind: "plaza", seated: false, nearbyId: "fountain", sealWaiting: false, ...over });
+const at = (over: Partial<PlaqueInput> = {}): PlaqueInput => ({ exploring: true, placeKind: "plaza", seated: false, nearbyId: "fountain", sealWaiting: false, photoMode: false, ...over });
 
 test("every landmark has a plaque, and no plaque is written for a place that does not exist", () => {
   assert.deepEqual(Object.keys(PLAQUE_LORE).sort(), LANDMARKS.map((l) => l.id).sort());
@@ -101,4 +101,13 @@ test("the prompt names its key and says what it will do", () => {
 test("the model stays node-testable: it imports types only", () => {
   const imports = readFileSync(new URL("./plaques.ts", import.meta.url), "utf8").split("\n").filter((line) => /^import\b/.test(line));
   assert.ok(imports.every((line) => /^import type /.test(line)), imports.join("\n"));
+});
+
+test("photo mode hides the HUD, so no plaque is offered and an open one closes: it cannot take Esc unseen", () => {
+  const before = plaqueOffer(LANDMARKS, at());
+  assert.ok(before);
+  const during = plaqueOffer(LANDMARKS, at({ photoMode: true }));
+  assert.equal(during, null);
+  assert.equal(nextOpenPlaque(before.id, during), null, "the card being read closes when photo mode starts");
+  assert.equal(togglePlaque(null, during), null, "F opens nothing in photo mode");
 });

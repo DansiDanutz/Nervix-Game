@@ -206,11 +206,11 @@ export function App() {
   const questFlow = useQuestFlow({ session, quest, nearby: landmark, guideOpen: showGuide && place.kind === "plaza", onQuest: setQuest });
   // W4: the journal keeps the landmark in reach. `landmark`, not `nearby`: the spawn is a landmark, and nothing may be recorded or announced on arrival.
   useJournal({ session, entered, landmark });
-  // Landmark plaques: read with F or the prompt's button. Fed `landmark` too, so nothing is offered on arrival.
-  const plaque = usePlaque({ landmark, exploring, placeKind: place.kind, seated: table.locked, sealWaiting: questFlow.canRecover });
 
   // W5: photo mode (P or the menu entry). Its HUD pieces are hidden in CSS (ui/PostcardMode.css), not unmounted.
   const photo = usePostcardMode(entered);
+  // Landmark plaques: read with F or the prompt's button. Fed `landmark` too, so nothing is offered on arrival.
+  const plaque = usePlaque({ landmark, exploring, placeKind: place.kind, seated: table.locked, sealWaiting: questFlow.canRecover, photoMode: photo.on });
   useWorldKeys({
     session, nearby: landmark, quest, place, target, goPlaza, activate, toggleGuide, closeGuide,
     canRecoverSeal: questFlow.canRecover, recoverSeal: questFlow.recoverSeal,

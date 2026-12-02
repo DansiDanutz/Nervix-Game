@@ -16,9 +16,9 @@ test("the plaque follows the landmark the HUD prompts for: never on the first un
   const app = read("App.tsx");
   // `landmark` is null until the player has walked off the spawn (AGENTS.md, the first untouched frame rule).
   assert.match(app, /const landmark = place\.kind === "plaza" && exploring \? nearby : null;/);
-  assert.match(app, /const plaque = usePlaque\(\{ landmark, exploring, placeKind: place\.kind, seated: table\.locked, sealWaiting: questFlow\.canRecover \}\);/);
+  assert.match(app, /const plaque = usePlaque\(\{ landmark, exploring, placeKind: place\.kind, seated: table\.locked, sealWaiting: questFlow\.canRecover, photoMode: photo\.on \}\);/);
   const hook = read("shell/usePlaque.ts");
-  assert.match(hook, /plaqueOffer\(LANDMARKS, \{ exploring, placeKind, seated, nearbyId: landmark\?\.id \?\? null, sealWaiting \}\)/);
+  assert.match(hook, /plaqueOffer\(LANDMARKS, \{ exploring, placeKind, seated, nearbyId: landmark\?\.id \?\? null, sealWaiting, photoMode \}\)/);
   assert.match(hook, /nextOpenPlaque\(openId, offer\)/, "walking away closes it");
   assert.match(hook, /togglePlaque\(/);
 });

@@ -72,11 +72,13 @@ export interface PlaqueInput {
   readonly nearbyId: string | null;
   /** A seal can be recovered here right now: the prompt is the seal's button, and the plaque waits. */
   readonly sealWaiting: boolean;
+  /** Photo mode hides the HUD (ui/PostcardMode.css): a card nobody can see must not open or take Esc. */
+  readonly photoMode: boolean;
 }
 
 /** The plaque the player may read from where they stand, or null. */
 export function plaqueOffer(landmarks: readonly Landmark[], input: PlaqueInput): Plaque | null {
-  if (!input.exploring || input.placeKind !== "plaza" || input.seated || input.sealWaiting) return null;
+  if (!input.exploring || input.placeKind !== "plaza" || input.seated || input.sealWaiting || input.photoMode) return null;
   return plaqueOf(landmarks, input.nearbyId);
 }
 

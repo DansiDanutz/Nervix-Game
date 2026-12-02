@@ -92,6 +92,20 @@ test("a new visitor walks to the fountain and reads its plaque; Esc, Close and w
     await expect(card(page)).toHaveCount(0);
   });
 
+  await test.step("photo mode hides the HUD: an open plaque closes, F opens none, and Esc leaves photo mode", async () => {
+    await page.keyboard.press("f");
+    await expect(card(page)).toBeVisible();
+    await page.keyboard.press("p");
+    await expect(page.locator(".app")).toHaveClass(/is-postcard/);
+    await expect(card(page)).toHaveCount(0);
+    await page.keyboard.press("f");
+    await expect(card(page)).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await expect(page.locator(".app")).not.toHaveClass(/is-postcard/);
+    await expect(card(page)).toHaveCount(0);
+    await expect(prompt(page)).toHaveAttribute("aria-expanded", "false");
+  });
+
   await test.step("the button opens it too, and Close hands focus back to the button", async () => {
     await prompt(page).click();
     await expect(card(page)).toBeVisible();
