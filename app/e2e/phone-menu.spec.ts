@@ -36,8 +36,14 @@ const CONTROLS = Object.freeze({
 });
 type Control = keyof typeof CONTROLS;
 
-/** Every menu entry a fresh visitor sees, the panel it opens and that panel's close control (some have none). */
-const ENTRIES: ReadonlyArray<{ entry: RegExp; panel: string; close?: string }> = Object.freeze([
+/**
+ * Every menu entry a fresh visitor sees, the panel it opens and that panel's close control (some have none).
+ * `reads` marks the panels that are long texts (they scroll inside themselves): their title must be
+ * whole on screen when they open, and the panel must fit the sheet, so no line of it is under the pad or the chat field.
+ */
+const ENTRIES: ReadonlyArray<{ entry: RegExp; panel: string; close?: string; reads?: true }> = Object.freeze([
+  { entry: /^Handbook$/, panel: '[data-testid="handbook-panel"]', close: "Close handbook", reads: true },
+  { entry: /^Journal$/, panel: '[data-testid="journal"]', close: "Close journal", reads: true },
   { entry: /^Appearance$/, panel: '[data-testid="avatar-picker"]', close: "Close" },
   { entry: /^Privacy$/, panel: '[data-testid="privacy-settings"]', close: "Close" },
   { entry: /^Membership$/, panel: '[data-testid="membership-panel"]', close: "Close" },
@@ -206,7 +212,8 @@ async function swipeScrollsTheSheet(page: Page, size: string) {
   const side = page.locator(".app__side");
   const hidden = await side.evaluate((el) => el.scrollHeight - el.clientHeight);
   if (hidden <= 0) return;
-  const row = (await side.getByRole("button", { name: /^Appearance$/ }).boundingBox())!;
+  // The sheet's first row: on screen however short the sheet is (a landscape phone shows two or three rows).
+  const row = (await side.getByRole("button", { name: /^Handbook$/ }).boundingBox())!;
   const session = await page.context().newCDPSession(page);
   await session.send("Input.synthesizeScrollGesture", { x: row.x + row.width / 2, y: row.y + row.height / 2, yDistance: -Math.min(hidden, SWIPE_PX), gestureSourceType: "touch" });
   await session.detach();
@@ -221,11 +228,25 @@ async function arrive(page: Page, tag: string) {
   await expect(page.getByTestId("repo-badge-count")).toHaveText("1.2k");
 }
 
+/** How far, in px, `panel` reaches past the side sheet on each edge, and how far its content spills sideways: all 0 when it fits. */
+const fitInSheet = (panel: Locator) =>
+  panel.evaluate((el) => {
+    const box = el.getBoundingClientRect();
+    const sheet = el.closest(".app__side")!.getBoundingClientRect();
+    const past = (px: number) => Math.max(0, Math.round(px));
+    return {
+      above: past(sheet.top - box.top), below: past(box.bottom - sheet.bottom), left: past(sheet.left - box.left), right: past(box.right - sheet.right),
+      sideways: el.scrollWidth - el.clientWidth,
+      pageSideways: (document.scrollingElement ?? document.documentElement).scrollWidth - window.innerWidth,
+    };
+  });
+const FITS = Object.freeze({ above: 0, below: 0, left: 0, right: 0, sideways: 0, pageSideways: 0 });
+
 /** Opens every menu entry by a real press, checks its panel shows and, where it has one, presses its close control. */
 async function openEveryPanel(page: Page, press: "tap" | "click", size: string) {
   const menu = page.getByTestId("side-menu");
   const side = page.locator(".app__side");
-  for (const { entry, panel, close } of ENTRIES) {
+  for (const { entry, panel, close, reads } of ENTRIES) {
     const button = side.getByRole("button", { name: entry });
     await expect(button, `${size}: menu entry ${entry}`).toHaveCount(1);
     if (press === "tap") expect.soft((await button.boundingBox())?.height, `${size}: ${entry} is a ${MIN_TARGET}px target`).toBeGreaterThanOrEqual(MIN_TARGET);
@@ -233,6 +254,18 @@ async function openEveryPanel(page: Page, press: "tap" | "click", size: string) 
     const opened = side.locator(panel);
     await expect(opened, `${size}: ${entry} opens its panel`).toBeVisible();
     await expect(opened, `${size}: the panel ${entry} opened is on screen`).toBeInViewport();
+    if (reads) {
+      await expect(opened.getByRole("heading", { level: 2 }), `${size}: the title of ${entry} is whole on screen`).toBeInViewport({ ratio: 1 });
+      await expect.poll(() => fitInSheet(opened), { message: `${size}: the panel ${entry} opened fits the sheet` }).toEqual(FITS);
+      await expectSweepClean(page, `${size}, ${entry} open`);
+      await shot(page, `${size}-${entry.source.replace(/\W/g, "").toLowerCase()}`);
+      // The text can be read, not only the title: the first entry is whole on screen, after a press on a section's jump button where the panel has them.
+      const jumps = opened.getByRole("navigation").getByRole("button");
+      if (await jumps.count()) expect(await pressLands(jumps.last(), press), `${size}: a ${press} on the last section of ${entry} lands`).toBe(true);
+      const heading = (await jumps.count()) ? opened.getByRole("heading", { level: 3 }).last() : opened.getByRole("heading", { level: 3 }).first();
+      await expect(heading, `${size}: a heading of the text of ${entry} is whole on screen`).toBeInViewport({ ratio: 1 });
+      await expect.poll(() => fitInSheet(opened), { message: `${size}: the panel ${entry} opened still fits the sheet` }).toEqual(FITS);
+    }
     if (!close) continue;
     expect(await pressLands(opened.getByRole("button", { name: close, exact: true }), press), `${size}: a ${press} on the close control of ${entry} lands`).toBe(true);
     await expect(opened, `${size}: ${entry} closes`).toHaveCount(0);
@@ -265,7 +298,7 @@ async function chatTakesText(page: Page, press: "tap" | "click", size: string) {
 }
 
 const PHONES = Object.freeze([
-  [320, 640], [390, 844], [430, 932], [640, 320], [844, 390], [932, 430],
+  [320, 568], [320, 640], [390, 844], [430, 932], [640, 320], [844, 390], [932, 430],
 ] as const);
 
 for (const [width, height] of PHONES) {
@@ -379,6 +412,8 @@ test.describe("on a desktop", () => {
     const side = page.locator(".app__side");
     for (const entry of await side.getByRole("button").all()) {
       const name = (await entry.textContent())?.trim() ?? "";
+      // An open menu taller than the window scrolls inside the side column: a row below its fold is scrolled to first.
+      await entry.scrollIntoViewIfNeeded();
       const covered = await entry.evaluate((el) => {
         const r = el.getBoundingClientRect();
         const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
