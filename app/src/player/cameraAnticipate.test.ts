@@ -14,13 +14,14 @@ const blockers = plazaCameraBlockers(plaza.obstacles, plaza.fountain);
 const DT = 1 / 60;
 
 function runPastWallEnd(reducedMotion = false) {
+  // Running north along the plaza/east-street corner (street_right_01 starts at x=19.2, z=-4.0).
   const look = { yaw: -0.052, pitch: VIEW.exterior.pitch };
   const speed = WALK_SPEED * RUN_MULTIPLIER;
   const velocity = { x: 0, z: -speed };
   let boom = Number.NaN;
   const frames: { boom: number; hard: number }[] = [];
-  for (let z = -5; z > -8.1; z += velocity.z * DT) {
-    const at = { x: 5.42, z };
+  for (let z = -3.5; z > -7.5; z += velocity.z * DT) {
+    const at = { x: 18.75, z };
     const step = pulledInCamera({ at, look, view: VIEW.exterior, blockers, boom, delta: DT, reducedMotion, velocity });
     const ray = boomRay(at, look, VIEW.exterior);
     const hard = pullInDistance(ray.length, rayBoxDistance(ray.origin, ray.direction, ray.length, blockers));
@@ -42,7 +43,7 @@ test("the boom is never longer than the wall allows, so a wall never shows betwe
 });
 
 test("standing still or with no velocity the pull-in stays instant, and reduced motion snaps", () => {
-  const at = { x: 5.42, z: -7.9 };
+  const at = { x: 18.75, z: -7.2 };
   const look = { yaw: -0.052, pitch: VIEW.exterior.pitch };
   const ray = boomRay(at, look, VIEW.exterior);
   const hard = pullInDistance(ray.length, rayBoxDistance(ray.origin, ray.direction, ray.length, blockers));

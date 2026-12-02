@@ -253,6 +253,7 @@ export default function SceneView(props: SceneProps) {
         bounds={bounds}
         obstacles={obstacles}
         interior={!plaza}
+        placeKind={place.kind}
         spawn={props.spawn}
         preset={preset}
         cameraBlockers={cameraBlockers}

@@ -35,6 +35,11 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from arrival_bake import LM_JPG, LM_META  # noqa: E402
 from arrival_glb_lightmap import inject  # noqa: E402
 from arrival_obstacle_top import with_top_y  # noqa: E402
+from arrival_obstacles import (  # noqa: E402
+    DECOMPOSED_OBSTACLE_MESHES,
+    EXTRA_OBSTACLE_MESHES,
+    decomposed_casino_obstacles,
+)
 from arrival_plots import read_plots, validate_plots  # noqa: E402
 from arrival_skyline import SKY_LIGHT_STRENGTH  # noqa: E402
 from arrival_view import view_exposure  # noqa: E402
@@ -154,7 +159,9 @@ def obstacles(depsgraph, meshes=None):
     x0, x1, y0, y1 = BOUNDS_BLENDER
     result = []
     for o in arrival_meshes() if meshes is None else meshes:
-        if not o.get("arrival_obstacle"):
+        if o.name in DECOMPOSED_OBSTACLE_MESHES:
+            continue
+        if not o.get("arrival_obstacle") and o.name not in EXTRA_OBSTACLE_MESHES:
             continue
         parts = [b for b in _parts(o, depsgraph) if b[5] > WALK_BAND[0] and b[4] < WALK_BAND[1]]
         for b in _merge(parts, MERGE_GAP):
@@ -162,6 +169,10 @@ def obstacles(depsgraph, meshes=None):
                 continue
             result.append({"minX": round(b[0], 2), "maxX": round(b[1], 2),
                            "minZ": round(-b[3], 2), "maxZ": round(-b[2], 2), "top_y": round(b[4], 2)})
+    for box in decomposed_casino_obstacles():
+        if box["maxX"] < x0 or box["minX"] > x1 or -box["minZ"] < y0 or -box["maxZ"] > y1:
+            continue
+        result.append(box)
     result.sort(key=lambda r: (r["minX"], r["minZ"]))
     return result
 

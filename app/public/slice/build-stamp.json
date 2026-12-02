@@ -3,7 +3,7 @@
   "version": 1,
   "district": "nervix_city_district_01",
   "blender_version": "5.3.0",
-  "input_sha256": "6b58baa4a0598eccbc78d19750747e7998ba9657de89f9d1601b02f2ee975892",
+  "input_sha256": "e9e9428666503af474459d3063f48313d50ed246e2300e27b75aff025785fe44",
   "inputs": [
     {
       "path": "app/public/kits/k1/k1_pedestrian.glb",
@@ -86,6 +86,10 @@
       "sha256": "296398aa9a817c0883a591ddc40e774a2018640cfe8d420f3156c84df1127073"
     },
     {
+      "path": "blender/scripts/arrival_obstacles.py",
+      "sha256": "c472b8f2880e73aa021139d35e338ba5f44db72a501c5a5e949452e598d37a81"
+    },
+    {
       "path": "blender/scripts/arrival_people.py",
       "sha256": "548052aed1c0a9c607058e1aabe9202f63e76ac70051bbc14f722149eae03108"
     },
@@ -135,7 +139,7 @@
     },
     {
       "path": "blender/scripts/export_arrival_slice.py",
-      "sha256": "0fcaea91169421429884af6f0b30ff2f2625c97b9874c9faaa17c08cd0129ea1"
+      "sha256": "008b2b057b0071371110c3a37d6ecf9a29dc01d54244d780689742f1a9d51f47"
     },
     {
       "path": "blender/scripts/export_openpoker_slice.py",
@@ -493,8 +497,8 @@
   "outputs": [
     {
       "path": "app/public/slice/manifest.json",
-      "sha256": "05da2f5c7c57d46ad7e47938333a0aefb73a69cef72e9d5382b54c868a4a3428",
-      "bytes": 57719
+      "sha256": "3c0a62d716d3823b88166d34419b5a1c7a3127f4f1d932d2a7a71c12dd1e4f21",
+      "bytes": 69056
     },
     {
       "path": "app/public/slice/nervix_arrival_square.glb",

@@ -6,6 +6,7 @@ import { useLitClone } from "./metalReflection";
 import { ARRIVAL_MATERIAL_GRADE } from "./materialGrade";
 import { useNearFade } from "./useNearFade";
 import { isDeliberateClick } from "./clickGuard";
+import { CASINO_EAST_PORTAL_DOOR } from "../player/groundHeight";
 
 export const SALON_GLB = "/slice/nervix_openpoker_salon.glb";
 export const FACADE_GLB = "/slice/nervix_openpoker_facade.glb";
@@ -86,22 +87,39 @@ export function FacadeModel({ door, onClickDoor }: { door: Anchor; onClickDoor: 
   // The facade stands on the arrival square: same gold/plum correction as the square itself.
   const root = useShadowed(FACADE_GLB, ARRIVAL_MATERIAL_GRADE);
   const label = useNearFade<HTMLDivElement>(door.x, door.z);
+  const east = CASINO_EAST_PORTAL_DOOR;
+  const eastLabel = useNearFade<HTMLDivElement>(east.x, east.z);
+  const eastOut = 0.25 * Math.SQRT1_2;
+  const handleDoorClick = (e: { stopPropagation: () => void; delta: number }) => {
+    e.stopPropagation();
+    if (!isDeliberateClick(e.delta)) return;
+    onClickDoor();
+  };
   return (
     <group name="openpoker_facade">
       <primitive object={root} />
-      <mesh
-        position={[door.x, 1.4, door.z]}
-        onClick={(e) => {
-          e.stopPropagation();
-          if (!isDeliberateClick(e.delta)) return;
-          onClickDoor();
-        }}
-        userData-door="openpoker">
-        <boxGeometry args={[2.4, 2.8, 0.6]} />
+      {/* Main fountain-facing casino doorway: hitbox spans the full visual reveal and door arch. */}
+      <mesh position={[door.x, 2.2, door.z + 0.55]} onClick={handleDoorClick} userData-door="openpoker">
+        <boxGeometry args={[2.6, 3.4, 1.3]} />
         <meshBasicMaterial transparent opacity={0} depthWrite={false} />
       </mesh>
       <WorldLabel position={[door.x, 4.2, door.z]} center distanceFactor={11}>
         <div ref={label} className="door-label" data-testid="label-openpoker">
+          <strong>{VENUE_LABEL}</strong>
+          <small>open platform venue · E or click</small>
+        </div>
+      </WorldLabel>
+      {/* Canted 45-deg east red-carpet portal facing the spawn street: second interactive entrance. */}
+      <mesh
+        position={[east.x + eastOut, 2.3, east.z + eastOut]}
+        rotation={[0, east.yaw, 0]}
+        onClick={handleDoorClick}
+        userData-door="openpoker-east">
+        <boxGeometry args={[2.4, 3.2, 0.8]} />
+        <meshBasicMaterial transparent opacity={0} depthWrite={false} />
+      </mesh>
+      <WorldLabel position={[east.x, 3.6, east.z]} center distanceFactor={11}>
+        <div ref={eastLabel} className="door-label" data-testid="label-openpoker-east">
           <strong>{VENUE_LABEL}</strong>
           <small>open platform venue · E or click</small>
         </div>
