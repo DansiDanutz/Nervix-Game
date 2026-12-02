@@ -1,0 +1,249 @@
+/*
+ * The compass strip (W6). A translucent dark band with light type, like the place hint, so it
+ * reads over the bright sky and over a facade in shadow. It sets no stacking order of its own
+ * among the HUD: the HUD and the menu's panels (later in the DOM) draw over it.
+ *
+ * Where it sits, clear of every HUD box (compass-strip.spec.ts measures them):
+ * - phones: full width under the top-right chips, which end with the name chip (top 120px, 44px
+ *   tall, NameChip.css); under 400px the wordmark row wraps and the quest chip reaches as far down;
+ * - from 400px, once the name chip is gone, it moves up to 114px: under the quest chip (ends at
+ *   102px), the open-source badge (100px) and, from 901px, the Menu button (105px);
+ * - from 641px the open quest card lists its steps down the left (320px at most), so the strip
+ *   keeps to its right;
+ * - from 1000px the hint line docks at the top centre (styles.css .hint-stack, two lines of hint
+ *   up to 1100px), so the strip sits under it, between the quest card and the side column (300px).
+ */
+.compass {
+  --compass-ink: #fff4dc;
+  --compass-gold: #f2c14e;
+  --compass-band: rgba(32, 22, 30, 0.78);
+  --compass-shade: rgba(32, 22, 30, 0.9);
+  /* The band's padding at each end: the destination arrows sit in it. */
+  --compass-end: 16px;
+  position: absolute;
+  top: 172px;
+  left: 16px;
+  right: 16px;
+  max-width: 560px;
+  margin-inline: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  color: var(--compass-ink);
+  font-size: 10px;
+  line-height: 1;
+  pointer-events: none;
+}
+
+@media (min-width: 400px) and (max-width: 999px) {
+  .app:not(:has(.name-chip)) .compass {
+    top: 114px;
+  }
+}
+
+@media (max-width: 999px) {
+  /* Below 1000px the open menu, a side panel and a seal's story all use this slot: the strip steps aside. */
+  .app:has(.app__menu[aria-expanded="true"]) .compass,
+  .app:has(.app__side .panel) .compass,
+  .app:has(.hud__notice) .compass {
+    display: none;
+  }
+}
+
+/* With the quest card collapsed a seal's story is told right under the top row, at any width. */
+.app:has(.hud__quest.is-collapsed):has(.hud__notice) .compass {
+  display: none;
+}
+
+@media (min-width: 641px) {
+  .compass {
+    left: 348px;
+  }
+}
+
+@media (min-width: 1000px) {
+  .compass {
+    top: 108px;
+    right: 348px;
+  }
+}
+
+@media (min-width: 1100px) {
+  .compass {
+    top: 90px;
+  }
+}
+
+.compass__band {
+  position: relative;
+  width: 100%;
+  height: 40px;
+  padding: 0 var(--compass-end);
+  border-radius: 10px;
+  background: var(--compass-band);
+  box-shadow: 0 2px 10px rgba(43, 33, 24, 0.22);
+  overflow: hidden;
+  /* The layers below (shade over marks, destination over shade) are ordered inside the band only. */
+  isolation: isolate;
+}
+
+/* Both ends fall into shade, so marks and pips fade out as they slide off; the destination is drawn over it. */
+.compass__band::before,
+.compass__band::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  z-index: 1;
+  width: calc(var(--compass-end) + 9%);
+}
+
+.compass__band::before {
+  left: 0;
+  background: linear-gradient(90deg, var(--compass-shade) var(--compass-end), transparent);
+}
+
+.compass__band::after {
+  right: 0;
+  background: linear-gradient(270deg, var(--compass-shade) var(--compass-end), transparent);
+}
+
+/* The centre mark: a notch at the top edge and a hairline down the band; what is under it lies dead ahead. */
+.compass__centre {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 1px;
+  margin-left: -0.5px;
+  background: rgba(255, 244, 220, 0.3);
+}
+
+.compass__centre::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: -4px;
+  border: 4.5px solid transparent;
+  border-top: 5px solid var(--compass-ink);
+  border-bottom: 0;
+}
+
+/* The ruled track: marks and pips are placed along it by bearing. */
+.compass__track {
+  position: relative;
+  height: 100%;
+}
+
+.compass__mark,
+.compass__pip {
+  position: absolute;
+  transform: translateX(-50%);
+  transition: left 110ms linear;
+}
+
+.compass__mark {
+  top: 8px;
+  width: 1px;
+  height: 6px;
+  background: currentColor;
+  opacity: 0.6;
+}
+
+.compass__mark--cardinal {
+  top: 5px;
+  width: auto;
+  height: auto;
+  background: none;
+  opacity: 1;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 12px;
+}
+
+.compass__pip {
+  top: 19px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+
+.compass__pip--destination {
+  z-index: 2;
+  color: var(--compass-gold);
+  font-weight: 700;
+}
+
+.compass__dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border: 1.5px solid currentColor;
+  transform: rotate(45deg);
+}
+
+.compass__pip--destination .compass__dot,
+.compass__dot--destination {
+  width: 7px;
+  height: 7px;
+  border-color: var(--compass-gold);
+  background: var(--compass-gold);
+  box-shadow: 0 0 0 2px rgba(242, 193, 78, 0.3);
+}
+
+.compass__label {
+  font-size: 10px;
+  line-height: 10px;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
+/* The destination is off the strip: an arrow at the end it lies beyond, the shorter way round. */
+.compass__arrow {
+  position: absolute;
+  top: 50%;
+  z-index: 2;
+  margin-top: -6px;
+  border: 6px solid transparent;
+}
+
+.compass__arrow--left {
+  left: 4px;
+  border-left: 0;
+  border-right: 8px solid var(--compass-gold);
+}
+
+.compass__arrow--right {
+  right: 4px;
+  border-right: 0;
+  border-left: 8px solid var(--compass-gold);
+}
+
+.compass__caption {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  max-width: 100%;
+  margin: 0;
+  padding: 3px 10px 3px 9px;
+  border-radius: 999px;
+  background: var(--compass-band);
+  font-size: 11px;
+  line-height: 14px;
+  white-space: nowrap;
+}
+
+/* No easing under reduced motion: the setting or the OS preference (the same switch as LiveRegion.css). */
+:root[data-reduced-motion="true"] .compass__mark,
+:root[data-reduced-motion="true"] .compass__pip {
+  transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-reduced-motion="false"]) .compass__mark,
+  :root:not([data-reduced-motion="false"]) .compass__pip {
+    transition: none;
+  }
+}
