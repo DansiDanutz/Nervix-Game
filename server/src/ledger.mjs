@@ -10,6 +10,8 @@
  *         paid -> fulfilled
  */
 
+import { isInt4Amount, MAX_INT4 } from "./int4.mjs";
+
 export const ORDER_STATES = Object.freeze({
   CREATED: "created",
   PENDING_PAYMENT: "pending_payment",
@@ -65,7 +67,18 @@ export class TransitionError extends Error {
 }
 
 export function isMinorUnits(value) {
-  return Number.isSafeInteger(value) && value >= 0;
+  return isInt4Amount(value);
+}
+
+/**
+ * The sum of unit price times quantity over `lines`, refused when it passes
+ * what an order can store. Line totals are non-negative, so a total that fits
+ * means every line total fits too.
+ */
+function storableTotal(lines) {
+  const totalMinor = lines.reduce((sum, line) => sum + line.unitAmountMinor * line.quantity, 0);
+  if (!isMinorUnits(totalMinor)) throw new TransitionError(`the order total must be at most ${MAX_INT4} minor units`);
+  return totalMinor;
 }
 
 /**
@@ -78,11 +91,12 @@ export function createOrder({ id, buyerId, merchantId, items, currency, fulfillm
   if (typeof currency !== "string" || currency.length !== 3) throw new TransitionError("currency must be ISO-4217");
 
   const lines = items.map((item) => {
-    if (!isMinorUnits(item.unitAmountMinor) || !Number.isSafeInteger(item.quantity) || item.quantity < 1) {
+    if (!isMinorUnits(item.unitAmountMinor) || !isInt4Amount(item.quantity) || item.quantity < 1) {
       throw new TransitionError("item amounts must be integer minor units and quantity >= 1");
     }
     return { ...item, lineTotalMinor: item.unitAmountMinor * item.quantity };
   });
+  const totalMinor = storableTotal(lines);
 
   return Object.freeze({
     id,
@@ -92,7 +106,7 @@ export function createOrder({ id, buyerId, merchantId, items, currency, fulfillm
     fulfillment,
     terms: terms ?? null,
     items: Object.freeze(lines),
-    totalMinor: lines.reduce((sum, line) => sum + line.lineTotalMinor, 0),
+    totalMinor,
     state: ORDER_STATES.CREATED,
     events: Object.freeze([]),
   });
@@ -129,6 +143,7 @@ export function priceLines(catalogue, requested) {
   });
   const currencies = new Set(items.map((i) => i.currency));
   if (currencies.size !== 1) throw new TransitionError("all items must share one currency");
+  storableTotal(items);
   return Object.freeze({
     currency: items[0].currency,
     items: Object.freeze(items.map(({ currency: _c, ...line }) => Object.freeze(line))),
