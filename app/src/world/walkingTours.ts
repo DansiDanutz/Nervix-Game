@@ -332,6 +332,9 @@ export function tourCardView(active: ActiveTour | null, world: TourWorld, at: Re
   });
 }
 
+/** Whether the card is drawn: never in photo mode, where a card nobody can see must not hold Esc (as world/plaques.ts). */
+export const tourCardShown = (active: ActiveTour | null, photoMode: boolean): boolean => active !== null && !photoMode;
+
 /** What the polite live region says when a stop is reached; null while walking. */
 export function tourAnnouncement(active: ActiveTour | null, world: TourWorld): string | null {
   const view = tourCardView(active, world, null);
