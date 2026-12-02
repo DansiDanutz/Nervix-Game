@@ -15,6 +15,8 @@ import { LANDMARKS } from "../src/world/landmarks";
  * 3. A saved postcard completes its line: the title shows, and is announced once in the journal's notice.
  * 4. A reload keeps it all, announcing nothing again; the server was never told.
  * 5. What the browser hands back is checked: a tampered record reads as an empty tally.
+ * 6. Two tabs of one account merge what they count: a plaque read in one and a postcard saved in the
+ *    other are both kept, in storage and in both panels.
  */
 const BESIDE_FOUNTAIN = { x: 6, z: 0.5 }; // open paving east of the basin (as in landmark-plaques.spec.ts)
 const REACH_M = 0.7;
@@ -161,5 +163,70 @@ test("a new visitor's tally moves as they walk, read a plaque and save a postcar
     await expect(valueOf(panel, "postcards")).toHaveText("0");
     await expect(valueOf(panel, "landmarks"), "the landmarks are the journal's, whatever the browser says").toHaveText(/^[2-6] of 7$/);
     await expect(panel.getByTestId("tally-title")).toHaveCount(0);
+  });
+});
+
+test("two tabs of one account: neither loses what the other counted", async ({ page: tabA, context }) => {
+  test.setTimeout(240_000);
+  await signUpThroughGate(tabA, "tallytabs");
+  await arrive(tabA);
+  const L = await layout(tabA);
+  // The second tab resumes the same account's session, and reads the tally while it is still empty.
+  const tabB = await context.newPage();
+  await tabB.goto("/");
+  await arrive(tabB);
+  await expect(valueOf(await openJournal(tabB), "plaques")).toHaveText("0 of 7");
+  await closeJournal(tabB);
+
+  await test.step("tab A reads the fountain plaque", async () => {
+    await tabA.bringToFront();
+    await walkRoute(tabA, BESIDE_FOUNTAIN.x, BESIDE_FOUNTAIN.z, REACH_M, L);
+    await expect(tabA.getByTestId("landmark-prompt")).toContainText("The Fountain");
+    await tabA.keyboard.press("f");
+    await expect(tabA.getByTestId("plaque-card")).toHaveAttribute("data-landmark", "fountain");
+    await tabA.keyboard.press("Escape");
+    await expect(tabA.getByTestId("plaque-card")).toHaveCount(0);
+  });
+
+  await test.step("tab B, which opened before that, saves a postcard", async () => {
+    await tabB.bringToFront();
+    await tabB.keyboard.press("p");
+    await expect(tabB.getByTestId("postcard")).toBeVisible();
+    const [download] = await Promise.all([tabB.waitForEvent("download"), tabB.getByRole("button", { name: "Save postcard", exact: true }).click()]);
+    await expect(tabB.getByTestId("postcard-status")).toHaveText(`Saved ${download.suggestedFilename()}`);
+    await tabB.keyboard.press("Escape");
+    await expect(tabB.getByTestId("postcard")).toHaveCount(0);
+  });
+
+  await test.step("the stored tally holds both, and both tabs show both", async () => {
+    await expect.poll(async () => JSON.parse((await kept(tabB))[0]?.raw ?? "{}")).toMatchObject({ plaques: ["fountain"], postcards: 1 });
+    expect(await kept(tabB)).toHaveLength(1);
+    const inB = await openJournal(tabB);
+    await expect(valueOf(inB, "plaques"), "tab B heard of tab A's plaque").toHaveText("1 of 7");
+    await expect(valueOf(inB, "postcards")).toHaveText("1");
+    await tabA.bringToFront();
+    const inA = await openJournal(tabA);
+    await expect(valueOf(inA, "plaques")).toHaveText("1 of 7");
+    await expect(valueOf(inA, "postcards"), "tab A heard of tab B's postcard").toHaveText("1");
+    await expect(tallyLine(inA, "postcards").getByTestId("tally-title")).toHaveText("Keen eye");
+    const walkedInA = await metresOf(inA);
+    expect(walkedInA).toBeGreaterThan(3);
+    await closeJournal(tabA);
+    // The title is tab B's to announce (it waits there for the plaza): tab A never says it a second time.
+    await expect(notice(tabA)).not.toContainText("New in your tally");
+
+    await test.step("walking on in tab A overwrites nothing, and a reload of tab B keeps it all", async () => {
+      await walkRoute(tabA, BESIDE_FOUNTAIN.x + 2, BESIDE_FOUNTAIN.z, REACH_M, L);
+      await tabA.evaluate(() => window.dispatchEvent(new Event("pagehide")));
+      await expect.poll(async () => JSON.parse((await kept(tabA))[0].raw)).toMatchObject({ plaques: ["fountain"], postcards: 1, announced: ["postcard-1"] });
+      expect(JSON.parse((await kept(tabA))[0].raw).walkedM).toBeGreaterThan(walkedInA);
+      await tabB.bringToFront();
+      await tabB.reload();
+      await arrive(tabB);
+      const again = await openJournal(tabB);
+      await expect(valueOf(again, "plaques")).toHaveText("1 of 7");
+      await expect(valueOf(again, "postcards")).toHaveText("1");
+      expect(await metresOf(again), "tab A's walk reached tab B").toBeGreaterThan(walkedInA);
+    });
   });
 });
