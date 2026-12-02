@@ -4,12 +4,14 @@ import { dragLook, layout, placeOf, player, signInAs, walkTo, walkToTestBuilderD
 
 /**
  * AV1 avatar look. The local player, the plaza pedestrians, the merchant NPCs and the remote crowd
- * all draw the K1 figure at one 1.8 m scale:
- * - a freshly signed-up player renders the SKINNED K1 avatar, never the fallback pawn, with no
- *   "[avatar] skinned avatar disabled" warning (the StrictMode mixer crash), plays idle standing
- *   and, at CT1's 4.2 m/s walking speed, the run clip (a jog whose stride covers the ground;
- *   the walk clip carries pedestrians up to 1.8 m/s);
- * - the pedestrians and the merchant NPC are skinned K1 figures, and the NPC talks when the player
+ * all draw a skinned figure at one 1.8 m scale. Since AV2 the default body is a sculpted hero
+ * (shared/contracts/avatar-bodies.json), with the K1 figure as its stand-in while the hero loads:
+ * - a freshly signed-up player renders the SKINNED default hero body (hero_avatar_a15_traveler),
+ *   never the fallback pawn and not the K1 stand-in, with no "[avatar] skinned avatar disabled"
+ *   warning (the StrictMode mixer crash), plays idle standing and, at CT1's 4.2 m/s walking speed,
+ *   the run clip (a jog whose stride covers the ground; the walk clip carries pedestrians up to
+ *   1.8 m/s);
+ * - the pedestrians and the merchant NPC are skinned figures, and the NPC talks when the player
  *   is near;
  * - remote players: near ones are skinned K1 figures in their own preset (a burgundy player wears
  *   the long robe), mid ones the batched K1 figure baked per preset shape.
@@ -21,8 +23,10 @@ import { dragLook, layout, placeOf, player, signInAs, walkTo, walkToTestBuilderD
 const EVIDENCE = "../docs/evidence/av1";
 const DISABLED = /\[avatar\] skinned avatar disabled/;
 const K1_HEIGHT_M = 1.8;
+/** The body a new player wears: `default` in shared/contracts/avatar-bodies.json (the A15 traveler hero). */
+const DEFAULT_BODY = "a15_traveler";
 
-type AvatarView = { look: "pending" | "skinned" | "fallback"; preset: string; clip: string | null };
+type AvatarView = { look: "pending" | "skinned" | "fallback"; preset: string; clip: string | null; body: string };
 type Figure = { name: string; skinned: boolean; look: string | null; clip: string | null; height: number; x: number; z: number };
 
 const avatar = (page: Page) => page.evaluate(() => (window as unknown as { __nervixAvatar?: AvatarView }).__nervixAvatar ?? null);
@@ -39,6 +43,10 @@ function watchWarnings(page: Page): string[] {
 /**
  * Figures in the scene whose names start with `prefix`: skinned or not, the SkinnedAvatar readout
  * (userData.avatar), world height from the mesh bounds and the world x/z of the figure's root.
+ *
+ * World matrices are brought up to date first, as the renderer does before every draw. A figure
+ * read between its mount and its first drawn frame still has identity matrices on its new children:
+ * its flat contact-shadow plane then measures as an upright 1 m square and adds 0.5 m below the feet.
  */
 const figures = (page: Page, prefix: string) =>
   page.evaluate((pre) => {
@@ -46,12 +54,14 @@ const figures = (page: Page, prefix: string) =>
     type O = {
       name: string; visible: boolean; isSkinnedMesh?: boolean; isMesh?: boolean; geometry?: Geo;
       matrixWorld: { elements: number[] }; userData: Record<string, unknown>; traverse(f: (o: O) => void): void;
+      updateWorldMatrix(parents: boolean, children: boolean): void;
     };
     const hook = (window as unknown as { __nervixScene?: { scene: O } }).__nervixScene;
     if (!hook) return null;
     const out: { name: string; skinned: boolean; look: string | null; clip: string | null; height: number; x: number; z: number }[] = [];
     hook.scene.traverse((o) => {
       if (!o.name.startsWith(pre)) return;
+      o.updateWorldMatrix(true, true);
       let skinned = false;
       let view = null as { look?: string; clip?: string | null } | null;
       let minY = Infinity;
@@ -148,20 +158,30 @@ async function fountainLuma(page: Page) {
   return { fountain: n ? sum / n : 0, dark: n ? dark / n : 1, frame: all / (png.data.length / 4), pixels: n };
 }
 
-test("a fresh player renders the skinned K1 avatar: idle standing, a planted-foot gait while walking", async ({ page }) => {
+/**
+ * The figures mounted under the local player group: hero_avatar_<body> for a sculpted hero,
+ * skinned_avatar_<preset> for the K1 figure (the hero's stand-in while its GLB loads).
+ */
+const playerFigures = (page: Page) =>
+  page.evaluate(() => {
+    type O = { name: string; traverse(f: (o: O) => void): void };
+    const hook = (window as unknown as { __nervixScene?: { scene: { getObjectByName(n: string): O | undefined } } }).__nervixScene;
+    const p = hook?.scene.getObjectByName("player");
+    if (!p) return null;
+    const names: string[] = [];
+    p.traverse((o) => {
+      if (o.name.startsWith("hero_avatar_") || o.name.startsWith("skinned_avatar_")) names.push(o.name);
+    });
+    return names;
+  });
+
+test("a fresh player renders the skinned default hero body: idle standing, a planted-foot gait while walking", async ({ page }) => {
   const warnings = watchWarnings(page);
   await enterAsFreshPlayer(page);
   await expect.poll(async () => (await avatar(page))?.look ?? null, { timeout: 60_000, message: "the local avatar never became skinned" }).toBe("skinned");
-  const view = (await avatar(page))!;
-  const local = await page.evaluate(
-    ({ preset, body }) => {
-      const hook = (window as unknown as { __nervixScene?: { scene: { getObjectByName(n: string): { getObjectByName(n: string): unknown } | undefined } } }).__nervixScene;
-      const p = hook?.scene.getObjectByName("player");
-      return { player: !!p, skinned: !!(p?.getObjectByName(`skinned_avatar_${body}`) ?? p?.getObjectByName(`skinned_avatar_${preset}`)) };
-    },
-    { preset: view.preset, body: view.body },
-  );
-  expect(local, "the player group holds skinned_avatar_<preset>").toEqual({ player: true, skinned: true });
+  // The K1 stand-in is skinned too and comes first; the hero replaces it once its GLB has loaded.
+  await expect.poll(async () => (await avatar(page))?.body ?? null, { timeout: 60_000, message: "the local avatar never drew the default hero body" }).toBe(DEFAULT_BODY);
+  expect(await playerFigures(page), "the player group holds the default hero and no K1 stand-in").toEqual([`hero_avatar_${DEFAULT_BODY}`]);
 
   await page.waitForLoadState("networkidle");
   await expect.poll(async () => (await avatar(page))?.clip, { timeout: 10_000 }).toBe("idle");
@@ -191,7 +211,7 @@ test("a fresh player renders the skinned K1 avatar: idle standing, a planted-foo
   expect(warnings.filter((w) => DISABLED.test(w))).toEqual([]);
 });
 
-test("plaza pedestrians are skinned K1 figures at 1.8 m (GPU tier)", async ({ page }) => {
+test("plaza pedestrians are skinned figures at 1.8 m (GPU tier)", async ({ page }) => {
   const warnings = watchWarnings(page);
   await enterAsFreshPlayer(page);
   const quality = await isGpu(page);
@@ -357,6 +377,10 @@ test("remote players: near ones skinned in their own preset (burgundy in the lon
     expect(warnings.filter((w) => /\[crowd\] K1 crowd figure disabled/.test(w))).toEqual([]);
     expect(warnings.filter((w) => DISABLED.test(w))).toEqual([]);
   } finally {
+    // startPlayerBot saved body k1 on a shared fixture user: put the seeded body back, so later
+    // specs (avatar.spec.ts reads this user's avatar) see the fixture and not this test's leftovers.
+    const restored = await burgundy.request.put("/api/me/avatar", { data: { preset: "burgundy", body: DEFAULT_BODY } });
+    expect(restored.status(), "the fixture avatar was restored").toBe(200);
     await burgundy.close();
     await bots.close();
   }
