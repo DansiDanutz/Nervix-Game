@@ -184,3 +184,28 @@ test("the model stays node-testable and names no merchant: types only are import
   assert.ok(imports.length > 0 && imports.every((line) => /^import type /.test(line)), imports.join("\n"));
   assert.doesNotMatch(src, /OpenPlayers|Test Builder/);
 });
+
+// --- The town guide on the map --------------------------------------------------------------------
+
+/** Where the guide stands (scene/plazaWalkers.ts TOWN_GUIDE). */
+const GUIDE = { x: 26, z: 1.8 };
+
+test("the guide is on the map where they stand, only while they are in the scene", () => {
+  const v = view({ guide: GUIDE })!;
+  assert.deepEqual(v.guide, project(v.projection, GUIDE.x, GUIDE.z));
+  assert.ok(Object.isFrozen(v.guide));
+  assert.equal(view()!.guide, null, "no guide given: none drawn");
+  assert.equal(view({ guide: null })!.guide, null);
+  // A spot off the ground is pinned to its edge, like a landmark.
+  close(view({ guide: { x: 99, z: 1.8 } })!.guide!.x, MAP_WIDTH - MAP_PAD);
+  assert.equal(view({ guide: { x: Number.NaN, z: 0 } })!.guide, null, "a spot that is not a place is not drawn");
+});
+
+test("the guide changes nothing else on the map, and the description says how they are marked", () => {
+  const without = view({ destination: "cafe" })!;
+  const seen = view({ destination: "cafe", guide: GUIDE })!;
+  assert.deepEqual(seen.landmarks, without.landmarks);
+  assert.deepEqual(seen.doors, without.doors);
+  assert.deepEqual(seen.destination, without.destination);
+  assert.equal(seen.description, `${without.description} The town guide is the square marked G.`);
+});

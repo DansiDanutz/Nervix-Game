@@ -115,6 +115,8 @@ export interface TownMapInput {
   readonly doors: readonly MapDoorInput[];
   /** The landmark the quest wants next (questFlow.questDestination), or null. */
   readonly destination: string | null;
+  /** Where the town guide stands while the figure is in the scene (guideFinder.ts guideSpot), or null. */
+  readonly guide?: Readonly<{ x: number; z: number }> | null;
   readonly width?: number;
   readonly pad?: number;
 }
@@ -130,6 +132,8 @@ export type TownMapView = Readonly<{
   doors: readonly MapDoor[];
   /** The quest's next place when it is on the map, or null. */
   destination: MapLandmark | null;
+  /** Where the town guide's mark goes, or null when the guide is not in the scene. */
+  guide: MapPoint | null;
   /** The drawing in words, for its <desc>. */
   description: string;
 }>;
@@ -154,11 +158,18 @@ function doorsOn(p: Projection, doors: readonly MapDoorInput[]): readonly MapDoo
 
 const counted = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
-function describe(landmarks: number, doors: number): string {
+function describe(landmarks: number, doors: number, guide: boolean): string {
   return (
     `North is at the top. ${counted(landmarks, "landmark is", "landmarks are")} numbered and ` +
-    `${counted(doors, "open door is", "open doors are")} marked; your position is the dot with a wedge showing where you face.`
+    `${counted(doors, "open door is", "open doors are")} marked; your position is the dot with a wedge showing where you face.` +
+    (guide ? " The town guide is the square marked G." : "")
   );
+}
+
+/** The guide's mark, pinned to the ground's edge like a landmark; null with no guide or a spot that is not a place. */
+function guideOn(p: Projection, guide: TownMapInput["guide"]): MapPoint | null {
+  if (!guide || !Number.isFinite(guide.x) || !Number.isFinite(guide.z)) return null;
+  return Object.freeze(projectInside(p, guide.x, guide.z));
 }
 
 /** Everything the map draws apart from the player: ground, obstacles, fountain, landmarks, doors and the quest's place. */
@@ -170,6 +181,7 @@ export function townMapView(input: TownMapInput): TownMapView | null {
   const landmarks = landmarksOn(p, input);
   const doors = doorsOn(p, input.doors);
   const obstacles = input.plaza.obstacles.flatMap((o) => projectBox(p, o) ?? []);
+  const guide = guideOn(p, input.guide);
   return Object.freeze({
     projection: p,
     width: p.width,
@@ -180,7 +192,8 @@ export function townMapView(input: TownMapInput): TownMapView | null {
     landmarks,
     doors,
     destination: landmarks.find((l) => l.destination) ?? null,
-    description: describe(landmarks.length, doors.length),
+    guide,
+    description: describe(landmarks.length, doors.length, guide !== null),
   });
 }
 

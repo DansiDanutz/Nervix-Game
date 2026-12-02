@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  CARDINALS, DEFAULT_CHAR_DEG, SPOKEN_INTERVAL_MS, STRIP_FOV_DEG, TICK_STEP_DEG,
+  CARDINALS, DEFAULT_CHAR_DEG, GUIDE_PIP, SPOKEN_INTERVAL_MS, STRIP_FOV_DEG, TICK_STEP_DEG,
   angleDelta, arrowSide, bearingTo, compassView, headingFromYaw, labelCharDeg, shortName, spokenWaitMs, stripX,
   type CompassTools,
 } from "./compass.ts";
@@ -281,4 +281,71 @@ test("the view and everything in it is frozen", () => {
 test("the same pose gives the same view (no hidden state)", () => {
   const pose = { ...OFF_SPAWN, yaw: 1.234 };
   assert.deepEqual(view(pose, "fountain"), view(pose, "fountain"));
+});
+
+// --- The town guide on the strip ------------------------------------------------------------------
+
+/** Where the guide stands (scene/plazaWalkers.ts TOWN_GUIDE): east of the spawn, behind the arrival camera. */
+const GUIDE = { x: 26, z: 1.8 };
+const withGuide = (pose: { x: number; z: number; yaw: number }, destination: string | null = null, charDeg?: number, guide: { x: number; z: number } | null = GUIDE) =>
+  compassView({ pose, landmarks: LANDMARKS, markers, destination, charDeg, guide }, tools);
+
+test("the guide is marked like a landmark, with a mark and a label of its own", () => {
+  assert.deepEqual(GUIDE_PIP, { id: "town-guide", label: "Guide" });
+  assert.ok(Object.isFrozen(GUIDE_PIP));
+  // Looking back up the arrival street, the guide is almost dead ahead.
+  const east = withGuide({ ...OFF_SPAWN, yaw: yawFacing(90) }, null, 2);
+  assert.ok(east.guide, "the guide is on the strip");
+  near(east.guide.x, stripX(90, bearingTo(OFF_SPAWN, GUIDE)));
+  assert.ok(Math.abs(east.guide.x - 0.5) < 0.06);
+  assert.equal(east.guide.label, "Guide");
+  assert.ok(Object.isFrozen(east.guide));
+  assert.ok(!east.pips.some((p) => p.id === GUIDE_PIP.id), "never one of the landmark pips");
+});
+
+test("with no guide in the scene the strip is exactly as it was", () => {
+  for (const heading of [0, 90, 200, 270]) {
+    const pose = { ...OFF_SPAWN, yaw: yawFacing(heading) };
+    const without = view(pose, "fountain", 2);
+    assert.equal(without.guide, null);
+    assert.equal(withGuide(pose, "fountain", 2, null).guide, null);
+    assert.deepEqual(withGuide(pose, "fountain", 2, null), without);
+    // The guide never changes a landmark's pip or the spoken line: only labels step aside for each other.
+    const seen = withGuide(pose, "fountain", 2);
+    assert.deepEqual(seen.pips.map((p) => [p.id, p.x, p.destination]), without.pips.map((p) => [p.id, p.x, p.destination]));
+    assert.equal(seen.spoken, without.spoken);
+    assert.deepEqual(seen.destination, without.destination);
+  }
+});
+
+test("the guide is off the strip when behind the player, and has no direction when the player stands there", () => {
+  // Arriving, the player looks west: the guide is behind.
+  assert.equal(withGuide({ ...OFF_SPAWN, yaw: WEST }).guide, null);
+  assert.equal(withGuide({ x: GUIDE.x - 1, z: GUIDE.z, yaw: yawFacing(90) }).guide, null, "closer than HERE_M: here, as for a landmark");
+  assert.ok(withGuide({ x: GUIDE.x - HERE_M - 1, z: GUIDE.z, yaw: yawFacing(90) }).guide);
+});
+
+test("the guide's label keeps clear of the others, and the destination's label comes first", () => {
+  // The compass rose (the spawn) lies between the player and the guide here, on the same bearing.
+  const pose = { x: 10, z: 0.6, yaw: yawFacing(90) };
+  const crowded = withGuide(pose, "compass-rose", 2);
+  assert.equal(crowded.pips.find((p) => p.id === "compass-rose")?.labelled, true);
+  assert.equal(crowded.guide?.labelled, false, "the destination's name wins the spot");
+  const alone = compassView({ pose, landmarks: LANDMARKS, markers: [], destination: null, charDeg: 2, guide: GUIDE }, tools);
+  assert.equal(alone.guide?.labelled, true);
+  // A label the strip's edge would cut is not drawn; the mark stays.
+  const edge = withGuide({ ...OFF_SPAWN, yaw: yawFacing(10) }, null, 2);
+  assert.ok(edge.guide && edge.guide.x > 0.97);
+  assert.equal(edge.guide.labelled, false);
+  // Whatever is labelled never overlaps, the guide included.
+  for (const heading of [20, 60, 90, 120, 160]) {
+    const v = withGuide({ ...OFF_SPAWN, yaw: yawFacing(heading) }, null, 2);
+    const shown = [...v.pips.filter((p) => p.labelled), ...(v.guide?.labelled ? [v.guide] : [])];
+    for (const a of shown) {
+      for (const b of shown) {
+        if (a === b) continue;
+        assert.ok(Math.abs(a.x - b.x) * STRIP_FOV_DEG >= ((a.label.length + b.label.length) / 2) * 2, `${a.label} and ${b.label} overlap facing ${heading}`);
+      }
+    }
+  }
 });
