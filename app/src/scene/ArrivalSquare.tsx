@@ -14,6 +14,8 @@ import { isNodeRenderer, nodeKit } from "../render/nodeKit";
 import { useQuality } from "../render/qualityStore";
 import { cameraReach, skyDomeRadius, type Footprint } from "./skyDome";
 import { arrivalDrawn } from "./arrivalReady";
+import { arrivalCompile } from "./arrivalCompile";
+import { useArrivalPrecompile } from "./useArrivalPrecompile";
 import { arrivalFailedMessage } from "./arrivalMissing";
 import { anisotropyLevel, anisotropyStats, rendererMaxAnisotropy, type AnisotropyRenderer, type AnisotropyStats, type TextureHost } from "../render/textureAnisotropy";
 
@@ -114,10 +116,13 @@ export function ArrivalSquare({ plaza, base }: { plaza: PlazaLayout; base: strin
     sunColor: sun.color,
     detail,
   });
-  // Walking waits until the square has been drawn once (arrivalReady.ts): the first frame callback
-  // runs before that render, the second after it (and after any shader-compile stall it caused).
+  // Nothing is drawn until the square's pipelines are compiled (arrivalCompile.ts).
+  useArrivalPrecompile(root);
+  // Walking waits until the square has been drawn once (arrivalReady.ts): the first drawn frame's
+  // callback runs before that render, the second after it.
   const framesSeen = useRef(0);
   useFrame(() => {
+    if (arrivalCompile.active()) return;
     framesSeen.current += 1;
     if (framesSeen.current === 2) arrivalDrawn.set(true);
   });
@@ -203,7 +208,9 @@ export function ArrivalProbe({ fountain }: { fountain: PlazaLayout["fountain"] }
 
   useFrame(({ clock }) => {
     const t = clock.elapsedTime;
-    if (t - last.current < PROBE_INTERVAL_S) return;
+    // The fiber restarts its clock at 0 whenever the frame loop mode changes (a paused table, a
+    // shader precompile): an earlier, larger `last` must not silence the probe until t catches up.
+    if (t >= last.current && t - last.current < PROBE_INTERVAL_S) return;
     last.current = t;
     camera.updateMatrixWorld();
     const { ray, box, v } = tools;

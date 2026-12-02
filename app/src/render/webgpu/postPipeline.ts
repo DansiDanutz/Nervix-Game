@@ -19,6 +19,7 @@ import { fxaa } from "three/examples/jsm/tsl/display/FXAANode.js";
 import type { PostSettings } from "../qualityTier";
 import type { AgxLook } from "../../scene/agxLook";
 import type { BloomSettings } from "../../scene/postFx";
+import { withoutFrustumCulling } from "../../scene/arrivalCompile";
 import { agxOutput, type Tsl } from "./agxNode";
 
 const MSAA_SAMPLES = 4;
@@ -37,6 +38,8 @@ export interface PipelineView {
 
 export interface ArrivalPipeline {
   render(): void;
+  /** Builds the scene's pipelines for this chain's scene pass (its target, samples and MRT) without drawing. */
+  compile(): Promise<void>;
   setAoBlend(blend: number): void;
   setExposure(exposure: number): void;
   dispose(): void;
@@ -118,6 +121,7 @@ export function buildArrivalPipeline(
 
   return {
     render: () => pipeline.render(),
+    compile: () => withoutFrustumCulling(scene, () => scenePass.compileAsync(renderer)),
     setAoBlend: (blend) => {
       aoBlend.value = blend;
     },

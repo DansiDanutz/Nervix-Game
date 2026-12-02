@@ -15,6 +15,7 @@ import type { PostSettings } from "../render/qualityTier";
 import { WebGpuPost } from "../render/WebGpuPost";
 import { arrivalRig } from "./arrivalLighting";
 import { AO_BLEND, BAKE_POLL_S, arrivalBake, publishFx } from "./arrivalFx";
+import { arrivalCompile, sceneCompiler } from "./arrivalCompile";
 import type { PlazaLighting } from "./slice";
 
 /**
@@ -78,7 +79,19 @@ function PostChain({ threshold, cap }: { threshold: number; cap: PostSettings })
     const built = buildChain(gl, scene, camera, threshold);
     setChain(built);
     applied.current = "";
+    // The scene is drawn into the composer's linear target, not the canvas: programs differ by
+    // output (colour space, tone mapping), so the precompile must run against that target.
+    const unregister = sceneCompiler.set(() => {
+      const previous = gl.getRenderTarget();
+      gl.setRenderTarget(built.composer.renderTarget1);
+      try {
+        return gl.compileAsync(scene, camera);
+      } finally {
+        gl.setRenderTarget(previous);
+      }
+    });
     return () => {
+      unregister();
       for (const pass of built.composer.passes) pass.dispose();
       built.composer.dispose();
     };
@@ -90,10 +103,10 @@ function PostChain({ threshold, cap }: { threshold: number; cap: PostSettings })
   }, [chain, gl, size.width, size.height]);
 
   useFrame((_, delta) => {
-    if (!chain) {
-      gl.render(scene, camera);
-      return;
-    }
+    // No chain yet (it is built in an effect), or programs still compiling (arrivalCompile.ts): draw
+    // nothing. Drawing the scene straight to the canvas here compiled every program for the canvas
+    // output, then again for the composer's target.
+    if (!chain || arrivalCompile.active()) return;
     const g = (guard.current = stepFpsGuard(guard.current, delta));
     const plan = capPlan(fxPlan("gpu", g.level), cap);
     const key = `${plan.ao}:${plan.aoSamples}:${plan.bloom}`;
@@ -127,6 +140,17 @@ function PostChain({ threshold, cap }: { threshold: number; cap: PostSettings })
   return null;
 }
 
+/**
+ * Plain rendering for software rasterisers, as the fiber would do it by itself, except that it
+ * draws nothing while the square's programs compile (arrivalCompile.ts).
+ */
+function PlainArrivalRender() {
+  useFrame(({ gl, scene, camera }) => {
+    if (!arrivalCompile.active()) gl.render(scene, camera);
+  }, RENDER_PRIORITY);
+  return null;
+}
+
 /** Mounts the post chain only on hardware GPUs; software rasterisers keep plain rendering. */
 export function ArrivalAmbientOcclusion({ lighting }: { lighting: PlazaLighting }) {
   const gl = useThree((s) => s.gl);
@@ -138,5 +162,5 @@ export function ArrivalAmbientOcclusion({ lighting }: { lighting: PlazaLighting 
     if (tier !== "gpu") publishFx({ tier, level: 0, fps: 0, ao: false, bloom: false, aoBlend: 0 });
   }, [tier]);
   if (isNodeRenderer(gl)) return <WebGpuPost lighting={lighting} threshold={threshold} post={post} />;
-  return tier === "gpu" ? <PostChain threshold={threshold} cap={post} /> : null;
+  return tier === "gpu" ? <PostChain threshold={threshold} cap={post} /> : <PlainArrivalRender />;
 }

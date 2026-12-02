@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { progressFraction, progressLabel } from "./arrivalLoad";
 import { skipArrivalWait, useArrivalLoad } from "./arrivalStore";
 import { sceneAssets } from "./sceneAssets";
+import { arrivalCompile } from "../scene/arrivalCompile";
 import "./ArrivalLoader.css";
 
 /** After this long the overlay explains the wait and offers to enter anyway. */
@@ -14,16 +15,17 @@ const SETTLE_FRAMES = 12;
 const SCENE_WAIT_MS = 20_000;
 
 /**
- * Calls onDone once the scene's canvas exists and three.js has had nothing in
- * flight for SETTLE_FRAMES frames (the district, facades and characters are
- * in and the first frames, shader compiles included, are drawn), or after SCENE_WAIT_MS.
+ * Calls onDone once the scene's canvas exists, three.js has had nothing in
+ * flight and no shader precompile holds the canvas (scene/arrivalCompile.ts) for
+ * SETTLE_FRAMES frames (the district, facades and characters are in and the
+ * first frames are drawn), or after SCENE_WAIT_MS.
  */
 function afterSceneSettles(onDone: () => void): () => void {
   const startedAt = performance.now();
   let settled = 0;
   let id = 0;
   const tick = () => {
-    const drawn = document.querySelector("canvas") !== null && sceneAssets.idle();
+    const drawn = document.querySelector("canvas") !== null && sceneAssets.idle() && !arrivalCompile.active();
     settled = drawn ? settled + 1 : 0;
     if (settled >= SETTLE_FRAMES || performance.now() - startedAt > SCENE_WAIT_MS) return onDone();
     id = requestAnimationFrame(tick);
