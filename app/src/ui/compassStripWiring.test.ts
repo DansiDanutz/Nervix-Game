@@ -63,6 +63,30 @@ test("no easing under reduced motion, by the setting or the OS preference", () =
   assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{\n  :root:not\(\[data-reduced-motion="false"\]\) \.compass__mark,/);
 });
 
+test("on the phone layout the strip sits under the Menu button, and on the narrowest phones it is one line", () => {
+  const css = read("ui/CompassStrip.css");
+  // Placed from the Menu button's named place (styles.css), with or without the name chip, which is pinned beside the button.
+  assert.match(css, /@media \(max-width: 900px\), \(pointer: coarse\) and \(max-width: 999px\) \{\n  \.app \.compass,\n  \.app:not\(:has\(\.name-chip\)\) \.compass \{\n    top: calc\(var\(--menu-top\) \+ var\(--menu-height\) \+ 8px\);/);
+  assert.match(read("styles.css"), /--menu-top: calc\(env\(safe-area-inset-top, 0px\) \+ 108px\);\s*--menu-height: 44px;/);
+  assert.match(read("ui/NameChip.css"), /@media \(max-width: 900px\), \(pointer: coarse\) \{\n  \.name-chip \{\n    position: fixed;\n    top: var\(--menu-top\);/);
+  // Up to 375px wide the Menu button is 50px lower: the strip is the 40px band alone, so it ends by 256px on a 640px screen.
+  assert.match(css, /@media \(max-width: 375px\) \{\n  \.compass__caption \{\n    display: none;\n  \}\n\}/);
+  assert.match(rule(css, ".compass__band"), /height: 40px;/);
+  const menuTopNarrow = Number(/@media \(max-width: 375px\) \{\s*:root \{\s*--menu-top: calc\(env\(safe-area-inset-top, 0px\) \+ (\d+)px\);/.exec(read("styles.css"))?.[1]);
+  assert.ok(menuTopNarrow + 44 + 8 + 40 <= 640 * 0.4, `the strip ends at ${menuTopNarrow + 92}px`);
+  // The rule comes after the caption's own, or that one would win.
+  assert.ok(css.indexOf("@media (max-width: 375px) {\n  .compass__caption {") > css.indexOf("\n.compass__caption {"));
+  // A phone on its side: the band alone, in the top row between the wordmark and the Seals pill, clear of the chat field and the pad.
+  assert.match(css, /\(max-height: 500px\) and \(min-width: 560px\) and \(max-width: 999px\) and \(pointer: coarse\) \{\n  \.app \.compass,\n  \.app:not\(:has\(\.name-chip\)\) \.compass \{\n    top: calc\(env\(safe-area-inset-top, 0px\) \+ 16px\);\n    left: 286px;\n    right: calc\(max\(16px, env\(safe-area-inset-right\)\) \+ 88px \+ 12px\);\n  \}\n  \.compass__caption \{\n    display: none;/);
+  // The caption was never the spoken part: the strip's own name says where the destination lies.
+  const strip = read("ui/CompassStrip.tsx");
+  assert.match(strip, /className="compass" role="img" aria-label=\{spoken\}/);
+  assert.match(strip, /<p className="compass__caption" aria-hidden="true"/);
+  // It steps aside for a landmark's plaque, and on a short screen for the town guide's card.
+  assert.match(css, /@media \(max-width: 999px\) \{[^@]*\.app:has\(\.plaque\) \.compass,/);
+  assert.match(css, /@media \(max-width: 999px\) and \(max-height: 600px\) \{\n  \.app:has\(\.town-guide\) \.compass \{\n    display: none;/);
+});
+
 test("on narrow screens the strip steps aside for what shares its slot", () => {
   const css = read("ui/CompassStrip.css");
   assert.match(css, /@media \(max-width: 999px\) \{[^@]*\.app:has\(\.app__menu\[aria-expanded="true"\]\) \.compass,\n  \.app:has\(\.app__side \.panel\) \.compass,\n  \.app:has\(\.hud__notice\) \.compass \{\n    display: none;/);

@@ -19,6 +19,22 @@
 }
 
 /*
- * Phones: the chip stays in the side column, which there is a sheet under the Menu button, clear
- * of the touch pad, the chat field and the top chips (styles.css).
+ * Phones: the chip is pinned beside the Menu button, to its left (styles.css names the button's
+ * place and size), so the sheet under them holds the menu alone and the compass strip can sit
+ * right under both. On a phone on its side the sheet is already beside the Menu button: there the
+ * chip stays the sheet's first row, or it would lie over an open panel.
  */
+@media (max-width: 900px), (pointer: coarse) {
+  .name-chip {
+    position: fixed;
+    top: var(--menu-top);
+    right: calc(max(16px, env(safe-area-inset-right)) + 96px + 8px);
+    min-height: var(--menu-height);
+  }
+}
+
+@media (max-height: 500px) and (min-width: 560px) and (max-width: 900px), (max-height: 500px) and (min-width: 560px) and (pointer: coarse) {
+  .name-chip {
+    position: static;
+  }
+}

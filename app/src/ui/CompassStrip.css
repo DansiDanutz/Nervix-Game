@@ -43,41 +43,30 @@
 }
 
 /*
- * The phone layout of the side column (styles.css, "Phones and touch screens"): the Menu button is
- * pinned in the top right under the badge (it ends at 152px) and the name chip is the first row of
- * the sheet under it (160px to 204px). The strip goes under whichever is last. On the narrowest
- * phones the badge stacks and both sit 50px lower. On a phone on its side the sheet is left of the
- * Menu button, so the chip is beside it and the strip stays right under them.
+ * The phone layout of the side column (styles.css, "Phones and touch screens", which names the
+ * Menu button's place): the Menu button is pinned in the top right under the badge with the name
+ * chip beside it, and the strip goes 8px under them, with or without the chip.
  */
 @media (max-width: 900px), (pointer: coarse) and (max-width: 999px) {
+  .app .compass,
   .app:not(:has(.name-chip)) .compass {
-    top: 160px;
-  }
-  .app:has(.name-chip) .compass {
-    top: 212px;
-  }
-}
-
-@media (max-width: 375px) {
-  .app:not(:has(.name-chip)) .compass {
-    top: 210px;
-  }
-  .app:has(.name-chip) .compass {
-    top: 262px;
-  }
-}
-
-@media (max-height: 500px) and (min-width: 560px) and (max-width: 900px), (max-height: 500px) and (min-width: 560px) and (max-width: 999px) and (pointer: coarse) {
-  .app:has(.name-chip) .compass {
-    top: 160px;
+    top: calc(var(--menu-top) + var(--menu-height) + 8px);
   }
 }
 
 @media (max-width: 999px) {
-  /* Below 1000px the open menu, a side panel and a seal's story all use this slot: the strip steps aside. */
+  /* Below 1000px the open menu, a side panel, a seal's story and a landmark's plaque all use this slot: the strip steps aside. */
+  .app:has(.plaque) .compass,
   .app:has(.app__menu[aria-expanded="true"]) .compass,
   .app:has(.app__side .panel) .compass,
   .app:has(.hud__notice) .compass {
+    display: none;
+  }
+}
+
+/* A short screen: the town guide's card (ui/TownGuideCard.css) reaches up to the strip, which steps aside for it too. */
+@media (max-width: 999px) and (max-height: 600px) {
+  .app:has(.town-guide) .compass {
     display: none;
   }
 }
@@ -264,6 +253,35 @@
   font-size: 11px;
   line-height: 14px;
   white-space: nowrap;
+}
+
+/*
+ * The narrowest phones: the badge stacks, the Menu button is 50px lower, and the strip has to end
+ * in the top two fifths of a 640px screen. So it is the band alone, one line 40px tall. The
+ * caption under it (the destination and how far) is not drawn; the strip's spoken name carries the
+ * same words (CompassStrip.tsx aria-label), and the destination keeps its gold mark or arrow.
+ */
+@media (max-width: 375px) {
+  .compass__caption {
+    display: none;
+  }
+}
+
+/*
+ * A phone on its side: under the Menu button the strip would lie over the chat field and the pad's
+ * top row. It is the band alone there too, in the top row between the wordmark (it ends at 270px)
+ * and the Seals pill (88px wide at the 16px inset), level with them.
+ */
+@media (max-height: 500px) and (min-width: 560px) and (max-width: 900px), (max-height: 500px) and (min-width: 560px) and (max-width: 999px) and (pointer: coarse) {
+  .app .compass,
+  .app:not(:has(.name-chip)) .compass {
+    top: calc(env(safe-area-inset-top, 0px) + 16px);
+    left: 286px;
+    right: calc(max(16px, env(safe-area-inset-right)) + 88px + 12px);
+  }
+  .compass__caption {
+    display: none;
+  }
 }
 
 /* No easing under reduced motion: the setting or the OS preference (the same switch as LiveRegion.css). */
