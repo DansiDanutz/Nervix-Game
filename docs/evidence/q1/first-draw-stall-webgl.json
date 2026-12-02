@@ -1,0 +1,44 @@
+{
+  "generated": "2026-12-02T04:16:41.322Z",
+  "gl": "metal",
+  "backend": "webgl",
+  "tier": "high",
+  "canvasAtMs": 1942,
+  "drawnAtMs": 2950,
+  "longestGapMs": 600,
+  "limitMs": 1000,
+  "cpuSlowdown": 4,
+  "precompiles": [
+    {
+      "source": "square",
+      "outcome": "cancelled",
+      "ms": 229,
+      "endedAt": 2846
+    },
+    {
+      "source": "square",
+      "outcome": "compiled",
+      "ms": 231,
+      "endedAt": 2950
+    }
+  ],
+  "gaps": [
+    {
+      "at": 2908,
+      "ms": 600
+    },
+    {
+      "at": 3275,
+      "ms": 350
+    },
+    {
+      "at": 4841,
+      "ms": 383
+    },
+    {
+      "at": 5241,
+      "ms": 400
+    }
+  ],
+  "method": "requestAnimationFrame gaps above 100 ms, from the canvas appearing until 1000 ms after the square is drawn"
+}

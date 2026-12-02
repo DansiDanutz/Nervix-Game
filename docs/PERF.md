@@ -255,3 +255,48 @@ into AV1 kept main's fix and dropped AV1's `blendReflections` (colour × alpha �
 mask): with main's fix the avatar-look fountain check reads luma 129.9 with no dark pixels, and
 `e2e/street-walk.spec.ts` passes its pool dark/red/flicker check on both backends.
 The spec's limits are mean luma ≥ 45 and a dark share ≤ 0.2.
+
+## First-draw stall (Q1-rest)
+
+Entering the square used to freeze the page while the first frame built every material's pipeline.
+`app/e2e/first-draw-stall.spec.ts` measures the longest gap between two animation frames from the
+canvas appearing until one second after the square is first drawn, with a fresh player entering
+through the gate. Studio (M-series), `PW_GL=metal`, DEV build, 1280 x 720. "4x" is DevTools CPU
+throttling, to stand in for a laptop.
+
+| Backend | CPU | Before | After |
+|---|---|---|---|
+| WebGPU (Ultra) | 4x slower | 2683 ms | 650 to 850 ms (5 runs) |
+| WebGPU (Ultra) | full speed | 500 ms | 150 ms |
+| WebGL (High) | 4x slower | 1100 ms | 570 to 730 ms (5 runs) |
+| WebGL (High) | full speed | 467 ms | 167 ms |
+
+"Before" is `main` at `fd701b3`, one run each. Evidence: `docs/evidence/q1/first-draw-stall-<backend>.json`.
+The machine was not idle (load average 10 to 25). One run under that load showed gaps of up to 9 s
+after the square was drawn; it did not recur in five more runs and its cause was not established.
+
+What changed (`app/src/scene/arrivalCompile.ts`):
+
+- The scene is compiled with three's `compileAsync` before its first draw, while the canvas runs on
+  demand and draws nothing. `compileAsync` yields to the page every 8 ms, so the loading bar and
+  input stay live.
+- The compile runs for the target the scene is really drawn into: the WebGPU chain's scene pass
+  (`PassNode.compileAsync`), or the WebGL composer's linear target.
+- Frustum culling is lifted for the compile's scene walk. `compileAsync` only queues what the
+  camera would draw, and at mount the camera is not aimed yet: without this it compiled the sky
+  and nothing else.
+- The render owners no longer draw one frame straight to the canvas while the post chain is still
+  being built. That frame compiled every shader for a target never used again, and the chain then
+  compiled them all a second time. This was the larger half of the stall.
+- A tier change rebuilds the WebGPU chain; its pipelines are now compiled the same way before the
+  new chain is used.
+
+What is left:
+
+- The shadow pass. three's `ShadowNode` skips shadow maps during a precompile, so the first drawn
+  frame still builds them: most of the 650 to 850 ms on WebGPU at 4x.
+- The React mount of the scene (about 650 ms at 4x), which is not shader work.
+- On WebGL most of the remaining gap is GL calls, not JavaScript (CPU profile).
+- Time to the first drawn frame is about the same as before; the page is responsive during it.
+- The software tier (SwiftShader) compiles on the CPU and still stalls about 3 s; the spec records
+  it and gates only `PW_GL=metal`.

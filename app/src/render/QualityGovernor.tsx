@@ -14,6 +14,7 @@ import { useFrame, useThree } from "@react-three/fiber";
 import { PROBE_S, TIER_GUARD_START, frameBudgetMs, guardMinFps, lowestTier, stepTierGuard, tierAfterProbe, type TierGuard } from "./qualityTier";
 import { displayInterval } from "./displayCadence";
 import { qualityStore, useQuality } from "./qualityStore";
+import { arrivalCompile } from "../scene/arrivalCompile";
 
 /** Longer frames are asset uploads or shader compiles: they restart the probe window. */
 const MAX_PROBE_FRAME_S = 0.1;
@@ -42,6 +43,12 @@ export function QualityGovernor() {
 
   useFrame((_, delta) => {
     if (quality.override !== "auto" || !quality.backend) return;
+    // Nothing is drawn while pipelines compile (arrivalCompile.ts): those frames say nothing about
+    // the tier, so the probe starts over and the guard waits.
+    if (arrivalCompile.active()) {
+      if (!probe.current.done) probe.current = { done: false, elapsed: 0, frames: [] };
+      return;
+    }
     const p = probe.current;
     if (!p.done) {
       if (delta > MAX_PROBE_FRAME_S) {

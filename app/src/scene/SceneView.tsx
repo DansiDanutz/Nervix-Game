@@ -1,4 +1,4 @@
-import { Suspense, useCallback, useLayoutEffect, useMemo, useState } from "react";
+import { Suspense, useCallback, useLayoutEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { ACESFilmicToneMapping, AgXToneMapping, CustomToneMapping, NeutralToneMapping, SRGBColorSpace, type ToneMapping } from "three";
 import { createRenderer } from "../render/createRenderer";
@@ -23,6 +23,7 @@ import { InteriorRoom } from "./InteriorRoom";
 import { FacadeModel, SalonScene } from "./OpenPokerScene";
 import { ArrivalBoundary, ArrivalLighting, ArrivalProbe, ArrivalSquare } from "./ArrivalSquare";
 import { ArrivalAmbientOcclusion } from "./ArrivalAmbientOcclusion";
+import { arrivalCompile, canvasFrameloop } from "./arrivalCompile";
 import { Pedestrians } from "./Pedestrians";
 import { ContactShadowSun } from "./ContactShadow";
 import { arrivalRig } from "./arrivalLighting";
@@ -205,11 +206,13 @@ export default function SceneView(props: SceneProps) {
   const preset = useMyPreset(props.selfId);
   const quality = useQuality();
   const cameraFar = far * quality.settings.drawDistance;
+  // While the scene's pipelines compile the loop runs on demand, so the compile gets the frame time (arrivalCompile.ts).
+  const compiling = useSyncExternalStore(arrivalCompile.subscribe, arrivalCompile.active);
 
   return (
     <Canvas
       key={key}
-      frameloop={props.paused ? "demand" : "always"}
+      frameloop={canvasFrameloop(!!props.paused, compiling)}
       // CT4: a touch drag on the world looks around; the browser never scrolls or zooms the page.
       style={{ touchAction: "none" }}
       // PCF shadow maps for every place (three r180+ removed PCFSoftShadowMap; PCF is filtered).

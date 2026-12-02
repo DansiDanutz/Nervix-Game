@@ -3,11 +3,12 @@
  * drawing (useFrame priority > 0), rebuilds the TSL chain when the tier's post settings change,
  * follows the renderer exposure and re-reads the Cycles-baked share for the AO blend.
  */
-import { useEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import type { WebGPURenderer } from "three/webgpu";
 import { arrivalView, webgpuBloom } from "../scene/postFx";
 import { AO_BLEND, BAKE_POLL_S, arrivalBake, publishFx } from "../scene/arrivalFx";
+import { arrivalCompile, compileHeld, compileQueueFor, compileRecord, recordCompile, sceneCompiler } from "../scene/arrivalCompile";
 import type { PlazaLighting } from "../scene/slice";
 import { nodeKit, type NodeKit } from "./nodeKit";
 import type { PostSettings } from "./qualityTier";
@@ -26,17 +27,35 @@ export function WebGpuPost({ lighting, threshold, post }: { lighting: PlazaLight
   const view = arrivalView(lighting.view);
   const look = view.toneMapping === "agx" ? view.look : null;
 
-  useEffect(() => {
+  // A layout effect: the hold must be in place before the frame that follows this commit.
+  useLayoutEffect(() => {
     const built = nodeKit().buildArrivalPipeline(gl as unknown as WebGPURenderer, scene, camera, post, { exposure: gl.toneMappingExposure, look }, webgpuBloom(threshold));
-    setChain(built);
-    return () => built.dispose();
+    let live = true;
+    const startedAt = performance.now();
+    // A chain has its own scene pass (target, samples, MRT), so every pipeline is new to it: the
+    // canvas holds its frames while they compile, on the first build and on every tier change.
+    const unregister = sceneCompiler.set(() => built.compile());
+    const held = compileHeld(arrivalCompile, compileQueueFor(gl), () => built.compile(), () => live);
+    void held.outcome.then((outcome) => {
+      if (!live) return;
+      recordCompile(compileRecord("webgpu-chain", outcome, startedAt));
+      setChain(built);
+    });
+    return () => {
+      live = false;
+      unregister();
+      held.release();
+      setChain(null);
+      // Disposed only once its own compile has settled: a compile must never run on a disposed pass.
+      void held.outcome.then(() => built.dispose());
+    };
   }, [gl, scene, camera, post, look, threshold]);
 
   useFrame((_, delta) => {
-    if (!chain) {
-      gl.render(scene, camera);
-      return;
-    }
+    // No chain yet, or pipelines still compiling (arrivalCompile.ts): draw nothing. Drawing the scene
+    // straight to the canvas here built every pipeline for a target that is never used again, then
+    // again for the chain's.
+    if (!chain || arrivalCompile.active()) return;
     bake.current.since += delta;
     if (bake.current.since >= BAKE_POLL_S) {
       bake.current.since = 0;
