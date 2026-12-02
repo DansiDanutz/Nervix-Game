@@ -1,0 +1,840 @@
+/* Nervix World first-page launch portal & login experience (mobile-first, WCAG AA/AAA, 320px-1440px+). */
+
+.gate {
+  position: absolute;
+  inset: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  display: block;
+  padding: 0;
+  background: #17100e;
+  color: #fbf4e6;
+  scroll-behavior: smooth;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* ---- Full-bleed cinematic hero stage --------------------------------------------------- */
+.gate__stage {
+  position: relative;
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+  isolation: isolate;
+  overflow: hidden;
+}
+
+.gate__backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  background: #1a1210;
+}
+
+.gate__backdrop-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 42%;
+  opacity: 0;
+  transform: scale(1.03);
+  transition: opacity 550ms ease, transform 900ms ease;
+}
+
+.gate__backdrop-img.is-active {
+  opacity: 1;
+  transform: scale(1);
+}
+
+.gate__scrim {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background:
+    radial-gradient(circle at 26% 24%, rgba(245, 178, 72, 0.24), transparent 55%),
+    linear-gradient(104deg, rgba(20, 12, 10, 0.84) 0%, rgba(24, 15, 12, 0.48) 52%, rgba(20, 12, 10, 0.62) 100%),
+    linear-gradient(180deg, rgba(18, 11, 9, 0.54) 0%, transparent 22%, rgba(23, 16, 14, 0.94) 100%);
+}
+
+/* ---- Top navigation bar ---------------------------------------------------------------- */
+.gate__nav {
+  width: min(1220px, 100%);
+  margin: 0 auto;
+  padding: 16px 16px 8px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.gate__brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.gate__crest {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  background: linear-gradient(145deg, #e7b159, #b8732a);
+  color: #1f140d;
+  font-family: Georgia, "Palatino Linotype", serif;
+  font-weight: 700;
+  font-size: 18px;
+  box-shadow: 0 4px 16px rgba(231, 177, 89, 0.35), inset 0 1px 0 rgba(255, 248, 224, 0.6);
+  flex: 0 0 auto;
+}
+
+.gate__brand-text {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.15;
+}
+
+.gate__brand-name {
+  font-family: Georgia, "Palatino Linotype", serif;
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  color: #fff8ea;
+}
+
+.gate__brand-sub {
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #e6c993;
+}
+
+.gate__nav-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.gate__nav-links {
+  display: none;
+  align-items: center;
+  gap: 18px;
+}
+
+.gate__nav-links a {
+  color: #f4e6cc;
+  text-decoration: none;
+  font-size: 13px;
+  font-weight: 500;
+  padding: 6px 4px;
+  border-radius: 6px;
+  transition: color 160ms ease;
+}
+
+.gate__nav-links a:hover {
+  color: #f3c46b;
+}
+
+.gate__nav-links a:focus-visible,
+.gate button:focus-visible,
+.gate input:focus-visible {
+  outline: 2px solid #f3c46b;
+  outline-offset: 2px;
+}
+
+.gate__live-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  background: rgba(47, 122, 118, 0.28);
+  border: 1px solid rgba(114, 212, 204, 0.42);
+  color: #d9faf6;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.gate__live-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: #5de8c8;
+  box-shadow: 0 0 0 3px rgba(93, 232, 200, 0.25);
+}
+
+/* ---- Split hero grid ------------------------------------------------------------------- */
+.gate__hero {
+  width: min(1220px, 100%);
+  margin: auto;
+  padding: 18px 16px 36px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 24px;
+  align-items: center;
+}
+
+.gate__story {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.gate__kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  width: fit-content;
+  max-width: 100%;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: rgba(231, 177, 89, 0.16);
+  border: 1px solid rgba(231, 177, 89, 0.42);
+  color: #f6cf84;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.gate__title {
+  margin: 0;
+  font-family: Georgia, "Palatino Linotype", "Book Antiqua", serif;
+  font-size: clamp(32px, 6.2vw, 58px);
+  line-height: 1.04;
+  letter-spacing: -0.015em;
+  color: #fff9ee;
+  text-shadow: 0 6px 26px rgba(0, 0, 0, 0.45);
+}
+
+.gate__title-accent {
+  display: block;
+  margin-top: 6px;
+  font-size: clamp(19px, 3vw, 28px);
+  font-weight: 400;
+  color: #f2cf8d;
+  line-height: 1.24;
+}
+
+.gate__lead {
+  margin: 0;
+  max-width: 56ch;
+  font-size: 15px;
+  line-height: 1.55;
+  color: #eadcc6;
+}
+
+/* ---- Interactive backdrop switcher pills ----------------------------------------------- */
+.gate__switcher {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 4px;
+}
+
+.gate__switcher-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.gate__scene-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 5px 12px 5px 6px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 241, 214, 0.22);
+  background: rgba(24, 16, 13, 0.62);
+  color: #f3e4cb;
+  font: 600 13px/1.2 inherit;
+  cursor: pointer;
+  backdrop-filter: blur(8px);
+  transition: border-color 160ms ease, background 160ms ease, transform 160ms ease;
+}
+
+.gate__scene-btn:hover {
+  border-color: rgba(243, 196, 107, 0.65);
+  background: rgba(38, 25, 20, 0.8);
+}
+
+.gate__scene-btn[aria-pressed="true"] {
+  border-color: #f3c46b;
+  background: rgba(231, 177, 89, 0.24);
+  color: #fff8ea;
+  box-shadow: 0 4px 16px rgba(231, 177, 89, 0.22);
+}
+
+.gate__scene-thumb {
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  object-fit: cover;
+  border: 1px solid rgba(255, 248, 232, 0.45);
+}
+
+.gate__scene-caption {
+  margin: 0;
+  max-width: 54ch;
+  font-size: 13px;
+  color: #d6c5ab;
+  line-height: 1.45;
+}
+
+/* ---- Highlights bar -------------------------------------------------------------------- */
+.gate__highlights {
+  margin: 4px 0 0;
+  padding: 14px 0 0;
+  border-top: 1px solid rgba(255, 238, 208, 0.14);
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.gate__stat {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.gate__stat strong {
+  font-size: 16px;
+  color: #fff6e4;
+}
+
+.gate__stat span {
+  font-size: 12px;
+  color: #cbb89d;
+  line-height: 1.3;
+}
+
+/* ---- Portal sign-in card (warm parchment glass, crisp contrast) ------------------------ */
+.gate__card {
+  width: 100%;
+  max-width: 440px;
+  margin: 0 auto;
+  padding: 24px 20px;
+  border-radius: 20px;
+  background: rgba(255, 251, 242, 0.96);
+  color: #261c14;
+  border: 1px solid rgba(231, 177, 89, 0.48);
+  box-shadow:
+    0 22px 60px rgba(8, 4, 2, 0.56),
+    inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  backdrop-filter: blur(14px);
+}
+
+.gate__card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.gate__card-title {
+  margin: 0;
+  font-family: Georgia, "Palatino Linotype", serif;
+  font-size: 22px;
+  line-height: 1.15;
+  color: #4d2638;
+}
+
+.gate__card-sub {
+  margin: 4px 0 0;
+  font-size: 13px;
+  color: #5c4b3c;
+}
+
+.gate__mode-pill {
+  flex: 0 0 auto;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: #f0e4cc;
+  color: #4d2638;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.gate__signin {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.gate__signin label {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #36281d;
+}
+
+.gate__signin input {
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 13px;
+  border: 1.5px solid #d5c5a8;
+  border-radius: 12px;
+  background: #fffdf8;
+  color: #261c14;
+  font: 15px/1.3 inherit;
+  transition: border-color 140ms ease, box-shadow 140ms ease;
+}
+
+.gate__signin input:focus {
+  border-color: #2f7a76;
+  box-shadow: 0 0 0 3px rgba(47, 122, 118, 0.16);
+}
+
+.gate__primary-btn {
+  width: 100%;
+  min-height: 46px;
+  padding: 12px 16px;
+  border: 0;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #2f7a76 0%, #235d5a 100%);
+  color: #ffffff;
+  font: 700 15px/1.2 inherit;
+  letter-spacing: 0.01em;
+  cursor: pointer;
+  box-shadow: 0 8px 20px rgba(35, 93, 90, 0.28);
+  transition: transform 140ms ease, box-shadow 140ms ease, filter 140ms ease;
+}
+
+.gate__primary-btn:hover:not(:disabled) {
+  filter: brightness(1.06);
+  transform: translateY(-1px);
+  box-shadow: 0 10px 24px rgba(35, 93, 90, 0.36);
+}
+
+.gate__primary-btn:disabled {
+  opacity: 0.52;
+  cursor: not-allowed;
+  box-shadow: none;
+}
+
+.gate__link {
+  min-height: 40px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: #5b2e43;
+  font: 600 13px/1.25 inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+  text-align: center;
+}
+
+.gate__link:hover {
+  background: rgba(91, 46, 67, 0.07);
+}
+
+.gate__code-banner {
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: #f5ebd7;
+  border: 1px solid #dfcca8;
+}
+
+.gate__hint {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: #5a4838;
+}
+
+.gate__hint strong {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 14px;
+  letter-spacing: 0.08em;
+  color: #1f5c58;
+  background: #ffffff;
+  padding: 2px 7px;
+  border-radius: 6px;
+  border: 1px solid rgba(47, 122, 118, 0.25);
+}
+
+.gate__error {
+  margin: 0;
+  padding: 9px 12px;
+  border-radius: 10px;
+  background: #fdecec;
+  border: 1px solid #e9b6b6;
+  color: #8f1d1d;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.gate__card-foot {
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid #e9dec8;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* ---- Below-the-fold sections (sandstone & warm dark Mediterranean rhythm) -------------- */
+.gate__sections {
+  background: linear-gradient(180deg, #17100e 0%, #1e1512 45%, #150f0d 100%);
+  padding: 20px 16px 64px;
+}
+
+.gate__section {
+  width: min(1220px, 100%);
+  margin: 0 auto 56px;
+}
+
+.gate__section-head {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 22px;
+}
+
+.gate__section-eyebrow {
+  margin: 0;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #e9b968;
+}
+
+.gate__section-title {
+  margin: 0;
+  font-family: Georgia, "Palatino Linotype", serif;
+  font-size: clamp(24px, 4vw, 34px);
+  line-height: 1.15;
+  color: #fff7e8;
+}
+
+.gate__section-desc {
+  margin: 0;
+  max-width: 62ch;
+  font-size: 14.5px;
+  line-height: 1.5;
+  color: #cbbba3;
+}
+
+/* ---- 4 Sculpted Heroes grid ------------------------------------------------------------ */
+.gate__cast-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+
+.gate__hero-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  border-radius: 18px;
+  overflow: hidden;
+  background: #231916;
+  border: 1px solid rgba(255, 234, 198, 0.12);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.34);
+  transition: transform 180ms ease, border-color 180ms ease;
+}
+
+.gate__hero-card:hover {
+  transform: translateY(-3px);
+  border-color: rgba(243, 196, 107, 0.45);
+}
+
+.gate__hero-media {
+  position: relative;
+  aspect-ratio: 4 / 5;
+  overflow: hidden;
+  background: #1b1311;
+}
+
+.gate__hero-media img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center top;
+  display: block;
+}
+
+.gate__hero-media::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  height: 36%;
+  background: linear-gradient(180deg, transparent, rgba(35, 25, 22, 0.92));
+}
+
+.gate__hero-body {
+  padding: 14px 16px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.gate__hero-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.gate__hero-name {
+  margin: 0;
+  font-family: Georgia, "Palatino Linotype", serif;
+  font-size: 19px;
+  color: #fff6e6;
+}
+
+.gate__hero-role {
+  flex: 0 0 auto;
+  white-space: nowrap;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #fff;
+  letter-spacing: 0.03em;
+}
+
+.gate__hero-detail {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: #cbbba2;
+}
+
+/* ---- Three Worlds destination grid ----------------------------------------------------- */
+.gate__worlds-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+}
+
+.gate__world-card {
+  display: flex;
+  flex-direction: column;
+  border-radius: 18px;
+  overflow: hidden;
+  background: #231916;
+  border: 1px solid rgba(255, 234, 198, 0.12);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.34);
+}
+
+.gate__world-card img {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  display: block;
+}
+
+.gate__world-body {
+  padding: 16px 18px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex: 1 1 auto;
+}
+
+.gate__world-kicker {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: #79d2cb;
+}
+
+.gate__world-body h3 {
+  margin: 0;
+  font-family: Georgia, "Palatino Linotype", serif;
+  font-size: 19px;
+  color: #fff6e6;
+}
+
+.gate__world-body p {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: #cbbba2;
+}
+
+/* ---- Access tiers (.gate__levels preserved for contract continuity) -------------------- */
+.gate__levels {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+}
+
+.gate__level {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 20px;
+  border-radius: 16px;
+  background: linear-gradient(155deg, rgba(46, 33, 28, 0.92), rgba(31, 22, 19, 0.96));
+  border: 1px solid rgba(231, 177, 89, 0.22);
+}
+
+.gate__level-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.gate__badge {
+  display: inline-block;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: #2f7a76;
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+}
+
+.gate__level-step {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+  color: #e9b968;
+}
+
+.gate__level strong {
+  font-size: 16px;
+  color: #fff7e8;
+}
+
+.gate__level p {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: #cbbba2;
+}
+
+/* ---- Closing energy CTA banner --------------------------------------------------------- */
+.gate__cta-banner {
+  width: min(1220px, 100%);
+  margin: 0 auto;
+  padding: 24px 20px;
+  border-radius: 20px;
+  background: linear-gradient(125deg, rgba(47, 122, 118, 0.34), rgba(107, 48, 72, 0.42), rgba(231, 177, 89, 0.24));
+  border: 1px solid rgba(243, 196, 107, 0.35);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.gate__cta-banner h2 {
+  margin: 0 0 4px;
+  font-family: Georgia, "Palatino Linotype", serif;
+  font-size: clamp(22px, 3.5vw, 30px);
+  color: #fff8ea;
+}
+
+.gate__cta-banner p {
+  margin: 0;
+  font-size: 14px;
+  color: #e5d5bc;
+}
+
+.gate__cta-btn {
+  min-height: 46px;
+  padding: 12px 22px;
+  border: 0;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #f0be64, #d28d32);
+  color: #20140c;
+  font: 700 15px/1.2 inherit;
+  cursor: pointer;
+  white-space: nowrap;
+  box-shadow: 0 10px 26px rgba(210, 141, 50, 0.3);
+}
+
+.gate__cta-btn:hover {
+  filter: brightness(1.06);
+}
+
+/* ---- Responsive breakpoints (tablet 640/768px -> desktop 1024/1440px) ------------------ */
+@media (min-width: 600px) {
+  .gate__nav {
+    padding: 20px 28px 8px;
+  }
+
+  .gate__hero {
+    padding: 24px 28px 44px;
+  }
+
+  .gate__card {
+    padding: 28px 26px;
+  }
+
+  .gate__sections {
+    padding: 28px 28px 72px;
+  }
+
+  .gate__cast-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .gate__cta-banner {
+    flex-direction: row;
+    align-items: center;
+    padding: 28px 32px;
+  }
+}
+
+@media (min-width: 960px) {
+  .gate__nav-links {
+    display: inline-flex;
+  }
+
+  .gate__hero {
+    grid-template-columns: minmax(0, 1.25fr) minmax(360px, 440px);
+    gap: 44px;
+    padding: 36px 28px 56px;
+  }
+
+  .gate__card {
+    margin: 0;
+    justify-self: end;
+  }
+
+  .gate__cast-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .gate__worlds-grid,
+  .gate__levels {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+/* ---- Reduced motion accessibility ------------------------------------------------------ */
+@media (prefers-reduced-motion: reduce) {
+  .gate {
+    scroll-behavior: auto;
+  }
+
+  .gate__backdrop-img,
+  .gate__scene-btn,
+  .gate__primary-btn,
+  .gate__hero-card {
+    transition: none;
+    transform: none;
+  }
+}
