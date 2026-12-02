@@ -169,6 +169,9 @@ test("recording puts a landmark in flight once, and only in a journal that has b
   const flying = journalReducer(loaded(), { type: "record", id: "cafe" });
   assert.deepEqual(flying.recording, ["cafe"]);
   assert.equal(journalReducer(flying, { type: "record", id: "cafe" }), flying);
+  // A landmark the journal already holds is never in flight.
+  const held = loaded([{ id: "cafe", foundAt: T1 }]);
+  assert.equal(journalReducer(held, { type: "record", id: "cafe" }), held);
 });
 
 test("a new entry joins the journal last and becomes the newest, for the notice", () => {
@@ -315,6 +318,9 @@ test("there is nothing to wait for when nothing failed, the player walked away, 
   assert.equal(nextAttemptIn(refused, "cafe", NOW), null);
   const refusedRead = run([{ type: "load" }, { type: "load-failed", epoch: 1, at: NOW, reason: "refused" }]);
   assert.equal(nextAttemptIn(refusedRead, null, NOW), null);
+  // The retry is already in flight: its answer, not a timer, moves the journal on.
+  const retrying = journalReducer(failed, { type: "record", id: "cafe" });
+  assert.equal(nextAttemptIn(retrying, "cafe", NOW), null);
 });
 
 // --- the notice and the words --------------------------------------------------------------------
