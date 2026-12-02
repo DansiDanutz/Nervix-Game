@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import { api } from "../net/api";
 import { RepoBadge } from "./RepoBadge";
-import { ACCESS_TIERS, HERO_CAST, SHOWCASE_SCENES, WORLD_HIGHLIGHTS } from "./accessGateContent";
+import { ACCESS_TIERS, HERO_CAST, SHOWCASE_SCENES, SQUARE_ACTIVITIES, WORLD_HIGHLIGHTS } from "./accessGateContent";
 import "./AccessGate.css";
 
 export function AccessGate({ onEnter }: { onEnter: () => void }) {
@@ -297,6 +297,25 @@ export function AccessGate({ onEnter }: { onEnter: () => void }) {
               </article>
             ))}
           </div>
+        </section>
+
+        <section id="square" className="gate__section" aria-labelledby="gate-square-title">
+          <div className="gate__section-head">
+            <p className="gate__section-eyebrow">Life In The Square</p>
+            <h2 id="gate-square-title" className="gate__section-title">Seven things to do before you open a door</h2>
+            <p className="gate__section-desc">
+              All of it is free to play from the moment you arrive, and all of it is in the game today.
+            </p>
+          </div>
+          <ul className="gate__activities">
+            {SQUARE_ACTIVITIES.map((activity, index) => (
+              <li key={activity.id} className="gate__activity" data-activity={activity.id}>
+                <span className="gate__activity-step" aria-hidden="true">{String(index + 1).padStart(2, "0")}</span>
+                <h3 className="gate__activity-title">{activity.title}</h3>
+                <p>{activity.body}</p>
+              </li>
+            ))}
+          </ul>
         </section>
 
         <section id="access" className="gate__section" aria-labelledby="gate-access-title">
