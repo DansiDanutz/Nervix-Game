@@ -270,6 +270,8 @@ function proxyApi(req, res, { api, headers, path, limits }) {
   if (declared > MAX_BODY_BYTES) return sendText(res, 413, "request too large", headers);
   const place = limits.take("apiRequests", forwardedFor(req));
   if (!place.ok) return refuseRequest(res, place.reason, headers);
+  // Before anything that could throw: the place goes back whenever this response ends, however it ends.
+  res.on("close", place.release);
   const upstream = http.request({ host: api.hostname, port: api.port, method: req.method, path, headers: upstreamHeaders(req) }, (answer) => {
     const out = { ...answer.headers, ...headers };
     for (const name of HOP_BY_HOP) delete out[name];
