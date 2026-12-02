@@ -269,7 +269,7 @@ test("a display name is 2 to 40 characters, as the server's policy says", async 
 
 // --- Facts: places ---------------------------------------------------------
 
-test("place names are the contract's and the fixture names are the game's own", async () => {
+test("place names are the contract's, and no fixture merchant is named: identity loads at runtime", async () => {
   const contract = JSON.parse(read("shared", "contracts", "place-ids.json")) as { places: { id: string; label: string }[] };
   const label = (id: string) => contract.places.find((p) => p.id === id)?.label;
   assert.equal(label("plaza"), "Fountain Square");
@@ -279,10 +279,12 @@ test("place names are the contract's and the fixture names are the game's own", 
   assert.match(readFileSync(join(SRC, "shell", "HintStack.tsx"), "utf8"), /`Enter \$\{target\.label\}`/);
   const { MERCHANTS } = (await import(new URL("../../../server/seed/fixtures/merchants.mjs", import.meta.url).href)) as { MERCHANTS: readonly (readonly [string, string, string, boolean])[] };
   const fixtureNames = MERCHANTS.map(([, , name]) => name);
-  for (const name of ["Test Builder", "OpenPlayers"]) {
-    assert.ok(fixtureNames.includes(name), `${name} is a fixture`);
-    assert.ok(ALL_PLAIN.includes(name), `${name} is in the handbook`);
-  }
+  // A merchant's name is data the server sends (AGENTS.md); e2e/world-houses.spec.ts forbids baking
+  // one into app/src. The venue's own label is the platform's, not a merchant's, and is removed
+  // before looking, as that spec does.
+  assert.ok(fixtureNames.length > 0);
+  const withoutVenue = ALL_PLAIN.split(VENUE_LABEL).join("");
+  for (const name of fixtureNames) assert.ok(!withoutVenue.includes(name), `${name} is a fixture merchant and must not be in the handbook`);
 });
 
 test("District 01 is the only district the client can load", () => {
