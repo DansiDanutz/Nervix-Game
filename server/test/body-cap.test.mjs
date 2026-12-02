@@ -227,6 +227,44 @@ test("requests refused before the body is read answer as before", async () => {
   assert.equal(calls.length, 0);
 });
 
+test("a body the dispatcher never reads is dropped within the drain allowance too, whatever the answer", async () => {
+  const foreignCookie = { cookie: "nervix_session=s1", origin: "https://evil.example" };
+  const unread = {
+    "an untrusted Host": [421, { headers: { ...JSON_TYPE, host: "rebind.attacker.test" } }],
+    "a request target that is not a path": [400, { path: "http://evil.example/thing" }],
+    "no such route": [404, { path: "/nope" }],
+    "a write that is not JSON": [415, { headers: { "content-type": "text/plain" } }],
+    "a cross-site cookie write": [403, { headers: { ...JSON_TYPE, ...foreignCookie } }],
+    "a cross-site raw upload": [403, { path: "/uploads", headers: { "content-type": "image/png", ...foreignCookie } }],
+    "DELETE, which takes no body": [200, { method: "DELETE" }],
+    "GET, which takes no body": [200, { method: "GET" }],
+  };
+  for (const [name, [status, request]] of Object.entries(unread)) {
+    const send = () => upload({ bytes: 8 * MIB, sized: true, ...request }).then((res) => res.status, () => "connection closed");
+    const { outcome, read } = await bytesReadDuring(send);
+    assert.ok(outcome === status || outcome === "connection closed", `${name}: ${outcome}`);
+    assert.ok(read <= DRAIN_MAX_BYTES + READ_SLACK_BYTES, `${name}: the server read ${read} of ${8 * MIB} bytes`);
+  }
+  assert.equal(calls.length, 0);
+  await answersNormally();
+});
+
+test("an unread body that fits the allowance is dropped whole: the answer arrives and the connection serves the next request", async () => {
+  const agent = new http.Agent({ keepAlive: true, maxSockets: 1 });
+  try {
+    const unread = [[415, { headers: { "content-type": "text/plain" } }], [404, { path: "/nope" }], [400, { path: "http://evil.example/thing" }], [200, { method: "DELETE" }]];
+    for (const [status, request] of unread) {
+      const first = await upload({ bytes: DRAIN_MAX_BYTES, sized: true, agent, ...request });
+      assert.equal(first.status, status);
+      const next = await upload({ bytes: 0, agent });
+      assert.equal(next.status, 200);
+      assert.equal(next.localPort, first.localPort, `on the same TCP connection after the ${status}`);
+    }
+  } finally {
+    agent.destroy();
+  }
+});
+
 test("a client that goes away mid-body is not answered: nothing is written to its dead response", async () => {
   const seen = [];
   const handle = createRequestHandler(ROUTES, { allowedOrigins: [] });

@@ -246,6 +246,15 @@ test("discardBody destroys a request whose body stalls past the deadline", async
   assert.ok(Date.now() - started < 1000);
 });
 
+test("discardBody lets go of a request that already arrived whole without counting or timing it", async () => {
+  const total = 40;
+  const arrived = Object.assign(fakeRequest(kibChunks(total)), { complete: true });
+  const outcome = Promise.race([once(arrived, "end").then(() => "ended"), once(arrived, "close").then(() => "destroyed")]);
+  discardBody(arrived, { maxBytes: 1, timeoutMs: 1 });
+  assert.equal(await outcome, "ended", "what Node had already taken in is dropped, not treated as an overrun");
+  assert.equal(arrived.pulled(), total);
+});
+
 test("discardBody does nothing to a request that was read to the end", async () => {
   const req = fakeRequest(["{}"]);
   await readJson(req);

@@ -54,7 +54,8 @@ export const MAX_BODY_BYTES = 64 * KIB;
  * the connection until the keep-alive timeout, and Node's own drain of an
  * unread request (`_dump`) has no byte limit. So the rest is discarded, never
  * buffered, within these two limits, and the connection stays usable when it
- * fits. 256 KiB is the public demo proxy's cap: whatever the proxy forwards
+ * fits. The dispatcher does the same for a body it never read (a request
+ * refused before its body, or a body on a method that takes none). 256 KiB is the public demo proxy's cap: whatever the proxy forwards
  * gets its 413 relayed whole, and no client of ours sends more. 5 s is enough
  * for that much at 51 KiB/s; a slower client only loses a refused request.
  */
@@ -172,12 +173,15 @@ export async function readJson(req, maxBytes = MAX_BODY_BYTES) {
 }
 
 /**
- * Reads off and drops what is left of a refused body (see DRAIN_MAX_BYTES).
- * Past `maxBytes` more, or `timeoutMs`, the request and its socket are
- * destroyed. A request already read to its end is left alone.
+ * Reads off and drops whatever body a request still carries: one refused by
+ * the readers, or one nobody read (see DRAIN_MAX_BYTES). Past `maxBytes`
+ * more, or `timeoutMs`, the request and its socket are destroyed. A request
+ * already read to its end is left alone, and one that arrived whole is only
+ * let go: nothing more is coming, so there is nothing to count or to time.
  */
 export function discardBody(req, { maxBytes = DRAIN_MAX_BYTES, timeoutMs = DRAIN_TIMEOUT_MS } = {}) {
   if (req.readableEnded || req.destroyed) return;
+  if (req.complete) return void req.resume();
   let discarded = 0;
   const giveUp = () => req.destroy();
   const deadline = setTimeout(giveUp, timeoutMs);
