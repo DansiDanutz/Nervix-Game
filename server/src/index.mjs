@@ -12,6 +12,7 @@
  */
 
 import { createApiServer } from "./api-server.mjs";
+import { loadConnectionConfig } from "./connection-cap.mjs";
 import { DEMO_MODE } from "./nervixpay.demo.mjs";
 import { attachPresence } from "./presence.mjs";
 import { createContext } from "./routes/context.mjs";
@@ -31,6 +32,7 @@ const PORT = Number(process.env.PORT ?? DEFAULT_PORT);
 
 // Boot guards: refuse to start on an unsafe environment (see public-demo.mjs and startup-guard.mjs).
 let publicDemo = false;
+let connections;
 try {
   publicDemo = assertPublicDemoEnv(process.env);
   assertSafeStartup(process.env);
@@ -40,6 +42,8 @@ try {
   loadPassportConfig(process.env);
   // And the Deed flow's (plot hold length and hold budget).
   loadDeedConfig(process.env);
+  // And the caps on open connections, which must leave room for every presence socket.
+  connections = loadConnectionConfig(process.env);
 } catch (error) {
   console.error(error.message);
   process.exit(1);
@@ -53,7 +57,7 @@ process.on("unhandledRejection", (reason) => console.error(`unhandled rejection:
 const ctx = createContext();
 const allowedOrigins = parseOrigins(process.env.PRESENCE_ALLOWED_ORIGINS);
 const hosts = trustedHosts(process.env);
-const server = createApiServer(createRequestHandler(createRoutes(ctx), { allowedOrigins, trustedHosts: hosts }));
+const server = createApiServer(createRequestHandler(createRoutes(ctx), { allowedOrigins, trustedHosts: hosts }), { ...connections });
 
 // routes/me.mjs refreshes open presence sockets through db.presence after a privacy or avatar save.
 ctx.db.presence = attachPresence(server, {
