@@ -118,8 +118,14 @@ test("the styles keep focus visible, text wrapping and the panel in the side col
   const styles = read("styles.css");
   const sheet = /@media \(max-width: 900px\), \(pointer: coarse\) \{[\s\S]*?\n\}\n/.exec(styles)?.[0] ?? "";
   const side = /\n  \.app__side \{([^}]*)\}/.exec(sheet)?.[1] ?? "";
-  assert.match(side, /top: calc\(env\(safe-area-inset-top, 0px\) \+ 152px\);/, "from under the Menu button");
-  assert.match(side, /bottom: calc\(max\(16px, env\(safe-area-inset-bottom\)\) \+ 3 \* 48px \+ 2 \* 6px \+ 8px \+ 34px\);/, "to above the pad and the chat field");
+  // The sheet's box is named once (the plaque, the guide's card, the name chip and the compass strip read the same names).
+  assert.match(side, /top: var\(--sheet-top\);\s*bottom: var\(--sheet-bottom\);/);
+  const named = /\n:root \{([^}]*--sheet-top[^}]*)\}/.exec(styles)?.[1] ?? "";
+  assert.match(named, /--menu-top: calc\(env\(safe-area-inset-top, 0px\) \+ 108px\);\s*--menu-height: 44px;/, "the Menu button sits under the badge");
+  assert.match(named, /--sheet-top: calc\(var\(--menu-top\) \+ var\(--menu-height\)\);/, "from under the Menu button");
+  assert.match(named, /--sheet-bottom: calc\(max\(16px, env\(safe-area-inset-bottom\)\) \+ 3 \* 48px \+ 2 \* 6px \+ 8px \+ 34px\);/, "to above the pad and the chat field");
+  assert.match(styles, /@media \(max-width: 375px\) \{\s*:root \{\s*--menu-top: calc\(env\(safe-area-inset-top, 0px\) \+ 158px\);/, "one chip lower where the badge stacks");
+  assert.match(sheet, /\.app__side > \.app__menu \{\s*position: fixed;\s*top: var\(--menu-top\);/);
   assert.match(side, /max-height: none;/, "top and bottom set its height");
   // The column scrolls at every width (on a desktop it stops above the badge in the corner), and its rows keep their size.
   const column = /^\.app__side \{([^}]*)\}/m.exec(styles)?.[1] ?? "";

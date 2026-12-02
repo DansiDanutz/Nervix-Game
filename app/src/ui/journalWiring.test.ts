@@ -79,7 +79,7 @@ test("the list scrolls inside the panel and can be scrolled from the keyboard", 
   assert.match(rule(css, ".journal__row"), /overflow-wrap:\s*anywhere/);
   // On a phone the side column is a scrolling sheet (styles.css): the panel is no taller than it, and opens scrolled whole into it.
   const sheet = /@media \(max-width: 900px\), \(pointer: coarse\) \{[\s\S]*?\n\}\n/.exec(read("styles.css"))?.[0] ?? "";
-  assert.match(sheet, /\.app__side > \.panel\.journal \{\s*max-height: 100%;/);
+  assert.match(sheet, /\.app__side > \.panel\.journal,?[^{]*\{\s*max-height: 100%;/);
   assert.match(panel, /panel\.current\?\.scrollIntoView\(\{ block: "nearest" \}\)/);
   // Nothing left of the column that hung from the bottom: no reordering, no height of its own under a width.
   assert.doesNotMatch(css, /\border:/);
