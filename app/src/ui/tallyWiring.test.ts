@@ -11,7 +11,7 @@ const TALLY_SOURCES = ["world/tally.ts", "world/tallyStore.ts", "shell/useTally.
 test("the shell starts the tally with one hook, fed what tells the arrival shot from exploring", () => {
   const app = read("App.tsx");
   assert.match(app, /useTally\(\{ session, entered, exploring, placeKind: place\.kind \}\);/);
-  assert.equal(app.match(/\buseTally\b/g)?.length, 2, "an import and a call, nothing else");
+  assert.equal(app.match(/\buseTally\(/g)?.length, 1, "one call");
   assert.doesNotMatch(app, /tallyStore|playerPose/);
 });
 
@@ -48,6 +48,10 @@ test("a title is announced only once the player explores, in the journal's own n
 test("the tally is kept in the browser under the user's own key, read back through the model, and written at a calm rate", () => {
   const hook = read("shell/useTally.ts");
   assert.match(hook, /tallyKey\(/);
+  // The shell's session holds a guest id at the gate; the server says who is signed in.
+  assert.match(hook, /const userId = useSignedInUser\(entered, session\?\.userId \?\? null\);/);
+  assert.match(read("shell/useSignedInUser.ts"), /api\.me\(\)/);
+  assert.doesNotMatch(read("shell/useSignedInUser.ts"), /tally|localStorage|method:|api\.(?!me\b)/i, "it only asks who is signed in");
   assert.match(hook, /tallyFrom\(/);
   assert.match(hook, /serialiseTally\(/);
   assert.match(hook, /onlyWalkDiffers\(/);
@@ -58,7 +62,8 @@ test("the tally is kept in the browser under the user's own key, read back throu
 
 test("a keepsake: no server call, no quest, nothing granted, and no fixture names", () => {
   for (const rel of TALLY_SOURCES) {
-    const source = read(rel);
+    // Types are erased: only what runs is checked.
+    const source = read(rel).replace(/^import type .*$/gm, "");
     assert.doesNotMatch(source, /\bfetch\(|XMLHttpRequest|sendBeacon|WebSocket|net\/api["/]|\bapi\./, rel);
     assert.doesNotMatch(source, /collectSeal|setQuest|entitlement|membership/, rel);
     assert.doesNotMatch(source, /OpenPlayers|Test Builder/, rel);

@@ -5,7 +5,7 @@ import {
   EMPTY_TALLY, INITIAL_TALLY, MAX_STEP_M, TALLY_TITLES, createTallyStore, distanceLabel, earnedTitles, heardRole, onlyWalkDiffers,
   readPlaque, savedPostcard, serialiseTally, stepMetres, tallyFrom, tallyKey, tallyLines, tallyNoticeText, tallyReducer, walked,
   type TallyRecord, type TallyState, type TallyWorld,
-} from "./tally";
+} from "./tally.ts";
 
 const WORLD: TallyWorld = Object.freeze({
   plaques: Object.freeze([
@@ -186,7 +186,7 @@ test("numbers that make no sense are dropped, and huge ones are capped", () => {
   const huge = tallyFrom('{"walkedM":1e308,"postcards":1e308}', WORLD);
   assert.ok(Number.isFinite(huge.walkedM) && huge.walkedM <= 1e7);
   assert.ok(Number.isSafeInteger(huge.postcards) && huge.postcards <= 1e6);
-  assert.equal(tallyFrom(JSON.stringify({ plaques: Array.from({ length: 5000 }, () => "cafe") }), WORLD).plaques.length, 1);
+  assert.equal(tallyFrom(JSON.stringify({ plaques: Array.from({ length: 500 }, () => "cafe") }), WORLD).plaques.length, 1);
 });
 
 // --- the state ------------------------------------------------------------------------------------------

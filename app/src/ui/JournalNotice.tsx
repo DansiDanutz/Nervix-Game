@@ -1,6 +1,8 @@
 import { useSyncExternalStore } from "react";
 import { journalStore, noticeText } from "../world/journal";
 import { LANDMARKS } from "../world/landmarks";
+import { tallyNoticeText } from "../world/tally";
+import { tallyStore } from "../world/tallyStore";
 import "./JournalPanel.css";
 
 /**
@@ -11,7 +13,9 @@ import "./JournalPanel.css";
  */
 export function JournalNotice() {
   const { newest } = useSyncExternalStore(journalStore.subscribe, journalStore.get);
-  const text = noticeText(LANDMARKS, newest);
+  // A title reached in the tally waits its turn behind the journal's own line (shell/useTally.ts).
+  const title = useSyncExternalStore(tallyStore.subscribe, () => tallyStore.get().notices[0] ?? null);
+  const text = noticeText(LANDMARKS, newest) ?? tallyNoticeText(title);
   return (
     <div className="journal-notice" role="status" data-testid="journal-notice">
       {text && <p className="journal-notice__text">{text}</p>}
