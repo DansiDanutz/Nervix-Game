@@ -11,7 +11,18 @@ export const progressMethods = Object.freeze({
     return { questId, stepIndex: r.step_index, seals: r.seals ?? [], completed: r.completed };
   },
 
-  async saveProgress({ userId, questId, stepIndex, seals, completed }) {
+  /**
+   * `quest` is the quest's definition in code (src/quests.mjs). Progress rows reference quests(id),
+   * and no migration inserts that row (only the demo seed did), so the first save on a fresh
+   * database creates it. An existing row is left alone: it is never rewritten from here.
+   */
+  async saveProgress({ userId, questId, stepIndex, seals, completed, quest = null }) {
+    if (quest && quest.id === questId) {
+      await this.pool.query(
+        "INSERT INTO quests (id, title, steps) VALUES ($1, $2, $3::jsonb) ON CONFLICT (id) DO NOTHING",
+        [quest.id, quest.title, JSON.stringify(quest.steps.map(({ id }) => ({ id })))],
+      );
+    }
     await this.pool.query(
       `INSERT INTO progress (user_id, quest_id, step_index, completed, seals)
        VALUES ($1, $2, $3, $4, $5)
