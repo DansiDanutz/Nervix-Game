@@ -2,6 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useS
 import type { Marker } from "./scene/marker";
 import { Hud } from "./ui/Hud";
 import { GuidePanel } from "./ui/GuidePanel";
+import { CompassStrip } from "./ui/CompassStrip";
 import { landmarkFootprints } from "./scene/landmarkFootprints";
 import { landmarkMarkers } from "./world/landmarks";
 import { sealAt } from "./world/questFlow";
@@ -273,6 +274,8 @@ export function App() {
       {entered && <TouchControls interior={target?.kind === "exit"} canEnter={!!target && target.kind !== "exit"}
         actionLabel={actionLabelOf(target)}
         onEnter={() => target && activate(target)} onExit={() => target && activate(target)} />}
+      {/* W6: the compass strip. A leaf that follows the player's pose by itself (player/poseStore.ts); never on the first untouched frame. */}
+      <CompassStrip markers={markers} quest={quest} show={entered && exploring && place.kind === "plaza"} />
       {entered && !interior && <Hud
           session={session ?? NO_SESSION}
           nearby={landmark}
