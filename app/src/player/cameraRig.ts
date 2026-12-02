@@ -62,21 +62,21 @@ export interface Vec3 {
   z: number;
 }
 
-/** Where the camera sits and what it looks at, for a player at `at` with `look`. */
-export function thirdPersonFrame(at: Vec2, look: Look, view: ViewRig): { camera: Vec3; target: Vec3 } {
+/** Where the camera sits and what it looks at, for a player at `at` (standing at `groundY`) with `look`. */
+export function thirdPersonFrame(at: Vec2, look: Look, view: ViewRig, groundY = 0): { camera: Vec3; target: Vec3 } {
   const offset = cameraOffset(look.yaw, look.pitch, view.distance);
   const right = moveVector(0, 1, look.yaw);
   const ahead = cameraOffset(look.yaw, 0, -view.lookAhead);
   return {
     camera: {
       x: at.x + offset.x + right.x * view.shoulder,
-      y: view.eye + offset.y,
+      y: groundY + view.eye + offset.y,
       z: at.z + offset.z + right.z * view.shoulder,
     },
     // Parallel to the player's facing, past the shoulder, so the gaze stays straight ahead.
     target: {
       x: at.x + ahead.x + right.x * view.shoulder,
-      y: view.eye - view.lookDrop,
+      y: groundY + view.eye - view.lookDrop,
       z: at.z + ahead.z + right.z * view.shoulder,
     },
   };
@@ -169,12 +169,12 @@ export interface BoomRay {
   readonly length: number;
 }
 
-const pivotOf = (at: Vec2, view: ViewRig): Vec3 => ({ x: at.x, y: view.eye, z: at.z });
+const pivotOf = (at: Vec2, view: ViewRig, groundY = 0): Vec3 => ({ x: at.x, y: groundY + view.eye, z: at.z });
 
 /** The ray the scene casts to find the first wall between the eye and the camera. */
-export function boomRay(at: Vec2, look: Look, view: ViewRig): BoomRay {
-  const origin = pivotOf(at, view);
-  const { camera } = thirdPersonFrame(at, look, view);
+export function boomRay(at: Vec2, look: Look, view: ViewRig, groundY = 0): BoomRay {
+  const origin = pivotOf(at, view, groundY);
+  const { camera } = thirdPersonFrame(at, look, view, groundY);
   const d = { x: camera.x - origin.x, y: camera.y - origin.y, z: camera.z - origin.z };
   const length = Math.hypot(d.x, d.y, d.z);
   const direction = length > 0 ? { x: d.x / length, y: d.y / length, z: d.z / length } : { x: 0, y: 0, z: 1 };
@@ -210,9 +210,9 @@ export function easeBoom(current: number, target: number, delta: number, reduced
 }
 
 /** The third-person frame with the camera slid in along the boom to `boom` metres (never longer than the rig). */
-export function frameAtBoom(at: Vec2, look: Look, view: ViewRig, boom: number): { camera: Vec3; target: Vec3 } {
-  const full = thirdPersonFrame(at, look, view);
-  const ray = boomRay(at, look, view);
+export function frameAtBoom(at: Vec2, look: Look, view: ViewRig, boom: number, groundY = 0): { camera: Vec3; target: Vec3 } {
+  const full = thirdPersonFrame(at, look, view, groundY);
+  const ray = boomRay(at, look, view, groundY);
   if (!(boom < ray.length)) return full;
   const d = Math.max(0, boom);
   const { origin: o, direction: u } = ray;
@@ -280,6 +280,8 @@ export interface CameraStepInput {
   readonly reducedMotion: boolean;
   /** Pivot velocity (m/s): walls it is about to bring onto the boom pull it in early and smoothly. */
   readonly velocity?: Vec2;
+  /** Walkable floor/stair height under the player (m, default 0). */
+  readonly groundY?: number;
 }
 
 export interface CameraStep {
@@ -295,17 +297,17 @@ export interface CameraStep {
  * lerp, so a pull-in only shortens the boom and never snaps across a follow gap.
  */
 export function pulledInCamera(input: CameraStepInput): CameraStep {
-  const { at, look, view, blockers, delta, reducedMotion, velocity } = input;
+  const { at, look, view, blockers, delta, reducedMotion, velocity, groundY = 0 } = input;
   const boomFor = (p: Vec2) => {
-    const ray = boomRay(p, look, view);
+    const ray = boomRay(p, look, view, groundY);
     return pullInDistance(ray.length, rayBoxDistance(ray.origin, ray.direction, ray.length, blockers));
   };
-  const ray = boomRay(at, look, view);
+  const ray = boomRay(at, look, view, groundY);
   const hard = boomFor(at);
   const ahead = velocity ? { x: at.x + velocity.x * CAMERA_COLLISION.anticipateS, z: at.z + velocity.z * CAMERA_COLLISION.anticipateS } : at;
   const soft = velocity && (velocity.x !== 0 || velocity.z !== 0) ? boomFor(ahead) : hard;
   const boom = anticipateBoom(input.boom, hard, soft, delta, reducedMotion);
-  const frame = frameAtBoom(at, look, view, boom);
+  const frame = frameAtBoom(at, look, view, boom, groundY);
   const pulledIn = boom < ray.length - 1e-3;
   return Object.freeze({ camera: frame.camera, target: frame.target, boom, pulledIn });
 }

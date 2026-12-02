@@ -17,6 +17,7 @@ import { controlSettingsStore, useControlSettings, useReducedMotion } from "../u
 import { LocalAvatar } from "./LocalAvatar";
 import { applyLook, moveVector, PITCH_LIMITS, pulledInCamera, resolveMove, VIEW, type Box, type Look } from "./cameraRig";
 import { followPivot, type Pivot } from "./cameraFollow";
+import { easeGroundY, groundYAt } from "./groundHeight";
 import { playerState } from "./playerState";
 import { arrivalDrawn, holdsWalking } from "../scene/arrivalReady";
 import { zoomedRig } from "./zoomRig";
@@ -37,6 +38,8 @@ export interface PlayerControllerProps {
   obstacles?: Box[];
   onPosition?: (x: number, z: number) => void;
   interior?: boolean;
+  /** Place kind for stair/landing ground elevation (defaults from `interior`). */
+  placeKind?: "plaza" | "venue" | "house";
   spawn?: { x: number; z: number; yaw?: number };
   /** The player's avatar preset (null: default). */
   preset?: string | null;
@@ -74,6 +77,7 @@ export function PlayerController({
   obstacles = [],
   onPosition,
   interior = false,
+  placeKind = interior ? "house" : "plaza",
   spawn = { x: 3.2, z: 7.5 },
   preset = null,
   cameraBlockers = obstacles,
@@ -170,7 +174,7 @@ export function PlayerController({
       pivot.current = null;
       snapped.current = false;
       simMs.current += TELEPORT_RESYNC_MS;
-      g.position.set(teleportTo.x, 0, teleportTo.z);
+      g.position.set(teleportTo.x, groundYAt(placeKind, teleportTo.x, teleportTo.z), teleportTo.z);
       if (teleportTo.yaw !== undefined) look.current = { ...look.current, yaw: teleportTo.yaw };
     }
 
@@ -218,6 +222,10 @@ export function PlayerController({
       steer.current = aimSteerAt(steer.current, edge.aim, edge.rebase, (aim) => !held && steerGate(drive.forward, aim));
     });
 
+    // Follow walkable stairs and landings smoothly (groundHeight.ts).
+    const targetY = groundYAt(placeKind, g.position.x, g.position.z);
+    g.position.y = snapped.current ? easeGroundY(g.position.y, targetY, delta, reducedMotion) : targetY;
+
     const wall = performance.now();
     if (onMove && wall - lastSent.current > 150 && (g.position.x !== startX || g.position.z !== startZ)) {
       lastSent.current = wall;
@@ -237,7 +245,8 @@ export function PlayerController({
     pivot.current = followPivot(snapped.current ? pivot.current : null, { x: g.position.x, z: g.position.z }, moved, delta, reducedMotion);
     const frame = pulledInCamera({
       at: { x: pivot.current.x, z: pivot.current.z }, look: rig.look, view: rig.view,
-      blockers: rig.blockers, boom: boom.current, delta, reducedMotion, velocity: { x: pivot.current.vx, z: pivot.current.vz },
+      blockers: rig.blockers, boom: boom.current, delta, reducedMotion,
+      velocity: { x: pivot.current.vx, z: pivot.current.vz }, groundY: g.position.y,
     });
     boom.current = frame.boom;
     camera.position.set(frame.camera.x, frame.camera.y, frame.camera.z);
@@ -246,7 +255,7 @@ export function PlayerController({
 
     if (import.meta.env.DEV) {
       (window as unknown as Record<string, unknown>).__nervixPlayer = {
-        x: +g.position.x.toFixed(2), z: +g.position.z.toFixed(2), yaw: +look.current.yaw.toFixed(3),
+        x: +g.position.x.toFixed(2), y: +g.position.y.toFixed(3), z: +g.position.z.toFixed(2), yaw: +look.current.yaw.toFixed(3),
         cx: +camera.position.x.toFixed(2), cy: +camera.position.y.toFixed(2), cz: +camera.position.z.toFixed(2),
         lookY: +camera.getWorldDirection(new THREE.Vector3()).y.toFixed(3),
         zoom: zoomTarget, shownZoom: +shownZoom.current.toFixed(3), steer: +steerRate.current.toFixed(3),
@@ -278,7 +287,7 @@ export function PlayerController({
   });
 
   return (
-    <group ref={group} name="player" position={[spawn.x, 0, spawn.z]}>
+    <group ref={group} name="player" position={[spawn.x, groundYAt(placeKind, spawn.x, spawn.z), spawn.z]}>
       {/* Remounted on sitting down so the figure faces the table at once. */}
       <LocalAvatar preset={preset} key={seated ? "seated" : "standing"} spawnYaw={seated?.yaw ?? spawn.yaw ?? 0} seated={seated} />
     </group>
