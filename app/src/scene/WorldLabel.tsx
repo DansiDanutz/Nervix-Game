@@ -8,12 +8,14 @@
  * Canvas unmounting) and logs "Attempted to synchronously unmount a root while React was already
  * rendering" for every label on every load. Here each mount gets its own container and root, and
  * the old root is unmounted in a microtask, after React's commit.
+ *
+ * The wrappers take no pointer events (labelPlacement.ts): only a label's own, shown content can.
  */
 import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
-import { labelPlacement, labelTransform } from "./labelPlacement";
+import { LABEL_WRAPPER_CSS, labelInnerStyle, labelPlacement, labelTransform } from "./labelPlacement";
 
 /** drei's default zIndexRange. */
 const DEFAULT_Z_RANGE: readonly [number, number] = Object.freeze([16777271, 0]) as readonly [number, number];
@@ -45,7 +47,7 @@ export function WorldLabel({ position, center = false, distanceFactor, zIndexRan
   useLayoutEffect(() => {
     if (!target) return undefined;
     const el = document.createElement("div");
-    el.style.cssText = "position:absolute;top:0;left:0;transform-origin:0 0;display:none;";
+    el.style.cssText = LABEL_WRAPPER_CSS;
     target.appendChild(el);
     const root = createRoot(el);
     mounted.current = { el, root, last: "", shown: false };
@@ -58,9 +60,7 @@ export function WorldLabel({ position, center = false, distanceFactor, zIndexRan
   }, [target]);
 
   useLayoutEffect(() => {
-    mounted.current?.root.render(
-      <div style={{ position: "absolute", transform: center ? "translate3d(-50%,-50%,0)" : "none" }}>{children}</div>,
-    );
+    mounted.current?.root.render(<div style={labelInnerStyle(center)}>{children}</div>);
   });
 
   useFrame(({ camera, size }) => {

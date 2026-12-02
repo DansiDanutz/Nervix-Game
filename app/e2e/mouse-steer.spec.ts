@@ -177,10 +177,17 @@ test("drag-look still orbits the camera, and walking after the drag goes straigh
 test("steering keeps working with the cursor over a merchant door label", async ({ page }) => {
   await signInAs(page, "sess_fixture_visitor");
   await page.waitForTimeout(3000);
+  // Door labels are faded out at the spawn, and a faded label is hidden and takes no pointer
+  // events (scene/WorldLabel): walk up the street until the nearest one shows.
+  await page.keyboard.down("w");
+  await page.waitForFunction(() => [...document.querySelectorAll(".door-label")].some((l) => getComputedStyle(l).visibility === "visible"), undefined, { polling: "raf" });
+  await page.keyboard.up("w");
+  await standStill(page);
   const canvas = (await page.locator("canvas").boundingBox())!;
   const labels = page.locator(".door-label");
   const centreOf = async (i: number) => {
-    const bb = await labels.nth(i).boundingBox();
+    // Only a label that is shown: a hidden one has a box but is not under the cursor.
+    const bb = (await labels.nth(i).isVisible()) ? await labels.nth(i).boundingBox() : null;
     if (!bb) return null;
     const x = bb.x + bb.width / 2, y = bb.y + bb.height / 2;
     return { x, y, offset: (x - (canvas.x + canvas.width / 2)) / (canvas.width / 2) };
@@ -190,7 +197,7 @@ test("steering keeps working with the cursor over a merchant door label", async 
     const c = await centreOf(i);
     if (c && c.y > canvas.y + 60 && c.y < canvas.y + canvas.height - 60 && Math.abs(c.offset) > 0.25 && Math.abs(c.offset) < 0.9) index = i;
   }
-  expect(index, "a door label in view from the spawn").toBeGreaterThanOrEqual(0);
+  expect(index, "a shown door label in view up the street from the spawn").toBeGreaterThanOrEqual(0);
   await page.mouse.move(canvas.x + canvas.width / 2, (await centreOf(index))!.y, { steps: 2 });
   await page.waitForTimeout(200);
   const before = await yaw(page);

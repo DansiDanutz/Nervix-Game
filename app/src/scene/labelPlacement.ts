@@ -58,3 +58,15 @@ export function labelPlacement(world: THREE.Vector3, camera: THREE.Camera, size:
 }
 
 export const labelTransform = (p: LabelPlacement) => `translate3d(${p.x}px,${p.y}px,0) scale(${p.scale})`;
+
+/**
+ * WorldLabel wraps a label in two elements that only place it. Neither takes a pointer event: the
+ * inner one is as large as the label, sits over the HUD (the z-index range) and stays laid out
+ * while the label is faded, so if it were pressable an invisible label would swallow the tap meant
+ * for the control under it. A label that should take the pointer says so on its own content
+ * (styles.css .door-label), which a faded label hides (nearFade.ts).
+ */
+export const LABEL_WRAPPER_CSS = "position:absolute;top:0;left:0;transform-origin:0 0;display:none;pointer-events:none;";
+
+export const labelInnerStyle = (center: boolean) =>
+  Object.freeze({ position: "absolute", transform: center ? "translate3d(-50%,-50%,0)" : "none", pointerEvents: "none" } as const);
