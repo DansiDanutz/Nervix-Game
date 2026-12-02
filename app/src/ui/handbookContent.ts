@@ -97,11 +97,11 @@ const PLACES = section("places", "Places in District 01", "District 01 is the on
   ["arcade", "The Merchants' Arcade",
     "A long row of arches with lanterns and shop awnings, west of the café. Its plots are where verified merchants open their houses, and the first seal is recovered here."],
   ["merchant-house", "The Merchant's House",
-    "The door with a signboard beside the arrival street, today the fixture house Test Builder. A house belongs to one merchant and shows its name, welcome and listings as you enter."],
+    "The door with a signboard beside the arrival street, today a fixture merchant keeps it. A house belongs to one merchant and shows its name, welcome and listings as you enter."],
   ["street-arch", "The West Arch",
     "The bannered arch at the far west end of the street, as far as you can walk. Beyond it you can see a hillside village, cypresses and the aqueduct, but not reach them."],
   ["salon", "The Grand Salon",
-    "Inside the casino: two poker tables to sit at, a roulette table that is only furniture and, in the right alcove, the door to the OpenPlayers house. Taking a seat opens the table app in its own window; closing it returns you to the street."],
+    "Inside the casino: two poker tables to sit at, a roulette table that is only furniture and, in the right alcove, the door to an independent merchant's house. Taking a seat opens the table app in its own window; closing it returns you to the street."],
 ]);
 
 const PEOPLE = section("people", "Meeting people", null, [
