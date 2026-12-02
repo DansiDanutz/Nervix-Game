@@ -243,7 +243,9 @@ test("a short fragment or a longer unrelated word does not match a product", () 
 test("an internal sku is not something a visitor asks for", () => {
   const listing = { ...product("Table seat", 1750), sku: "off_openplayers_1" };
   const context = contextOf({ catalog: [listing] });
-  assert.equal(ask(context, "is anything 20% off?"), null);
+  for (const question of ["is anything 20% off?", "off_openplayers_1", "How much is off_openplayers_1?", "openplayers", "off"]) {
+    assert.equal(ask(context, question), null, question);
+  }
   assert.equal(ask(context, "table seat"), "Table seat is 17.50 EUR, pickup.");
 });
 

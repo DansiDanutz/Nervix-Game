@@ -45,7 +45,15 @@ const MATCHES_ONLY = Object.freeze({ one: "matching item", many: "matching items
 
 const cleanName = (name) => (typeof name === "string" ? name.replace(WHITESPACE, " ").trim() : "");
 
-/** A catalogue entry as the assistant words it, or null when it has no name to say. */
+/**
+ * A catalogue entry as the assistant words it, or null when it has no name to say.
+ *
+ * The sku is deliberately not read. For a house it is the listing id
+ * (house-catalogue.mjs): an internal identifier that no client screen shows a
+ * visitor (the product card and the catalogue overlay show name, price,
+ * category and description), so a visitor has no sku to ask for, and letting
+ * messages probe ids made a fragment such as "off" match every listing.
+ */
 function readProduct(entry) {
   const name = cleanName(entry?.name);
   if (!name) return null;
