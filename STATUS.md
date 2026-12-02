@@ -2,7 +2,7 @@
 
 Verified 2026-12-02 on `main` (`3092ba9`, the merge of PR #78), except the browser E2E, which ran on `41d978e` (the merge of PR #70, eight merges earlier). Nothing here is claimed without a command, a commit or a file behind it. Milestone ids (S1, C3, M4, W1, ...) refer to the plan of record, [docs/architecture/world-platform.md section 10.0](docs/architecture/world-platform.md#100-plan-of-record). Old build-plan ids resolve through [docs/BUILD_PLAN.md](docs/BUILD_PLAN.md).
 
-Merged since the last pin (`4d7332a`): #42 to #56 by other sessions (casino entry and seat flow, E1, the six visual steps, the landing portal), and #58 to #78 on 2026-12-02 (the shader precompile, world content W1 to W6, the journal, CI and server fixes; see [PROGRESS.md](PROGRESS.md)). Merged after this pin and not covered by the checks below: nothing at the time of writing.
+Merged since the last pin (`4d7332a`): #42 to #56 by other sessions (casino entry and seat flow, E1, the six visual steps, the landing portal), and #58 to #78 on 2026-12-02 (the shader precompile, world content W1 to W6, the journal, CI and server fixes; see [PROGRESS.md](PROGRESS.md)). Merged after this pin and not covered by the checks below: #79 (the conversation race fix); its branch, merged with `main`, passed the server suite (1208) and the app unit tests (1569) before it merged.
 
 ## Checks
 
@@ -61,7 +61,7 @@ E0 is not met: the suite is red, and it has not been run on an idle machine.
 | Payments | Order/payment state machine | working | `ledger.mjs`; pending, failed, cancelled, expired, refunds; duplicate events never double-fulfil |
 | Payments | Live NervixPay | working when configured | `nervixpay.live.mjs`; needs `NERVIXPAY_AGENT_TOKEN` / `NERVIXPAY_WEBHOOK_SECRET` |
 | Payments | Demo adapter | working | `nervixpay.demo.mjs`, labelled simulated |
-| Merchant AI | AI employees (S3, CT2) | working (offline provider) | grounded on approved knowledge and the real catalogue; private per-user conversations (016), now appended atomically so two quick messages cannot lose one (PR #79, open at the time of writing); the offline assistant states real prices and answers "what do you sell", "how much is X", "do you have X" and "the cheapest" from the catalogue only (#77); `AGENT_MODEL_*` swaps in a remote model |
+| Merchant AI | AI employees (S3, CT2) | working (offline provider) | grounded on approved knowledge and the real catalogue; private per-user conversations (016), now appended atomically so two quick messages cannot lose one (#79); the offline assistant states real prices and answers "what do you sell", "how much is X", "do you have X" and "the cheapest" from the catalogue only (#77); `AGENT_MODEL_*` swaps in a remote model |
 | Merchant AI | Voice | captions only | D8 |
 | Ads | Campaigns | create, pause, cancel work; **pay refused** | `POST /campaigns/:id/pay` returns 403 until M3 wires it to the dispatcher, so no campaign can be paid or served |
 | Admin | Moderation | working | role-gated `/admin/*`, suspend/reinstate, audit trail (010) |
@@ -87,7 +87,7 @@ E0 is not met: the suite is red, and it has not been run on an idle machine.
 From the [plan of record](docs/architecture/world-platform.md#100-plan-of-record):
 
 1. **E0, E2E suite red.** 10 failures on `41d978e` (table above); two are fixed since (#76). Still open: the door label over the side menu (`starting-journey`), the three avatar specs left behind by the AV2 default, `casino-stairs-collision`, the WebGL clarity gate, and the two `street-walk` flakes. Then a full run on an idle machine with a fresh E2E database.
-2. **Server hardening found on 2026-12-02, not yet merged:** request bodies have no size limit in the shared reader (a fix is in review); two quick messages to a merchant's assistant can lose one (PR #79).
+2. **Server hardening found on 2026-12-02, not yet merged:** request bodies have no size limit in the shared reader (a fix is in review). Money validators accept amounts larger than the `integer` columns can hold (a fix is in progress).
 3. **Phones:** at 390 and 320 px the collapsed Menu button sits under the chat input, so the menu cannot be tapped open (reported by a subagent; a fix is in progress).
 4. **Q1-rest:** stage the shadow pass over the first frames, then tighten `first-draw-stall.spec.ts`; a per-tier fps gate.
 5. **C, binary reconcile:** unblocked by B and D; needs one owner and a clean `main` checkout.
