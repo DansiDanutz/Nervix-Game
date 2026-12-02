@@ -221,13 +221,14 @@ export function App() {
 
   const shellCtx = useMemo<ShellContext>(() => ({
     session, propertyId, entered, showGuide, district,
+    board: { doors: directory.plazaDoors, loaded: directory.houses !== null, atPlaza: place.kind === "plaza", getPosition, quest },
     openGuide: () => setShowGuide(true),
     onSignedIn: (s) => {
       setSession(s);
       void profile.checkAfterSignIn();
       void api.progress(s.userId).then((r) => setQuest(r.progress));
     },
-  }), [session, propertyId, entered, showGuide, district, setSession, setQuest, profile.checkAfterSignIn]);
+  }), [session, propertyId, entered, showGuide, district, directory, place.kind, getPosition, quest, setSession, setQuest, profile.checkAfterSignIn]);
   const arrivalExpected = !!layout?.plaza;
   const missingArrival = missingArrivalMessage(layout, district.base);
   // The district notice shares the layout error banner; both are null for the default district.

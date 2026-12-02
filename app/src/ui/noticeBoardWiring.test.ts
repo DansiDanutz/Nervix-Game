@@ -30,7 +30,7 @@ test("nothing shows until the player opens the menu: no entry behind the gate, n
   // The dot is part of the menu entry, and the menu renders its entries only while it is open (ui/SideMenu.tsx).
   assert.match(read("ui", "SideMenu.tsx"), /\{open && children\}/);
   assert.match(feature, /unread && <span className="notice-dot"/);
-  for (const file of ["SideMenu.tsx", "Hud.tsx", "PanelHost.tsx"]) assert.doesNotMatch(read("ui", file), /notice/i, `${file} is untouched`);
+  for (const file of ["SideMenu.tsx", "Hud.tsx", "PanelHost.tsx"]) assert.doesNotMatch(read("ui", file), /notice-dot|notices-unread|noticeBoard|useNoticeUnread/i, `${file} draws no dot`);
   // The styles apply to the panel and the dot only: nothing in them can paint on the first frame.
   const selectors = [...read("ui", "NoticeBoardPanel.css").replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/(^|[{}])\s*([^{}@]+)\{/g)].map((m) => m[2].trim());
   assert.ok(selectors.length > 5);

@@ -168,14 +168,22 @@ test("photo mode hides the board, and Esc then leaves photo mode instead of clos
 
 test("the board fits a 390 px phone with nothing spilling sideways", async ({ page }, testInfo: TestInfo) => {
   test.setTimeout(240_000);
-  await page.setViewportSize({ width: 390, height: 844 });
   await arrive(page, "notices_phone");
+  // Opened at the desktop size and then narrowed, as handbook.spec.ts and journal.spec.ts do.
   const panel = await openNotices(page);
-  await expect(panel.getByRole("heading", { level: 2, name: NOTICE_COPY.title })).toBeInViewport();
-  await expect(panel.getByRole("button", { name: "Close notices" })).toBeInViewport();
-  await expect(panel.getByTestId("notice-today")).toBeVisible();
-  expect(await measure(panel)).toEqual(CLEAN);
-  await page.screenshot({ path: testInfo.outputPath("notices-390.png") });
-  await panel.getByRole("button", { name: "Close notices" }).click();
+  for (const [width, height] of [[390, 844], [320, 640]] as const) {
+    await page.setViewportSize({ width, height });
+    await expect(panel).toBeVisible();
+    await expect(panel.getByRole("heading", { level: 2, name: NOTICE_COPY.title })).toBeInViewport({ ratio: 1 });
+    await expect(panel.getByTestId("notice-today")).toBeVisible();
+    await expect.poll(() => measure(panel), { message: `${width}x${height}` }).toEqual(CLEAN);
+    expect((await panel.boundingBox())!.width, `${width}x${height}`).toBeLessThanOrEqual(width);
+    await page.screenshot({ path: testInfo.outputPath(`notices-${width}x${height}.png`) });
+  }
+  // Close is in reach of a finger at 390 px: nothing lies over it.
+  await page.setViewportSize({ width: 390, height: 844 });
+  const close = panel.getByRole("button", { name: "Close notices" });
+  await expect(close).toBeInViewport({ ratio: 1 });
+  await close.click();
   await expect(panel).toHaveCount(0);
 });
