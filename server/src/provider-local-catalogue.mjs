@@ -16,6 +16,13 @@ import {
   CATALOGUE_QUESTIONS, PRODUCT_REQUESTS, CHEAPEST_QUESTIONS, PRICIEST_QUESTIONS, CONJUNCTIONS, NAMING_WORDS, framingWords, saysAny,
 } from "./provider-local-lexicon.mjs";
 
+/**
+ * Catalogue entries read per message; a longer catalogue is read in part and
+ * never spoken for as a whole. Nothing upstream bounds it: getHouse
+ * (store/houses.mjs) reads every listing of a house, and no route limits how
+ * many a house may list (routes/offering-input.mjs).
+ */
+export const CATALOGUE_ANALYSED_MAX = 500;
 /** Products named when the visitor asks about the range. */
 export const LIST_NAMED_MAX = 5;
 /** Products named when several match what the visitor asked for. */
@@ -52,9 +59,16 @@ function readProduct(entry) {
   });
 }
 
-/** The nameable products of `context.catalog`, in catalogue order. */
-export function readProducts(catalog) {
-  return Object.freeze((Array.isArray(catalog) ? catalog : []).map(readProduct).filter(Boolean));
+/**
+ * The nameable products of `context.catalog`, in catalogue order, from its
+ * first CATALOGUE_ANALYSED_MAX entries; `isPartial` says entries were left unread.
+ */
+export function readCatalogue(catalog) {
+  const entries = Array.isArray(catalog) ? catalog : [];
+  return Object.freeze({
+    products: Object.freeze(entries.slice(0, CATALOGUE_ANALYSED_MAX).map(readProduct).filter(Boolean)),
+    isPartial: entries.length > CATALOGUE_ANALYSED_MAX,
+  });
 }
 
 const isInflection = (stem, word) =>
@@ -95,7 +109,7 @@ function matchProducts(products, things) {
  * `asksForProduct` is that, or asking for a product ("I'd like ..."), or a
  * message that is nothing but a product's name ("croissant", "a coffee, please").
  */
-export function readQuestion(said, products) {
+export function readQuestion(said, { products, isPartial }) {
   const things = thingsAsked(said);
   const subject = [...new Set(things.flat())];
   const extremes = EXTREMES.filter((extreme) => saysAny(said.tokens, extreme.questions));
@@ -103,6 +117,7 @@ export function readQuestion(said, products) {
   const isNameOnly = said.sequence.every((token) => subject.includes(token) || NAMING_WORDS.has(token));
   return Object.freeze({
     products,
+    isPartial,
     subject,
     matches: matchProducts(products, things),
     extremes,
@@ -132,16 +147,21 @@ function describeProduct(product) {
   return `${product.name} is ${product.price}${product.fulfilment ? `, ${product.fulfilment}` : ""}.`;
 }
 
-function describeMatches(matches) {
+/** How a count of unnamed items ends a list when part of the catalogue was not read: a floor, never a total. */
+const atLeast = (more) => (more <= 0 ? "." : `, and at least ${more} more item${more === 1 ? "" : "s"}.`);
+
+function describeMatches(matches, isPartial) {
   const more = matches.length - MATCHES_NAMED_MAX;
-  const rest = more <= 0 ? "" : more === 1 ? " 1 more also matches." : ` ${more} more also match.`;
-  return `Matching items in the catalogue: ${inWords(matches.slice(0, MATCHES_NAMED_MAX).map(withPrice))}.${rest}`;
+  const named = `Matching items in the catalogue: ${inWords(matches.slice(0, MATCHES_NAMED_MAX).map(withPrice))}`;
+  if (isPartial) return `${named}${atLeast(more)}`;
+  return `${named}.${more <= 0 ? "" : more === 1 ? " 1 more also matches." : ` ${more} more also match.`}`;
 }
 
-function describeRange(products) {
+function describeRange(products, isPartial) {
   const more = products.length - LIST_NAMED_MAX;
-  const rest = more <= 0 ? "" : more === 1 ? " There is 1 more item." : ` There are ${more} more items.`;
-  return `The catalogue lists ${inWords(products.slice(0, LIST_NAMED_MAX).map(withPrice))}.${rest}`;
+  const named = `The catalogue lists ${inWords(products.slice(0, LIST_NAMED_MAX).map(withPrice))}`;
+  if (isPartial) return `${named}${atLeast(more)}`;
+  return `${named}.${more <= 0 ? "" : more === 1 ? " There is 1 more item." : ` There are ${more} more items.`}`;
 }
 
 /** Prices can be compared only when every one can be worded and all are in one currency. */
@@ -160,13 +180,13 @@ function describeExtreme(pool, { label, beats }, scope) {
 /**
  * The cheapest and/or most expensive of what was asked about: the whole
  * catalogue when the question names nothing, else the products it names.
- * Null when it names something the catalogue does not list (no matches), or
- * the prices cannot be compared.
+ * Null when it names something the catalogue does not list (no matches), the
+ * prices cannot be compared, or part of the catalogue was not read.
  */
-function describeExtremes({ products, subject, matches, extremes }) {
+function describeExtremes({ products, isPartial, subject, matches, extremes }) {
   const namesNothing = subject.length === 0;
   const pool = namesNothing ? products : matches;
-  if (!isComparable(pool)) return null;
+  if (isPartial || !isComparable(pool)) return null;
   return extremes.map((extreme) => describeExtreme(pool, extreme, namesNothing ? WHOLE_CATALOGUE : MATCHES_ONLY)).join(" ");
 }
 
@@ -177,11 +197,11 @@ function describeExtremes({ products, subject, matches, extremes }) {
  * is not a question about that product.
  */
 export function answerQuestion(question) {
-  const { products, subject, matches, extremes, isCatalogueQuestion, asksForProduct } = question;
+  const { products, isPartial, subject, matches, extremes, isCatalogueQuestion, asksForProduct } = question;
   if (extremes.length > 0) return describeExtremes(question);
   if (matches.length > 0 && !asksForProduct) return null;
   if (matches.length === 1) return describeProduct(matches[0]);
-  if (matches.length > 1) return describeMatches(matches);
-  if (subject.length === 0 && isCatalogueQuestion && products.length > 0) return describeRange(products);
+  if (matches.length > 1) return describeMatches(matches, isPartial);
+  if (subject.length === 0 && isCatalogueQuestion && products.length > 0) return describeRange(products, isPartial);
   return null;
 }

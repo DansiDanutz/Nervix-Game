@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 
 import { localProvider } from "../src/provider.mjs";
 import { KNOWLEDGE_MATCH_MIN } from "../src/provider-local.mjs";
-import { LIST_NAMED_MAX, MATCHES_NAMED_MAX } from "../src/provider-local-catalogue.mjs";
+import { CATALOGUE_ANALYSED_MAX, LIST_NAMED_MAX, MATCHES_NAMED_MAX } from "../src/provider-local-catalogue.mjs";
 import { ANALYSED_MESSAGE_MAX } from "../src/provider-local-text.mjs";
 import { formatPrice } from "../src/money-format.mjs";
 import { buildContext } from "../src/agent.mjs";
@@ -500,6 +500,46 @@ test("a damaged context is not answered from, and never throws", () => {
   const partial = { knowledge: [null, { id: "k0" }, { id: "k1", text: 5 }, { id: "k2", text: HOURS }], catalog: [null, {}, { name: "   " }, { name: 7 }, product("Coffee", 350)] };
   assert.equal(ask(partial, "opening hours?"), HOURS);
   assert.equal(ask(partial, "What do you sell?"), "The catalogue lists Coffee (3.50 EUR).");
+});
+
+/** A catalogue of distinct names, none a prefix of another, that counts how many names are read. */
+function countingCatalogue(size) {
+  const counter = { nameReads: 0 };
+  const code = (index) => index.toString(26).padStart(4, "0").replace(/\d/g, (digit) => "qrstuvwxyz"[digit]);
+  const names = Array.from({ length: size }, (_, index) => `Crate ${code(index)}`);
+  const catalog = names.map((name, index) => ({
+    get name() {
+      counter.nameReads++;
+      return name;
+    },
+    sku: `sku_${index}`, unitAmountMinor: 100 + index, currency: "EUR", fulfillment: "pickup",
+  }));
+  return { context: { knowledge: [], catalog }, names, counter };
+}
+
+test("a very large catalogue costs a bounded amount of work per message", () => {
+  const { context, names, counter } = countingCatalogue(5000);
+  const reply = ask(context, "What do you sell?");
+  assert.equal(counter.nameReads, CATALOGUE_ANALYSED_MAX, "only the first entries are read");
+  assert.equal(reply, `The catalogue lists ${names.slice(0, 4).map((name, i) => `${name} (1.0${i} EUR)`).join(", ")} and ${names[4]} (1.04 EUR), and at least ${CATALOGUE_ANALYSED_MAX - LIST_NAMED_MAX} more items.`);
+  for (const question of ["crate?", names[42], names[4999], "What is the cheapest?", "hello"]) ask(context, question);
+  assert.equal(counter.nameReads, CATALOGUE_ANALYSED_MAX * 6, "every message reads the same bounded part");
+  assert.equal(CATALOGUE_ANALYSED_MAX, 500);
+});
+
+test("a catalogue read only in part is never spoken for as a whole", () => {
+  const { context, names } = countingCatalogue(CATALOGUE_ANALYSED_MAX + 1);
+  assert.equal(ask(context, names[42]), `${names[42]} is 1.42 EUR, pickup.`, "a product in the part that was read");
+  assert.equal(ask(context, names[CATALOGUE_ANALYSED_MAX]), null, "a product past it is not known");
+  assert.equal(ask(context, "crate?"), `Matching items in the catalogue: ${names[0]} (1.00 EUR), ${names[1]} (1.01 EUR) and ${names[2]} (1.02 EUR), and at least ${CATALOGUE_ANALYSED_MAX - MATCHES_NAMED_MAX} more items.`);
+  for (const question of ["What is the cheapest?", "What is the most expensive?", "cheapest crate?"]) assert.equal(ask(context, question), null, question);
+});
+
+test("a catalogue of exactly the bound is read whole", () => {
+  const { context, names } = countingCatalogue(CATALOGUE_ANALYSED_MAX);
+  assert.ok(ask(context, "What do you sell?").endsWith(`There are ${CATALOGUE_ANALYSED_MAX - LIST_NAMED_MAX} more items.`));
+  assert.equal(ask(context, "What is the cheapest?"), `The cheapest item in the catalogue is ${names[0]} at 1.00 EUR.`);
+  assert.equal(ask(context, "What is the most expensive?"), `The most expensive item in the catalogue is ${names.at(-1)} at 5.99 EUR.`);
 });
 
 test("line breaks in a product name do not break the sentence", () => {

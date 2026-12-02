@@ -10,7 +10,7 @@
  */
 
 import { readMessage, wordsOf } from "./provider-local-text.mjs";
-import { answerQuestion, outranksKnowledge, readProducts, readQuestion } from "./provider-local-catalogue.mjs";
+import { answerQuestion, outranksKnowledge, readCatalogue, readQuestion } from "./provider-local-catalogue.mjs";
 
 /** A knowledge entry answers when it shares at least this share of the question's words. */
 export const KNOWLEDGE_MATCH_MIN = 0.34;
@@ -44,7 +44,7 @@ export const localProvider = Object.freeze({
     const said = readMessage(message);
     if (said.asked.size === 0) return null;
     const knowledge = bestKnowledge(context?.knowledge, said.asked);
-    const question = readQuestion(said, readProducts(context?.catalog));
+    const question = readQuestion(said, readCatalogue(context?.catalog));
     const fromCatalogue = answerQuestion(question);
     const catalogueFirst = fromCatalogue !== null && outranksKnowledge(question, knowledge.hits);
     return knowledge.score >= KNOWLEDGE_MATCH_MIN && !catalogueFirst ? knowledge.entry.text : fromCatalogue;
