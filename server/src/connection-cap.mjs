@@ -21,11 +21,19 @@
  * behind it is known only from the X-Forwarded-For hop the proxy writes,
  * which does not exist yet when a connection is accepted. Counting loopback
  * would put every client of the public demo under one address. Behind the
- * proxy the total is the only cap here.
+ * proxy the total is therefore the only cap here, and the per-client cap is
+ * the proxy's, which does know the client (scripts/deploy/proxy-limits.mjs):
+ * it opens at most 32 requests and presence sockets per client address and
+ * 768 in all, under this total.
+ *
+ * The per-address key is the whole address, so where the API is reached
+ * directly a client that owns an IPv6 prefix (a /64) can use a new address
+ * for each connection and is bounded by the total alone.
  *
  * A connection past either cap is closed with nothing written: nothing has
  * been read from it, and an answer would cost a write for each connection of
- * a flood.
+ * a flood. Refusals are counted and logged as counts only (no address), at
+ * most one line a minute (createRefusalLog).
  *
  * Both caps are configuration, validated once at startup (index.mjs) so an
  * invalid value stops the server. Error messages name the variable, never
@@ -95,18 +103,50 @@ const UNKNOWN_ADDRESS = "unknown";
  * The per-address cap as a `connection` listener. A socket past its
  * address's cap is destroyed; an admitted one frees its place when it
  * closes, upgraded or not. `exemptAddress(address)` names the addresses that
- * are not counted (loopback, see the module comment).
+ * are not counted (loopback, see the module comment); `onRefused("address")`
+ * is told of each refusal.
  */
-export function createConnectionGate({ maxPerAddress = CONNECTION_DEFAULTS.maxPerAddress, exemptAddress = isLoopbackAddress } = {}) {
+export function createConnectionGate({ maxPerAddress = CONNECTION_DEFAULTS.maxPerAddress, exemptAddress = isLoopbackAddress, onRefused = () => {} } = {}) {
   const open = createAddressCounter(maxPerAddress);
   return Object.freeze({
     onConnection(socket) {
       const address = socket.remoteAddress ?? UNKNOWN_ADDRESS;
       if (exemptAddress(address)) return;
-      if (!open.admit(address)) return void socket.destroy();
+      if (!open.admit(address)) {
+        socket.destroy();
+        return void onRefused("address");
+      }
       socket.once("close", () => open.release(address));
     },
     /** Addresses with a connection open now: nothing is kept for one that has none. */
     trackedAddresses: () => open.size(),
+  });
+}
+
+export const REFUSAL_LOG_INTERVAL_MS = 60_000;
+const REFUSAL_KINDS = Object.freeze(["total", "address"]);
+
+/**
+ * Counts refused connections by cap ("total", "address") and writes them as
+ * one line, at once for the first and then at most every `intervalMs`, on
+ * the next refusal: a flood cannot fill the log, and a quiet server writes
+ * nothing. The line carries counts only.
+ */
+export function createRefusalLog({ now = Date.now, log = (line) => console.warn(line), intervalMs = REFUSAL_LOG_INTERVAL_MS } = {}) {
+  const zero = () => Object.fromEntries(REFUSAL_KINDS.map((kind) => [kind, 0]));
+  let sinceStart = zero();
+  let sinceReport = zero();
+  let reportedAt = -Infinity;
+  return Object.freeze({
+    note(kind) {
+      if (!REFUSAL_KINDS.includes(kind)) throw new Error(`unknown refusal ${kind}`);
+      sinceStart = { ...sinceStart, [kind]: sinceStart[kind] + 1 };
+      sinceReport = { ...sinceReport, [kind]: sinceReport[kind] + 1 };
+      if (now() - reportedAt < intervalMs) return;
+      log(`connections refused since the last report: ${sinceReport.total} past the total cap, ${sinceReport.address} past the per-address cap`);
+      sinceReport = zero();
+      reportedAt = now();
+    },
+    counts: () => Object.freeze({ ...sinceStart }),
   });
 }

@@ -27,7 +27,7 @@
  */
 
 import http from "node:http";
-import { CONNECTION_DEFAULTS, createConnectionGate } from "./connection-cap.mjs";
+import { CONNECTION_DEFAULTS, createConnectionGate, createRefusalLog } from "./connection-cap.mjs";
 import { JSON_CONTENT_TYPE, SECURITY_HEADERS } from "./routes/http.mjs";
 
 export const HEADERS_TIMEOUT_MS = 15_000;
@@ -92,7 +92,9 @@ function onClientError(error, socket) {
  * A server (not listening) for `handler`. The deadline options exist so tests
  * can use milliseconds; the connection caps are the entry point's validated
  * configuration (loadConnectionConfig), and `exemptAddress` lets a test count
- * loopback like any other address.
+ * loopback like any other address. `onRefused(kind)` hears of each
+ * connection a cap refused; by default they are counted and logged at a
+ * bounded rate (createRefusalLog).
  */
 export function createApiServer(handler, options = {}) {
   const {
@@ -102,9 +104,12 @@ export function createApiServer(handler, options = {}) {
     maxConnections = CONNECTION_DEFAULTS.maxConnections,
     maxPerAddress = CONNECTION_DEFAULTS.maxPerAddress,
     exemptAddress,
+    onRefused = createRefusalLog().note,
   } = options;
   const server = http.createServer({ headersTimeout: headersTimeoutMs, requestTimeout: requestTimeoutMs, connectionsCheckingInterval }, handler);
   server.maxConnections = maxConnections;
-  const gate = createConnectionGate({ maxPerAddress, exemptAddress });
+  const gate = createConnectionGate({ maxPerAddress, exemptAddress, onRefused });
+  // Node closes a connection past maxConnections itself and says so with `drop`.
+  server.on("drop", () => onRefused("total"));
   return server.on("connection", gate.onConnection).on("request", rememberExchange).on("clientError", onClientError);
 }
