@@ -16,7 +16,8 @@ import WebSocket from "ws";
 
 import { createApiServer } from "../src/api-server.mjs";
 import {
-  CONNECTION_DEFAULTS, ConnectionConfigError, MIN_HTTP_HEADROOM, createConnectionGate, loadConnectionConfig,
+  CONNECTION_DEFAULTS, ConnectionConfigError, MIN_HTTP_HEADROOM, REFUSAL_LOG_INTERVAL_MS, createConnectionGate, createRefusalLog,
+  loadConnectionConfig,
 } from "../src/connection-cap.mjs";
 import { DEFAULT_MAX_CONNECTIONS as PRESENCE_DEFAULT_MAX_CONNECTIONS } from "../src/presence-config.mjs";
 import { attachPresence } from "../src/presence.mjs";
@@ -303,5 +304,57 @@ test("an upgraded presence socket still counts toward the total and per-address 
     } finally {
       for (const client of presence.clients) client.terminate();
     }
+  });
+});
+
+// --- refused connections are counted, and logged at a bounded rate ---
+
+test("the gate reports each connection it refuses, and only those", () => {
+  const refused = [];
+  const gate = createConnectionGate({ maxPerAddress: 1, onRefused: (kind) => refused.push(kind) });
+  for (const address of ["203.0.113.7", "203.0.113.8", "127.0.0.1", "127.0.0.1"]) gate.onConnection(fakeSocket(address));
+  assert.deepEqual(refused, []);
+  gate.onConnection(fakeSocket("203.0.113.7"));
+  gate.onConnection(fakeSocket("203.0.113.7"));
+  assert.deepEqual(refused, ["address", "address"]);
+});
+
+test("refusals are logged at once, then at most one line a minute however many there are, with counts and no address", () => {
+  assert.equal(REFUSAL_LOG_INTERVAL_MS, 60_000);
+  let clock = 1_000_000;
+  const lines = [];
+  const log = createRefusalLog({ now: () => clock, log: (line) => lines.push(line) });
+  log.note("address");
+  assert.deepEqual(lines, ["connections refused since the last report: 0 past the total cap, 1 past the per-address cap"]);
+  for (let i = 0; i < 10_000; i += 1) log.note(i % 4 === 0 ? "total" : "address");
+  clock += REFUSAL_LOG_INTERVAL_MS - 1;
+  log.note("total");
+  assert.equal(lines.length, 1, "a flood writes nothing more inside the minute");
+  clock += 1;
+  log.note("total");
+  assert.deepEqual(lines.slice(1), ["connections refused since the last report: 2502 past the total cap, 7500 past the per-address cap"]);
+  clock += REFUSAL_LOG_INTERVAL_MS * 10;
+  assert.equal(lines.length, 2, "nothing is written while nothing is refused");
+  log.note("address");
+  assert.equal(lines[2], "connections refused since the last report: 0 past the total cap, 1 past the per-address cap");
+  assert.deepEqual(log.counts(), { total: 2502, address: 7502 }, "the running totals since startup");
+  assert.throws(() => log.note("other"), /unknown refusal/);
+  for (const line of lines) assert.doesNotMatch(line, /\d+\.\d+\.\d+\.\d+|::/, "no address in the log");
+});
+
+test("the server reports a connection refused by either cap", async () => {
+  const refused = [];
+  await withServer({ maxConnections: 3, maxPerAddress: 1, exemptAddress: NO_EXEMPTION, onRefused: (kind) => refused.push(kind) }, async (port, server) => {
+    const first = await hold(port, server);
+    assert.equal(await get(port), "refused");
+    assert.deepEqual(refused, ["address"]);
+    await first.close();
+  });
+  refused.length = 0;
+  await withServer({ maxConnections: 1, onRefused: (kind) => refused.push(kind) }, async (port, server) => {
+    const first = await hold(port, server);
+    assert.equal(await get(port), "refused");
+    assert.deepEqual(refused, ["total"]);
+    await first.close();
   });
 });
