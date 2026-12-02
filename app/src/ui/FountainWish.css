@@ -1,0 +1,54 @@
+/* The wish at the foot of the fountain's plaque card (ui/LandmarkPlaque.css .plaque). It lives in
+   the card, so it is hidden with the HUD in photo mode. Tokens come from styles.css. */
+
+.wish {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(120, 92, 52, 0.3);
+}
+
+/* The card lets the pointer through to the world; its buttons take it back. */
+.wish__button {
+  min-height: 32px;
+  padding: 6px 14px;
+  border: 1px solid var(--teal);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.wish__button:hover {
+  background: rgba(120, 92, 52, 0.12);
+}
+
+.wish__button:focus-visible {
+  outline: 3px solid var(--teal);
+  outline-offset: 3px;
+}
+
+.wish__reply {
+  margin: 0;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 13px;
+  font-style: italic;
+  line-height: 1.55;
+}
+
+.wish__reply:focus-visible {
+  outline: 2px solid var(--plum);
+  outline-offset: 2px;
+}
+
+.wish__kept {
+  margin: 0;
+  font-size: 12px;
+  opacity: 0.8;
+}

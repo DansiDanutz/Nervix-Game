@@ -1,6 +1,8 @@
 import { useEffect, useId, useRef } from "react";
 import { useEscapeLayer } from "../input/useEscapeLayer";
+import { wishOffered } from "../world/fountainWish";
 import { PLAQUE_KEY, plaquePromptLabel, plaquePromptVerb, type Plaque } from "../world/plaques";
+import { FountainWish } from "./FountainWish";
 import "./LandmarkPlaque.css";
 
 /**
@@ -23,7 +25,7 @@ export function PlaquePrompt({ open, onToggle }: { open: boolean; onToggle: () =
  * The plaque being read: the landmark's name, its story and its lore. A labelled dialog that is
  * not modal: walking stays active, and walking away closes it (world/plaques.ts). Focus moves to
  * the heading on open and back to the control that opened it on close; Esc closes it before it
- * would close the guide.
+ * would close the guide. The fountain's card ends with a wish to make (ui/FountainWish.tsx).
  */
 export function PlaqueCard({ plaque, onClose }: { plaque: Plaque; onClose: () => void }) {
   const headingId = useId();
@@ -45,6 +47,7 @@ export function PlaqueCard({ plaque, onClose }: { plaque: Plaque; onClose: () =>
         <button type="button" className="plaque__close" onClick={onClose} aria-label="Close the plaque">Close</button>
       </header>
       {plaque.paragraphs.map((text) => <p key={text} className="plaque__text">{text}</p>)}
+      {wishOffered(plaque.id) && <FountainWish />}
     </section>
   );
 }
