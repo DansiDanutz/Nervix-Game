@@ -2,7 +2,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { api, type QuestProgress, type Session } from "../net/api";
 import type { Marker } from "../scene/marker";
 import { LANDMARKS } from "../world/landmarks";
-import { sealAt, stepAfterSeal, stepFor, type StepId, type WorldEvent } from "../world/questFlow";
+import { questRows, sealAt, stepAfterSeal, stepFor, type StepId, type WorldEvent } from "../world/questFlow";
+import { errandOfStep, questErrand } from "../world/questErrand";
 
 /** How long a recovered seal's line stays on the HUD. */
 const NOTICE_MS = 9000;
@@ -42,6 +43,13 @@ export function useQuestFlow({ session, quest, nearby, guideOpen, onQuest }: Que
     },
     [quest, userId, onQuest],
   );
+
+  // What the townsfolk can point the way to (world/questErrand.ts): the step the quest waits on.
+  const waitingOn = userId ? questRows(quest).find((row) => row.current)?.id ?? null : null;
+  useEffect(() => {
+    questErrand.set(errandOfStep(waitingOn));
+    return () => questErrand.set(null);
+  }, [waitingOn]);
 
   const nearbyId = nearby?.id ?? null;
   useEffect(() => {

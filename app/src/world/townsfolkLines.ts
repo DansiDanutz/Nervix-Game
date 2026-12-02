@@ -291,10 +291,17 @@ export interface Speaker extends GroundPoint {
   readonly role: TownsfolkRole;
 }
 
+/** A bubble about the player's quest errand (world/questErrand.ts), not one of the role's own topics. */
+export const ERRAND_TOPIC = "errand";
+export type BubbleTopic = LineTopic | typeof ERRAND_TOPIC;
+
+/** What a walker says instead of its own next line, or null to say its own (the caller supplies the errand). */
+export type ErrandSpeech = (walkerSeed: number, spokenCount: number) => string | null;
+
 export interface TownsfolkBubble {
   readonly walkerId: string;
   readonly role: TownsfolkRole;
-  readonly topic: LineTopic;
+  readonly topic: BubbleTopic;
   readonly text: string;
   /** 1 for the first bubble of this visit, then 2, 3...: tells two bubbles apart. */
   readonly seq: number;
@@ -328,6 +335,8 @@ export interface TownsfolkInput {
   readonly nowS: number;
   readonly player: GroundPoint;
   readonly speakers: readonly Speaker[];
+  /** The player's quest errand as speech: asked each time a walker is about to speak. Absent = no errand. */
+  readonly errand?: ErrandSpeech;
 }
 
 const FRESH_VOICE: WalkerVoice = Object.freeze({ armed: true, spoken: 0, readyAtS: 0 });
@@ -394,7 +403,8 @@ export function stepTownsfolk(state: TownsfolkState, input: TownsfolkInput): Tow
 
   const { id, role } = next.speaker;
   const voice = voiceOf(voices, id);
-  const line = lineFor(id, role, voice.spoken);
+  const aboutErrand = input.errand?.(seedOf(id), voice.spoken) ?? null;
+  const line: { readonly topic: BubbleTopic; readonly text: string } = aboutErrand !== null ? { topic: ERRAND_TOPIC, text: aboutErrand } : lineFor(id, role, voice.spoken);
   const bubbleCount = state.bubbleCount + 1;
   const bubble = Object.freeze({ walkerId: id, role, topic: line.topic, text: line.text, seq: bubbleCount, untilS: nowS + BUBBLE_LIFETIME_S });
   const spoke = Object.freeze({ armed: false, spoken: voice.spoken + 1, readyAtS: nowS + WALKER_COOLDOWN_S });
