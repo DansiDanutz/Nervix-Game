@@ -9,6 +9,8 @@ import {
   type PresencePlace,
 } from "./presencePlace";
 import { chatStore } from "./presenceChatStore";
+import { EMOTE_FRAME } from "./presenceEmote";
+import { emoteStore } from "./presenceEmoteStore";
 
 export { joinMessage, othersOf, presenceUrl, retireSocket, uniqueById, type RemotePlayer } from "./presenceCore";
 
@@ -73,6 +75,8 @@ export function usePresence(options: PresenceOptions) {
     const show = (list: RemotePlayer[]) => {
       const others = withValidBody(othersOf(list, selfHandle), isAvatarBodyId);
       setPlayers(others);
+      // Emotes: whether the server has this player in the room, and under which name the others see them.
+      emoteStore.setRoom(list, selfHandle, placeRef.current);
       publishDebug(selfHandle, placeRef.current, others);
     };
 
@@ -89,6 +93,7 @@ export function usePresence(options: PresenceOptions) {
 
     const onFrame = (ws: WebSocket, msg: ServerFrame) => {
       if (CHAT_TYPES.has(msg.type)) return chatStore.receive(msg, selfHandle, Date.now());
+      if (msg.type === EMOTE_FRAME) return emoteStore.receive(msg, room, selfHandle, placeRef.current);
       if (msg.type === "welcome") {
         selfHandle = msg.id ?? null;
         joined.current = true;
@@ -113,9 +118,11 @@ export function usePresence(options: PresenceOptions) {
         setStatus("live");
         const place = placeRef.current;
         if (place !== null) ws.send(JSON.stringify(joinPlaceMessage(district, place))); // no room: join once there is one
-        chatStore.setSender((frame) => {
+        const send = (frame: object) => {
           if (socket.current === ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(frame));
-        });
+        };
+        chatStore.setSender(send);
+        emoteStore.setSender(send);
       };
       ws.onmessage = (event) => {
         if (socket.current !== ws) return;
@@ -128,6 +135,8 @@ export function usePresence(options: PresenceOptions) {
       ws.onclose = () => {
         if (socket.current !== ws) return;
         chatStore.setSender(null);
+        emoteStore.setSender(null);
+        emoteStore.leavePlace();
         setStatus("offline");
         setPlayers([]);
         if (closed) return;
@@ -141,18 +150,21 @@ export function usePresence(options: PresenceOptions) {
     return () => {
       closed = true;
       chatStore.setSender(null);
+      emoteStore.setSender(null);
+      emoteStore.leavePlace();
       retireSocket(socket.current);
       socket.current = null;
     };
   }, [district, userId]);
 
-  // A place change keeps the socket: the old room's players and chat go at once, the server sends the new room.
+  // A place change keeps the socket: the old room's players, chat and emotes go at once, the server sends the new room.
   // A refused join is retried as a join; no room (malformed id) parks the player server-side.
   useEffect(() => {
     chatStore.enterPlace(place ?? "");
     if (placeRef.current === place) return;
     placeRef.current = place;
     setPlayers([]);
+    emoteStore.leavePlace();
     const ws = socket.current;
     const frame = placeChangeFrame(joined.current, district, place);
     if (frame && ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(frame));

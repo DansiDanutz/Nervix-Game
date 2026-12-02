@@ -61,6 +61,23 @@ test("in photo mode Esc closes the postcard layer first, and never also leaves t
   assert.deepEqual(shellKeyActions(shellInput(esc(), state(), stack)), ["close-panels"]);
 });
 
+test("1 to 4 emote in any place, but not typed into a field and not at a poker table", () => {
+  const digit = (key: string, target: unknown) => ({ key, target });
+  for (const key of ["1", "2", "3", "4"]) {
+    for (const placeKind of ["plaza", "house", "venue"]) {
+      assert.deepEqual(shellKeyActions(shellInput(digit(key, button), state({ placeKind, hasTarget: false }), createEscapeStack())), ["emote"], `${key} in ${placeKind}`);
+    }
+    assert.deepEqual(shellKeyActions(shellInput(digit(key, { tagName: "INPUT" }), state(), createEscapeStack())), [], `${key} typed into the chat`);
+    assert.deepEqual(shellKeyActions(shellInput(digit(key, button), state({ placeKind: "venue", seated: true }), createEscapeStack())), [], `${key} seated`);
+  }
+});
+
+test("an open panel does not swallow an emote key: only Esc belongs to the panel", () => {
+  const stack = createEscapeStack();
+  stack.push(() => undefined);
+  assert.deepEqual(shellKeyActions(shellInput({ key: "1", target: button }, state(), stack)), ["emote"]);
+});
+
 test("the town guide is talking only when the shell says so", () => {
   const e = { key: "e", target: null };
   assert.equal(shellInput(e, state({ placeKind: "plaza", hasTarget: false }), createEscapeStack()).guideTalking, false);
