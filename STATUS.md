@@ -62,7 +62,8 @@ The 16 failures recorded on `35f267f` are down to 3 on the Studio. Neither host 
 | Ads | Campaigns | create, pause, cancel work; **pay refused** | `POST /campaigns/:id/pay` returns 403 until M3 wires it to the dispatcher, so no campaign can be paid or served |
 | Admin | Moderation | working | role-gated `/admin/*`, suspend/reinstate, audit trail (010) |
 | Apps | App catalogue | working (demo connectors) | per-merchant connect, tenant isolated; hardcoded in `apps.mjs` until M9 |
-| Quest | Lost Seals | working | sequential steps, 3 seals, no purchase needed, persisted |
+| Quest | Lost Seals | working | five sequential steps and 3 seals, no purchase needed, persisted; playable end to end through the UI again (W1, PR #61): `e2e/lost-seals.spec.ts` walks a new visitor from the fountain to the third seal. A fresh database no longer refuses the first save (PR #60) |
+| 3D world | Landmarks and the District guide (W1) | working | seven landmarks with stories, placed from the slice layout and from objects measured in the arrival GLB (`world/landmarks.ts`, `scene/useLandmarkFootprints.ts`); the guide lists them with a bearing from the player; PR #61 |
 | Characters | Presence (S4, C3, C4, C9) | working | identity from the session cookie, origin check, rooms per place (district-scoped since PR #37), tick snapshots with backpressure, privacy settings (019), 200 per room |
 | Characters | Avatars and crowd (C5–C8, K1, AV1, AV2) | working | six presets, hero bodies (`avatar-bodies.json`), skinned K1 rig, crowd interpolation and LOD, fixture walkers, merchant NPCs. The gait clip specs were not among the 2026-12-01 failures; `avatar.spec.ts:32` failed once on the mini and passed alone |
 | Controls | Keyboard, mouse, touch (CT1, CT4, CT5) | working | no movement spec failed on the Studio on 2026-12-01; `controls.spec.ts:33` failed once on the mini and passed alone; see above ([docs/CONTROLS.md](docs/CONTROLS.md)) |
