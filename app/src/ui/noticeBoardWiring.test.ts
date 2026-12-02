@@ -123,8 +123,13 @@ test("the styles keep focus visible, text wrapping and the panel inside the wind
   assert.match(css, /min-width:\s*0/);
   assert.doesNotMatch(css, /position:\s*(fixed|absolute)/, "it stays in the side column's flow");
   assert.doesNotMatch(css, /animation|transition/, "nothing moves, so reduced motion needs no rule");
-  // In-world labels sit in the page's own stacking order with a huge z-index; the panel must be above them.
-  const labelTop = Number(/DEFAULT_Z_RANGE[^=]*= Object\.freeze\(\[(\d+), 0\]\)/.exec(read("scene", "WorldLabel.tsx"))?.[1]);
-  assert.ok(labelTop > 1000);
-  assert.equal(Number(/z-index:\s*(\d+);/.exec(css)?.[1]), labelTop + 1);
+  // In-world labels are one layer under the HUD that takes no pointer, so the board needs no stacking order.
+  assert.match(read("scene", "labelPlacement.ts"), /LABEL_LAYER_CSS = "[^"]*z-index:0;pointer-events:none;/);
+  assert.doesNotMatch(css, /z-index/);
+  // On a phone the side column is a scrolling sheet (styles.css): the board is no taller than it, like the Journal.
+  const sheet = /@media \(max-width: 900px\), \(pointer: coarse\) \{[\s\S]*?\n\}\n/.exec(read("styles.css"))?.[0] ?? "";
+  assert.match(sheet, /\.app__side > \.panel\.notices,?[^{]*\{\s*max-height: 100%;/);
+  // Nothing left of the column that hung from the bottom: no reordering, no height of its own under a width.
+  assert.doesNotMatch(css, /\border:/);
+  assert.doesNotMatch(css, /@media \(max-width: \d+px\)/);
 });

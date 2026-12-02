@@ -105,3 +105,10 @@
     bottom: calc(max(16px, env(safe-area-inset-bottom)) + 3 * 48px + 2 * 6px + 8px);
   }
 }
+
+/* A phone on its side: the field narrows so the side column's sheet has the middle of the screen (styles.css). */
+@media (max-height: 500px) and (min-width: 560px) and (max-width: 900px), (max-height: 500px) and (min-width: 560px) and (pointer: coarse) {
+  .player-chat {
+    width: var(--chat-width-landscape);
+  }
+}

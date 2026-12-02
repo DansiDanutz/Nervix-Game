@@ -27,18 +27,10 @@
 }
 
 /*
- * Narrow screens: the column hangs from the bottom (styles.css, max-width 900px). The map is
- * lifted clear of the touch pad and the chat field, as the Handbook is, so walking by touch
- * stays possible while it is open.
+ * Phones: the side column is a sheet between the Menu button and the chat field (styles.css,
+ * "Phones and touch screens"). The map is its first row, no taller and no wider than the sheet;
+ * that rule lives there with the other panels that scroll inside themselves.
  */
-@media (max-width: 900px) {
-  .townmap.panel {
-    order: 1;
-    margin-bottom: 164px;
-    max-height: max(200px, calc(100vh - 300px));
-    max-height: max(200px, calc(100dvh - 300px));
-  }
-}
 
 .townmap p,
 .townmap ol {

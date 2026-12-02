@@ -9,3 +9,12 @@ export function nearFadeOpacity(distance: number, fade: { near: number; far: num
   if (distance >= fade.far) return 0;
   return (fade.far - distance) / (fade.far - fade.near);
 }
+
+/**
+ * The inline style of a label at `opacity`. A fully faded label is `visibility: hidden`, not just
+ * transparent: hidden takes it out of the accessibility tree (and out of hit testing, though no
+ * label takes the pointer anyway: labelPlacement.ts).
+ */
+export function nearFadeStyle(opacity: number): { readonly opacity: string; readonly visibility: "hidden" | "visible" } {
+  return Object.freeze({ opacity: String(opacity), visibility: opacity === 0 ? "hidden" : "visible" });
+}

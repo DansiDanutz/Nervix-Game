@@ -62,6 +62,15 @@ test("the card fits a phone, wraps its words and is hidden in photo mode", () =>
   assert.match(source("../ui/PostcardMode.css"), /\.app\.is-postcard \.town-guide,/);
 });
 
+test("on a short phone and on a phone on its side the card keeps to the side sheet's room", () => {
+  const css = source("../ui/TownGuideCard.css");
+  // Shorter than the card is tall between the Menu button and the chat field: it scrolls inside itself, so it takes the pointer.
+  assert.match(css, /@media \(max-width: 900px\) and \(max-height: 600px\), \(pointer: coarse\) and \(max-height: 600px\) \{\n  \.town-guide,\n  \.app:has\(\.journal-notice__text\) \.town-guide \{\n    bottom: calc\(var\(--sheet-bottom\) \+ 8px\);\n    max-height: calc\(100dvh - var\(--sheet-top\) - var\(--sheet-bottom\) - 16px\);\n    overflow-y: auto;\n    overscroll-behavior: contain;\n    pointer-events: auto;/);
+  // On its side: between the chat field on the left and the Menu button on the right.
+  assert.match(css, /\(max-height: 500px\) and \(min-width: 560px\) and \(pointer: coarse\) \{\n  \.town-guide,\n  \.app:has\(\.journal-notice__text\) \.town-guide \{\n    left: calc\(var\(--sheet-left\) \+ 8px\);\n    right: calc\(var\(--sheet-right\) \+ 8px\);\n    transform: none;/);
+  assert.match(source("../styles.css"), /--sheet-left: calc\(16px \+ var\(--chat-width-landscape\)\);\s*--sheet-right: calc\(max\(16px, env\(safe-area-inset-right\)\) \+ 96px\);/);
+});
+
 test("the guide is captions only: no audio anywhere", () => {
   for (const path of ["./townGuide.ts", "./tellTownGuide.ts", "../scene/TownGuide.tsx", "../ui/TownGuideCard.tsx"]) {
     assert.doesNotMatch(source(path), /new Audio\(|AudioContext|<audio\b|\.mp3|\.ogg|\.wav/, path);

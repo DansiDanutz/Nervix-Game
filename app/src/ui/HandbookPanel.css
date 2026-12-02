@@ -6,13 +6,17 @@
  * The height is the guide's (.panel.guide in styles.css) less 50px, which keeps the last lines
  * above the touch pad when that shows in the bottom corner.
  *
- * The z-index is one above the in-world labels (scene/WorldLabel.tsx DEFAULT_Z_RANGE). A door
- * label that projects onto the side column would otherwise lie over the text, and even one
- * faded out of sight keeps its box and takes the click meant for the search field.
+ * On a phone the side column is a sheet between the Menu button and the chat field (styles.css,
+ * "Phones and touch screens"): the panel is the sheet's first row and no taller than the sheet,
+ * a rule that lives there with the other panels that scroll inside themselves.
+ *
+ * It sets no stacking order among the HUD (isolation only keeps its pinned top row's inside it).
+ * In-world labels are all in one layer under the HUD that takes no pointer
+ * (scene/labelPlacement.ts LABEL_LAYER_CSS), so none can lie over the text or take the click
+ * meant for the search field.
  */
 .handbook.panel {
-  position: relative;
-  z-index: 16777272;
+  isolation: isolate;
   max-height: min(72vh, calc(100vh - 250px));
   max-height: min(72dvh, calc(100dvh - 250px));
   padding: 0 12px 12px;
@@ -25,24 +29,6 @@
   font-size: 13px;
   line-height: 1.5;
   overflow-wrap: anywhere;
-}
-
-/*
- * Narrow screens: the column hangs from the bottom instead (styles.css, max-width 900px), so
- * the ten entries listed after the panel would push its title off the top of the screen. Here
- * it is ordered last, nearest the bottom edge, and lifted clear of the touch pad and of the
- * chat field and its log, so walking and chat stay usable while it is read. The name chip is
- * pinned to the same corner on these screens (NameChip.css); the panel lies over it.
- */
-@media (max-width: 900px) {
-  .handbook.panel {
-    order: 1;
-    align-self: flex-end;
-    width: min(100%, 420px);
-    margin-bottom: 164px;
-    max-height: max(200px, calc(100vh - 300px));
-    max-height: max(200px, calc(100dvh - 300px));
-  }
 }
 
 .handbook p,
@@ -64,6 +50,16 @@
   padding: 12px 12px 10px;
   border-bottom: 1px solid #e6dcc8;
   background: #fffdf8;
+}
+
+/*
+ * A short screen (a small phone, or any phone on its side) leaves the side sheet less height than
+ * the pinned rows take: there they scroll away with the text, or no line of it could be read.
+ */
+@media (max-height: 600px) {
+  .handbook__top {
+    position: static;
+  }
 }
 
 .handbook__title {

@@ -249,18 +249,53 @@ body,
     display: none;
   }
 }
+/*
+ * The side column: the Menu button, the open menu's entries and their panels, then the name chip.
+ * On a desktop it hangs from the top right and stops 8px above the open-source badge in the bottom
+ * corner (ui/RepoBadge.css: 12px inset, 32px tall); an open menu taller than that scrolls inside
+ * the column, so no row lands on the badge or below the window. The 8px of padding keeps shadows
+ * and focus rings unclipped. Phones and touch screens place it further down this file.
+ */
 .app__side {
+  --side-foot: 52px;
   position: absolute;
-  top: 72px;
-  right: 16px;
-  width: 300px;
+  top: 64px;
+  right: 0;
+  width: 324px;
+  max-height: calc(100dvh - 64px - var(--side-foot));
+  padding: 8px 16px 8px 8px;
   display: flex;
   flex-direction: column;
   gap: 10px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   pointer-events: none;
 }
 
+/* At a door the badge is lifted above the pad's right-hand rows (ui/RepoBadge.css, 110px higher): the column stops above it there too. */
+.app:has(.repo-badge--corner.is-lifted) .app__side {
+  --side-foot: 166px;
+}
+
+/*
+ * The town map (ui/TownMapPanel.css) is wider than the column, which clips what reaches past it:
+ * while the map is open the column is as wide as the map, and the other rows keep to the right.
+ * A desktop only: the phone layout further down has its own widths.
+ */
+@media (min-width: 901px) and (not (pointer: coarse)) {
+  .app__side:has(> .townmap) {
+    width: min(464px, 100vw);
+  }
+
+  .app__side:has(> .townmap) > .panel:not(.townmap) {
+    align-self: flex-end;
+    width: 300px;
+  }
+}
+
+/* The column scrolls; its rows keep their size. */
 .app__side > * {
+  flex-shrink: 0;
   pointer-events: auto;
 }
 
@@ -375,13 +410,6 @@ body,
 }
 
 @media (max-width: 900px) {
-  .app__side {
-    left: 16px;
-    right: 16px;
-    width: auto;
-    top: auto;
-    bottom: 16px;
-  }
   .panel__log {
     max-height: 140px;
   }
@@ -602,6 +630,138 @@ body,
   font-size: 12px;
   text-decoration: underline;
   cursor: pointer;
+}
+
+/*
+ * Phones and touch screens. The bottom edge belongs to the touch pad and the chat field, the top
+ * right to the Seals pill and the badge. So the Menu button sits under the badge, with the name
+ * chip beside it, and the side column (the open menu and its panels, however many there are) is a
+ * sheet that fills only the room left between them and scrolls inside itself: nothing in it can
+ * land under the pad, the chat field or a chip. Same breakpoint as the badge (ui/RepoBadge.css).
+ *
+ * The sheet's box is named once, here, and everything that must keep to the same room reads it:
+ * the Menu button and the name chip (ui/NameChip.css), the compass strip under them
+ * (ui/CompassStrip.css), the landmark plaque (ui/LandmarkPlaque.css) and the town guide's card
+ * (ui/TownGuideCard.css).
+ */
+:root {
+  /* The chat field on a landscape phone (ui/PlayerChat.css): narrow enough to leave the middle of the screen to the sheet. */
+  --chat-width-landscape: clamp(200px, calc(100vw - 444px), 360px);
+  /* The Menu button: under the badge (top 56px, 44px tall), 44px tall itself. */
+  --menu-top: calc(env(safe-area-inset-top, 0px) + 108px);
+  --menu-height: 44px;
+  /* From under the Menu button... */
+  --sheet-top: calc(var(--menu-top) + var(--menu-height));
+  /* ...to 8px above the chat field: the pad's inset and three rows, a gap, then the field. */
+  --sheet-bottom: calc(max(16px, env(safe-area-inset-bottom)) + 3 * 48px + 2 * 6px + 8px + 34px);
+  --sheet-left: 0px;
+  --sheet-right: 0px;
+}
+
+/* The narrowest phones stack the badge's two chips (ui/RepoBadge.css): the Menu button and the sheet start one chip lower. */
+@media (max-width: 375px) {
+  :root {
+    --menu-top: calc(env(safe-area-inset-top, 0px) + 158px);
+  }
+}
+
+/*
+ * A phone on its side. The right edge is full (Seals, badge, Menu, then the pad's turn buttons), so
+ * the sheet takes the middle: right of the chat field, left of the Menu button, above the pad's
+ * bottom row (which grows leftward at a door).
+ */
+@media (max-height: 500px) and (min-width: 560px) and (max-width: 900px), (max-height: 500px) and (min-width: 560px) and (pointer: coarse) {
+  :root {
+    --sheet-top: calc(env(safe-area-inset-top, 0px) + 100px);
+    --sheet-bottom: calc(max(16px, env(safe-area-inset-bottom)) + 48px);
+    --sheet-left: calc(16px + var(--chat-width-landscape));
+    --sheet-right: calc(max(16px, env(safe-area-inset-right)) + 96px);
+  }
+}
+
+@media (max-width: 900px), (pointer: coarse) {
+  .app__side {
+    top: var(--sheet-top);
+    bottom: var(--sheet-bottom);
+    right: 0;
+    left: auto;
+    width: 332px;
+    max-width: 100%;
+    /* Top and bottom set the height here. */
+    max-height: none;
+    /* 8px of padding keeps shadows and focus rings unclipped. */
+    padding: 8px max(16px, env(safe-area-inset-right)) 8px max(16px, env(safe-area-inset-left));
+    /* Over the chat log, which grows upward from the field. */
+    z-index: 21;
+  }
+
+  .app__side .app__account {
+    min-height: 44px;
+  }
+
+  /* Pinned under the badge, outside the scrolling sheet: always there to open or close it. */
+  .app__side > .app__menu {
+    position: fixed;
+    top: var(--menu-top);
+    right: max(16px, env(safe-area-inset-right));
+    min-width: 96px;
+    min-height: var(--menu-height);
+  }
+
+  /*
+   * Panels that scroll inside themselves are never taller than the sheet. The Handbook, the
+   * Journal, the notice board and the town map set their desktop height on two classes in their own files, loaded
+   * after this one, so they are named by three here.
+   */
+  .app__side > .guide,
+  .app__side > .membership,
+  .app__side > .passport,
+  .app__side > .deed,
+  .app__side > .panel.handbook,
+  .app__side > .panel.journal,
+  .app__side > .panel.notices,
+  .app__side > .panel.townmap {
+    max-height: 100%;
+  }
+
+  /* The town map is wider than the column on a desktop; here it takes the sheet's width and no more. */
+  .app__side > .panel.townmap {
+    max-width: 100%;
+  }
+
+  /* The Seals pill keeps one line; the title beside it gives way instead. */
+  .hud__seals {
+    flex-shrink: 0;
+    white-space: nowrap;
+  }
+}
+
+/* Touch: the nearby prompt sits in the gap between the chat field and the pad's top row, 8px higher than with a mouse. */
+@media (max-width: 999px) and (not ((hover: hover) and (pointer: fine))) {
+  .hud__prompt {
+    margin-bottom: 104px;
+  }
+}
+
+/* A phone or a narrow window: the sheet is as wide as the screen. */
+@media (max-width: 900px) {
+  .app__side {
+    left: 0;
+    width: auto;
+  }
+}
+
+/* A phone on its side: the sheet keeps to the middle. The quest card keeps to its title, as on a narrow phone, or its list would run into the chat field. */
+@media (max-height: 500px) and (min-width: 560px) and (max-width: 900px), (max-height: 500px) and (min-width: 560px) and (pointer: coarse) {
+  .app__side {
+    left: var(--sheet-left);
+    right: var(--sheet-right);
+    width: auto;
+    padding: 8px;
+  }
+  .hud__quest:not(.is-collapsed) ol {
+    display: none;
+  }
 }
 
 /* AccessGate styles live in ui/AccessGate.css. */

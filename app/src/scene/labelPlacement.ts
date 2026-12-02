@@ -63,3 +63,18 @@ export function labelPlacement(world: THREE.Vector3, camera: THREE.Camera, size:
 }
 
 export const labelTransform = (p: LabelPlacement) => `translate3d(${p.x}px,${p.y}px,0) scale(${p.scale})`;
+
+/**
+ * Every label of a canvas is put in one layer inside the canvas wrapper, and two rules hold there,
+ * so a label is only ever something to read:
+ *
+ * - Stacking. The layer is its own stacking context at z-index 0. The z-index range that orders
+ *   labels by distance (up to 16777271) stays inside it, and the layer itself is painted in
+ *   document order with the HUD, which comes after the canvas: the HUD, the side menu, the chat
+ *   field, the touch pad and every panel draw over any label, whatever its z-index.
+ * - Pointer. The layer takes no pointer events and everything in it inherits that. No label has a
+ *   handler of its own (a door is entered through its 3D mesh, E or the pad), so a press on a
+ *   label, shown or faded, goes to what is under it: the canvas or a control.
+ */
+export const LABEL_LAYER_ATTRIBUTE = "data-world-labels";
+export const LABEL_LAYER_CSS = "position:absolute;top:0;left:0;width:0;height:0;z-index:0;pointer-events:none;";
