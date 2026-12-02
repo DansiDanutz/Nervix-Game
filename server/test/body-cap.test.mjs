@@ -7,6 +7,7 @@
  */
 import test from "node:test";
 import assert from "node:assert/strict";
+import { createHash, randomBytes } from "node:crypto";
 import http from "node:http";
 import net from "node:net";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -16,6 +17,8 @@ import { join } from "node:path";
 import { createRequestHandler } from "../src/routes/dispatch.mjs";
 import { DRAIN_MAX_BYTES, MAX_BODY_BYTES } from "../src/routes/http.mjs";
 import { rawBodyRoute } from "../src/routes/write-guard.mjs";
+import { signEvent } from "../src/payments-webhook.mjs";
+import { SIGNATURE_HEADER, verifySignature } from "../src/nervixpay-signature.mjs";
 import { createServeServer, MAX_BODY_BYTES as PROXY_MAX_BODY_BYTES } from "../../scripts/deploy/serve.mjs";
 
 const KIB = 1024;
@@ -25,8 +28,16 @@ const READ_SLACK_BYTES = 256 * KIB;
 const QUICK_MS = 2000;
 const TOO_LARGE = Object.freeze({ error: "payload_too_large", message: `request body exceeds ${MAX_BODY_BYTES} bytes` });
 
+const WEBHOOK_SECRET = randomBytes(32).toString("hex");
+const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
+
 const calls = [];
 const ROUTES = Object.freeze({
+  // The payment webhook's own check (nervixpay-signature.mjs) over the bytes the dispatcher hands a raw-body route.
+  "POST /webhooks/signed": rawBodyRoute(
+    async ({ raw, headers }) => ({ verdict: verifySignature(raw, headers[SIGNATURE_HEADER], WEBHOOK_SECRET), sha256: sha256(raw), bytes: raw.length }),
+    { hmacVerified: true },
+  ),
   "POST /thing": async (body) => (calls.push(body), { ok: true }),
   "PATCH /thing": async (body) => (calls.push(body), { ok: true }),
   "PUT /thing": async (body) => (calls.push(body), { ok: true }),
@@ -41,15 +52,19 @@ const LOOPBACK = "127.0.0.1";
 
 let server;
 let base;
-/** Every connection the server accepted, to see how much it read from each. */
+/** Every connection the server accepted, to see how much it read from each, and in how many reads. */
 const sockets = [];
+const reads = new Map();
 
 const listen = (s) => new Promise((done) => s.listen(0, "127.0.0.1", () => done(s.address().port)));
 const close = (s) => new Promise((done) => s.close(() => done()));
 
 test.before(async () => {
   server = http.createServer(createRequestHandler(ROUTES, { allowedOrigins: [], trustedHosts: [LOOPBACK] }));
-  server.on("connection", (socket) => sockets.push(socket));
+  server.on("connection", (socket) => {
+    sockets.push(socket);
+    socket.on("data", () => reads.set(socket, (reads.get(socket) ?? 0) + 1));
+  });
   base = `http://127.0.0.1:${await listen(server)}`;
 });
 test.after(async () => {
@@ -212,6 +227,59 @@ test("an oversized raw webhook body is refused with 413 before the handler, wher
   assert.equal(chunked.status, 413);
   chunked.request.destroy();
   assert.equal(calls.length, 0, "the webhook handler never ran");
+});
+
+const nextTurn = () => new Promise((resolve) => setImmediate(resolve));
+
+/**
+ * POSTs `parts` on a connection of its own, writing each only once the server
+ * has read the one before, so every part arrives as a separate read whatever
+ * the machine is doing; resolves the JSON answer.
+ */
+async function postInParts(path, headers, parts) {
+  const { port } = server.address();
+  const total = parts.reduce((sum, part) => sum + part.length, 0);
+  const accepted = sockets.length;
+  const req = http.request({ host: LOOPBACK, port, method: "POST", path, headers: { ...headers, "content-length": String(total) }, agent: false });
+  const answered = new Promise((resolve, reject) => {
+    req.on("response", (res) => {
+      let text = "";
+      res.on("data", (chunk) => (text += chunk));
+      res.on("end", () => resolve(JSON.parse(text)));
+    });
+    req.on("error", reject);
+  });
+  req.setNoDelay(true);
+  req.flushHeaders();
+  while (sockets.length === accepted || sockets[accepted].bytesRead === 0) await nextTurn();
+  const serverSide = sockets[accepted];
+  for (const part of parts) {
+    const read = serverSide.bytesRead + part.length;
+    req.write(part);
+    while (serverSide.bytesRead < read) await nextTurn();
+  }
+  req.end();
+  return answered;
+}
+
+test("a webhook's signature is verified over the bytes received: multi-byte characters split across reads change nothing", async () => {
+  const payload = { event: "payment.paid", orderId: "np_\u00e9", itemName: "Caf\u00e9 \u6f22\u5b57 \u{1f600} \u20ac", customerReference: "\u{1f469}\u200d\u{1f680}" };
+  const signed = signEvent(payload, WEBHOOK_SECRET);
+  assert.ok(signed.raw.length > Buffer.from(JSON.stringify(payload), "latin1").length, "the body holds multi-byte characters");
+  // Cut inside characters: after the first byte of every character that takes more than one.
+  const cuts = [...signed.raw.keys()].filter((i) => signed.raw[i] >= 0xc0).map((i) => i + 1);
+  const parts = [0, ...cuts].map((from, n, all) => signed.raw.subarray(from, all[n + 1] ?? signed.raw.length));
+  assert.ok(parts.length >= 8 && Buffer.concat(parts).equals(signed.raw));
+  const readsBefore = new Map(reads);
+  const answer = await postInParts("/webhooks/signed", signed.headers, parts);
+  assert.deepEqual(answer.verdict.ok, true, JSON.stringify(answer.verdict));
+  assert.deepEqual([answer.bytes, answer.sha256], [signed.raw.length, sha256(signed.raw)], "byte for byte what was signed");
+  const most = Math.max(...[...reads].map(([socket, count]) => count - (readsBefore.get(socket) ?? 0)));
+  assert.ok(most >= parts.length, `the body arrived in ${most} reads for ${parts.length} parts`);
+  const tampered = Buffer.from(signed.raw);
+  tampered[cuts[0]] ^= 1;
+  const forged = await postInParts("/webhooks/signed", signed.headers, [tampered]);
+  assert.deepEqual(forged.verdict, { ok: false, code: "invalid_signature" }, "one changed byte fails the same check");
 });
 
 test("a raw webhook body exactly at the cap reaches its handler whole", async () => {
