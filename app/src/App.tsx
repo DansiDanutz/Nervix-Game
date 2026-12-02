@@ -10,6 +10,7 @@ import { sealAt } from "./world/questFlow";
 import { useQuestFlow } from "./shell/useQuestFlow";
 import { useJournal } from "./shell/useJournal";
 import { usePlaque } from "./shell/usePlaque";
+import { useTally } from "./shell/useTally";
 import { JournalNotice } from "./ui/JournalNotice";
 import { GuidePointer } from "./ui/GuidePointer";
 import { useGuidePointer } from "./shell/useGuidePointer";
@@ -20,10 +21,12 @@ import { TouchControls } from "./ui/TouchControls";
 import { PanelHost } from "./ui/PanelHost";
 import { InteriorPanelHost } from "./ui/InteriorPanelHost";
 import { PlayerChat } from "./ui/PlayerChat";
+import { EmoteBar } from "./ui/EmoteBar";
 import { arrival, loadSliceLayout, streetSpawn, type Anchor, type SliceLayout } from "./scene/slice";
 import { resolveDistrict } from "./scene/districts";
 import { missingArrivalMessage } from "./scene/arrivalMissing";
 import { usePresence } from "./net/presence";
+import { useEmoteKey } from "./net/presenceEmoteStore";
 import { api, type Session } from "./net/api";
 import { PLAZA, VENUE_LABEL, placeKey, placeStore, resetPlace, type Place } from "./world/place";
 import { usePlace } from "./world/usePlace";
@@ -210,9 +213,13 @@ export function App() {
   const questFlow = useQuestFlow({ session, quest, nearby: landmark, guideOpen: showGuide && place.kind === "plaza", onQuest: setQuest });
   // W4: the journal keeps the landmark in reach. `landmark`, not `nearby`: the spawn is a landmark, and nothing may be recorded or announced on arrival.
   useJournal({ session, entered, landmark });
+  // The traveller's tally, kept in this browser. Fed `exploring`: nothing is walked or announced in the arrival shot.
+  useTally({ session, entered, exploring, placeKind: place.kind });
 
   // W5: photo mode (P or the menu entry). Its HUD pieces are hidden in CSS (ui/PostcardMode.css), not unmounted.
   const photo = usePostcardMode(entered);
+  // Emotes: 1 to 4 press the emote store (net/presenceEmote.ts); nothing at the gate.
+  const pressEmoteKey = useEmoteKey(entered);
   // Landmark plaques: read with F or the prompt's button. Fed `landmark` too, so nothing is offered on arrival.
   const plaque = usePlaque({ landmark, exploring, placeKind: place.kind, seated: table.locked, sealWaiting: questFlow.canRecover, photoMode: photo.on });
   // Finding the town guide: one polite line, once, after the first steps (never on the first untouched frame).
@@ -222,6 +229,7 @@ export function App() {
     canRecoverSeal: questFlow.canRecover, recoverSeal: questFlow.recoverSeal,
     seated: table.locked, leaveTable: table.leave,
     togglePostcard: photo.toggle,
+    emote: pressEmoteKey,
     canReadPlaque: plaque.offer !== null, readPlaque: plaque.toggle,
   });
 
@@ -281,7 +289,10 @@ export function App() {
       )}
       {interior && <InteriorCatalog door={interior} onHouse={houseSnapshot.set} />}
       {entered && <InteriorPanelHost ctx={shellCtx} />}
-      {entered && <PlayerChat enterFocuses={target === null && !table.locked} />}
+      {entered && <PlayerChat enterFocuses={target === null && !table.locked}>
+        {/* The emote buttons wait until the player has started exploring: the first untouched frame is as it was (AGENTS.md). */}
+        {exploring && !table.locked && <EmoteBar />}
+      </PlayerChat>}
       {entered && <HintStack place={place} target={target} settled={hintsSettled} />}
       {entered && <TableOverlay overlay={table.overlay} detail={table.unavailable} onOpen={table.retry} onLeave={table.leave} />}
       {entered && layoutBanner && <div className="app__notice" role="alert">{layoutBanner}</div>}

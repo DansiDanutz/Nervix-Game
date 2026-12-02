@@ -6,6 +6,7 @@ import { VENUE_LABEL, type Place } from "../world/place";
 import {
   canSavePostcard, leavePostcard, postcardCaption, postcardFailed, postcardFileName, postcardPlaceName, postcardSaved, postcardStatus, startPostcardSave,
 } from "../world/postcard";
+import { tallyStore } from "../world/tallyStore";
 import { savePostcard, worldCanvas } from "./postcardCapture";
 import { postcardStore, usePostcardState } from "./usePostcardMode";
 import "./PostcardMode.css";
@@ -61,6 +62,8 @@ export function PostcardMode({ place, nearby }: { place: Place; nearby: Marker |
     postcardStore.apply(startPostcardSave);
     const fileName = postcardFileName(placeName, new Date(), landmarkName);
     const result = await savePostcard({ findCanvas: worldCanvas, caption, fileName });
+    // The file is saved whether or not the player stayed: the traveller's tally counts it.
+    if (result.ok) tallyStore.dispatch({ type: "postcard" });
     // A result for a photo mode the player has already left belongs to nobody.
     if (!mounted.current) return;
     postcardStore.apply((s) => (result.ok ? postcardSaved(s, fileName) : postcardFailed(s, result.reason)));
