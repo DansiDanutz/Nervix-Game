@@ -43,14 +43,24 @@ async function until(check, what) {
  * open on the API right now, `peak` the most it ever had.
  */
 function holdingApi() {
-  const state = { requests: [], upgrades: [], peak: 0 };
+  const state = { requests: [], upgrades: [], peak: 0, connections: new Set(), early: 0 };
   const note = () => { state.peak = Math.max(state.peak, state.requests.length + state.upgrades.length); };
   const drop = (list, item) => { const i = list.indexOf(item); if (i >= 0) list.splice(i, 1); };
   const server = http.createServer((req, res) => {
+    // As the API's dispatcher does for a route it refuses: the answer at once, the body not waited for.
+    if (req.url === "/early") {
+      state.early += 1;
+      return void res.writeHead(404, { "content-type": "application/json" }).end("{}");
+    }
     req.resume();
     state.requests.push(res);
     note();
     res.on("close", () => drop(state.requests, res));
+  });
+  // Every connection the proxy has open here, in use or idle: what the API's own total counts.
+  server.on("connection", (socket) => {
+    state.connections.add(socket);
+    socket.on("close", () => state.connections.delete(socket));
   });
   server.on("upgrade", (_req, socket) => {
     state.upgrades.push(socket);
@@ -124,6 +134,29 @@ function upgrade({ port, sockets }, client) {
       if (!received.includes("\r\n\r\n")) return;
       clearTimeout(timer);
       resolve({ status: Number(received.split(" ")[1]), head: received, socket });
+    });
+  });
+}
+
+/**
+ * A request whose body never finishes: the head and one byte of a declared
+ * 100, on a connection the client then keeps open. Resolves the status of
+ * the answer, if one comes while the body is still owed.
+ */
+function unfinished({ port, sockets }, client, path) {
+  return new Promise((resolve, reject) => {
+    const socket = net.connect(port, "127.0.0.1", () => {
+      socket.write(`POST ${path} HTTP/1.1\r\nHost: x\r\nContent-Type: application/json\r\nContent-Length: 100\r\nX-Forwarded-For: ${client}\r\n\r\n{`);
+    });
+    sockets.add(socket);
+    let received = "";
+    const timer = setTimeout(() => reject(new Error(`no answer to an unfinished request within ${PATIENCE_MS} ms`)), PATIENCE_MS);
+    socket.on("error", () => {});
+    socket.on("data", (chunk) => {
+      received += chunk;
+      if (!received.includes("\r\n\r\n")) return;
+      clearTimeout(timer);
+      resolve({ status: Number(received.split(" ")[1]), socket });
     });
   });
 }
@@ -303,4 +336,67 @@ test("an upgrade the proxy drops (not /presence) holds no place", async () => {
 test("install.sh requires the limits module in the checkout it deploys", () => {
   const install = readFileSync(new URL("../../scripts/deploy/install.sh", import.meta.url), "utf8");
   assert.match(install, /scripts\/deploy\/proxy-limits\.mjs/);
+});
+
+// --- an answer that comes before the request has finished ---
+
+test("an early answer to an unfinished request does not leave its API connection behind: with both limits at 1 the API never holds a second", async () => {
+  await withServe({ perClient: 1, apiRequests: 1, upgrades: 1 }, async (ctx) => {
+    const { api } = ctx;
+    const rounds = 4;
+    for (let round = 1; round <= rounds; round += 1) {
+      // The place comes back a moment after the answer is on the wire, so the next round may be told to retry once.
+      let answer = await unfinished(ctx, ALICE, "/api/early");
+      const deadline = Date.now() + PATIENCE_MS;
+      while (answer.status === 429 && Date.now() < deadline) answer = await unfinished(ctx, ALICE, "/api/early");
+      assert.equal(answer.status, 404, `round ${round}: the API's early answer reaches the client`);
+      assert.equal(api.state.early, round, "each round reached the API once");
+      // The client still owes 99 bytes and keeps its connection: the API side must be let go all the same.
+      await until(() => api.state.connections.size <= 1, `the API connection of round ${round} to be let go (${api.state.connections.size} open)`);
+    }
+    assert.ok(api.state.connections.size <= 1, `${api.state.connections.size} API connections open for one client with every limit at 1`);
+
+    // No place leaked: the same client is served again, on one API connection.
+    const next = request(ctx, ALICE);
+    await until(() => api.state.requests.length === 1, "a complete request to reach the API after the early answers");
+    assert.equal(api.state.connections.size, 1);
+    api.answer();
+    assert.equal((await next.done).status, 200);
+  });
+});
+
+test("a burst of unfinished requests from one client gets one early answer through at a time, and no API connection outlives it", async () => {
+  await withServe({ perClient: 1, apiRequests: 1, upgrades: 1 }, async (ctx) => {
+    const { api } = ctx;
+    const outcomes = await Promise.all(Array.from({ length: 12 }, () => unfinished(ctx, ALICE, "/api/early")));
+    const statuses = outcomes.map((o) => o.status);
+    assert.ok(statuses.includes(404), "one got through");
+    assert.ok(statuses.every((status) => status === 404 || status === 429), `only the API's answer or the proxy's refusal: ${statuses}`);
+    assert.equal(api.state.early, statuses.filter((status) => status === 404).length, "the API saw exactly the ones it answered");
+    await until(() => api.state.connections.size <= 1, `the API connections to be let go (${api.state.connections.size} open)`);
+  });
+});
+
+test("answered requests reuse the proxy's kept-alive API connections, and many in a row never open more than the request limit", async () => {
+  await withServe({ perClient: 2, apiRequests: 2, upgrades: 1 }, async (ctx) => {
+    const { api } = ctx;
+    let most = 0;
+    api.server.on("connection", () => { most = Math.max(most, api.state.connections.size); });
+    for (let round = 0; round < 5; round += 1) {
+      const pair = [request(ctx, ALICE), request(ctx, BOB)];
+      await until(() => api.state.requests.length === 2, "both requests to reach the API");
+      api.answer();
+      assert.deepEqual((await Promise.all(pair.map((r) => r.done))).map((r) => r.status), [200, 200]);
+      await until(() => api.state.requests.length === 0, "the API to finish");
+    }
+    assert.ok(most <= 2, `the API saw ${most} connections open at once with a request limit of 2`);
+  });
+});
+
+test("the proxy's source holds the place until the upstream request closes, and bounds its API sockets with its own agent", () => {
+  const source = readFileSync(new URL("../../scripts/deploy/serve.mjs", import.meta.url), "utf8");
+  const proxyApi = source.slice(source.indexOf("function proxyApi("), source.indexOf("function proxyUpgrade("));
+  assert.match(proxyApi, /upstream\.on\("close", place\.release\)/);
+  assert.equal(proxyApi.match(/place\.release/g).length, 2, "released from the upstream's close, and where opening it throws; nowhere else");
+  assert.match(source, /new http\.Agent\(\{[^}]*maxSockets: limits\.capacity\("apiRequests"\)/s);
 });
