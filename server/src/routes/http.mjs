@@ -23,7 +23,7 @@ export const send = (res, code, body) => {
 const KIB = 1024;
 
 /**
- * The largest request body read, JSON or raw (T29). The dispatcher reads the
+ * The largest request body read, JSON or raw (T30). The dispatcher reads the
  * body before the handler runs, so before any rate limit or authorisation:
  * this is what an anonymous client can make the server hold per request.
  *

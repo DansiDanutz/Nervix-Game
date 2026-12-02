@@ -1,7 +1,7 @@
 /**
  * The HTTP request handler: route lookup, body parsing and error-to-status
  * mapping. The body is read before the handler runs, so the readers cap it
- * (T29, MAX_BODY_BYTES in http.mjs): an oversized body is answered 413 here,
+ * (T30, MAX_BODY_BYTES in http.mjs): an oversized body is answered 413 here,
  * before any handler, rate limit or webhook signature check.
  */
 
