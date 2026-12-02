@@ -1,0 +1,300 @@
+import { test, expect, devices, type Locator, type Page } from "@playwright/test";
+import { signUpThroughGate } from "./helpers/newVisitor";
+import { worldReady } from "./helpers/frames";
+import { holdPad, padButton } from "./helpers/touchWalk";
+import { player } from "./helpers/walk";
+
+/**
+ * Phone reachability of the HUD: on a 320 to 430 px wide phone, in portrait and in landscape, the
+ * side menu, every panel behind it, the chat field, the touch pad and the top chips can each be
+ * tapped, none sits under another, and a faded in-world label never takes the tap. A fresh visitor
+ * signs up through the gate; every press is a real tap (touchscreen) or a real click (the narrow
+ * desktop window), never a forced click. The star count is mocked so the badge is at its widest.
+ */
+
+const REPO = "https://github.com/DansiDanutz/Nervix-Game";
+/** A press that cannot land (another element is on top) fails after this, not after the test timeout. */
+const TAP_MS = 5_000;
+const MIN_TARGET = 44;
+/** The fewest controls any state shows (Menu, chat field, quest chip and the two badge links): guards against a sweep that matches nothing. */
+const MIN_SWEPT = 5;
+/** Metres the forward pad must carry the player in PAD_HOLD_MS. */
+const PAD_HOLD_MS = 700;
+const PAD_MOVES_M = 0.5;
+
+/** The named controls that must never overlap one another: one selector per control. */
+const CONTROLS = Object.freeze({
+  menu: '[data-testid="side-menu"]',
+  chat: '[data-testid="player-chat-input"]',
+  pad: '[data-testid="touch-controls"] button',
+  "name chip": '[data-testid="name-chip"]',
+  quest: '[data-testid="quest"]',
+  seals: ".hud__seals",
+  badge: '[data-testid="repo-badge"] a',
+});
+type Control = keyof typeof CONTROLS;
+
+/** Every menu entry a fresh visitor sees, the panel it opens and that panel's close control (some have none). */
+const ENTRIES: ReadonlyArray<{ entry: RegExp; panel: string; close?: string }> = Object.freeze([
+  { entry: /^Appearance$/, panel: '[data-testid="avatar-picker"]', close: "Close" },
+  { entry: /^Privacy$/, panel: '[data-testid="privacy-settings"]', close: "Close" },
+  { entry: /^Membership$/, panel: '[data-testid="membership-panel"]', close: "Close" },
+  { entry: /^Build a shop$/, panel: '[data-testid="deed-panel"]', close: "Close" },
+  { entry: /^Business passport$/, panel: '[data-testid="passport-panel"]', close: "Close" },
+  { entry: /^Controls and accessibility$/, panel: '[data-testid="control-settings"]', close: "Close" },
+  { entry: /^(Sign in with email|Verified: .+)$/, panel: 'section[aria-label="Account"]' },
+  { entry: /^Orders$/, panel: 'section[aria-label="Orders"]' },
+  { entry: /^Advertising$/, panel: 'section[aria-label="Advertising"]' },
+]);
+
+const mockStars = (page: Page) =>
+  page.route("**/api/meta/repo", (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ url: REPO, stars: 1234, license: "AGPL-3.0" }) }));
+
+/** What the player would press at the centre of `selector`: "" when it is the control itself, else what covers it. */
+const coveredBy = (page: Page, selector: string) =>
+  page.evaluate((sel) => {
+    const el = document.querySelector(sel);
+    if (!el) return "missing";
+    const r = el.getBoundingClientRect();
+    const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+    if (hit && (hit === el || el.contains(hit))) return "";
+    if (!hit) return "nothing (off screen)";
+    return hit.getAttribute("data-testid") ?? hit.getAttribute("aria-label") ?? ((hit.textContent ?? "").trim().slice(0, 32) || hit.tagName.toLowerCase());
+  }, selector);
+
+/** Which of the named controls are on screen, and every pair of different controls whose boxes intersect. */
+const controlOverlaps = (page: Page) =>
+  page.evaluate((controls) => {
+    const boxes = Object.entries(controls).flatMap(([name, selector]) =>
+      [...document.querySelectorAll<HTMLElement>(selector)]
+        .map((el) => ({ name, label: el.getAttribute("aria-label") ?? (el.textContent ?? "").trim().slice(0, 24), r: el.getBoundingClientRect() }))
+        .filter((b) => b.r.width > 0 && b.r.height > 0));
+    const hit = (a: DOMRect, b: DOMRect) => a.x < b.right && b.x < a.right && a.y < b.bottom && b.y < a.bottom;
+    const overlaps: string[] = [];
+    for (let i = 0; i < boxes.length; i++) {
+      for (let j = i + 1; j < boxes.length; j++) {
+        if (boxes[i].name !== boxes[j].name && hit(boxes[i].r, boxes[j].r)) overlaps.push(`${boxes[i].name} (${boxes[i].label}) x ${boxes[j].name} (${boxes[j].label})`);
+      }
+    }
+    const offScreen = boxes.filter((b) => b.r.x < 0 || b.r.y < 0 || b.r.right > window.innerWidth || b.r.bottom > window.innerHeight).map((b) => `${b.name} (${b.label})`);
+    return { present: [...new Set(boxes.map((b) => b.name))].sort(), overlaps, offScreen };
+  }, CONTROLS);
+
+/**
+ * The sweep: every visible button, link, input and role=button whose centre shows something else.
+ * A control scrolled out of its own scroll container is skipped (a swipe brings it back); one that
+ * is off screen with nothing to scroll is reported.
+ */
+const coveredControls = (page: Page) =>
+  page.evaluate(() => {
+    const name = (e: Element | null) =>
+      !e ? "nothing (off screen)" : e.getAttribute("data-testid") ?? e.getAttribute("aria-label") ?? ((e.textContent ?? "").trim().slice(0, 32) || `${e.tagName.toLowerCase()}.${String((e as HTMLElement).className)}`);
+    const scroller = (e: Element) => {
+      for (let p = e.parentElement; p; p = p.parentElement) if (/auto|scroll/.test(getComputedStyle(p).overflowY)) return p;
+      return null;
+    };
+    const covered: string[] = [];
+    let measured = 0;
+    for (const el of document.querySelectorAll<HTMLElement>("button, a[href], input, [role=button]")) {
+      const r = el.getBoundingClientRect();
+      if (r.width <= 1 || r.height <= 1 || !el.checkVisibility({ visibilityProperty: true })) continue;
+      const x = r.x + r.width / 2;
+      const y = r.y + r.height / 2;
+      const box = scroller(el)?.getBoundingClientRect();
+      if (box && (x < box.x || x > box.right || y < box.y || y > box.bottom)) continue;
+      measured++;
+      const hit = document.elementFromPoint(x, y);
+      // A press on a label reaches the input inside it.
+      if (hit && (hit === el || el.contains(hit) || el.closest("label")?.contains(hit))) continue;
+      covered.push(`${name(el)} is under ${name(hit)}`);
+    }
+    return { covered, measured };
+  });
+
+/**
+ * In-world labels (scene/WorldLabel) that are faded out yet would still take a press: for each
+ * hidden label on screen, whether the element at the middle of its visible part belongs to it.
+ */
+const fadedLabelsTakingPresses = (page: Page) =>
+  page.evaluate(() => {
+    const canvas = document.querySelector("canvas");
+    const layer = canvas?.parentElement?.parentElement;
+    if (!canvas || !layer) return { onScreen: 0, taking: ["no canvas layer"] };
+    const taking: string[] = [];
+    let onScreen = 0;
+    for (const wrapper of layer.children) {
+      if (wrapper.contains(canvas)) continue;
+      const content = wrapper.firstElementChild?.firstElementChild;
+      if (!content || getComputedStyle(content).visibility !== "hidden") continue;
+      const r = content.getBoundingClientRect();
+      const left = Math.max(r.x, 0), right = Math.min(r.right, window.innerWidth), top = Math.max(r.y, 0), bottom = Math.min(r.bottom, window.innerHeight);
+      if (right - left < 2 || bottom - top < 2) continue;
+      onScreen++;
+      const hit = document.elementFromPoint((left + right) / 2, (top + bottom) / 2);
+      if (hit && wrapper.contains(hit)) taking.push(content.getAttribute("data-testid") ?? "label");
+    }
+    return { onScreen, taking };
+  });
+
+/** True when a real press on `target` lands on it (nothing else takes it) within TAP_MS. */
+const pressLands = (target: Locator, press: "tap" | "click") => target[press]({ timeout: TAP_MS }).then(() => true, () => false);
+
+/** Screenshots go to the run's own output folder (test-results/), never into the repository. */
+const shot = (page: Page, name: string) => page.screenshot({ path: test.info().outputPath(`${name}.png`) });
+
+const expectSweepClean = async (page: Page, state: string) => {
+  const { covered, measured } = await coveredControls(page);
+  expect.soft(covered, `${state}: controls with something else at their centre`).toEqual([]);
+  expect.soft(measured, `${state}: controls measured by the sweep`).toBeGreaterThanOrEqual(MIN_SWEPT);
+};
+
+const expectNoOverlap = async (page: Page, state: string, present: readonly Control[]) => {
+  const found = await controlOverlaps(page);
+  expect.soft(found.present, `${state}: controls on screen`).toEqual([...present].sort());
+  expect.soft(found.overlaps, `${state}: overlapping controls`).toEqual([]);
+  expect.soft(found.offScreen, `${state}: controls partly off screen`).toEqual([]);
+};
+
+async function arrive(page: Page, tag: string) {
+  await mockStars(page);
+  await signUpThroughGate(page, tag);
+  await expect(page.getByTestId("arrival-loading")).toHaveCount(0, { timeout: 60_000 });
+  await worldReady(page);
+  await expect(page.getByTestId("repo-badge-count")).toHaveText("1.2k");
+}
+
+/** Opens every menu entry by a real press, checks its panel shows and, where it has one, presses its close control. */
+async function openEveryPanel(page: Page, press: "tap" | "click", size: string) {
+  const menu = page.getByTestId("side-menu");
+  const side = page.locator(".app__side");
+  for (const { entry, panel, close } of ENTRIES) {
+    const button = side.getByRole("button", { name: entry });
+    await expect(button, `${size}: menu entry ${entry}`).toHaveCount(1);
+    if (press === "tap") expect.soft((await button.boundingBox())?.height, `${size}: ${entry} is a ${MIN_TARGET}px target`).toBeGreaterThanOrEqual(MIN_TARGET);
+    expect(await pressLands(button, press), `${size}: a ${press} on ${entry} lands`).toBe(true);
+    const opened = side.locator(panel);
+    await expect(opened, `${size}: ${entry} opens its panel`).toBeVisible();
+    await expect(opened, `${size}: the panel ${entry} opened is on screen`).toBeInViewport();
+    if (!close) continue;
+    expect(await pressLands(opened.getByRole("button", { name: close, exact: true }), press), `${size}: a ${press} on the close control of ${entry} lands`).toBe(true);
+    await expect(opened, `${size}: ${entry} closes`).toHaveCount(0);
+  }
+  // The three panels with no close control are still open: the tallest the menu gets.
+  await expectSweepClean(page, `${size}, menu open with three panels`);
+  // The guide stays open with the menu closed (G toggles it on a keyboard), so it is checked that way.
+  expect(await pressLands(side.getByRole("button", { name: "District guide (G)" }), press), `${size}: a ${press} on the guide entry lands`).toBe(true);
+  const guide = page.getByTestId("guide");
+  await expect(guide).toBeVisible();
+  expect(await pressLands(menu, press), `${size}: a ${press} closes the menu`).toBe(true);
+  await expect(menu).toHaveAttribute("aria-expanded", "false");
+  await expect(guide, `${size}: the guide stays open with the menu closed`).toBeInViewport();
+  await expectSweepClean(page, `${size}, guide open`);
+  await shot(page, `${size}-guide`);
+  expect(await pressLands(guide.getByRole("button", { name: "Close guide" }), press), `${size}: a ${press} on Close guide lands`).toBe(true);
+  await expect(guide).toHaveCount(0);
+}
+
+async function chatTakesText(page: Page, press: "tap" | "click", size: string) {
+  const chat = page.getByTestId("player-chat-input");
+  expect(await coveredBy(page, CONTROLS.chat), `${size}: on top at the chat field's centre`).toBe("");
+  expect(await pressLands(chat, press), `${size}: a ${press} on the chat field lands`).toBe(true);
+  await expect(chat).toBeFocused();
+  await page.keyboard.type("hello square");
+  await expect(chat).toHaveValue("hello square");
+  await chat.fill("");
+  await page.keyboard.press("Escape");
+  await expect(chat).not.toBeFocused();
+}
+
+const PHONES = Object.freeze([
+  [320, 640], [390, 844], [430, 932], [640, 320], [844, 390], [932, 430],
+] as const);
+
+for (const [width, height] of PHONES) {
+  const size = `${width}x${height}`;
+  test.describe(`on a ${size} phone`, () => {
+    const { defaultBrowserType: _browser, ...pixel } = devices["Pixel 7"];
+    test.use({ ...pixel, viewport: { width, height } });
+
+    test("the menu, its panels, the chat field and the pad all take a tap, and no control covers another", async ({ page }) => {
+      test.setTimeout(240_000);
+      await arrive(page, `phone${width}`);
+      const menu = page.getByTestId("side-menu");
+      const quest = page.getByTestId("quest");
+
+      await test.step("on arrival nothing covers a control, and a faded label takes no tap", async () => {
+        const labels = await fadedLabelsTakingPresses(page);
+        expect.soft(labels.taking, `${size}: faded labels that would take a tap`).toEqual([]);
+        // From the arrival camera a landscape phone has the casino and house labels in frame, all faded.
+        if (width > height) expect.soft(labels.onScreen, `${size}: faded labels in frame`).toBeGreaterThan(0);
+        await expectSweepClean(page, `${size}, arrival`);
+        await shot(page, `${size}-arrival`);
+        expect.soft(await pressLands(quest.getByRole("button"), "tap"), `${size}: a tap on the quest chip lands`).toBe(true);
+        await expect.soft(quest).toHaveAttribute("data-open", "true");
+      });
+
+      await test.step("after the arrival shot the seven controls are all on screen and clear of each other", async () => {
+        await holdPad(page, "Forward", 900);
+        await expect(page.getByTestId("name-chip")).toBeVisible({ timeout: 10_000 });
+        await expect(quest).toHaveAttribute("data-open", "true");
+        await expectNoOverlap(page, `${size}, quest open`, ["menu", "chat", "pad", "name chip", "quest", "seals", "badge"]);
+        await expectSweepClean(page, `${size}, quest open`);
+        expect.soft((await fadedLabelsTakingPresses(page)).taking, `${size}: faded labels that would take a tap after walking`).toEqual([]);
+        await shot(page, `${size}-controls`);
+        expect.soft(await pressLands(quest.getByRole("button"), "tap"), `${size}: a tap collapses the quest card`).toBe(true);
+        await expect.soft(quest).toHaveAttribute("data-open", "false");
+        await expectNoOverlap(page, `${size}, quest collapsed`, ["menu", "chat", "pad", "name chip", "quest", "badge"]);
+      });
+
+      await test.step("the Menu button is on top at its own centre and a tap opens the menu", async () => {
+        expect.soft(await coveredBy(page, CONTROLS.menu), `${size}: on top at the Menu button's centre`).toBe("");
+        const box = (await menu.boundingBox())!;
+        expect.soft(Math.min(box.width, box.height), `${size}: the Menu button is a ${MIN_TARGET}px target`).toBeGreaterThanOrEqual(MIN_TARGET);
+        expect(await pressLands(menu, "tap"), `${size}: a tap on the Menu button lands`).toBe(true);
+        await expect(menu).toHaveAttribute("aria-expanded", "true");
+        expect.soft(await coveredBy(page, CONTROLS.menu), `${size}: on top at the Close menu button's centre`).toBe("");
+        await expectSweepClean(page, `${size}, menu open`);
+        await expectNoOverlap(page, `${size}, menu open`, ["menu", "chat", "pad", "name chip", "quest", "badge"]);
+        await shot(page, `${size}-menu-open`);
+      });
+
+      await test.step("every menu entry opens its panel and the panel's close control takes a tap", () => openEveryPanel(page, "tap", size));
+
+      await test.step("the chat field takes a tap and text, and the pad still walks", async () => {
+        await expectSweepClean(page, `${size}, after the menu`);
+        await chatTakesText(page, "tap", size);
+        const run = padButton(page, "Run");
+        expect(await pressLands(run, "tap"), `${size}: a tap on Run lands`).toBe(true);
+        await expect(run).toHaveAttribute("aria-pressed", "true");
+        await run.tap({ timeout: TAP_MS });
+        await expect(run).toHaveAttribute("aria-pressed", "false");
+        const before = (await player(page))!;
+        await holdPad(page, "Forward", PAD_HOLD_MS);
+        await expect.poll(async () => { const now = (await player(page))!; return Math.hypot(now.x - before.x, now.z - before.z); }, { message: `${size}: the forward pad walks` }).toBeGreaterThan(PAD_MOVES_M);
+      });
+    });
+  });
+}
+
+/** A narrow desktop window: a mouse, no touch pad, the chat field along the bottom edge. */
+for (const [width, height] of [[390, 844], [320, 640]] as const) {
+  const size = `${width}x${height}`;
+  test.describe(`in a ${size} desktop window`, () => {
+    test.use({ viewport: { width, height } });
+
+    test("the Menu button is not under the chat field: a click opens the menu and every panel", async ({ page }) => {
+      test.setTimeout(240_000);
+      await arrive(page, `window${width}`);
+      const menu = page.getByTestId("side-menu");
+      await expect(page.getByTestId("touch-controls")).toBeHidden();
+      expect.soft(await coveredBy(page, CONTROLS.menu), `${size}: on top at the Menu button's centre`).toBe("");
+      await expectNoOverlap(page, `${size} window, arrival`, ["menu", "chat", "quest", "badge"]);
+      await expectSweepClean(page, `${size} window, arrival`);
+      expect(await pressLands(menu, "click"), `${size}: a click on the Menu button lands`).toBe(true);
+      await expect(menu).toHaveAttribute("aria-expanded", "true");
+      await expectSweepClean(page, `${size} window, menu open`);
+      await openEveryPanel(page, "click", `${size}-window`);
+      await chatTakesText(page, "click", size);
+    });
+  });
+}
