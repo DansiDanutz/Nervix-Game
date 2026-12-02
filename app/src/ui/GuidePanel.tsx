@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import type { Marker } from "../scene/marker";
 import { distanceToMarker } from "../scene/marker";
 import { whereFrom } from "../world/bearing";
-import { GUIDE_INTRO, guideEntries, type GuideTools } from "../world/guideEntries";
+import { guideEntries, guideIntro, type GuideTools } from "../world/guideEntries";
 import { LANDMARKS } from "../world/landmarks";
 import { questDestination, sealAt, type QuestState } from "../world/questFlow";
 import { LINK_REL } from "./repoBadgeModel";
@@ -48,7 +48,7 @@ export function GuidePanel({ markers, quest, getPosition, onClose }: GuideProps)
         </button>
       </header>
 
-      <p className="guide__intro">{GUIDE_INTRO}</p>
+      <p className="guide__intro">{guideIntro(quest)}</p>
 
       {entries.length === 0 ? (
         <p className="panel__hint" role="status">The guide is still finding its bearings. The district's places appear here as the square loads.</p>
@@ -64,6 +64,12 @@ export function GuidePanel({ markers, quest, getPosition, onClose }: GuideProps)
                 <summary>Hear its story</summary>
                 <p>{e.story}</p>
               </details>
+              {e.epilogue && (
+                <details className="guide__story guide__story--after" data-testid="guide-epilogue">
+                  <summary>What the seals changed</summary>
+                  <p>{e.epilogue}</p>
+                </details>
+              )}
             </li>
           ))}
         </ul>

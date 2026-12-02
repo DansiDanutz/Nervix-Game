@@ -1,7 +1,7 @@
 // Run from app/: node --test src/world/guideEntries.test.ts
 import test from "node:test";
 import assert from "node:assert/strict";
-import { GUIDE_INTRO, guideEntries, type GuideTools } from "./guideEntries.ts";
+import { GUIDE_INTRO, GUIDE_INTRO_AFTER_SEALS, guideEntries, guideIntro, type GuideTools } from "./guideEntries.ts";
 import { LANDMARKS, landmarkMarkers } from "./landmarks.ts";
 import { questDestination, sealAt } from "./questFlow.ts";
 import { whereFrom } from "./bearing.ts";
@@ -60,4 +60,21 @@ test("the guide speaks in its own voice, briefly, and rows are frozen", () => {
   assert.ok(words >= 30 && words <= 60, `${words} words`);
   assert.doesNotMatch(GUIDE_INTRO, /!/);
   assert.ok(at(0, 0).every((r) => Object.isFrozen(r)));
+});
+
+test("the second stories stay untold until every seal is recovered", () => {
+  assert.ok(at(0, 0).every((r) => r.epilogue === null), "no quest");
+  assert.ok(at(0, 0, { stepIndex: 4, seals: ["seal-court", "seal-cafe"], completed: false }).every((r) => r.epilogue === null), "two seals are not enough");
+  const after = at(0, 0, { stepIndex: 4, seals: ["seal-court", "seal-cafe", "seal-venue"], completed: true });
+  assert.deepEqual(after.map((r) => r.epilogue), LANDMARKS.map((l) => l.epilogue));
+  assert.ok(after.every((r) => r.epilogue !== r.story));
+});
+
+test("the guide greets a finished quest differently, and briefly", () => {
+  assert.equal(guideIntro(null), GUIDE_INTRO);
+  assert.equal(guideIntro({ stepIndex: 2, seals: [], completed: false }), GUIDE_INTRO);
+  assert.equal(guideIntro({ stepIndex: 4, seals: ["seal-court", "seal-cafe", "seal-venue"], completed: true }), GUIDE_INTRO_AFTER_SEALS);
+  const count = GUIDE_INTRO_AFTER_SEALS.trim().split(/\s+/).length;
+  assert.ok(count >= 30 && count <= 60, `${count} words`);
+  assert.doesNotMatch(GUIDE_INTRO_AFTER_SEALS, /!/);
 });
