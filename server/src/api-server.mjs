@@ -12,13 +12,52 @@
  * Node acts on a passed deadline at its next connection check, so the check
  * interval is part of the bound: with Node's 30 s the deadlines above would
  * be 45 s and 60 s in effect. With 5 s they are at most 20 s and 35 s.
+ *
+ * A request Node itself refuses (two Content-Length headers, Content-Length
+ * with Transfer-Encoding, headers over 16 KiB, a passed deadline) never
+ * reaches the dispatcher. Node's own reply is a bare status line, so the
+ * `clientError` handler here answers in the API's envelope, with the headers
+ * every API response carries, and closes the connection.
  */
 
 import http from "node:http";
+import { JSON_CONTENT_TYPE, SECURITY_HEADERS } from "./routes/http.mjs";
 
 export const HEADERS_TIMEOUT_MS = 15_000;
 export const REQUEST_TIMEOUT_MS = 30_000;
 export const CONNECTIONS_CHECK_INTERVAL_MS = 5_000;
+
+/** What the client is told, by the code of the error Node's parser or connection check raised. Any other is a 400. */
+const CLIENT_ERRORS = Object.freeze({
+  HPE_HEADER_OVERFLOW: Object.freeze({ status: 431, reason: "Request Header Fields Too Large", error: "headers_too_large", message: "request headers are too large" }),
+  HPE_CHUNK_EXTENSIONS_OVERFLOW: Object.freeze({ status: 413, reason: "Payload Too Large", error: "payload_too_large", message: "request chunk extensions are too large" }),
+  ERR_HTTP_REQUEST_TIMEOUT: Object.freeze({ status: 408, reason: "Request Timeout", error: "request_timeout", message: "the request took too long to arrive" }),
+});
+const MALFORMED = Object.freeze({ status: 400, reason: "Bad Request", error: "bad_request", message: "malformed HTTP request" });
+
+/** The whole HTTP/1.1 response as text: after a parse error there is no ServerResponse to write it with. Fixed text, nothing of the request. */
+function rawReply({ status, reason, error, message }) {
+  const body = JSON.stringify({ error, message });
+  const headers = { "content-type": JSON_CONTENT_TYPE, ...SECURITY_HEADERS, "content-length": Buffer.byteLength(body), connection: "close" };
+  const lines = Object.entries(headers).map(([name, value]) => `${name}: ${value}`);
+  return [`HTTP/1.1 ${status} ${reason}`, ...lines, "", body].join("\r\n");
+}
+
+const REPLIES = Object.freeze(Object.fromEntries(Object.entries(CLIENT_ERRORS).map(([code, refusal]) => [code, rawReply(refusal)])));
+const MALFORMED_REPLY = rawReply(MALFORMED);
+
+/**
+ * Answers a request Node refused, then closes the connection. Nothing is
+ * written when the socket cannot take it (the client reset it) or when an
+ * answer is already on the wire for it: a second response would be read as
+ * part of the first (the same care Node's default handler takes).
+ */
+function onClientError(error, socket) {
+  const answering = socket._httpMessage?.headersSent === true;
+  if (!socket.writable || answering) return void socket.destroy();
+  socket.write(REPLIES[error?.code] ?? MALFORMED_REPLY);
+  socket.destroySoon();
+}
 
 /** A server (not listening) for `handler`; the options exist so tests can use deadlines of milliseconds. */
 export function createApiServer(handler, options = {}) {
@@ -27,5 +66,6 @@ export function createApiServer(handler, options = {}) {
     requestTimeoutMs = REQUEST_TIMEOUT_MS,
     connectionsCheckingInterval = CONNECTIONS_CHECK_INTERVAL_MS,
   } = options;
-  return http.createServer({ headersTimeout: headersTimeoutMs, requestTimeout: requestTimeoutMs, connectionsCheckingInterval }, handler);
+  const server = http.createServer({ headersTimeout: headersTimeoutMs, requestTimeout: requestTimeoutMs, connectionsCheckingInterval }, handler);
+  return server.on("clientError", onClientError);
 }

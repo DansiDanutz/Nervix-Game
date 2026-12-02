@@ -15,8 +15,10 @@ export const httpResponse = (status, body) => Object.freeze({ [HTTP_RESPONSE]: t
 /** [status, body] for a handler result: an httpResponse keeps its status, anything else is 200. */
 export const statusAndBody = (result) => (result?.[HTTP_RESPONSE] ? [result.status, result.body] : [200, result]);
 
+export const JSON_CONTENT_TYPE = "application/json; charset=utf-8";
+
 export const send = (res, code, body) => {
-  res.writeHead(code, { "content-type": "application/json; charset=utf-8", ...SECURITY_HEADERS });
+  res.writeHead(code, { "content-type": JSON_CONTENT_TYPE, ...SECURITY_HEADERS });
   res.end(JSON.stringify(body));
 };
 
