@@ -40,3 +40,11 @@ test("townsfolk voices are captions only: no audio anywhere in the model, the bu
     assert.doesNotMatch(source(path), /new Audio\(|AudioContext|<audio\b|\.mp3|\.ogg|\.wav/, path);
   }
 });
+
+test("the shared bubble stops growing at close range, through WorldLabel's nearDistance", () => {
+  const bubble = source("../world3d/SpeechBubble.tsx");
+  assert.match(bubble, /export const BUBBLE_NEAR_DISTANCE = \d+(\.\d+)?;/);
+  assert.match(bubble, /nearDistance=\{BUBBLE_NEAR_DISTANCE\}/);
+  const label = source("../scene/WorldLabel.tsx");
+  assert.match(label, /labelPlacement\(world, camera, size, \{ distanceFactor, nearDistance, zIndexRange \}\)/);
+});

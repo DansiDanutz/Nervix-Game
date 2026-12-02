@@ -1,6 +1,7 @@
 /** Validation of builder offering (listing) input from request bodies. */
 
 import { safeAppUrl } from "../entitlement.mjs";
+import { isInt4Amount } from "../int4.mjs";
 import { displayFields } from "../listing-display.mjs";
 
 const NAME_MAX = 80;
@@ -13,8 +14,8 @@ export function offeringPatch(body) {
   // null clears (stores NULL), like welcome; never the string "null".
   if (body.description !== undefined) patch.description = body.description === null ? null : String(body.description).slice(0, DESCRIPTION_MAX);
   if (body.priceMinor !== undefined) {
-    if (!Number.isSafeInteger(Number(body.priceMinor)) || Number(body.priceMinor) < 0) return { error: "invalid_price" };
-    patch.priceMinor = Number(body.priceMinor);
+    if (!isInt4Amount(body.priceMinor)) return { error: "invalid_price" };
+    patch.priceMinor = body.priceMinor;
   }
   if (body.currency !== undefined) patch.currency = String(body.currency).toUpperCase();
   if (body.appUrl !== undefined) {
@@ -30,8 +31,8 @@ export function offeringPatch(body) {
 export function newOffering(body, builderId) {
   const appUrl = body.appUrl ? safeAppUrl(body.appUrl) : null;
   if (body.appUrl && !appUrl) return { error: "unsafe_app_url" };
-  const priceMinor = Number(body.priceMinor);
-  if (!Number.isSafeInteger(priceMinor) || priceMinor < 0) return { error: "invalid_price" };
+  const { priceMinor } = body;
+  if (!isInt4Amount(priceMinor)) return { error: "invalid_price" };
   const display = displayFields(body);
   if (display.error) return { error: display.error };
   const offering = {

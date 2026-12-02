@@ -724,6 +724,46 @@
   color: #cbbba2;
 }
 
+/* ---- Things to do in the square ---------------------------------------------------------- */
+.gate__activities {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr));
+  gap: 14px;
+}
+
+.gate__activity {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 20px;
+  border-radius: 16px;
+  background: linear-gradient(155deg, rgba(46, 33, 28, 0.92), rgba(31, 22, 19, 0.96));
+  border: 1px solid rgba(231, 177, 89, 0.22);
+}
+
+.gate__activity-step {
+  font: 600 12px/1 ui-monospace, "SF Mono", Menlo, monospace;
+  letter-spacing: 0.08em;
+  color: #e7b159;
+}
+
+.gate__activity-title {
+  margin: 0;
+  font-size: 16px;
+  line-height: 1.3;
+  color: #fff7e8;
+}
+
+.gate__activity p {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: #cbbba2;
+}
+
 /* ---- Closing energy CTA banner --------------------------------------------------------- */
 .gate__cta-banner {
   width: min(1220px, 100%);
