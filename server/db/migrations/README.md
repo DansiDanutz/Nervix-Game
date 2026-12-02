@@ -34,6 +34,14 @@ holds: 025 must not depend on, alter or conflict with anything 026 creates
 and stage (passport approval writes `merchants.verified_at` from 015). If M4
 needs to change the passport tables, it takes the next free number instead.
 
+**Out-of-order exception: 034.** W4's 034 exists before 020, 023 and 027-033,
+so every database built today applies it first, and an existing database will
+apply those *after* 034 once their milestones add them. The same rule holds:
+none of them may depend on, alter or conflict with what 034 creates
+(`journal_entries`), and 034 touches nothing they are reserved for: it creates
+one table that references only `users`. A milestone that needs to change the
+journal takes the next free number instead.
+
 **This table is the single source of migration numbers.** Plans and other
 docs (`docs/architecture/world-platform.md`, the plan of record) mirror it;
 when they disagree, this table wins and the doc is corrected. Numbers are
@@ -76,6 +84,7 @@ change.
 | 031 | `031_counter_apps.sql` | **reserved: M9** | Counter Apps, server-side counters |
 | 032 | `032_social_discovery.sql` | **reserved: M11** | Follows, guestbook, visits, ratings |
 | 033 | `033_creator_assets.sql` | **reserved: M12** | Creator Asset Market (`world-platform.md` §7B) |
+| 034 | `034_journal_entries.sql` | applied by W4 | The traveller's journal: `journal_entries` (`user_id` FK users ON DELETE CASCADE, `landmark_id` an id from `shared/contracts/landmarks.json`, shape-checked only, `found_at` default now and never updated, PK `(user_id, landmark_id)`). A keepsake: nothing may grant a reward or an entitlement from it (`world-platform.md` T29). Applied before 020, 023 and 027-033 on existing databases: see the out-of-order note above |
 
 The file names for 016–020 and 023 onward are the planned names; the owner may
 refine the suffix but must keep the number. Items in the plan's "Later"

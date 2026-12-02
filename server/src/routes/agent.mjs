@@ -11,6 +11,10 @@
  *   merchant's assistant (M1, T2).
  * - /confirm runs only a proposal the server built and stored in the caller's
  *   own conversation, by its id. Both routes check the monthly cap and record usage.
+ * - A request saves only what it added (its turn, its support request); the store
+ *   adds that to the row and applies the limits there. The cached state is this
+ *   process's working copy and is never written over the row, so requests that
+ *   overlap, here or in another server process, are all kept.
  * - The catalogue is the house's visible builder_offerings (P5, D12), never the
  *   legacy `products` table; agent checkouts are priced from it, need a verified
  *   merchant and are saved like S2 orders.
@@ -22,7 +26,7 @@
 import { LEVELS, AccessError, requireLevel } from "../entitlement.mjs";
 import { TOOLS, DEFAULT_AGENT_CONFIG, buildContext } from "../agent.mjs";
 import { checkCap, monthKey } from "../usage.mjs";
-import { normalizeState, say, confirmProposal, ToolError } from "../conversation.mjs";
+import { normalizeState, say, confirmProposal, playerTurn, ToolError } from "../conversation.mjs";
 import { caller } from "./guards.mjs";
 import { agentCatalogue } from "../house-catalogue.mjs";
 
@@ -161,6 +165,22 @@ function readMessage(body) {
 
 const readProposalId = (body) => body.proposalId ?? body.action?.proposalId;
 
+/**
+ * Files a confirmed support request in the stored conversation. The store
+ * decides the limit on the row, so requests confirmed at once, from any server
+ * process, cannot pass it. A request it did not store leaves this process's
+ * copy too.
+ */
+export async function storeSupportRequest(store, { property, user }, state, record) {
+  let stored = null;
+  try {
+    stored = await store.saveConversation(property.id, user.id, { support: [record] });
+  } finally {
+    if (!stored) state.support = state.support.filter((kept) => kept !== record);
+  }
+  if (!stored) throw new ToolError("the stored conversation is at its support request limit", "support_limit");
+}
+
 /** Agent checkouts are persisted like S2 orders, so /orders/:id/* find them after a restart. */
 async function persistOrder(db, result) {
   const order = result?.order && db.orders.get(result.order.id);
@@ -189,9 +209,11 @@ export function createAgentRoutes(ctx) {
       const { agent, turn } = await merchantTurn(ctx, who);
       const recordUsage = await requireBudget(db, agent, who.property.id);
       const out = await say({ state: turn.state, message, tool: body.tool, args: body.args ?? {}, ctx: turn, provider: db.provider });
-      await db.store.saveConversation(who.property.id, who.user.id, turn.state);
+      // The reply and the cached copy take the stored history: it has every saved turn, this one last.
+      const { history } = await db.store.saveConversation(who.property.id, who.user.id, { history: [playerTurn(message)] });
+      turn.state.history = history;
       await recordUsage();
-      return out;
+      return { ...out, history };
     }),
 
     "POST /agent/:propertyId/confirm": guarded(async (body, params) => {
@@ -200,7 +222,7 @@ export function createAgentRoutes(ctx) {
       const recordUsage = await requireBudget(db, agent, who.property.id);
       const result = confirmProposal({ state: turn.state, proposalId: readProposalId(body), ctx: turn });
       await persistOrder(db, result);
-      await db.store.saveConversation(who.property.id, who.user.id, turn.state);
+      if (result.support) await storeSupportRequest(db.store, who, turn.state, result.support);
       await recordUsage();
       return { result };
     }),

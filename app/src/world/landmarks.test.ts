@@ -35,6 +35,22 @@ test("every landmark has a one-line hint and a story worth stopping for", () => 
   }
 });
 
+test("every landmark has a second story for after the seals, shorter than the first and different from it", () => {
+  for (const l of LANDMARKS) {
+    assert.ok(words(l.epilogue) >= 35 && words(l.epilogue) <= 70, `${l.id} epilogue is ${words(l.epilogue)} words`);
+    assert.doesNotMatch(l.epilogue, /!/, `${l.id}: no exclamation marks`);
+    assert.doesNotMatch(l.epilogue, /\s{2,}/, `${l.id}: no doubled spaces`);
+    assert.doesNotMatch(l.epilogue, /\b(win|winnings|jackpot|prize|reward|bet|payout|free money)\b/i, l.id);
+    const first = new Set(l.story.split(/(?<=\.)\s+/));
+    for (const sentence of l.epilogue.split(/(?<=\.)\s+/)) assert.ok(!first.has(sentence), `${l.id}: "${sentence}" repeats the first story`);
+  }
+  assert.equal(new Set(LANDMARKS.map((l) => l.epilogue)).size, LANDMARKS.length);
+});
+
+test("each seal is named in the second story of the landmark that held it", () => {
+  for (const l of LANDMARKS) if (l.seal) assert.ok(l.epilogue.includes(l.seal.name.replace(/^The /, "")), `${l.id} tells its seal's story`);
+});
+
 test("the stories never promise money, winnings or rewards", () => {
   for (const l of LANDMARKS) {
     assert.doesNotMatch(`${l.story} ${l.seal?.recovered ?? ""}`, /\b(win|winnings|jackpot|prize|reward|bet|payout|free money)\b/i, l.id);
@@ -89,4 +105,9 @@ test("markers follow guide order, carry the footprint and the seal, and skip unm
 test("the landmark list and its entries are frozen", () => {
   assert.ok(Object.isFrozen(LANDMARKS));
   for (const l of LANDMARKS) assert.ok(Object.isFrozen(l) && Object.isFrozen(l.source));
+});
+
+test("the landmark ids are the contract's, in its order: the server validates the journal against the same list (W4)", () => {
+  const contract = JSON.parse(read("../../../shared/contracts/landmarks.json")) as { landmarks: { id: string }[] };
+  assert.deepEqual(LANDMARKS.map((l) => l.id), contract.landmarks.map((l) => l.id));
 });

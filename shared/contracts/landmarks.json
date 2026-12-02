@@ -1,0 +1,15 @@
+{
+  "contract": "landmarks",
+  "version": 1,
+  "frozen": true,
+  "note": "Landmark ids, the single list the server validates the traveller's journal against (server/src/journal.mjs) and the client's LANDMARKS are pinned to (app/src/world/landmarks.ts). Each landmark names its district by the canonical id of its spec in shared/contracts/districts/. The order is the guide order. Ids only: names, hints and stories are the client's, and a landmark's ground comes from the Blender export. Ids are unique across districts, because a journal row is keyed by (user, landmark). Add new ids in a new version; never rename, reorder or reuse an id.",
+  "landmarks": [
+    { "id": "compass-rose", "district": "nervix_city_district_01" },
+    { "id": "fountain", "district": "nervix_city_district_01" },
+    { "id": "cafe", "district": "nervix_city_district_01" },
+    { "id": "casino", "district": "nervix_city_district_01" },
+    { "id": "arcade", "district": "nervix_city_district_01" },
+    { "id": "merchant-house", "district": "nervix_city_district_01" },
+    { "id": "street-arch", "district": "nervix_city_district_01" }
+  ]
+}

@@ -13,9 +13,12 @@ import type { PlazaLayout } from "./slice";
 import { ContactShadow } from "./ContactShadow";
 import { FIGURE_HEIGHT_M } from "../player/avatarShape";
 import { SpeechBubble } from "../world3d/SpeechBubble";
+import { advanceSeconds } from "./worldSeconds";
+import { errandLine, questErrand, speaksOfErrand } from "../world/questErrand";
 import { announcer } from "../world/announce";
 import {
   INITIAL_TOWNSFOLK,
+  type ErrandSpeech,
   ROLE_LABELS,
   roleOfHero,
   spokenAnnouncement,
@@ -198,6 +201,15 @@ function probeOf(state: TownsfolkState, speakers: readonly Speaker[], player: Gr
 }
 
 /**
+ * The player's quest errand as townsfolk speech: every second thing a walker says points the way
+ * to what the quest wants next (world/questErrand.ts). Read when a walker is about to speak.
+ */
+const errandSpeech: ErrandSpeech = (walkerSeed, spokenCount) => {
+  const errand = questErrand.get();
+  return errand && speaksOfErrand(spokenCount) ? errandLine(errand, walkerSeed, spokenCount) : null;
+};
+
+/**
  * The cast's voices: steps the model against the player in this canvas, shows its one bubble over
  * the speaker and reads each new line to the polite live region once. The player is the scene's own
  * "player" group, which is created on the spawn: unlike playerState it never holds the position of
@@ -207,6 +219,8 @@ function TownsfolkVoices({ cast, castGroup }: { cast: readonly WalkerPlan[]; cas
   const voiced = useMemo(() => voicedWalkers(cast), [cast]);
   const voices = useRef<TownsfolkState>(INITIAL_TOWNSFOLK);
   const lastStepS = useRef(-Infinity);
+  /** Drawn world time: the fiber clock restarts when the frame loop mode changes (worldSeconds.ts). */
+  const worldS = useRef(0);
   const playerNode = useRef<THREE.Object3D | null>(null);
   const anchor = useRef<THREE.Group>(null);
   const [caption, setCaption] = useState<ShownCaption | null>(null);
@@ -218,7 +232,8 @@ function TownsfolkVoices({ cast, castGroup }: { cast: readonly WalkerPlan[]; cas
     [],
   );
 
-  useFrame(({ clock, scene }) => {
+  useFrame(({ scene }, delta) => {
+    worldS.current = advanceSeconds(worldS.current, delta);
     const group = castGroup.current;
     if (!group) return;
     // Every frame: the bubble stays over a walking head.
@@ -226,7 +241,7 @@ function TownsfolkVoices({ cast, castGroup }: { cast: readonly WalkerPlan[]; cas
     const speaking = showing ? walkerRoot(group, walkerNode(showing.walkerId)) : undefined;
     if (speaking && anchor.current) anchor.current.position.set(speaking.position.x, 0, speaking.position.z);
 
-    const nowS = clock.elapsedTime;
+    const nowS = worldS.current;
     if (nowS - lastStepS.current < VOICE_STEP_S) return;
     lastStepS.current = nowS;
     if (!playerNode.current?.parent) playerNode.current = scene.getObjectByName(PLAYER_NODE) ?? null;
@@ -234,7 +249,7 @@ function TownsfolkVoices({ cast, castGroup }: { cast: readonly WalkerPlan[]; cas
     const player = { x: playerNode.current.position.x, z: playerNode.current.position.z };
     const speakers = speakersIn(group, voiced);
     const prev = voices.current;
-    const next = stepTownsfolk(prev, { nowS, player, speakers });
+    const next = stepTownsfolk(prev, { nowS, player, speakers, errand: errandSpeech });
     voices.current = next;
     // Here, not in an effect: exactly once per bubble, also under StrictMode's double effects.
     const spoken = spokenAnnouncement(prev, next);

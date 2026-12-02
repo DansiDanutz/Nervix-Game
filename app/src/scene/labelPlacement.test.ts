@@ -50,3 +50,26 @@ test("the label layer is its own stacking context under the HUD and takes no poi
   assert.deepEqual([rules.top, rules.left, rules.width, rules.height], ["0", "0", "0", "0"]);
   assert.equal(LABEL_LAYER_ATTRIBUTE, "data-world-labels");
 });
+
+test("nearDistance stops a label growing once the camera is closer than it", () => {
+  const c = camera();
+  const options = { distanceFactor: 10, zIndexRange: [20, 0] as const, nearDistance: 4 };
+  const atCap = labelPlacement(at(0, 2, 6), c, SIZE, options);
+  const closer = labelPlacement(at(0, 2, 9), c, SIZE, options);
+  const touching = labelPlacement(at(0, 2, 9.99), c, SIZE, options);
+  assert.ok(Math.abs(atCap.scale - (1 / (2 * Math.tan((55 * Math.PI) / 360) * 4)) * 10) < 1e-9);
+  assert.equal(closer.scale, atCap.scale, "1 m away draws at the 4 m size");
+  assert.equal(touching.scale, atCap.scale);
+  assert.ok(Number.isFinite(touching.scale));
+  assert.ok(closer.zIndex > atCap.zIndex, "the cap changes the size only: nearer still stacks on top");
+});
+
+test("nearDistance leaves labels beyond it, and labels without it, exactly as before", () => {
+  const c = camera();
+  const plain = { distanceFactor: 10, zIndexRange: [20, 0] as const };
+  const far = at(0, 2, 0);
+  assert.equal(labelPlacement(far, c, SIZE, { ...plain, nearDistance: 4 }).scale, labelPlacement(far, c, SIZE, plain).scale);
+  const near = at(0, 2, 9);
+  assert.ok(labelPlacement(near, c, SIZE, plain).scale > labelPlacement(near, c, SIZE, { ...plain, nearDistance: 4 }).scale);
+  assert.equal(labelPlacement(near, c, SIZE, { zIndexRange: [20, 0], nearDistance: 4 }).scale, 1, "no distance factor: scale stays 1");
+});

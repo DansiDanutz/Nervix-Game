@@ -11,6 +11,14 @@ export const GUIDE_INTRO =
   "Welcome to District 01. I keep the district's stories, and I am glad to tell them. Everything here is " +
   "within a short walk of the fountain: pick a place below, follow the bearing, and open its story when you arrive.";
 
+/** What the guide says once the Lost Seals are all recovered: there is a second story for every place. */
+export const GUIDE_INTRO_AFTER_SEALS =
+  "The seals are home, and it was you who brought them. There is more to every place than I told you the " +
+  "first time. Open the stories again: each has a part I keep for those who have earned it.";
+
+/** The guide's opening words for this player. */
+export const guideIntro = (quest: QuestState | null): string => (quest?.completed ? GUIDE_INTRO_AFTER_SEALS : GUIDE_INTRO);
+
 export type GuideEntry = Readonly<{
   id: string;
   name: string;
@@ -18,6 +26,8 @@ export type GuideEntry = Readonly<{
   where: string;
   hint: string;
   story: string;
+  /** The second story, told only once all three seals are recovered; null until then. */
+  epilogue: string | null;
   /** What the quest has to say about this place right now, or null. */
   quest: string | null;
   /** The quest is waiting for the player here. */
@@ -53,6 +63,7 @@ export function guideEntries(input: GuideInput, tools: GuideTools): readonly Gui
     if (!marker) return [];
     const wanted = input.destination === l.id;
     const where = tools.whereFrom(tools.distanceTo(marker, x, z), marker.position[0] - x, marker.position[2] - z);
-    return [Object.freeze({ id: l.id, name: l.name, where, hint: l.hint, story: l.story, quest: questLine(l, input.quest, wanted, tools), wanted })];
+    const epilogue = input.quest?.completed ? l.epilogue : null;
+    return [Object.freeze({ id: l.id, name: l.name, where, hint: l.hint, story: l.story, epilogue, quest: questLine(l, input.quest, wanted, tools), wanted })];
   });
 }

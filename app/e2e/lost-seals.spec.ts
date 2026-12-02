@@ -59,6 +59,7 @@ test("a new visitor follows the Lost Seals from the fountain to all three seals"
   await expect(story.locator("p")).toContainText("Water climbs the central column");
   await expect(step(page, "meet-guide")).toHaveAttribute("data-done", "true");
   await expect(guide.locator('[data-landmark="arcade"]')).toContainText("A seal is waiting here");
+  await expect(guide.getByTestId("guide-epilogue"), "the second stories are not told yet").toHaveCount(0);
   await page.keyboard.press("Escape");
   await expect(guide).toHaveCount(0);
 
@@ -79,6 +80,15 @@ test("a new visitor follows the Lost Seals from the fountain to all three seals"
   }
 
   await expect(page.getByTestId("quest-complete")).toBeVisible();
+
+  // "The guide has more to tell": with every seal recovered, each place has a second story.
+  await page.keyboard.press("g");
+  await expect(guide).toContainText("The seals are home");
+  await expect(guide.getByTestId("guide-epilogue")).toHaveCount(7);
+  const after = guide.locator('[data-landmark="cafe"] [data-testid="guide-epilogue"]');
+  await after.locator("summary").click();
+  await expect(after.locator("p")).toContainText("Seal of the Open Table was the café's by right");
+  await page.keyboard.press("Escape");
   // The server holds the result: a reload shows the finished quest.
   const progress = await page.evaluate(async () => (await (await fetch("/api/progress")).json()).progress as { completed: boolean; seals: string[] });
   expect(progress.completed).toBe(true);

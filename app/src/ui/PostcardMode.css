@@ -1,0 +1,147 @@
+/*
+ * Photo mode (W5 postcards). App sets .app.is-postcard while it is on, and the pieces below are
+ * hidden here rather than unmounted, so the quest card, a chat draft, an open menu and the house
+ * panels come back exactly as they were. The touch pad stays: walking and looking keep working.
+ */
+.app.is-postcard .hud,
+.app.is-postcard .hint-stack,
+.app.is-postcard .compass,
+.app.is-postcard .journal-notice,
+.app.is-postcard .player-chat,
+.app.is-postcard .app__side,
+.app.is-postcard .repo-badge,
+.app.is-postcard .catalog-overlay,
+.app.is-postcard .interior-panels {
+  display: none !important;
+}
+
+/* Over the world and every panel layer, under the error notices. Only the bar takes the pointer. */
+.postcard {
+  position: absolute;
+  inset: 0;
+  z-index: 26;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  padding: max(30px, calc(env(safe-area-inset-top) + 18px)) 30px max(30px, calc(env(safe-area-inset-bottom) + 18px));
+  pointer-events: none;
+}
+
+/* A thin line, light with a dark edge on both sides, so it reads on sky and on stone alike. */
+.postcard__frame {
+  position: absolute;
+  inset: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+  border: 1px solid rgba(255, 253, 248, 0.95);
+  border-radius: 3px;
+  box-shadow: 0 0 0 1px rgba(43, 33, 24, 0.45), inset 0 0 0 1px rgba(43, 33, 24, 0.45);
+}
+
+.postcard__top {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+}
+
+.postcard__bar {
+  display: flex;
+  gap: 6px;
+  padding: 5px;
+  border-radius: 999px;
+  background: rgba(255, 253, 248, 0.94);
+  box-shadow: 0 2px 10px rgba(43, 33, 24, 0.22);
+  pointer-events: auto;
+}
+
+.postcard__button {
+  min-height: 36px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.postcard__button--save {
+  background: var(--ink);
+  color: var(--sand);
+}
+
+.postcard__button[aria-disabled="true"] {
+  opacity: 0.6;
+  cursor: progress;
+}
+
+/* Always laid out, so the status region exists before its first message; a pill only when it speaks. */
+.postcard__status {
+  min-height: 26px;
+  max-width: 100%;
+  margin: 0;
+  padding: 4px 12px;
+  border-radius: 999px;
+  font-size: 12px;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.postcard__status:not(:empty) {
+  background: rgba(255, 253, 248, 0.94);
+  box-shadow: 0 2px 10px rgba(43, 33, 24, 0.16);
+}
+
+/* The band the saved postcard carries under its picture: same paper, ink and face (postcardCapture.ts). */
+.postcard__caption {
+  position: relative;
+  max-width: min(100%, 640px);
+  margin: 0;
+  padding: 8px 22px;
+  border-radius: 2px;
+  background: #f6efe0;
+  color: #2b2118;
+  box-shadow: 0 2px 12px rgba(43, 33, 24, 0.28);
+  font: italic 500 17px/1.3 Georgia, "Iowan Old Style", "Times New Roman", serif;
+  text-align: center;
+  text-wrap: balance;
+}
+
+@media (pointer: coarse) {
+  .postcard__button {
+    min-height: 44px;
+  }
+}
+
+/* Touch: the always-mounted pad owns the bottom band (TouchControls.css), so the caption sits above it,
+   as the chat does (PlayerChat.css): three 48px rows with 6px gaps, plus its inset and an 8px gap. */
+@media not ((hover: hover) and (pointer: fine)) {
+  .postcard {
+    padding-bottom: calc(max(16px, env(safe-area-inset-bottom)) + 3 * 48px + 2 * 6px + 8px);
+  }
+}
+
+@media (max-width: 640px) {
+  .postcard__caption {
+    font-size: 14px;
+    padding: 6px 14px;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .postcard__frame,
+  .postcard__top,
+  .postcard__caption {
+    animation: postcard-in 180ms ease-out;
+  }
+}
+
+@keyframes postcard-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}

@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
 const load = (name) => JSON.parse(readFileSync(new URL(`../../shared/contracts/${name}.json`, import.meta.url), "utf8"));
-const CONTRACTS = { "place-ids": "places", "avatar-presets": "presets", "avatar-bodies": "bodies", "product-categories": "categories" };
+const CONTRACTS = { "place-ids": "places", "avatar-presets": "presets", "avatar-bodies": "bodies", "product-categories": "categories", landmarks: "landmarks" };
 
 for (const [name, listKey] of Object.entries(CONTRACTS)) {
   test(`${name} is a frozen, versioned contract with unique ids`, () => {

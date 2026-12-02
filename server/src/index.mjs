@@ -11,7 +11,7 @@
  * email provider (see startup-guard.mjs).
  */
 
-import http from "node:http";
+import { createApiServer } from "./api-server.mjs";
 import { DEMO_MODE } from "./nervixpay.demo.mjs";
 import { attachPresence } from "./presence.mjs";
 import { createContext } from "./routes/context.mjs";
@@ -53,7 +53,7 @@ process.on("unhandledRejection", (reason) => console.error(`unhandled rejection:
 const ctx = createContext();
 const allowedOrigins = parseOrigins(process.env.PRESENCE_ALLOWED_ORIGINS);
 const hosts = trustedHosts(process.env);
-const server = http.createServer(createRequestHandler(createRoutes(ctx), { allowedOrigins, trustedHosts: hosts }));
+const server = createApiServer(createRequestHandler(createRoutes(ctx), { allowedOrigins, trustedHosts: hosts }));
 
 // routes/me.mjs refreshes open presence sockets through db.presence after a privacy or avatar save.
 ctx.db.presence = attachPresence(server, {

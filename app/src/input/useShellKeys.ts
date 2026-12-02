@@ -17,6 +17,8 @@ export interface ShellKeys {
   activate: (t: Target) => void;
   toggleGuide: () => void;
   closeGuide: () => void;
+  /** W5: P turns photo mode on and off (ui/PostcardMode.tsx). */
+  togglePostcard: () => void;
   /** A seal can be recovered at the landmark in reach (shell/useQuestFlow), and how to do it. */
   canRecoverSeal: boolean;
   recoverSeal: () => void;
@@ -27,6 +29,7 @@ export interface ShellKeys {
 
 function run(action: ShellAction, k: ShellKeys) {
   if (action === "toggle-guide") k.toggleGuide();
+  else if (action === "toggle-postcard") k.togglePostcard();
   else if (action === "close-panels") escapeLayers.closeTop();
   else if (action === "close-guide") k.closeGuide();
   else if (action === "leave-table") k.leaveTable();
@@ -36,15 +39,15 @@ function run(action: ShellAction, k: ShellKeys) {
 }
 
 /**
- * Shell keys (drop-in for shell/useWorldKeys): G guide, Esc closes open side
+ * Shell keys (drop-in for shell/useWorldKeys): G guide, P postcard, Esc closes open side
  * panels first and only then leaves, E/Enter doors (never Enter on a focused
  * button, never auto-repeat), E collects seals. Only visible registered layers
  * count as open panels, in every place (a hidden side column never holds Esc back).
  */
 export function useShellKeys(k: ShellKeys) {
-  const { session, nearby, quest, place, target, goPlaza, activate, toggleGuide, closeGuide, canRecoverSeal, recoverSeal, seated, leaveTable } = k;
+  const { session, nearby, quest, place, target, goPlaza, activate, toggleGuide, closeGuide, togglePostcard, canRecoverSeal, recoverSeal, seated, leaveTable } = k;
   useEffect(() => {
-    const keys: ShellKeys = { session, nearby, quest, place, target, goPlaza, activate, toggleGuide, closeGuide, canRecoverSeal, recoverSeal, seated, leaveTable };
+    const keys: ShellKeys = { session, nearby, quest, place, target, goPlaza, activate, toggleGuide, closeGuide, togglePostcard, canRecoverSeal, recoverSeal, seated, leaveTable };
     const onKey = (e: KeyboardEvent) => {
       const state = { placeKind: place.kind, hasTarget: target !== null, canCollectSeal: canRecoverSeal, seated };
       const actions = shellKeyActions(shellInput(e, state, escapeLayers));
@@ -53,5 +56,5 @@ export function useShellKeys(k: ShellKeys) {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [session, nearby, quest, place, target, goPlaza, activate, toggleGuide, closeGuide, canRecoverSeal, recoverSeal, seated, leaveTable]);
+  }, [session, nearby, quest, place, target, goPlaza, activate, toggleGuide, closeGuide, togglePostcard, canRecoverSeal, recoverSeal, seated, leaveTable]);
 }

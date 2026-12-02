@@ -11,6 +11,9 @@ import { membershipPanel } from "./membershipPanel";
 import { passportPanel, passportQueuePanel } from "./passportPanel";
 import { controlSettingsPanel } from "./controlSettingsPanel";
 import { deedWizardPanel } from "./deedWizardPanel";
+import { handbookPanel } from "./handbookPanel";
+import { postcardPanel } from "./postcardPanel";
+import { journalPanel } from "./journalPanel";
 import type { PanelContext, PanelFeature, PanelRegistry } from "./panelContext";
 
 const MenuButton = ({ label, onClick }: { label: string; onClick: () => void }) => (
@@ -63,7 +66,16 @@ const admin: PanelFeature = {
  * Talk to the merchant and the owner's workspace (CT2) are house panels: see
  * features/interiorPanels.tsx and ui/InteriorPanelHost.tsx (the side column is
  * hidden inside houses). Milestones add a panel with one more `register` here (the lead holds the shell token). */
-export const sidePanels: PanelRegistry = register(
-  [account, orders, guide, ads, admin, avatarPanel, privacyPanel, controlSettingsPanel, membershipPanel, passportPanel, passportQueuePanel].reduce(register, createRegistry<PanelContext, ReactNode>()),
-  deedWizardPanel, // M4: menu order comes from its `order` (after Membership, before Business passport).
+const builtIn: PanelRegistry = register(
+  register(
+    register(
+      [account, orders, guide, ads, admin, avatarPanel, privacyPanel, controlSettingsPanel, membershipPanel, passportPanel, passportQueuePanel].reduce(register, createRegistry<PanelContext, ReactNode>()),
+      deedWizardPanel, // M4: menu order comes from its `order` (after Membership, before Business passport).
+    ),
+    handbookPanel, // W3: the menu's first entry (its `order`), so the tall panel opens at the top of the column.
+  ),
+  postcardPanel, // W5: photo mode, under the district guide (its `order`).
 );
+
+/** W4: the traveller's journal; its place in the menu comes from its `order` (under the account entry). */
+export const sidePanels: PanelRegistry = register(builtIn, journalPanel);

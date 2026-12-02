@@ -578,6 +578,10 @@ body,
   outline-offset: 2px;
 }
 
+.guide__story--after summary {
+  color: var(--plum);
+}
+
 .guide__story p {
   margin: 6px 0 2px;
   font-size: 13px;

@@ -2,7 +2,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { api, type QuestProgress, type Session } from "../net/api";
 import type { Marker } from "../scene/marker";
 import { LANDMARKS } from "../world/landmarks";
-import { sealAt, stepAfterSeal, stepFor, type StepId, type WorldEvent } from "../world/questFlow";
+import { questRows, sealAt, stepAfterSeal, stepFor, type StepId, type WorldEvent } from "../world/questFlow";
+import { errandOfStep, questErrand } from "../world/questErrand";
 
 /** How long a recovered seal's line stays on the HUD. */
 const NOTICE_MS = 9000;
@@ -25,6 +26,12 @@ export function useQuestFlow({ session, quest, nearby, guideOpen, onQuest }: Que
   const [notice, setNotice] = useState<string | null>(null);
   /** One report in flight at a time: a second effect run must not send the same step again. */
   const reporting = useRef<StepId | null>(null);
+  /**
+   * The guide was opened while an earlier step was still being saved. The quest could not take
+   * "consult the guide" yet, and the player may close the guide before it can: without this the
+   * step was lost until they opened the guide a second time.
+   */
+  const guideSeenWhileSaving = useRef(false);
   const userId = session?.userId ?? null;
 
   const report = useCallback(
@@ -43,14 +50,29 @@ export function useQuestFlow({ session, quest, nearby, guideOpen, onQuest }: Que
     [quest, userId, onQuest],
   );
 
+  // What the townsfolk can point the way to (world/questErrand.ts): the step the quest waits on.
+  const waitingOn = userId ? questRows(quest).find((row) => row.current)?.id ?? null : null;
+  useEffect(() => {
+    questErrand.set(errandOfStep(waitingOn));
+    return () => questErrand.set(null);
+  }, [waitingOn]);
+
   const nearbyId = nearby?.id ?? null;
   useEffect(() => {
     if (nearbyId) report({ kind: "near", landmark: nearbyId });
   }, [nearbyId, report]);
 
   useEffect(() => {
+    if (guideOpen && reporting.current !== null) guideSeenWhileSaving.current = true;
     if (guideOpen) report({ kind: "guide-opened" });
   }, [guideOpen, report]);
+
+  // `report` is rebuilt when the quest changes: the earlier step has now been saved.
+  useEffect(() => {
+    if (!guideSeenWhileSaving.current || reporting.current !== null) return;
+    guideSeenWhileSaving.current = false;
+    report({ kind: "guide-opened" });
+  }, [report]);
 
   useEffect(() => {
     if (!notice) return;

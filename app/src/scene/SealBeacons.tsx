@@ -2,6 +2,7 @@ import { useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import type { Marker } from "./marker";
+import { advanceSeconds } from "./worldSeconds";
 import { BEACON_RADIUS_M, BEACON_THICKNESS_M, beaconName, beaconPose, beaconSpots, type BeaconSpot } from "../world/sealBeacons";
 
 /** A deep gold that still reads as gold after the arrival's bloom and view transform (a pale one washes out to cream), and the darker rim. */
@@ -21,13 +22,13 @@ const prefersStill = () => typeof window !== "undefined" && window.matchMedia?.(
 function SealBeacon({ spot }: { spot: BeaconSpot }) {
   const group = useRef<THREE.Group>(null);
   const still = useMemo(prefersStill, []);
-  const started = useRef<number | null>(null);
-  useFrame(({ clock }) => {
+  /** Drawn time since this beacon appeared (worldSeconds.ts: the fiber clock restarts when the loop mode changes). */
+  const age = useRef(0);
+  useFrame((_, delta) => {
     const g = group.current;
     if (!g) return;
-    // Time since this beacon appeared: the fiber restarts its clock when the frame loop mode changes.
-    started.current ??= clock.elapsedTime;
-    const pose = beaconPose(Math.max(0, clock.elapsedTime - started.current), still);
+    age.current = advanceSeconds(age.current, delta);
+    const pose = beaconPose(age.current, still);
     g.position.y = pose.y;
     g.rotation.y = pose.yaw;
   });

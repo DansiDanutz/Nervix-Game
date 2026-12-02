@@ -8,6 +8,11 @@ import * as THREE from "three";
 export interface LabelOptions {
   /** Scale with distance like drei's distanceFactor; undefined keeps scale 1. */
   readonly distanceFactor?: number;
+  /**
+   * Distance (m) below which the label stops growing: closer than this it draws at the size it
+   * has here, so a speaker one step away does not fill the screen. Undefined: no cap (drei).
+   */
+  readonly nearDistance?: number;
   /** [nearest, farthest] z-index, as drei's zIndexRange. */
   readonly zIndexRange: readonly [number, number];
 }
@@ -51,7 +56,7 @@ export function labelPlacement(world: THREE.Vector3, camera: THREE.Camera, size:
   return Object.freeze({
     x: projected.x * halfW + halfW,
     y: -(projected.y * halfH) + halfH,
-    scale: options.distanceFactor === undefined ? 1 : objectScale(camera, distance) * options.distanceFactor,
+    scale: options.distanceFactor === undefined ? 1 : objectScale(camera, Math.max(distance, options.nearDistance ?? 0)) * options.distanceFactor,
     behind,
     zIndex: zIndexOf(distance, camera, options.zIndexRange),
   });

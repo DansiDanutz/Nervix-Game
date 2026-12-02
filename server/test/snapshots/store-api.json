@@ -1,5 +1,6 @@
 [
   "addAudit",
+  "addJournalEntry",
   "addKnowledge",
   "addOffering",
   "addUsage",
@@ -51,6 +52,7 @@
   "listAudit",
   "listBuilders",
   "listCampaigns",
+  "listJournalEntries",
   "listKnowledge",
   "listMembershipRows",
   "listMerchantApps",
