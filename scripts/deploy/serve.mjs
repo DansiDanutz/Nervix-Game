@@ -8,6 +8,9 @@
  * - Overwrites X-Forwarded-For with one address: the socket address, or, when
  *   the socket is loopback (tailscaled's Funnel proxy), the right-most entry
  *   that hop wrote. Client-written entries are never forwarded.
+ * - Opens nothing on the API past the per-client and total limits of
+ *   proxy-limits.mjs, counted under that same address: 429 or 503 with
+ *   Retry-After instead.
  * - Adds security headers (CSP, nosniff, Referrer-Policy, frame-ancestors none).
  * - Sends <file>.br / <file>.gz (written by precompress.mjs) to clients that
  *   accept them, with Content-Encoding, Vary: Accept-Encoding, a per-encoding
@@ -24,6 +27,7 @@ import { realpath, stat } from "node:fs/promises";
 import { extname, join, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { COMPRESSIBLE } from "./precompress.mjs";
+import { createProxyLimits } from "./proxy-limits.mjs";
 
 export const BIND_HOST = "127.0.0.1";
 export const DEFAULT_SERVE_PORT = 28811;
@@ -34,6 +38,13 @@ export const MAX_BODY_BYTES = 256 * 1024;
 /** Whole-request and header deadlines (Node's defaults are minutes); upgrades are not affected. */
 export const REQUEST_TIMEOUT_MS = 30_000;
 export const HEADERS_TIMEOUT_MS = 15_000;
+/** Seconds a client refused by a limit is told to wait: places free as soon as a request is answered. */
+export const RETRY_AFTER_SECONDS = 1;
+/** What the proxy answers when it will not open more on the API, by the reason proxy-limits.mjs gives. */
+const LIMIT_REFUSALS = Object.freeze({
+  client: Object.freeze({ status: 429, reason: "Too Many Requests", text: "too many requests in flight from this address" }),
+  busy: Object.freeze({ status: 503, reason: "Service Unavailable", text: "busy, retry shortly" }),
+});
 const PRESENCE_PATH = "/presence";
 const API_PREFIX = "/api";
 const IMMUTABLE = "public, max-age=31536000, immutable";
@@ -241,9 +252,24 @@ async function serveStatic(req, res, { root, headers }) {
   return sendFile(req, res, index, headers, REVALIDATE);
 }
 
-function proxyApi(req, res, { api, headers, path }) {
+/** The limit's answer to a request, on a connection that then closes (its body is not read). */
+function refuseRequest(res, reason, headers) {
+  const { status, text } = LIMIT_REFUSALS[reason];
+  sendText(res, status, text, { ...headers, "retry-after": String(RETRY_AFTER_SECONDS), connection: "close" });
+}
+
+/** The same for an upgrade, where there is only the socket: a bare answer, then the socket is closed. */
+function refuseUpgrade(socket, reason) {
+  const { status, reason: phrase } = LIMIT_REFUSALS[reason];
+  socket.on("error", () => {});
+  socket.end(`HTTP/1.1 ${status} ${phrase}\r\nRetry-After: ${RETRY_AFTER_SECONDS}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`, () => socket.destroy());
+}
+
+function proxyApi(req, res, { api, headers, path, limits }) {
   const declared = Number(req.headers["content-length"] ?? 0);
   if (declared > MAX_BODY_BYTES) return sendText(res, 413, "request too large", headers);
+  const place = limits.take("apiRequests", forwardedFor(req));
+  if (!place.ok) return refuseRequest(res, place.reason, headers);
   const upstream = http.request({ host: api.hostname, port: api.port, method: req.method, path, headers: upstreamHeaders(req) }, (answer) => {
     const out = { ...answer.headers, ...headers };
     for (const name of HOP_BY_HOP) delete out[name];
@@ -258,6 +284,12 @@ function proxyApi(req, res, { api, headers, path }) {
   req.on("close", () => {
     if (!req.complete) upstream.destroy();
   });
+  // So does one that goes away before its answer is: the place it held is for a client still there.
+  res.on("close", () => {
+    if (!res.writableFinished) upstream.destroy();
+    place.release();
+  });
+  upstream.on("close", place.release);
   let received = 0;
   req.on("data", (chunk) => {
     received += chunk.length;
@@ -270,8 +302,10 @@ function proxyApi(req, res, { api, headers, path }) {
 }
 
 /** Raw upgrade proxy for /presence: re-sends the request head to the API, then pipes both ways. */
-function proxyUpgrade(req, socket, head, api) {
+function proxyUpgrade(req, socket, head, { api, limits }) {
   if (!isPresencePath(req.url)) return socket.destroy();
+  const place = limits.take("upgrades", forwardedFor(req));
+  if (!place.ok) return refuseUpgrade(socket, place.reason);
   const headers = upstreamHeaders(req);
   headers.connection = "Upgrade";
   headers.upgrade = req.headers.upgrade ?? "websocket";
@@ -288,6 +322,7 @@ function proxyUpgrade(req, socket, head, api) {
   const close = () => {
     upstream.destroy();
     socket.destroy();
+    place.release();
   };
   upstream.on("error", close);
   socket.on("error", close);
@@ -295,22 +330,23 @@ function proxyUpgrade(req, socket, head, api) {
   socket.on("close", close);
 }
 
-/** The demo web server (not listening). Options default from SERVE_* / API_URL / DIST_DIR / PUBLIC_ORIGIN. */
-export async function createServeServer({ distDir = DEFAULT_DIST_DIR, apiUrl = DEFAULT_API_URL, publicOrigin = "" } = {}) {
+/** The demo web server (not listening). Options default from SERVE_* / API_URL / DIST_DIR / PUBLIC_ORIGIN; `limits` overrides PROXY_LIMITS (tests). */
+export async function createServeServer({ distDir = DEFAULT_DIST_DIR, apiUrl = DEFAULT_API_URL, publicOrigin = "", limits: limitOptions } = {}) {
+  const limits = createProxyLimits(limitOptions);
   const root = await realpath(resolve(distDir)).catch(() => resolve(distDir));
   const api = new URL(apiUrl);
   if (api.protocol !== "http:") throw new Error("API_URL must be an http:// loopback URL");
   const headers = securityHeaders(publicOrigin);
   const server = http.createServer((req, res) => {
     const path = stripApiPrefix(req.url ?? "/");
-    if (path !== null) return proxyApi(req, res, { api, headers, path });
+    if (path !== null) return proxyApi(req, res, { api, headers, path, limits });
     serveStatic(req, res, { root, headers }).catch(() => {
       if (!res.headersSent) sendText(res, 500, "internal error", headers);
     });
   });
   server.requestTimeout = REQUEST_TIMEOUT_MS;
   server.headersTimeout = HEADERS_TIMEOUT_MS;
-  server.on("upgrade", (req, socket, head) => proxyUpgrade(req, socket, head, api));
+  server.on("upgrade", (req, socket, head) => proxyUpgrade(req, socket, head, { api, limits }));
   server.on("clientError", (_error, socket) => socket.destroy());
   return server;
 }
