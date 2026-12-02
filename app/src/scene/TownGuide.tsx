@@ -8,6 +8,7 @@ import { SpeechBubble } from "../world3d/SpeechBubble";
 import { questErrand } from "../world/questErrand";
 import { GUIDE_NAME, greetingFor, stepGuide, townGuide, type GuideInput } from "../world/townGuide";
 import { tellGuide } from "../world/tellTownGuide";
+import { guideSpot } from "../world/guideFinder";
 import { CastMember, PLAYER_NODE, PedestrianBoundary, VOICE_STEP_S } from "./Pedestrians";
 import { TOWN_GUIDE, clearWalkers, type WalkerPlan } from "./plazaWalkers";
 import { advanceSeconds } from "./worldSeconds";
@@ -22,6 +23,8 @@ import type { PlazaLayout } from "./slice";
  * figure, and nothing is said until the player has walked up (scene/townGuideSpot.test.ts).
  */
 const [GUIDE_X, GUIDE_Z] = TOWN_GUIDE.path[0];
+/** Reported while the figure is in the scene, so the map and the compass strip mark a guide who is really there. */
+const GUIDE_SPOT = Object.freeze({ x: GUIDE_X, z: GUIDE_Z });
 const NOBODY: GuideInput = Object.freeze({ distanceM: Number.POSITIVE_INFINITY, errand: null });
 const TALKING_PLAN: WalkerPlan = Object.freeze({ ...TOWN_GUIDE, clip: "talk" });
 
@@ -48,6 +51,12 @@ function GuideVoice() {
   const worldS = useRef(0);
   const playerNode = useRef<Object3D | null>(null);
   const visits = useSyncExternalStore(townGuide.subscribe, () => (townGuide.get().talking ? townGuide.get().visits : 0));
+
+  useEffect(() => {
+    // Mounted only beside the figure (GPU tier, spot clear, kit loaded): the guide is findable from now.
+    guideSpot.set(GUIDE_SPOT);
+    return () => guideSpot.set(null);
+  }, []);
 
   useEffect(
     () => () => {

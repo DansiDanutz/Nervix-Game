@@ -11,6 +11,8 @@ import { useQuestFlow } from "./shell/useQuestFlow";
 import { useJournal } from "./shell/useJournal";
 import { usePlaque } from "./shell/usePlaque";
 import { JournalNotice } from "./ui/JournalNotice";
+import { GuidePointer } from "./ui/GuidePointer";
+import { useGuidePointer } from "./shell/useGuidePointer";
 import { TownGuideCard } from "./ui/TownGuideCard";
 import { AccessGate } from "./ui/AccessGate";
 import { InteriorCatalog } from "./ui/InteriorCatalog";
@@ -213,6 +215,8 @@ export function App() {
   const photo = usePostcardMode(entered);
   // Landmark plaques: read with F or the prompt's button. Fed `landmark` too, so nothing is offered on arrival.
   const plaque = usePlaque({ landmark, exploring, placeKind: place.kind, seated: table.locked, sealWaiting: questFlow.canRecover, photoMode: photo.on });
+  // Finding the town guide: one polite line, once, after the first steps (never on the first untouched frame).
+  useGuidePointer({ exploring: entered && exploring, atPlaza: place.kind === "plaza", busy: questFlow.canRecover || plaque.open !== null || photo.on || table.locked });
   useWorldKeys({
     session, nearby: landmark, quest, place, target, goPlaza, activate, toggleGuide, closeGuide,
     canRecoverSeal: questFlow.canRecover, recoverSeal: questFlow.recoverSeal,
@@ -304,6 +308,7 @@ export function App() {
         />}
       {photo.on && <PostcardMode place={place} nearby={nearby} />}
       {entered && place.kind === "plaza" && <JournalNotice />}
+      {entered && place.kind === "plaza" && <GuidePointer />}
       {/* The town guide's tip: drawn only while the player stands at the guide, never on the first untouched frame. */}
       {entered && place.kind === "plaza" && <TownGuideCard />}
 
