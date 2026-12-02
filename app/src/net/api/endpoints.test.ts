@@ -10,6 +10,7 @@ import { adminEndpoints } from "./admin.ts";
 import { houseEndpoints } from "./houses.ts";
 import { adsEndpoints } from "./ads.ts";
 import { orderEndpoints } from "./orders.ts";
+import { journalEndpoints } from "./journal.ts";
 
 type Rec = [string, unknown, string | undefined];
 function recorder() {
@@ -160,4 +161,20 @@ test("payDemo still pays when the created event fails", async () => {
     return { order: { id: "o1" } };
   }) as Call;
   assert.deepEqual(await orderEndpoints(call).payDemo("o1"), { order: { id: "o1" } });
+});
+
+test("journal endpoints read and write /me/journal, sending the landmark and never a user id", async () => {
+  const { calls, call } = recorder();
+  const j = journalEndpoints(call);
+  await j.journal(); await j.recordLandmark("fountain");
+  assert.deepEqual(calls, [["/me/journal", undefined, undefined], ["/me/journal", { landmark: "fountain" }, undefined]]);
+  // W4: the journal is the session user's; the server ignores a userId, so the client has no way to send one.
+  assert.equal(j.journal.length, 0);
+  assert.equal(j.recordLandmark.length, 1);
+});
+
+test("the journal endpoints are part of the composed api object", () => {
+  const index = readFileSync("src/net/api/index.ts", "utf8");
+  assert.match(index, /import \{ journalEndpoints \} from "\.\/journal";/);
+  assert.match(index, /\.\.\.journalEndpoints\(call\),/);
 });
