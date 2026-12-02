@@ -172,6 +172,9 @@ function propose(state, tool, args, message, ctx) {
   return { proposalId: proposal.id, tool, args: proposal.args, confirmationRequired: true, acknowledged: false };
 }
 
+/** The turn a visitor's message adds to the history. */
+export const playerTurn = (message) => ({ role: "player", content: message });
+
 function remember(state, turn) {
   state.history = [...state.history, turn].slice(-HISTORY_MAX);
 }
@@ -180,7 +183,7 @@ function remember(state, turn) {
 export async function say({ state, message, tool, args = {}, ctx, provider }) {
   const context = ctx.context;
   const reply = await provider.complete({ system: `You are ${ctx.config.name}, ${ctx.config.tone} merchant assistant.`, context, message });
-  remember(state, { role: "player", content: message });
+  remember(state, playerTurn(message));
 
   const actions = [];
   if (tool) {

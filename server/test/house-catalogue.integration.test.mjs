@@ -157,7 +157,7 @@ it("a house can never be bound to a merchant its owner does not own (getHouse re
 it("the agent's reply is grounded on this house's listings only", async () => {
   const own = await call("POST", "/agent/prop_openplayers/message", "visitor", { message: "starter bundle" });
   assert.equal(own.status, 200);
-  assert.match(own.body.text, /OpenPlayers Starter Bundle is 3999 EUR/);
+  assert.match(own.body.text, /OpenPlayers Starter Bundle is 39\.99 EUR/);
   const other = await call("POST", "/agent/prop_test/message", "visitor", { message: "starter bundle" });
   assert.equal(other.status, 200);
   assert.doesNotMatch(other.body.text, /OpenPlayers/);

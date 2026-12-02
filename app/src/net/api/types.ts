@@ -110,6 +110,18 @@ export interface QuestProgress {
   completed: boolean;
 }
 
+/** One landmark in the traveller's journal (W4): its id and when it was first found (ISO 8601, UTC). */
+export interface JournalFound {
+  id: string;
+  foundAt: string;
+}
+
+/** GET /me/journal: the landmarks found, in found order, and how many there are to find. */
+export interface Journal {
+  found: JournalFound[];
+  total: number;
+}
+
 export interface AgentReply {
   text: string;
   citations: { id: string; kind: string; uri: string | null }[];
