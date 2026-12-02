@@ -100,3 +100,10 @@ From the [plan of record](docs/architecture/world-platform.md#100-plan-of-record
 9. **World content follow-ups:** a modelled seal instead of a plain medallion; landmark anchors in the district spec once C lands; the Handbook does not yet cover emotes, the Tally, the wish or walking tours. (The bubble size cap landed in #82.)
 10. **Mobile:** 30 fps on phones is a target, not a gate (D14).
 11. **Live services need keys:** NervixPay credentials, `RESEND_API_KEY`, an agent model provider. All are absent by design in the public demo.
+
+## Presence startup and favicon repair — 2026-12-02
+
+Work order: repair the public site's presence startup warning and missing favicon.
+Lane: client, world-art. Presence already accepted a plaza join and returned live players in Chrome; the warning came from retiring a CONNECTING socket during session startup. Retirement now waits for open before closing, with application handlers detached. Added SVG favicon declaration and conventional ICO fallback.
+
+Regression evidence: `node --test app/src/net/presenceRetirement.test.ts` failed before the fix (1 pass, 1 fail), then targeted presence tests passed 17/17. `npm test` passed 1230/1230, no skips; `npm run build` passed including TypeScript. Existing dependencies reused, no installation. Browser target acceptance recorded in the repair chat after deployment. No server, authentication, payment or Blender changes.
