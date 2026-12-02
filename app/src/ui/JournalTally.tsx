@@ -4,6 +4,8 @@ import { journalCount } from "../world/journal";
 import { LANDMARKS } from "../world/landmarks";
 import { tallyLines, type TallyLine } from "../world/tally";
 import { TALLY_WORLD, tallyStore } from "../world/tallyStore";
+import { WALKING_TOURS, walksStore } from "../world/walkingTourStore";
+import { walksLine } from "../world/walkingTours";
 import "./JournalTally.css";
 
 const INTRO = "Kept in this browser as a keepsake of your walks.";
@@ -17,6 +19,23 @@ function Line({ line }: { line: TallyLine }) {
       </p>
       {line.title && <p className="tally__title" data-testid="tally-title">{line.title}</p>}
       {line.note && <p className="tally__note">{line.note}</p>}
+    </li>
+  );
+}
+
+/**
+ * The walking tours taken (world/walkingTours.ts), as one more row of the list. It is kept apart
+ * from the tally's own record, under its own key, and is no `tally-line`: it has no title to earn.
+ */
+function WalksLine() {
+  const walked = useSyncExternalStore(walksStore.subscribe, () => walksStore.get().walked);
+  const line = walksLine(walked, WALKING_TOURS);
+  return (
+    <li className={line.complete ? "tally__line is-complete" : "tally__line"} data-testid="tally-walks" data-complete={line.complete}>
+      <p className="tally__row">
+        <span className="tally__label">{line.label}</span>
+        <span className="tally__value" data-testid="tally-walks-value">{line.value}</span>
+      </p>
     </li>
   );
 }
@@ -36,6 +55,7 @@ export function JournalTally({ found }: { found: readonly JournalFound[] }) {
       <p className="tally__intro">{INTRO}</p>
       <ul className="tally__list" role="list">
         {tallyLines(record, TALLY_WORLD, journalCount(LANDMARKS, found)).map((line) => <Line key={line.id} line={line} />)}
+        <WalksLine />
       </ul>
     </section>
   );
