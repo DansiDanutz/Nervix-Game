@@ -1,10 +1,11 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import type { Marker } from "../scene/marker";
 import type { QuestProgress, Session } from "../net/api";
 import type { Place } from "../world/place";
 import type { Target } from "../world/targets";
 import { escapeLayers } from "./escapeLayers";
-import { consumesKey, shellKeyActions, type ShellAction } from "./keys";
+import { listenLatest } from "./latestListener";
+import { consumesKey, keyName, shellKeyActions, type ShellAction } from "./keys";
 import { shellInput } from "./shellInput";
 import { townGuide } from "../world/townGuide";
 import { askNextTip } from "../world/tellTownGuide";
@@ -22,6 +23,8 @@ export interface ShellKeys {
   closeGuide: () => void;
   /** W5: P turns photo mode on and off (ui/PostcardMode.tsx). */
   togglePostcard: () => void;
+  /** 1 to 4: the emote on that key (world/emotes.ts). */
+  emote: (key: string) => void;
   /** A seal can be recovered at the landmark in reach (shell/useQuestFlow), and how to do it. */
   canRecoverSeal: boolean;
   recoverSeal: () => void;
@@ -33,9 +36,10 @@ export interface ShellKeys {
   readPlaque: () => void;
 }
 
-function run(action: ShellAction, k: ShellKeys) {
+function run(action: ShellAction, k: ShellKeys, key: string) {
   if (action === "toggle-guide") k.toggleGuide();
   else if (action === "toggle-postcard") k.togglePostcard();
+  else if (action === "emote") k.emote(key);
   else if (action === "close-panels") escapeLayers.closeTop();
   else if (action === "close-guide") k.closeGuide();
   else if (action === "leave-table") k.leaveTable();
@@ -48,24 +52,28 @@ function run(action: ShellAction, k: ShellKeys) {
   else if (action === "read-plaque") k.readPlaque();
 }
 
+/** One shell keydown, with what the shell knew at its last render. */
+function onShellKey(e: KeyboardEvent, k: ShellKeys) {
+  const { place, target, canRecoverSeal, seated, canReadPlaque } = k;
+  // The guide is read as the key goes down: the canvas writes that store, and nothing here re-renders for it.
+  const state = { placeKind: place.kind, hasTarget: target !== null, canCollectSeal: canRecoverSeal, seated, guideTalking: townGuide.get().talking, canReadPlaque };
+  const actions = shellKeyActions(shellInput(e, state, escapeLayers));
+  if (consumesKey(actions)) e.preventDefault();
+  actions.forEach((a) => run(a, k, keyName(e)));
+}
+
 /**
- * Shell keys (drop-in for shell/useWorldKeys): G guide, P postcard, F plaque, Esc closes open side
+ * Shell keys (drop-in for shell/useWorldKeys): G guide, P postcard, 1 to 4 emotes, F plaque, M map, Esc closes open side
  * panels first and only then leaves, E/Enter doors (never Enter on a focused
  * button, never auto-repeat), E collects seals, else asks the town guide for the next tip. Only visible registered layers
  * count as open panels, in every place (a hidden side column never holds Esc back).
+ * The listener is added once and reads the keys of the last render, so a key pressed
+ * while the shell re-renders is never dropped (latestListener.ts).
  */
 export function useShellKeys(k: ShellKeys) {
-  const { session, nearby, quest, place, target, goPlaza, activate, toggleGuide, closeGuide, togglePostcard, canRecoverSeal, recoverSeal, seated, leaveTable, canReadPlaque, readPlaque } = k;
+  const latest = useRef(k);
   useEffect(() => {
-    const keys: ShellKeys = { session, nearby, quest, place, target, goPlaza, activate, toggleGuide, closeGuide, togglePostcard, canRecoverSeal, recoverSeal, seated, leaveTable, canReadPlaque, readPlaque };
-    const onKey = (e: KeyboardEvent) => {
-      // The guide is read as the key goes down: the canvas writes that store, and nothing here re-renders for it.
-      const state = { placeKind: place.kind, hasTarget: target !== null, canCollectSeal: canRecoverSeal, seated, guideTalking: townGuide.get().talking, canReadPlaque };
-      const actions = shellKeyActions(shellInput(e, state, escapeLayers));
-      if (consumesKey(actions)) e.preventDefault();
-      actions.forEach((a) => run(a, keys));
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [session, nearby, quest, place, target, goPlaza, activate, toggleGuide, closeGuide, togglePostcard, canRecoverSeal, recoverSeal, seated, leaveTable, canReadPlaque, readPlaque]);
+    latest.current = k;
+  });
+  useEffect(() => listenLatest<KeyboardEvent>(window, "keydown", () => (e) => onShellKey(e, latest.current)), []);
 }

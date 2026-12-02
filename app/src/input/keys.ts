@@ -83,7 +83,10 @@ export function isZoomResetKey(e: KeyEventLike): boolean {
   return keyName(e) === "z";
 }
 
-export type ShellAction = "toggle-guide" | "close-panels" | "close-guide" | "leave-place" | "activate-target" | "collect-seal" | "leave-table" | "toggle-postcard" | "read-plaque" | "toggle-map" | "next-tip";
+export type ShellAction = "toggle-guide" | "close-panels" | "close-guide" | "leave-place" | "activate-target" | "collect-seal" | "leave-table" | "toggle-postcard" | "emote" | "read-plaque" | "toggle-map" | "next-tip";
+
+/** The emote keys, in the order of world/emotes.ts EMOTES (1 wave, 2 bow, 3 cheer, 4 thank you); keys.test.ts holds the two lists together. */
+export const EMOTE_KEYS: readonly string[] = Object.freeze(["1", "2", "3", "4"]);
 
 export interface ShellKeyInput extends KeyEventLike {
   /** A side panel or menu is open and visible (Esc closes it before anything else). */
@@ -124,7 +127,7 @@ function useOrAsk(key: string, input: ShellKeyInput): readonly ShellAction[] {
   return used.length === 0 && key === "e" && !input.repeat && input.guideTalking ? only("next-tip") : used;
 }
 
-/** What one shell keydown does: G guide, P postcard, F plaque, M map, Esc panels → guide → leave, E/Enter doors, E seals, E the guide's next tip. */
+/** What one shell keydown does: G guide, P postcard, 1 to 4 emotes, F plaque, M map, Esc panels → guide → leave, E/Enter doors, E seals, E the guide's next tip. */
 export function shellKeyActions(input: ShellKeyInput): readonly ShellAction[] {
   if (isTypingTarget(input.target)) return NONE;
   if (input.metaKey || input.ctrlKey || input.altKey) return NONE;
@@ -134,6 +137,8 @@ export function shellKeyActions(input: ShellKeyInput): readonly ShellAction[] {
   if (key === "g") return input.repeat ? NONE : only("toggle-guide");
   // W5: P turns photo mode on and off; Esc leaves it as an escape layer (ui/PostcardMode.tsx).
   if (key === "p") return input.repeat ? NONE : only("toggle-postcard");
+  // Emotes: the handler reads which of the four from the same key (world/emotes.ts emoteByKey).
+  if (EMOTE_KEYS.includes(key)) return input.repeat ? NONE : only("emote");
   // The town map: M opens and closes it, in the square it draws only (ui/TownMapPanel.tsx).
   if (key === "m") return input.repeat || !input.atPlaza ? NONE : only("toggle-map");
   // F reads the plaque of the landmark in reach, and puts it away again; Esc closes it as a panel.

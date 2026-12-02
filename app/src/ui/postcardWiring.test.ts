@@ -41,6 +41,8 @@ const HIDDEN: readonly (readonly [string, string, RegExp])[] = [
   // W4: a "new entry" notice is HUD too.
   [".journal-notice", "ui/JournalNotice.tsx", /className="journal-notice"/],
   [".player-chat", "ui/PlayerChat.tsx", /className="player-chat"/],
+  // Emotes: the toggle and its row of four are HUD too (they also sit inside the chat, hidden above).
+  [".emote-bar", "ui/EmoteBar.tsx", /className="emote-bar"/],
   [".app__side", "App.tsx", /className="app__side"/],
   [".repo-badge", "ui/RepoBadge.tsx", /className=\{`repo-badge /],
   [".catalog-overlay", "ui/InteriorCatalog.tsx", /className="catalog-overlay"/],
