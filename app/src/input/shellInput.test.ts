@@ -47,3 +47,16 @@ test("not seated unless the shell says so", () => {
   const input = shellInput(esc(), state({ placeKind: "venue" }), createEscapeStack());
   assert.equal(input.seated, false);
 });
+
+test("P toggles the postcard in any place, but not typed into a field", () => {
+  const p = (target: unknown) => ({ key: "p", target });
+  assert.deepEqual(shellKeyActions(shellInput(p(button), state({ placeKind: "plaza", hasTarget: false }), createEscapeStack())), ["toggle-postcard"]);
+  assert.deepEqual(shellKeyActions(shellInput(p(button), state(), createEscapeStack())), ["toggle-postcard"]);
+  assert.deepEqual(shellKeyActions(shellInput(p({ tagName: "INPUT" }), state(), createEscapeStack())), []);
+});
+
+test("in photo mode Esc closes the postcard layer first, and never also leaves the house", () => {
+  const stack = createEscapeStack();
+  stack.push(() => undefined);
+  assert.deepEqual(shellKeyActions(shellInput(esc(), state(), stack)), ["close-panels"]);
+});

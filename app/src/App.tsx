@@ -40,6 +40,8 @@ import { useProfilePrompt } from "./profile/useProfilePrompt";
 import { canEnterBusinesses, needsProfile, showsNameChip } from "./profile/access";
 import { NameChip } from "./ui/NameChip";
 import { RepoBadge } from "./ui/RepoBadge";
+import { PostcardMode } from "./ui/PostcardMode";
+import { usePostcardMode } from "./ui/usePostcardMode";
 import { ArrivalLoader } from "./loading/ArrivalLoader";
 import { arrivalGlbUrl, downloadSettled, markArrivalFailed, markArrivalPrepared, startArrivalLoad, useArrivalLoad } from "./loading/arrivalStore";
 import { useQuality } from "./render/qualityStore";
@@ -200,10 +202,13 @@ export function App() {
   const landmark = place.kind === "plaza" && exploring ? nearby : null;
   const questFlow = useQuestFlow({ session, quest, nearby: landmark, guideOpen: showGuide && place.kind === "plaza", onQuest: setQuest });
 
+  // W5: photo mode (P or the menu entry). Its HUD pieces are hidden in CSS (ui/PostcardMode.css), not unmounted.
+  const photo = usePostcardMode(entered);
   useWorldKeys({
     session, nearby: landmark, quest, place, target, goPlaza, activate, toggleGuide, closeGuide,
     canRecoverSeal: questFlow.canRecover, recoverSeal: questFlow.recoverSeal,
     seated: table.locked, leaveTable: table.leave,
+    togglePostcard: photo.toggle,
   });
 
   const shellCtx = useMemo<ShellContext>(() => ({
@@ -221,7 +226,7 @@ export function App() {
   const layoutBanner = [districtNotice, layoutError].filter(Boolean).join(" ");
 
   return (
-    <div className="app">
+    <div className={photo.on ? "app is-postcard" : "app"}>
       {/* CT5: always mounted, so the live region exists before the first announcement ("Enter <venue>"). */}
       <A11yLayer place={place} target={target} />
       {!entered && <AccessGate onEnter={() => { setEntered(true); void profile.checkAfterSignIn(); }} />}
@@ -285,6 +290,7 @@ export function App() {
           onRecoverSeal={questFlow.recoverSeal}
           notice={questFlow.notice}
         />}
+      {photo.on && <PostcardMode place={place} nearby={nearby} />}
 
       {/* Open-source link: before the side column, so the menu's panels draw over it; hidden inside a house. */}
       {entered && !interior && <RepoBadge variant="corner" liftForPad={!!target && target.kind !== "exit"} />}

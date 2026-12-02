@@ -12,6 +12,7 @@ import { passportPanel, passportQueuePanel } from "./passportPanel";
 import { controlSettingsPanel } from "./controlSettingsPanel";
 import { deedWizardPanel } from "./deedWizardPanel";
 import { handbookPanel } from "./handbookPanel";
+import { postcardPanel } from "./postcardPanel";
 import type { PanelContext, PanelFeature, PanelRegistry } from "./panelContext";
 
 const MenuButton = ({ label, onClick }: { label: string; onClick: () => void }) => (
@@ -66,8 +67,11 @@ const admin: PanelFeature = {
  * hidden inside houses). Milestones add a panel with one more `register` here (the lead holds the shell token). */
 export const sidePanels: PanelRegistry = register(
   register(
-    [account, orders, guide, ads, admin, avatarPanel, privacyPanel, controlSettingsPanel, membershipPanel, passportPanel, passportQueuePanel].reduce(register, createRegistry<PanelContext, ReactNode>()),
-    deedWizardPanel, // M4: menu order comes from its `order` (after Membership, before Business passport).
+    register(
+      [account, orders, guide, ads, admin, avatarPanel, privacyPanel, controlSettingsPanel, membershipPanel, passportPanel, passportQueuePanel].reduce(register, createRegistry<PanelContext, ReactNode>()),
+      deedWizardPanel, // M4: menu order comes from its `order` (after Membership, before Business passport).
+    ),
+    handbookPanel, // W3: the menu's first entry (its `order`), so the tall panel opens at the top of the column.
   ),
-  handbookPanel, // W3: the menu's first entry (its `order`), so the tall panel opens at the top of the column.
+  postcardPanel, // W5: photo mode, under the district guide (its `order`).
 );

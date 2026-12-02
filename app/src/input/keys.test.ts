@@ -157,3 +157,25 @@ test("a key that activated a target is consumed, so the same Enter never clicks 
   assert.equal(consumesKey(["collect-seal"]), false);
   assert.equal(consumesKey(["leave-table"]), false);
 });
+
+/* W5 postcards: P toggles photo mode, handled exactly as G is. */
+
+test("P toggles the postcard", () => {
+  assert.deepEqual(shellKeyActions(shell({ key: "p" })), ["toggle-postcard"]);
+  assert.deepEqual(shellKeyActions(shell({ key: "P" })), ["toggle-postcard"]);
+  assert.deepEqual(shellKeyActions(shell({ key: "p", atPlaza: false, target: el("BUTTON") })), ["toggle-postcard"]);
+});
+
+test("P never fires while typing, with a modifier, on auto-repeat or seated at a table", () => {
+  for (const tag of ["INPUT", "TEXTAREA", "SELECT"]) assert.deepEqual(shellKeyActions(shell({ key: "p", target: el(tag) })), [], tag);
+  assert.deepEqual(shellKeyActions(shell({ key: "p", target: el("DIV", true) })), []);
+  assert.deepEqual(shellKeyActions(shell({ key: "p", metaKey: true })), []);
+  assert.deepEqual(shellKeyActions(shell({ key: "p", ctrlKey: true })), []);
+  assert.deepEqual(shellKeyActions(shell({ key: "p", altKey: true })), []);
+  assert.deepEqual(shellKeyActions(shell({ key: "p", repeat: true })), []);
+  assert.deepEqual(shellKeyActions(shell({ key: "p", seated: true })), []);
+});
+
+test("toggling the postcard does not consume the key", () => {
+  assert.equal(consumesKey(["toggle-postcard"]), false);
+});
