@@ -77,9 +77,18 @@ test("a product in a currency with unknown decimals is named without a price", (
   }
 });
 
-test("a product whose amount is not whole minor units is named without a price", () => {
-  const context = contextOf({ catalog: [product("Ribbon", 3.5), product("Thread", -100), product("Needle", "350")] });
-  for (const question of ["ribbon", "thread", "needle"]) assert.doesNotMatch(ask(context, question), /\d/);
+test("a float, a negative and a text amount are never worded as a price", () => {
+  const broken = [product("Ribbon", 3.5), product("Thread", -100), product("Needle", "350")];
+  const context = contextOf({ catalog: [...broken, product("Coffee", 350)] });
+  for (const { name } of broken) {
+    assert.equal(ask(context, name), `${name} is in the catalogue, but I can't state its price reliably.`);
+    assert.equal(ask(context, `How much is the ${name}?`), `${name} is in the catalogue, but I can't state its price reliably.`);
+  }
+  assert.equal(
+    ask(context, "What do you sell?"),
+    "The catalogue lists Ribbon (price not available here), Thread (price not available here), Needle (price not available here) and Coffee (3.50 EUR).",
+  );
+  assert.equal(ask(context, "What is the cheapest?"), null, "an amount that cannot be worded cannot be compared");
 });
 
 test("a fulfilment mode the ledger does not know is left out of the reply", () => {
@@ -299,6 +308,13 @@ test("items in different currencies are not compared: null", () => {
   const mixed = contextOf({ catalog: [product("Oat latte", 420), product("Latte", 390), product("Ceai", 500, "RON")] });
   for (const question of [...CHEAPEST_QUESTIONS, ...PRICIEST_QUESTIONS]) assert.equal(ask(mixed, question), null, question);
   assert.equal(ask(mixed, "cheapest latte?"), "The cheapest matching item is Latte at 3.90 EUR.", "the lattes share a currency");
+});
+
+test("a catalogue mixing EUR and USD has no cheapest", () => {
+  const context = contextOf({ catalog: [product("Coffee", 350, "EUR"), product("Bagel", 300, "USD")] });
+  assert.equal(ask(context, "What is the cheapest?"), null);
+  assert.equal(ask(context, "What is the most expensive?"), null);
+  assert.equal(ask(context, "What do you sell?"), "The catalogue lists Coffee (3.50 EUR) and Bagel (3.00 USD).", "each is still listed in its own currency");
 });
 
 test("an item without a safe price cannot be compared: null", () => {
@@ -542,6 +558,17 @@ test("a catalogue of exactly the bound is read whole", () => {
   assert.ok(ask(context, "What do you sell?").endsWith(`There are ${CATALOGUE_ANALYSED_MAX - LIST_NAMED_MAX} more items.`));
   assert.equal(ask(context, "What is the cheapest?"), `The cheapest item in the catalogue is ${names[0]} at 1.00 EUR.`);
   assert.equal(ask(context, "What is the most expensive?"), `The most expensive item in the catalogue is ${names.at(-1)} at 5.99 EUR.`);
+});
+
+test("a product name full of pattern characters is matched and said literally", () => {
+  const context = contextOf({ catalog: [product("Deluxe .*( kit", 500), product("C++ (advanced) [course]", 9900, "EUR", "digital"), product("Coffee", 350)] });
+  assert.equal(ask(context, "kit?"), "Deluxe .*( kit is 5.00 EUR, pickup.");
+  assert.equal(ask(context, ".* kit"), "Deluxe .*( kit is 5.00 EUR, pickup.");
+  assert.equal(ask(context, "How much is the advanced course?"), "C++ (advanced) [course] is 99.00 EUR, digital.");
+  assert.equal(ask(context, "coffee"), "Coffee is 3.50 EUR, pickup.", "'.*' in a name does not match everything");
+  for (const message of [".*(", ".*", "(a+)+$", "[(", "\\b"]) assert.equal(ask(context, message), null, message);
+  assert.equal(ask(context, "[course"), "C++ (advanced) [course] is 99.00 EUR, digital.", "the word is read, the bracket is not");
+  assert.equal(ask(context, "What do you sell?"), "The catalogue lists Deluxe .*( kit (5.00 EUR), C++ (advanced) [course] (99.00 EUR) and Coffee (3.50 EUR).");
 });
 
 test("line breaks in a product name do not break the sentence", () => {
