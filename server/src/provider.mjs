@@ -9,6 +9,9 @@
  * Credentials stay server-side and are never logged.
  */
 
+import { FULFILLMENT_MODES } from "./ledger.mjs";
+import { formatPrice } from "./money-format.mjs";
+
 const STOPWORDS = new Set(["the", "a", "an", "and", "or", "of", "to", "in", "is", "are", "do", "i", "my", "you", "your", "it", "for", "on", "with", "how", "what", "when", "where"]);
 
 function tokens(text) {
@@ -59,13 +62,17 @@ export const localProvider = {
       }
       return false;
     });
-    if (product) {
-      const price = `${product.unitAmountMinor} ${product.currency}`;
-      return `${product.name} is ${price}, ${product.fulfillment}.`;
-    }
-    return null;
+    return product ? describeProduct(product) : null;
   },
 };
+
+/** One catalogue product in words. The price is stated only when it can be worded safely. */
+function describeProduct(product) {
+  const price = formatPrice(product.unitAmountMinor, product.currency);
+  if (price === null) return `${product.name} is in the catalogue, but I can't state its price reliably.`;
+  const fulfilment = FULFILLMENT_MODES.includes(product.fulfillment) ? `, ${product.fulfillment}` : "";
+  return `${product.name} is ${price}${fulfilment}.`;
+}
 
 export function remoteProvider({ baseUrl, apiKey, model = "gpt-4o-mini" }) {
   if (!baseUrl || !apiKey) throw new Error("remote provider needs baseUrl and apiKey");
