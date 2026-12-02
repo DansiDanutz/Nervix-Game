@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { Marker } from "../scene/marker";
 import { LANDMARKS } from "../world/landmarks";
+import { tallyStore } from "../world/tallyStore";
 import { nextOpenPlaque, plaqueOf, plaqueOffer, togglePlaque, type Plaque } from "../world/plaques";
 
 export interface PlaqueContext {
@@ -39,5 +40,9 @@ export function usePlaque({ landmark, exploring, placeKind, seated, sealWaiting,
   const toggle = useCallback(() => setOpenId((id) => togglePlaque(id, offer)), [offer]);
   const close = useCallback(() => setOpenId(null), []);
   const open = useMemo(() => plaqueOf(LANDMARKS, stillOpen), [stillOpen]);
+  // The traveller's tally counts a plaque once its card is open.
+  useEffect(() => {
+    if (open) tallyStore.dispatch({ type: "plaque", id: open.id });
+  }, [open]);
   return { offer, open, toggle, close };
 }

@@ -10,6 +10,7 @@ import { sealAt } from "./world/questFlow";
 import { useQuestFlow } from "./shell/useQuestFlow";
 import { useJournal } from "./shell/useJournal";
 import { usePlaque } from "./shell/usePlaque";
+import { useTally } from "./shell/useTally";
 import { JournalNotice } from "./ui/JournalNotice";
 import { TownGuideCard } from "./ui/TownGuideCard";
 import { AccessGate } from "./ui/AccessGate";
@@ -208,6 +209,8 @@ export function App() {
   const questFlow = useQuestFlow({ session, quest, nearby: landmark, guideOpen: showGuide && place.kind === "plaza", onQuest: setQuest });
   // W4: the journal keeps the landmark in reach. `landmark`, not `nearby`: the spawn is a landmark, and nothing may be recorded or announced on arrival.
   useJournal({ session, entered, landmark });
+  // The traveller's tally, kept in this browser. Fed `exploring`: nothing is walked or announced in the arrival shot.
+  useTally({ session, entered, exploring, placeKind: place.kind });
 
   // W5: photo mode (P or the menu entry). Its HUD pieces are hidden in CSS (ui/PostcardMode.css), not unmounted.
   const photo = usePostcardMode(entered);
