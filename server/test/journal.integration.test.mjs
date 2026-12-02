@@ -5,7 +5,8 @@
  *
  * What is proved here: a journal belongs to the session user and to nobody a body names; a
  * landmark is one of the contract's ids or the write is refused and nothing is stored; a replay
- * keeps the first time; a journal holds at most seven rows; and writes are budgeted per client.
+ * keeps the first time; a journal holds one row per contract landmark, seven in all; and writes
+ * are budgeted per client.
  * What is deliberately not checked anywhere: that the player stood at the landmark.
  *
  * Every test makes its own traveller with its own client address, so no test spends another's
@@ -228,14 +229,18 @@ it("every landmark can be found; a full journal still answers a replay", async (
   assert.equal((await rowsOf(a.id)).length, JOURNAL_CAP);
 });
 
-it("the cap is hard: a journal already holding seven rows takes no new landmark, and shows only contract landmarks", async () => {
+it("a stored landmark the contract no longer lists never blocks a valid find: it is hidden and not counted", async () => {
   const a = await traveller();
-  for (let i = 1; i <= JOURNAL_CAP; i += 1) await insert(a.id, `retired-${i}`);
-  const r = await find(a, "fountain");
-  assert.equal(r.status, 400);
-  assert.equal(r.body.error, "journal_full");
-  assert.equal((await rowsOf(a.id)).length, JOURNAL_CAP);
-  assert.deepEqual((await read(a)).body, EMPTY);
+  await insert(a.id, "retired-landmark");
+  for (const id of LANDMARK_IDS) {
+    const r = await find(a, id);
+    assert.equal(r.status, 200, id);
+    assert.equal(r.body.created, true, id);
+  }
+  const journal = (await read(a)).body.journal;
+  assert.deepEqual(journal.found.map((e) => e.id), [...LANDMARK_IDS]);
+  assert.equal(journal.total, JOURNAL_CAP);
+  assert.equal((await rowsOf(a.id)).length, JOURNAL_CAP + 1);
 });
 
 it("a user deleted between the session lookup and the write gets 401 unauthorized, never a database error", async () => {

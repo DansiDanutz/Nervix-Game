@@ -95,10 +95,19 @@ test("foundEntry is the stored row of a landmark already in the journal, else nu
   assert.equal(foundEntry([], "fountain"), null);
 });
 
-test("assertRoom lets a journal grow up to the cap and refuses past it as journal_full", () => {
-  const upTo = (n) => Array.from({ length: n }, (_, i) => row(`old-${i}`, i));
+test("assertRoom counts only landmarks the contract lists, and refuses once all of them are held", () => {
+  const all = LANDMARK_IDS.map((id, i) => row(id, i));
   assert.doesNotThrow(() => assertRoom([]));
-  assert.doesNotThrow(() => assertRoom(upTo(JOURNAL_CAP - 1)));
-  assert.throws(() => assertRoom(upTo(JOURNAL_CAP)), refusal("journal_full"));
-  assert.throws(() => assertRoom(upTo(JOURNAL_CAP + 3)), refusal("journal_full"));
+  assert.doesNotThrow(() => assertRoom(all.slice(0, JOURNAL_CAP - 1)));
+  assert.throws(() => assertRoom(all), refusal("journal_full"));
+  assert.throws(() => assertRoom([...all, ...all]), refusal("journal_full"));
+});
+
+test("a stored id the contract no longer lists never fills a journal", () => {
+  const stale = (n) => Array.from({ length: n }, (_, i) => row(`old-${i}`, i));
+  const all = LANDMARK_IDS.map((id, i) => row(id, i));
+  assert.doesNotThrow(() => assertRoom(stale(JOURNAL_CAP)));
+  assert.doesNotThrow(() => assertRoom(stale(JOURNAL_CAP + 3)));
+  assert.doesNotThrow(() => assertRoom([...stale(1), ...all.slice(0, JOURNAL_CAP - 1)]));
+  assert.throws(() => assertRoom([...stale(2), ...all]), refusal("journal_full"));
 });

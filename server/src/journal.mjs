@@ -29,7 +29,8 @@ const ACCEPTED_FIELDS = Object.freeze(["landmark", "userId"]);
 /**
  * A refused journal write; the dispatcher maps it to 400 { error: <code> }. Codes:
  * invalid_journal (the body is not one landmark), unknown_landmark (not a contract id),
- * journal_full (the journal already holds JOURNAL_CAP rows).
+ * journal_full (the journal already holds every landmark; a guard, since a landmark already
+ * held is answered as a repeat before it).
  */
 export class JournalError extends Error {
   constructor(code, message) {
@@ -70,7 +71,12 @@ export function foundEntry(rows, landmarkId) {
   return rows.find((r) => r.landmarkId === landmarkId) ?? null;
 }
 
-/** Refuses a new entry once the journal holds JOURNAL_CAP rows, whatever those rows are. */
+/**
+ * Refuses a new entry once the journal holds JOURNAL_CAP landmarks of the contract. A stored id
+ * the contract no longer lists is not counted, as journalView does not show it: a retired
+ * landmark must never stop a player from recording a real one.
+ */
 export function assertRoom(rows) {
-  if (rows.length >= JOURNAL_CAP) throw new JournalError("journal_full", "the journal is full");
+  const held = rows.filter((r) => isLandmarkId(r.landmarkId)).length;
+  if (held >= JOURNAL_CAP) throw new JournalError("journal_full", "the journal is full");
 }
