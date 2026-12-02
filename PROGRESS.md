@@ -19,6 +19,38 @@ Omit secrets. Record evidence, not intentions.
 | Email | Resend, from nervix.space | sends when `RESEND_API_KEY` is set, otherwise a labelled `devCode` |
 | Public demo | live | https://dans-mac-studio.tailc56ca0.ts.net:10000, launchd + Tailscale Funnel, deployed from `12aaa77`; see `DEPLOY.md` |
 
+## Things to do in the square, and the server's limits (2026-12-02, afternoon)
+
+A second run the same day merged #80 to #98, each small, tested and merged on its own with CI green and a commit-bound QA record. Client changes passed the app's type check, unit tests and their own E2E specs on `PW_GL=metal`; server changes passed the server suite and an independent review.
+
+**What a player gets**
+
+- **The landing page says what there is to do** in the square (#81).
+- **Landmarks carry a plaque** to read on F (#86), and **a town map** opens on M (#88).
+- **A town guide** stands near the spawn, out of the arrival frame, with 14 tips on E (#89). A new visitor is pointed to them once, and they are marked on the compass strip and the map, only once their figure is in the scene (#95).
+- **Townsfolk have a third line** on every topic, 96 captions in all (#85), and **speech bubbles stop growing** at close range (#82).
+- **A notice board** with a notice for each day and the open houses (#91).
+- **A Tally in the Journal**, with a title for each finished line (#92).
+- **Emotes on 1 to 4** and an emote bar; shell keys are no longer dropped mid-render (#93).
+- **A wish at the fountain**, one reply a day (#96).
+- **Walking tours** between the landmarks (#97).
+- **On a phone, everything in the side menu can be reached**: the Menu button, the Handbook, the Journal, the map and the notice board sit in one sheet clear of the chat field, and a faded world label no longer takes taps (#98).
+- The Handbook and `docs/CONTROLS.md` cover plaques, the map, the guide's tips and the notice board (#94).
+
+**What the project gets**
+
+- **Request bodies are bounded** at the API, with an arrival-time limit (#83), and **open connections are capped** at the API and in the demo proxy (#90).
+- **Client integers outside int4 are refused** before they reach the database (#84).
+- **The stale avatar and casino-stairs specs are repaired** (#87).
+
+**Open**
+
+- `first-frame-quality` on WebGL still fails its clarity gate on `main` (`groundFar`); no baseline was changed.
+- `street-walk` flakes, and `starting-journey`'s `expectWearing` stays red until the M2 decision.
+- On a phone: the journal's "added" notice draws over the chat field, the compass distance caption is dropped at 375 px and below, and panels are tight on short screens.
+- The Handbook does not yet cover emotes, the Tally, the wish or walking tours.
+- The demo proxy has no upstream timeout; `/builders` answers an error with status 200.
+
 ## World content and foundation fixes (2026-12-02)
 
 One working day, 22 pull requests merged (#58 to #79), each with CI green and a commit-bound QA record. Built by a lead session with subagents, each in its own checkout; every subagent's work was reviewed, rebased and re-verified by the lead before its PR.
