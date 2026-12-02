@@ -512,111 +512,7 @@ body,
   cursor: pointer;
 }
 
-.gate {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 24px;
-  background: linear-gradient(160deg, #f7efe2, #e3d3ba);
-  overflow: auto;
-}
-
-.gate__card {
-  width: min(560px, 100%);
-  padding: 28px;
-  border-radius: 18px;
-  background: #fffdf8;
-  box-shadow: 0 12px 40px rgba(43, 33, 24, 0.18);
-}
-
-.gate__card h1 {
-  margin: 0 0 6px;
-  font-size: 26px;
-  color: var(--plum);
-}
-
-.gate__lead {
-  margin: 0 0 18px;
-  font-size: 14px;
-  opacity: 0.8;
-}
-
-.gate__levels {
-  margin: 0 0 20px;
-  padding: 0;
-  list-style: none;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.gate__level {
-  display: flex;
-  gap: 12px;
-  padding: 12px;
-  border-radius: 12px;
-  background: #f6efe2;
-}
-
-.gate__badge {
-  flex: 0 0 auto;
-  padding: 2px 8px;
-  border-radius: 999px;
-  background: var(--teal);
-  color: #fff;
-  font-size: 10px;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  height: fit-content;
-}
-
-.gate__level p {
-  margin: 2px 0 0;
-  font-size: 12px;
-  opacity: 0.8;
-}
-
-.gate__signin {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.gate__signin label {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  font-size: 12px;
-}
-
-.gate__signin input {
-  padding: 9px 10px;
-  border: 1px solid #d8cdb8;
-  border-radius: 10px;
-  font: inherit;
-}
-
-.gate__signin button {
-  padding: 10px 14px;
-  border: 0;
-  border-radius: 10px;
-  background: var(--teal);
-  color: #fff;
-  font: inherit;
-  cursor: pointer;
-}
-
-.gate__error,
-.gate__hint {
-  margin: 0;
-  font-size: 12px;
-}
-
-.gate__error {
-  color: #a33;
-}
+/* AccessGate styles live in ui/AccessGate.css. */
 
 /* P4: themed world labels, a parchment card with a gilt edge in the plaza's serif voice. */
 .door-label {
@@ -844,15 +740,6 @@ body,
   width: auto;
   padding: 0 18px;
   background: #2f6f6a;
-}
-
-.gate__link {
-  background: none !important;
-  color: #2f6f6a !important;
-  padding: 0 !important;
-  font-size: 12px !important;
-  text-decoration: underline;
-  cursor: pointer;
 }
 
 /* House panel: profile, owner editor */
