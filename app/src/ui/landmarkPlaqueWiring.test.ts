@@ -27,7 +27,7 @@ test("F and the prompt's button do the same thing", () => {
   const app = read("App.tsx");
   assert.match(app, /canReadPlaque: plaque\.offer !== null, readPlaque: plaque\.toggle,/);
   assert.match(read("input/useShellKeys.ts"), /action === "read-plaque"\) k\.readPlaque\(\)/);
-  assert.match(read("input/useShellKeys.ts"), /canCollectSeal: canRecoverSeal, seated, canReadPlaque \}/);
+  assert.match(read("input/useShellKeys.ts"), /canCollectSeal: canRecoverSeal, seated, guideTalking: townGuide\.get\(\)\.talking, canReadPlaque \}/);
   assert.match(read("input/keys.ts"), /if \(key === "f"\) return !input\.repeat && input\.canReadPlaque \? only\("read-plaque"\) : NONE;/);
   const hud = read("ui/Hud.tsx");
   assert.match(hud, /<PlaquePrompt open=\{plaque\.open !== null\} onToggle=\{plaque\.toggle\} \/>/);

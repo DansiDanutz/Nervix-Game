@@ -16,6 +16,7 @@ import { DISTRICTS } from "../scene/districts.ts";
 import { LANDMARKS } from "../world/landmarks.ts";
 import { QUEST_STEPS, QUEST_TITLE } from "../world/questFlow.ts";
 import { whereFrom } from "../world/bearing.ts";
+import { TOWN_GUIDE } from "../scene/plazaWalkers.ts";
 
 /**
  * The Traveller's Handbook (W3) is content, so it is tested as content: shape
@@ -347,6 +348,18 @@ test("a merchant's assistant answers in captions, privately, and the conversatio
   assert.match(talk, /stores/);
 });
 
+test("the town guide stands where the handbook says, and is not the quest's city guide", () => {
+  const manifest = JSON.parse(read("app", "public", "slice", "manifest.json")) as { runtime_layout: { plaza: { spawn: { x: number; z: number } } } };
+  const { spawn } = manifest.runtime_layout.plaza;
+  const [x, z] = TOWN_GUIDE.path[0];
+  assert.match(whereFrom(Math.hypot(x - spawn.x, z - spawn.z), x - spawn.x, z - spawn.z), /^\d m east$/, "a few steps east of the spawn");
+  assert.equal(LANDMARKS.find((l) => l.source.kind === "spawn")?.name, "The Compass Rose");
+  const guide = entry("quest", "quest-guide").body;
+  assert.match(guide, /The town guide east of The Compass Rose only gives tips/);
+  // Walking up to the figure reports nothing to the quest: only the guide panel does (shell/useQuestFlow.ts).
+  assert.doesNotMatch(readFileSync(join(SRC, "scene", "TownGuide.tsx"), "utf8") + readFileSync(join(SRC, "world", "tellTownGuide.ts"), "utf8"), /guide-opened|api\.|advance\(/);
+});
+
 // --- Facts: business -------------------------------------------------------
 
 test("the deed steps, interiors and passport parts are the client's own lists", () => {
@@ -457,7 +470,7 @@ test("the quest is played as the handbook says: the fountain, the guide panel, t
   assert.match(flow, /if \(guideOpen\) report\(\{ kind: "guide-opened" \}\)/);
   assert.match(readFileSync(join(SRC, "App.tsx"), "utf8"), /guideOpen: showGuide && place\.kind === "plaza"/);
   const guide = entry("quest", "quest-guide").body;
-  assert.match(guide, /no guide character/);
+  assert.match(guide, /town guide .* only gives tips/);
   assert.match(guide, /district guide is the city guide/);
   assert.match(guide, /on the square/);
   // A seal that can be recovered turns the prompt into a button; E or the button recovers it; its line shows for 9 s.

@@ -5,7 +5,7 @@ import * as THREE from "three";
 import { gpuTierOf } from "../render/gpuTier";
 import { PLAZA_WALKERS, clearWalkers, samplePath, type WalkerPlan } from "./plazaWalkers";
 import type { K1Kit } from "../world/locomotionKit";
-import { heroById, heroClipSpeeds, type Hero } from "../world/heroKit";
+import { heroById, heroClipSpeeds, type Hero, type HeroKit } from "../world/heroKit";
 import { K1_KIT_DIR, dressK1, useK1Kit } from "../world3d/k1Dress";
 import { AV2_KIT_DIR, dressHero, heroClips, useHeroKit } from "../world3d/heroDress";
 import { useRimLight } from "../world3d/SkinnedAvatar";
@@ -47,9 +47,9 @@ const CAST_NODE = "arrival_pedestrians";
 /** Scene name of one walker's root, a direct child of the cast group. */
 const walkerNode = (id: string) => `pedestrian_${id}`;
 /** Scene name of the local player's group (PlayerController). */
-const PLAYER_NODE = "player";
+export const PLAYER_NODE = "player";
 /** The voices run at 10 Hz: distances change slowly, and every step makes a new state. */
-const VOICE_STEP_S = 0.1;
+export const VOICE_STEP_S = 0.1;
 
 /** Stands a figure on its path, `travelled` metres into its walk. */
 function placeOnPath(root: THREE.Object3D, plan: WalkerPlan, travelled: number) {
@@ -127,7 +127,7 @@ function Walker({ plan, kit }: { plan: WalkerPlan; kit: K1Kit }) {
 }
 
 /** A broken kit GLB only loses the pedestrians, never the square. */
-class PedestrianBoundary extends Component<{ children: ReactNode; fallback?: ReactNode }, { failed: boolean }> {
+export class PedestrianBoundary extends Component<{ children: ReactNode; fallback?: ReactNode }, { failed: boolean }> {
   state = { failed: false };
 
   static getDerivedStateFromError() {
@@ -141,6 +141,27 @@ class PedestrianBoundary extends Component<{ children: ReactNode; fallback?: Rea
   render() {
     return this.state.failed ? (this.props.fallback ?? null) : this.props.children;
   }
+}
+
+/**
+ * One figure of the cast (a walker, or the town guide of scene/TownGuide.tsx): its AV2 hero body,
+ * and the K1 body while that loads, if its GLB fails or when there is no hero kit.
+ */
+export function CastMember({ plan, heroKit, kit }: { plan: WalkerPlan; heroKit: HeroKit | null; kit: K1Kit | null }) {
+  const hero = heroKit ? heroById(heroKit, plan.hero) : null;
+  const k1Fallback = kit ? (
+    <Suspense fallback={null}>
+      <Walker plan={plan} kit={kit} />
+    </Suspense>
+  ) : null;
+  if (!hero) return k1Fallback;
+  return (
+    <PedestrianBoundary fallback={k1Fallback}>
+      <Suspense fallback={k1Fallback}>
+        <HeroWalker plan={plan} hero={hero} />
+      </Suspense>
+    </PedestrianBoundary>
+  );
 }
 
 interface VoicedWalker {
@@ -281,25 +302,7 @@ export function Pedestrians({ plaza }: { plaza: PlazaLayout }) {
   return (
     <PedestrianBoundary>
       <group name={CAST_NODE} ref={castGroup}>
-        {cast.map((plan) => {
-          const hero = heroKit ? heroById(heroKit, plan.hero) : null;
-          const k1Fallback = kit ? (
-            <Suspense fallback={null}>
-              <Walker plan={plan} kit={kit} />
-            </Suspense>
-          ) : null;
-          return hero ? (
-            <PedestrianBoundary key={plan.id} fallback={k1Fallback}>
-              <Suspense fallback={k1Fallback}>
-                <HeroWalker plan={plan} hero={hero} />
-              </Suspense>
-            </PedestrianBoundary>
-          ) : (
-            <Suspense key={plan.id} fallback={null}>
-              {kit && <Walker plan={plan} kit={kit} />}
-            </Suspense>
-          );
-        })}
+        {cast.map((plan) => <CastMember key={plan.id} plan={plan} heroKit={heroKit} kit={kit} />)}
         <TownsfolkVoices cast={cast} castGroup={castGroup} />
       </group>
     </PedestrianBoundary>

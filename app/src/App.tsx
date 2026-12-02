@@ -3,6 +3,7 @@ import type { Marker } from "./scene/marker";
 import { Hud } from "./ui/Hud";
 import { GuidePanel } from "./ui/GuidePanel";
 import { CompassStrip } from "./ui/CompassStrip";
+import { TownMap } from "./ui/TownMapPanel";
 import { landmarkFootprints } from "./scene/landmarkFootprints";
 import { landmarkMarkers } from "./world/landmarks";
 import { sealAt } from "./world/questFlow";
@@ -11,6 +12,7 @@ import { useJournal } from "./shell/useJournal";
 import { usePlaque } from "./shell/usePlaque";
 import { useTally } from "./shell/useTally";
 import { JournalNotice } from "./ui/JournalNotice";
+import { TownGuideCard } from "./ui/TownGuideCard";
 import { AccessGate } from "./ui/AccessGate";
 import { InteriorCatalog } from "./ui/InteriorCatalog";
 import { TouchControls } from "./ui/TouchControls";
@@ -224,13 +226,14 @@ export function App() {
 
   const shellCtx = useMemo<ShellContext>(() => ({
     session, propertyId, entered, showGuide, district,
+    board: { doors: directory.plazaDoors, loaded: directory.houses !== null, atPlaza: place.kind === "plaza", getPosition, quest },
     openGuide: () => setShowGuide(true),
     onSignedIn: (s) => {
       setSession(s);
       void profile.checkAfterSignIn();
       void api.progress(s.userId).then((r) => setQuest(r.progress));
     },
-  }), [session, propertyId, entered, showGuide, district, setSession, setQuest, profile.checkAfterSignIn]);
+  }), [session, propertyId, entered, showGuide, district, directory, place.kind, getPosition, quest, setSession, setQuest, profile.checkAfterSignIn]);
   const arrivalExpected = !!layout?.plaza;
   const missingArrival = missingArrivalMessage(layout, district.base);
   // The district notice shares the layout error banner; both are null for the default district.
@@ -304,6 +307,8 @@ export function App() {
         />}
       {photo.on && <PostcardMode place={place} nearby={nearby} />}
       {entered && place.kind === "plaza" && <JournalNotice />}
+      {/* The town guide's tip: drawn only while the player stands at the guide, never on the first untouched frame. */}
+      {entered && place.kind === "plaza" && <TownGuideCard />}
 
       {/* Open-source link: before the side column, so the menu's panels draw over it; hidden inside a house. */}
       {entered && !interior && <RepoBadge variant="corner" liftForPad={!!target && target.kind !== "exit"} />}
@@ -324,6 +329,8 @@ export function App() {
         {entered && nameChip && place.kind === "plaza" && <NameChip onOpen={profile.askForName} />}
         {/* G toggles the guide even while the menu is closed. */}
         {entered && showGuide && <GuidePanel markers={markers} quest={quest} getPosition={getPosition} onClose={() => setShowGuide(false)} />}
+        {/* M or its menu entry opens the town map; closed (and unmounted) until then. */}
+        <TownMap show={entered && place.kind === "plaza" && !photo.on} plaza={plaza} markers={markers} quest={quest} doors={directory.plazaDoors} />
       </div>
     </div>
   );

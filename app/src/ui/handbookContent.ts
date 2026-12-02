@@ -136,7 +136,7 @@ const QUEST = section("quest", "The Lost Seals of the City", "The city has one q
   ["fountain", "Step 1: the fountain",
     "From the Compass Rose walk west until the prompt names The Fountain. Standing at it completes the step."],
   ["guide", "Step 2: the city guide",
-    "There is no guide character: the district guide is the city guide. Open it with `G` or from the menu while you are on the square."],
+    "The town guide east of The Compass Rose only gives tips: the district guide is the city guide. Open it with `G` or from the menu while you are on the square."],
   ["seals", "Steps 3 to 5: the seals",
     "The seals wait at The Merchants' Arcade, then The Café, then The Casino Steps. Stand at the landmark and the prompt becomes a button: `E`, a tap or a click recovers the seal, and its own line shows for a few seconds."],
   ["locked", "Locked seals",
