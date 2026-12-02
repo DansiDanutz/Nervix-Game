@@ -56,6 +56,15 @@ test("a body that is not an object, or carries any other field, is refused as in
   }
 });
 
+test("__proto__ and constructor are refused as a body key and as a landmark, as JSON delivers them", () => {
+  const asKey = ['{"__proto__":{"landmark":"fountain"}}', '{"landmark":"fountain","__proto__":{"userId":"x"}}', '{"landmark":"fountain","constructor":{"name":"x"}}', '{"constructor":{"prototype":{"landmark":"fountain"}}}'];
+  for (const json of asKey) assert.throws(() => parseJournalInput(JSON.parse(json)), refusal("invalid_journal"), json);
+  for (const landmark of ["__proto__", "constructor", "prototype", "toString", "hasOwnProperty"]) {
+    assert.throws(() => parseJournalInput({ landmark }), refusal("unknown_landmark"), landmark);
+  }
+  assert.equal({}.landmark, undefined);
+});
+
 test("a refusal never repeats what the client sent", () => {
   const sent = "z".repeat(5000);
   for (const body of [{ landmark: sent }, { landmark: "fountain", [sent]: 1 }]) {

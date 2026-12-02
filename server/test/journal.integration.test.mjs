@@ -173,6 +173,25 @@ it("a body that is not one landmark is refused with 400 invalid_journal: a clien
   assert.deepEqual(await rowsOf(a.id), []);
 });
 
+it("__proto__ and constructor are refused as a body key and as a landmark, and write nothing", async () => {
+  const a = await traveller();
+  const asKey = ['{"__proto__":{"landmark":"fountain"}}', '{"landmark":"fountain","__proto__":{"userId":"x"}}', '{"landmark":"fountain","constructor":{"name":"x"}}'];
+  for (const json of asKey) {
+    const body = JSON.parse(json);
+    assert.equal(JSON.stringify(body), json, "the key reaches the server as sent");
+    const r = await call("POST", "/me/journal", a, body);
+    assert.equal(r.status, 400, json);
+    assert.equal(r.body.error, "invalid_journal", json);
+  }
+  for (const landmark of ["__proto__", "constructor", "prototype"]) {
+    const r = await find(a, landmark);
+    assert.equal(r.status, 400, landmark);
+    assert.equal(r.body.error, "unknown_landmark", landmark);
+  }
+  assert.deepEqual(await rowsOf(a.id), []);
+  assert.deepEqual((await read(a)).body, EMPTY);
+});
+
 it("a userId in the body or the query is ignored: the entry is the session user's", async () => {
   const a = await traveller();
   const b = await traveller();
@@ -309,4 +328,15 @@ it("refused requests spend the budget too: the limiter runs before the session a
   }
   await assert.rejects(routes["POST /me/journal"]({ landmark: "fountain" }, signedIn), capReached);
   assert.deepEqual(await rowsOf(a.id), []);
+});
+
+it("a remote client cannot pick its budget with X-Forwarded-For: the key is its socket address", async () => {
+  // The shared key function is proved in public-demo.test.mjs (clientAddress); this is the journal's use of it.
+  const routes = createJournalRoutes({ db: { store }, clock: createFakeClock(HOUR_MS) });
+  const a = await traveller();
+  const post = (socketAddress, forwardedFor) =>
+    routes["POST /me/journal"]({ landmark: "fountain" }, { req: { socket: { remoteAddress: socketAddress }, headers: { authorization: `Bearer ${a.token}`, "x-forwarded-for": forwardedFor } } });
+  for (let i = 0; i < JOURNAL_WRITE_RATE.burst; i += 1) await post("198.51.100.20", `203.0.113.${i}`);
+  await assert.rejects(post("198.51.100.20", "203.0.113.250"), capReached);
+  assert.equal((await post("198.51.100.21", "203.0.113.0")).created, false);
 });
