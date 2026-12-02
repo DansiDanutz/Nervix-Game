@@ -8,6 +8,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
+import net from "node:net";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -29,10 +30,14 @@ const ROUTES = Object.freeze({
   "POST /thing": async (body) => (calls.push(body), { ok: true }),
   "PATCH /thing": async (body) => (calls.push(body), { ok: true }),
   "PUT /thing": async (body) => (calls.push(body), { ok: true }),
+  "GET /thing": async () => ({ ok: true }),
+  "DELETE /thing": async () => ({ ok: true }),
+  "POST /uploads": rawBodyRoute(async ({ raw }) => (calls.push(raw.length), { bytes: raw.length })),
   // Stands for the payment webhook: the handler is where the signature would be verified.
   "POST /webhooks/nervixpay": rawBodyRoute(async ({ raw }) => (calls.push(raw.length), { bytes: raw.length }), { hmacVerified: true }),
 });
 const JSON_TYPE = Object.freeze({ "content-type": "application/json" });
+const LOOPBACK = "127.0.0.1";
 
 let server;
 let base;
@@ -43,7 +48,7 @@ const listen = (s) => new Promise((done) => s.listen(0, "127.0.0.1", () => done(
 const close = (s) => new Promise((done) => s.close(() => done()));
 
 test.before(async () => {
-  server = http.createServer(createRequestHandler(ROUTES, { allowedOrigins: [] }));
+  server = http.createServer(createRequestHandler(ROUTES, { allowedOrigins: [], trustedHosts: [LOOPBACK] }));
   server.on("connection", (socket) => sockets.push(socket));
   base = `http://127.0.0.1:${await listen(server)}`;
 });
@@ -66,11 +71,11 @@ const answersNormally = async () => assert.equal((await post('{"x":1}')).status,
  * like a client that stalls. Resolves the response; rejects when the
  * connection fails before one arrives.
  */
-function upload({ bytes, path = "/thing", headers = JSON_TYPE, sized = false, end = true, agent }) {
+function upload({ bytes, method = "POST", path = "/thing", headers = JSON_TYPE, sized = false, end = true, agent }) {
   return new Promise((resolve, reject) => {
     const { port } = server.address();
     const allHeaders = sized ? { ...headers, "content-length": String(bytes) } : headers;
-    const req = http.request({ host: "127.0.0.1", port, method: "POST", path, headers: allHeaders, agent });
+    const req = http.request({ host: LOOPBACK, port, method, path, headers: allHeaders, agent });
     let answered = false;
     req.on("response", (res) => {
       answered = true;
@@ -95,12 +100,21 @@ function upload({ bytes, path = "/thing", headers = JSON_TYPE, sized = false, en
   });
 }
 
-/** Runs `send`, then resolves the most bytes the server read from one connection because of it, once that connection is closed. */
+/** Resolves when the server has closed `socket`; rejects when it is still open after QUICK_MS (a test must fail, not hang). */
+function closedSoon(socket) {
+  if (socket.destroyed) return null;
+  return new Promise((done, fail) => {
+    const patience = setTimeout(() => fail(new Error(`the server kept the connection open; it had read ${socket.bytesRead} bytes`)), QUICK_MS);
+    socket.once("close", () => (clearTimeout(patience), done()));
+  });
+}
+
+/** Runs `send`, then resolves the most bytes the server read from one connection because of it, once the server has closed that connection. */
 async function bytesReadDuring(send) {
   const before = new Map(sockets.map((socket) => [socket, socket.bytesRead]));
   const outcome = await send();
   const used = sockets.filter((socket) => socket.bytesRead > (before.get(socket) ?? 0));
-  await Promise.all(used.map((socket) => (socket.destroyed ? null : new Promise((done) => socket.once("close", done)))));
+  await Promise.all(used.map(closedSoon));
   return { outcome, read: Math.max(...used.map((socket) => socket.bytesRead - (before.get(socket) ?? 0))) };
 }
 
@@ -211,6 +225,30 @@ test("requests refused before the body is read answer as before", async () => {
   assert.equal((await post(big, { headers: { "content-type": "text/plain" } })).status, 415);
   assert.equal((await post(big, { path: "/nope" })).status, 404);
   assert.equal(calls.length, 0);
+});
+
+test("a client that goes away mid-body is not answered: nothing is written to its dead response", async () => {
+  const seen = [];
+  const handle = createRequestHandler(ROUTES, { allowedOrigins: [] });
+  const leaving = http.createServer((req, res) => seen.push({ res, settled: handle(req, res) }));
+  const port = await listen(leaving);
+  try {
+    await new Promise((gone) => {
+      const head = 'POST /thing HTTP/1.1\r\nHost: x\r\nContent-Type: application/json\r\nContent-Length: 100\r\n\r\n{"a":';
+      const socket = net.connect(port, LOOPBACK, () => socket.write(head, () => setTimeout(() => socket.resetAndDestroy(), 30)));
+      socket.on("close", gone);
+      socket.on("error", () => {});
+    });
+    assert.equal(seen.length, 1);
+    await seen[0].settled;
+    assert.equal(seen[0].res.destroyed, true);
+    assert.equal(seen[0].res.headersSent, false, "no status line was prepared for a client that left");
+    assert.equal(seen[0].res.writableEnded, false);
+    assert.equal(calls.length, 0);
+  } finally {
+    leaving.closeAllConnections();
+    await close(leaving);
+  }
 });
 
 /** The public demo proxy in front of this dispatcher, as in DEPLOY.md. */

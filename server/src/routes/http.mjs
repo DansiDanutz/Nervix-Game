@@ -18,6 +18,8 @@ export const statusAndBody = (result) => (result?.[HTTP_RESPONSE] ? [result.stat
 export const JSON_CONTENT_TYPE = "application/json; charset=utf-8";
 
 export const send = (res, code, body) => {
+  // The client left (an upload aborted mid-body, a reset): there is nobody to answer.
+  if (res.destroyed) return;
   res.writeHead(code, { "content-type": JSON_CONTENT_TYPE, ...SECURITY_HEADERS });
   res.end(JSON.stringify(body));
 };
