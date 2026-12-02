@@ -60,3 +60,25 @@ test("in photo mode Esc closes the postcard layer first, and never also leaves t
   stack.push(() => undefined);
   assert.deepEqual(shellKeyActions(shellInput(esc(), state(), stack)), ["close-panels"]);
 });
+
+test("the town guide is talking only when the shell says so", () => {
+  const e = { key: "e", target: null };
+  assert.equal(shellInput(e, state({ placeKind: "plaza", hasTarget: false }), createEscapeStack()).guideTalking, false);
+  const input = shellInput(e, state({ placeKind: "plaza", hasTarget: false, guideTalking: true }), createEscapeStack());
+  assert.equal(input.guideTalking, true);
+  assert.deepEqual(shellKeyActions(input), ["next-tip"]);
+});
+
+test("F reads a plaque only when the shell says one is on offer", () => {
+  const f = { key: "f", target: button };
+  const plaza = { placeKind: "plaza", hasTarget: false };
+  assert.equal(shellInput(f, state(plaza), createEscapeStack()).canReadPlaque, false);
+  assert.deepEqual(shellKeyActions(shellInput(f, state(plaza), createEscapeStack())), []);
+  assert.deepEqual(shellKeyActions(shellInput(f, state({ ...plaza, canReadPlaque: true }), createEscapeStack())), ["read-plaque"]);
+});
+
+test("Esc with a plaque open closes the plaque and nothing else", () => {
+  const stack = createEscapeStack();
+  stack.push(() => undefined);
+  assert.deepEqual(shellKeyActions(shellInput(esc(), state({ placeKind: "plaza", hasTarget: false, canReadPlaque: true }), stack)), ["close-panels"]);
+});

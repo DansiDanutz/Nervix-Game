@@ -69,6 +69,7 @@ E0 is not met: the suite is red, and it has not been run on an idle machine.
 | Quest | Lost Seals | working | five sequential steps and 3 seals, no purchase needed, persisted on a fresh database too (#60); playable end to end through the UI (W1, #61): `e2e/lost-seals.spec.ts` walks a new visitor from the fountain to the third seal. A golden seal hovers where the next one waits (#64); townsfolk point the way (#65); the guide tells a second story for every place afterwards (#70) |
 | 3D world | Landmarks and the District guide (W1) | working | seven landmarks with stories, placed from the slice layout and from objects measured in the arrival GLB (`world/landmarks.ts`, `scene/useLandmarkFootprints.ts`); the guide lists them with a bearing from the player; PR #61 |
 | World content | Townsfolk voices (W2) | working, GPU tier only | 64 caption lines across four roles, spoken when the player walks up, one bubble at a time; nothing in the first frame; #63, #65 |
+| World content | Town guide | working, GPU tier only; not merged (`feat/town-guide`) | a standing figure seven metres east of the spawn, behind the arrival camera (`scene/townGuideSpot.test.ts`); walking up shows a greeting and a tip card, E or the button brings the next of 14 tips, the first about the player's own quest step; tips pinned to the code (`world/townGuideTips.test.ts`); `e2e/town-guide.spec.ts` |
 | World content | Traveller's Handbook (W3) | working | a searchable side panel of about 1,900 words, facts pinned to the code in tests; names no fixture merchant (#67, #76) |
 | World content | Traveller's journal (W4) | working | contract `shared/contracts/landmarks.json` (#69); migration 034 and `GET`/`POST /me/journal`, session-bound, rate-limited, security-reviewed (#71); the Journal panel and "added" notice (#75). A keepsake: no reward, and the server does not check the player stood there |
 | World content | Postcards (W5) | working | photo mode on P or the menu; saves a captioned PNG on both backends; no network request; #73 |
@@ -94,6 +95,6 @@ From the [plan of record](docs/architecture/world-platform.md#100-plan-of-record
 6. **B5, a second street** (migration 020): unblocked.
 7. **Visual quality (V2-V5).** No judged scorecard file is committed; `docs/art-direction/a01-rubric.md` still holds a provisional 42.7 pre-score. Target 95-99%.
 8. **Platform:** M2 decision (preset path or avatar spec), M3 leftovers, Q3, then M5-M12. None of M5-M12 has started.
-9. **World content follow-ups:** a guide character to walk up to; a modelled seal instead of a plain medallion; a size cap for caption bubbles at close range; landmark anchors in the district spec once C lands.
+9. **World content follow-ups:** a modelled seal instead of a plain medallion; a size cap for caption bubbles at close range; landmark anchors in the district spec once C lands.
 10. **Mobile:** 30 fps on phones is a target, not a gate (D14).
 11. **Live services need keys:** NervixPay credentials, `RESEND_API_KEY`, an agent model provider. All are absent by design in the public demo.

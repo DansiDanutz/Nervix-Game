@@ -3,12 +3,15 @@ import type { Marker } from "./scene/marker";
 import { Hud } from "./ui/Hud";
 import { GuidePanel } from "./ui/GuidePanel";
 import { CompassStrip } from "./ui/CompassStrip";
+import { TownMap } from "./ui/TownMapPanel";
 import { landmarkFootprints } from "./scene/landmarkFootprints";
 import { landmarkMarkers } from "./world/landmarks";
 import { sealAt } from "./world/questFlow";
 import { useQuestFlow } from "./shell/useQuestFlow";
 import { useJournal } from "./shell/useJournal";
+import { usePlaque } from "./shell/usePlaque";
 import { JournalNotice } from "./ui/JournalNotice";
+import { TownGuideCard } from "./ui/TownGuideCard";
 import { AccessGate } from "./ui/AccessGate";
 import { InteriorCatalog } from "./ui/InteriorCatalog";
 import { TouchControls } from "./ui/TouchControls";
@@ -208,11 +211,14 @@ export function App() {
 
   // W5: photo mode (P or the menu entry). Its HUD pieces are hidden in CSS (ui/PostcardMode.css), not unmounted.
   const photo = usePostcardMode(entered);
+  // Landmark plaques: read with F or the prompt's button. Fed `landmark` too, so nothing is offered on arrival.
+  const plaque = usePlaque({ landmark, exploring, placeKind: place.kind, seated: table.locked, sealWaiting: questFlow.canRecover, photoMode: photo.on });
   useWorldKeys({
     session, nearby: landmark, quest, place, target, goPlaza, activate, toggleGuide, closeGuide,
     canRecoverSeal: questFlow.canRecover, recoverSeal: questFlow.recoverSeal,
     seated: table.locked, leaveTable: table.leave,
     togglePostcard: photo.toggle,
+    canReadPlaque: plaque.offer !== null, readPlaque: plaque.toggle,
   });
 
   const shellCtx = useMemo<ShellContext>(() => ({
@@ -293,9 +299,12 @@ export function App() {
           onToggleQuest={() => setQuestPinned(!questOpen)}
           onRecoverSeal={questFlow.recoverSeal}
           notice={questFlow.notice}
+          plaque={plaque}
         />}
       {photo.on && <PostcardMode place={place} nearby={nearby} />}
       {entered && place.kind === "plaza" && <JournalNotice />}
+      {/* The town guide's tip: drawn only while the player stands at the guide, never on the first untouched frame. */}
+      {entered && place.kind === "plaza" && <TownGuideCard />}
 
       {/* Open-source link: before the side column, so the menu's panels draw over it; hidden inside a house. */}
       {entered && !interior && <RepoBadge variant="corner" liftForPad={!!target && target.kind !== "exit"} />}
@@ -316,6 +325,8 @@ export function App() {
         {entered && nameChip && place.kind === "plaza" && <NameChip onOpen={profile.askForName} />}
         {/* G toggles the guide even while the menu is closed. */}
         {entered && showGuide && <GuidePanel markers={markers} quest={quest} getPosition={getPosition} onClose={() => setShowGuide(false)} />}
+        {/* M or its menu entry opens the town map; closed (and unmounted) until then. */}
+        <TownMap show={entered && place.kind === "plaza" && !photo.on} plaza={plaza} markers={markers} quest={quest} doors={directory.plazaDoors} />
       </div>
     </div>
   );
