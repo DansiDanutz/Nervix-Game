@@ -13,6 +13,9 @@ import { STEPS as PASSPORT_STEPS } from "./passportModel.ts";
 import { QUALITY_TIERS } from "../render/qualityTier.ts";
 import { MOVE_ROWS, TURN_BUTTONS } from "./touchControlsModel.ts";
 import { DISTRICTS } from "../scene/districts.ts";
+import { LANDMARKS } from "../world/landmarks.ts";
+import { QUEST_STEPS, QUEST_TITLE } from "../world/questFlow.ts";
+import { whereFrom } from "../world/bearing.ts";
 
 /**
  * The Traveller's Handbook (W3) is content, so it is tested as content: shape
@@ -91,34 +94,64 @@ test("the handbook is frozen all the way down", () => {
   assert.throws(() => { (HANDBOOK.sections[0] as { title: string }).title = "x"; }, TypeError);
 });
 
-test("the text is 1,100 to 1,600 words, however the titles are counted", () => {
+test("the text is 1,100 to 1,900 words, however the titles are counted", () => {
   const all = handbookWordCount(HANDBOOK);
   const bodiesOnly = HANDBOOK.sections.reduce((n, s) => n + wordCount(s.intro ?? "") + s.entries.reduce((m, e) => m + wordCount(e.body), 0), 0);
   assert.ok(bodiesOnly >= 1100, `bodies and intros: ${bodiesOnly} words`);
-  assert.ok(all <= 1600, `with every title: ${all} words`);
+  // The ceiling rose from 1,600 when the landmarks and the playable quest (W1) had to be explained.
+  assert.ok(all <= 1900, `with every title: ${all} words`);
 });
 
-test("there are at least 12 questions and 14 glossary terms", () => {
+test("there are at least 12 questions (with headroom) and 14 glossary terms", () => {
   const questions = section("questions").entries;
-  assert.ok(questions.length >= 12, `${questions.length} questions`);
+  assert.ok(questions.length >= 14, `${questions.length} questions: two above the minimum of 12`);
   for (const q of questions) assert.match(q.title, /\?$/, q.id);
   const terms = section("glossary").entries;
   assert.ok(terms.length >= 14, `${terms.length} terms`);
   for (const t of terms) assert.equal(sentenceCount(t.body), 1, `${t.id} is one sentence`);
   const names = terms.map((t) => t.title.toLowerCase());
   assert.equal(new Set(names).size, names.length, "a term is defined once");
-  for (const wanted of ["District", "Plot", "Deed", "Business Passport", "Seal", "Salon", "Presence", "Listing", "Membership", "Verified merchant", "Quality tier"]) {
+  for (const wanted of ["District", "Plot", "Deed", "Business Passport", "Seal", "Salon", "Presence", "Listing", "Membership", "Verified merchant", "Quality tier", "Landmark"]) {
     assert.ok(terms.some((t) => t.title === wanted), `glossary has ${wanted}`);
   }
 });
 
-test("each place gets two or three sentences", () => {
+test("Places names the seven landmarks as the game names them, in guide order, then the salon", () => {
   const places = section("places").entries;
-  assert.deepEqual(places.map((p) => p.id), ["places-square", "places-houses", "places-cafe", "places-casino", "places-salon", "places-skyline"]);
+  assert.equal(LANDMARKS.length, 7);
+  assert.deepEqual(places.map((p) => p.id), [...LANDMARKS.map((l) => `places-${l.id}`), "places-salon"]);
+  assert.deepEqual(places.slice(0, LANDMARKS.length).map((p) => p.title), LANDMARKS.map((l) => l.name));
   for (const p of places) {
     const n = sentenceCount(p.body);
-    assert.ok(n === 2 || n === 3, `${p.id}: ${n} sentences`);
+    assert.ok(n >= 1 && n <= 3, `${p.id}: ${n} sentences`);
   }
+  const intro = section("places").intro ?? "";
+  assert.match(intro, /seven landmarks/);
+  assert.match(intro, /bearing/);
+  assert.match(intro, /story/);
+});
+
+test("no place contradicts its landmark: the same side of the square, and never its story copied", () => {
+  /** A phrase the landmark's own hint or story uses, which the handbook's entry repeats. */
+  const shared: Readonly<Record<string, RegExp>> = {
+    "compass-rose": /eight-pointed star/,
+    fountain: /[Tt]hree stone tiers/,
+    cafe: /south side of the square/,
+    casino: /north side/,
+    arcade: /west of the café/,
+    "merchant-house": /beside the arrival street/,
+    "street-arch": /far west end of the street/,
+  };
+  for (const l of LANDMARKS) {
+    const body = entry("places", `places-${l.id}`).body;
+    assert.match(`${l.hint} ${l.story}`, shared[l.id], `${l.id}: landmarks.ts`);
+    assert.match(body, shared[l.id], `${l.id}: the handbook`);
+    // The stories belong to the guide: no sentence of one is repeated here.
+    for (const sentence of l.story.split(/(?<=\.)\s+/)) assert.ok(!ALL_PLAIN.includes(sentence), `${l.id}: "${sentence}" is the guide's to tell`);
+  }
+  // The bearings put the café south and the casino north (world/bearing.ts: north is -z).
+  assert.equal(whereFrom(25, 0, 25), "25 m south");
+  assert.equal(whereFrom(25, 0, -25), "25 m north");
 });
 
 // --- Voice -----------------------------------------------------------------
@@ -241,7 +274,7 @@ test("place names are the contract's and the fixture names are the game's own", 
   const label = (id: string) => contract.places.find((p) => p.id === id)?.label;
   assert.equal(label("plaza"), "Fountain Square");
   assert.equal(label("openpoker"), VENUE_LABEL);
-  assert.equal(entry("places", "places-square").title, "Fountain Square");
+  assert.ok((section("places").intro ?? "").includes("Fountain Square"));
   assert.ok(entry("places", "places-casino").body.includes(`Enter ${VENUE_LABEL}`), "the door prompt as shell/HintStack.tsx writes it");
   assert.match(readFileSync(join(SRC, "shell", "HintStack.tsx"), "utf8"), /`Enter \$\{target\.label\}`/);
   const { MERCHANTS } = (await import(new URL("../../../server/seed/fixtures/merchants.mjs", import.meta.url).href)) as { MERCHANTS: readonly (readonly [string, string, string, boolean])[] };
@@ -269,7 +302,9 @@ test("the salon has two poker tables and the skyline lies outside the walkable s
   const frontage = read("blender", "scripts", "arrival_frontage.py");
   const [x0, x1] = /CAFE_X = \((-?[\d.]+), (-?[\d.]+)\)/.exec(frontage)!.slice(1).map(Number);
   assert.deepEqual(manifest.runtime_layout.plots.filter((p) => p.door[0] > x0 && p.door[0] < x1 && p.door[2] > 0).map((p) => p.id), []);
-  assert.match(entry("places", "places-cafe").body, /no door/);
+  // landmarks.ts tells of a door behind the terrace; the handbook only says it does not open.
+  assert.match(entry("places", "places-cafe").body, /door does not open for players yet/);
+  assert.match(entry("places", "places-street-arch").body, /see .*aqueduct.* but not reach/);
 });
 
 // --- Facts: people ---------------------------------------------------------
@@ -370,18 +405,92 @@ test("the menu entries the handbook sends you to exist under those names", () =>
 
 // --- Facts: quest ----------------------------------------------------------
 
-test("the quest is the server's: its title, its five steps word for word, its three seals", async () => {
+test("the quest is the server's: its title, step ids and order, and its three seals", async () => {
   const { QUEST } = (await import(new URL("../../../server/src/quests.mjs", import.meta.url).href)) as {
-    QUEST: { title: string; steps: readonly { text: string }[]; seals: readonly string[] };
+    QUEST: { title: string; steps: readonly { id: string }[]; seals: readonly string[] };
   };
   const quest = section("quest");
   assert.equal(quest.title, QUEST.title);
-  assert.equal(QUEST.steps.length, 5);
-  assert.equal(QUEST.seals.length, 3);
+  assert.equal(QUEST_TITLE, QUEST.title);
+  assert.deepEqual(QUEST_STEPS.map((s) => s.id), QUEST.steps.map((s) => s.id), "the client plays the server's steps in the server's order");
+  assert.deepEqual(QUEST_STEPS.map((s) => s.id), ["find-fountain", "meet-guide", "seal-court", "seal-cafe", "seal-venue"]);
+  assert.deepEqual([...QUEST.seals], ["seal-court", "seal-cafe", "seal-venue"]);
   const text = textOf(quest);
-  for (const step of QUEST.steps) assert.ok(text.includes(step.text), step.text);
   assert.match(text, /five steps/i);
   assert.match(text, /three seals/);
+  assert.match(quest.intro ?? "", /The server defines/);
+  // The steps are listed as the quest card words them (world/questFlow.ts), in order.
+  const steps = entry("quest", "quest-steps").body;
+  const at = QUEST_STEPS.map((s) => plainText(steps).indexOf(s.text));
+  assert.ok(at.every((i) => i >= 0), `every step text, word for word: ${at.join(" ")}`);
+  assert.deepEqual([...at].sort((a, b) => a - b), at, "in the quest's order");
+});
+
+test("each seal is recovered at the landmark that holds it, in the server's order", async () => {
+  const { QUEST } = (await import(new URL("../../../server/src/quests.mjs", import.meta.url).href)) as { QUEST: { seals: readonly string[] } };
+  const holders = QUEST.seals.map((seal) => LANDMARKS.find((l) => l.seal?.id === seal));
+  assert.deepEqual(holders.map((l) => l?.id), ["arcade", "cafe", "casino"]);
+  // questFlow sends the player to the same landmark for that step.
+  for (const l of holders) assert.equal(QUEST_STEPS.find((s) => s.id === l?.seal?.id)?.where, l?.id);
+  const seals = entry("quest", "quest-seals").body;
+  const order = holders.map((l) => seals.indexOf(l!.name));
+  assert.ok(order.every((i) => i >= 0), "the quest section names the three landmarks");
+  assert.deepEqual([...order].sort((a, b) => a - b), order, "in the order the seals unlock");
+  // Places says the same of each landmark, and of no other.
+  const ordinal = ["first seal", "second seal", "third seal"];
+  for (const l of LANDMARKS) {
+    const body = entry("places", `places-${l.id}`).body;
+    const index = holders.indexOf(l);
+    if (index >= 0) assert.ok(body.includes(ordinal[index]), `${l.name} holds the ${ordinal[index]}`);
+    else assert.doesNotMatch(body, /\bseal\b/, `${l.name} holds no seal`);
+  }
+});
+
+test("the quest is played as the handbook says: the fountain, the guide panel, then E at a landmark", () => {
+  // Step 1 is passed by standing at the fountain; step 2 has no place: the guide panel is the city guide.
+  assert.equal(QUEST_STEPS[0].where, "fountain");
+  assert.equal(QUEST_STEPS[1].where, null);
+  assert.match(QUEST_STEPS[1].text, /Consult the city guide/);
+  const flow = readFileSync(join(SRC, "shell", "useQuestFlow.ts"), "utf8");
+  assert.match(flow, /if \(guideOpen\) report\(\{ kind: "guide-opened" \}\)/);
+  assert.match(readFileSync(join(SRC, "App.tsx"), "utf8"), /guideOpen: showGuide && place\.kind === "plaza"/);
+  const guide = entry("quest", "quest-guide").body;
+  assert.match(guide, /no guide character/);
+  assert.match(guide, /district guide is the city guide/);
+  assert.match(guide, /on the square/);
+  // A seal that can be recovered turns the prompt into a button; E or the button recovers it; its line shows for 9 s.
+  const hud = readFileSync(join(SRC, "ui", "Hud.tsx"), "utf8");
+  assert.match(hud, /<button type="button" className="hud__prompt hud__prompt--action" data-testid="seal-prompt" onClick=\{onRecoverSeal\}>/);
+  assert.match(hud, /Press E to recover the seal/);
+  assert.match(hud, /"Press G for its story"/);
+  assert.match(flow, /const NOTICE_MS = 9000;/);
+  assert.match(readFileSync(join(SRC, "input", "useShellKeys.ts"), "utf8"), /action === "collect-seal"\) k\.recoverSeal\(\)/);
+  const seals = entry("quest", "quest-seals").body;
+  assert.ok(keysIn(seals).includes("E"));
+  assert.match(seals, /button/);
+  assert.match(seals, /a few seconds/);
+  // A seal is locked until the quest reaches its step (questFlow.sealAt, and the server's seal_locked).
+  assert.match(readFileSync(join(SRC, "world", "questFlow.ts"), "utf8"), /return indexOf\(landmarkSeal\) <= q\.stepIndex \? landmarkSeal : null;/);
+  assert.match(read("server", "src", "quests.mjs"), /if \(stepIndex > progress\.stepIndex\) return \{ progress, error: "seal_locked" \};/);
+  assert.match(entry("quest", "quest-locked").body, /locked until the quest reaches its step/);
+});
+
+test("the guide is what the handbook says: seven landmarks, a bearing from where you stand, a story to open", () => {
+  const panel = readFileSync(join(SRC, "ui", "GuidePanel.tsx"), "utf8");
+  assert.match(panel, /guideEntries\(\{ landmarks: LANDMARKS, markers, position, quest, destination: questDestination\(quest\) \}, TOOLS\)/);
+  assert.match(panel, /<summary>Hear its story<\/summary>/);
+  assert.match(panel, /e\.wanted \? "guide__row is-wanted"/, "the place the quest wants next is marked");
+  // The handbook's example bearing is one the guide can print.
+  assert.equal(whereFrom(25.4, -18, 18), "25 m south-west");
+  const guide = entry("getting-around", "getting-around-guide-chat").body;
+  assert.match(guide, /seven landmarks/);
+  assert.ok(guide.includes("25 m south-west"));
+  assert.ok(keysIn(guide).includes("G"));
+  // E at a door wins over E at a landmark (input/keys.ts useActions), so the prompt button is the way there.
+  assert.match(readFileSync(join(SRC, "input", "keys.ts"), "utf8"), /if \(input\.hasTarget\) return only\("activate-target"\);\s*return key === "e" && input\.canCollectSeal \? only\("collect-seal"\) : NONE;/);
+  const doors = entry("getting-around", "getting-around-doors").body;
+  assert.match(doors, /seal/);
+  assert.match(doors, /takes the door/);
 });
 
 // --- Facts: questions and glossary -----------------------------------------
@@ -413,5 +522,6 @@ test("the questions the brief asked for are answered", () => {
   for (const wanted of [
     "Is it free?", "Do I need a wallet?", "Can others see me?", "Why can't I enter a shop?",
     "How do I run on a phone?", "Is my chat stored?", "What is open source here?",
+    "How do I find a place?", "Why can't I take a seal yet?",
   ]) assert.ok(titles.includes(wanted), wanted);
 });

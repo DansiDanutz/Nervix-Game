@@ -64,10 +64,10 @@ const GETTING_AROUND = section("getting-around", "Getting around", "Keyboard and
     "Hold `Q` to turn left and `R` to turn right, or drag on the world to look around. While you walk forward the mouse also steers, unless you switch that off under Controls and accessibility."],
   ["zoom", "Zoom",
     "Scroll down over the world to pull the camera back, up to move closer. `Z` or a double-click resets the zoom, and each new place starts at normal zoom."],
-  ["doors", "Doors and seats",
-    "Near a door a prompt names it: press `E` or `Enter`, or click the door. The same keys take a free seat at a casino poker table."],
+  ["doors", "Doors, seats and seals",
+    "Near a door a prompt names it: press `E` or `Enter`, or click the door. The same keys take a free seat at a casino poker table. Where a seal can be recovered the prompt is a button: press `E`, or tap or click it. With a door also in reach, `E` takes the door."],
   ["guide-chat", "Guide and chat",
-    "`G` opens and closes the district guide. `T` moves the cursor to the chat box, where `Enter` sends your line and `Esc` leaves without sending."],
+    "`G` opens and closes the district guide, which on the square lists the seven landmarks with a bearing from where you stand, such as 25 m south-west. `T` moves the cursor to the chat box, where `Enter` sends your line and `Esc` leaves without sending."],
   ["escape", "What Esc does",
     "`Esc` closes the open menu or panel first. Otherwise it closes the guide and, inside a building, returns you to the plaza; at a poker table it leaves the table."],
   ["touch", "Touch screens",
@@ -85,19 +85,23 @@ const ACCESS = section("access", "Who can do what", "The server gives every visi
     "An active merchant membership, or its free first month, lets you hold a plot and draft a house. Opening it also needs an approved Business Passport."],
 ]);
 
-const PLACES = section("places", "Places in District 01", "District 01 is the one district built so far.", [
-  ["square", "Fountain Square",
-    "You arrive here at street level, facing the fountain. Merchant doors and the casino steps open off the square, and `Esc` inside any building brings you back."],
-  ["houses", "Merchant houses",
-    "Each house belongs to one merchant and shows its name, welcome and listings, loaded from the server as you enter. The fixture house Test Builder stands by the arrival street."],
-  ["cafe", "The café",
-    "The café, on your left as you arrive, has a teal awning and terrace tables. It has no door, so today it is scenery. Café is also one of the four interiors an owner can choose."],
-  ["casino", "The OpenPoker casino",
-    "OpenPoker is the platform's own building, with steps up to its doors. The prompt there reads Enter OpenPlayers Casino, and going in needs a completed profile."],
+const PLACES = section("places", "Places in District 01", "District 01 is the one district built so far: Fountain Square and its street. The district guide lists its seven landmarks, each with a bearing and a story; stand at one and a prompt names it.", [
+  ["compass-rose", "The Compass Rose",
+    "The eight-pointed star in the paving where every visit begins. The fountain lies west of it."],
+  ["fountain", "The Fountain",
+    "Three stone tiers of water at the middle of the square. Reaching it is the first step of the quest."],
+  ["cafe", "The Café",
+    "A terrace under a teal awning on the south side of the square. Its door does not open for players yet; the second seal is recovered here. Café is also one of the four interiors an owner can choose."],
+  ["casino", "The Casino Steps",
+    "Red carpet and tall doors on the north side: OpenPoker, the platform's own building. Its prompt reads Enter OpenPlayers Casino, and going in needs a completed profile. The third seal is recovered on the steps."],
+  ["arcade", "The Merchants' Arcade",
+    "A long row of arches with lanterns and shop awnings, west of the café. Its plots are where verified merchants open their houses, and the first seal is recovered here."],
+  ["merchant-house", "The Merchant's House",
+    "The door with a signboard beside the arrival street, today the fixture house Test Builder. A house belongs to one merchant and shows its name, welcome and listings as you enter."],
+  ["street-arch", "The West Arch",
+    "The bannered arch at the far west end of the street, as far as you can walk. Beyond it you can see a hillside village, cypresses and the aqueduct, but not reach them."],
   ["salon", "The Grand Salon",
-    "Its salon has two poker tables to sit at, a roulette table that is only furniture and, in the right alcove, the door to the OpenPlayers house. Taking a seat opens the table app in its own window; closing it returns you to the street."],
-  ["skyline", "Hillside and aqueduct",
-    "Beyond the far end of the square rise a hillside village, cypresses and a long aqueduct. They are backdrop: you can see them, but the walkable ground ends at the square's edge."],
+    "Inside the casino: two poker tables to sit at, a roulette table that is only furniture and, in the right alcove, the door to the OpenPlayers house. Taking a seat opens the table app in its own window; closing it returns you to the street."],
 ]);
 
 const PEOPLE = section("people", "Meeting people", null, [
@@ -126,13 +130,19 @@ const BUSINESS = section("business", "Opening a business house", null, [
     "Live payments are off. Orders, membership checkout and every Business Passport and deed step are disabled, so no shop can open there. Walking, chat, the quest, appearance and privacy all work."],
 ]);
 
-const QUEST = section("quest", "The Lost Seals of the City", "The city has one quest; the server keeps its rules.", [
-  ["steps", "The steps",
-    "Five steps, in order: Find the fountain in Central Plaza; Speak with the city guide; Recover the seal in the Merchant Quarter; Recover the seal in the Coffee Courtyard; Recover the seal in the Entertainment District."],
-  ["seals", "The seals",
-    "There are three seals. Each counts once, and only when the quest has reached its step. Holding all three completes the quest."],
+const QUEST = section("quest", "The Lost Seals of the City", "The city has one quest. The server defines its five steps and three seals and decides what counts; this is how you play it.", [
+  ["steps", "The five steps",
+    "The quest card lists them in order: Find the fountain in Fountain Square; Consult the city guide (press `G`); Recover the seal in the Merchant Quarter; Recover the seal at the café; Recover the seal on the casino steps."],
+  ["fountain", "Step 1: the fountain",
+    "From the Compass Rose walk west until the prompt names The Fountain. Standing at it completes the step."],
+  ["guide", "Step 2: the city guide",
+    "There is no guide character: the district guide is the city guide. Open it with `G` or from the menu while you are on the square."],
+  ["seals", "Steps 3 to 5: the seals",
+    "The seals wait at The Merchants' Arcade, then The Café, then The Casino Steps. Stand at the landmark and the prompt becomes a button: `E`, a tap or a click recovers the seal, and its own line shows for a few seconds."],
+  ["locked", "Locked seals",
+    "A seal stays locked until the quest reaches its step, so the three come in that order. Until then the prompt only offers the landmark's story."],
   ["progress", "Your progress",
-    "Progress is saved to your account on the server. The quest card at the top left shows how many seals you hold."],
+    "Progress is saved to your account on the server. The quest chip counts your seals out of three; all three complete the quest."],
 ]);
 
 const QUESTIONS = section("questions", "Questions people ask", null, [
@@ -156,6 +166,10 @@ const QUESTIONS = section("questions", "Questions people ask", null, [
     "Open Appearance in the menu, choose a body, or colours for the classic body, and save."],
   ["chat-refused", "Why did my chat line not send?",
     "It was empty, over 140 characters, held a link or a refused word, or came too soon after your last ones. A notice above the chat box says which."],
+  ["find-place", "How do I find a place?",
+    "Press `G`. The guide gives each landmark's distance and compass direction from where you stand, and marks the one the quest wants next."],
+  ["seal-locked", "Why can't I take a seal yet?",
+    "Seals unlock in order: the fountain, the guide, then the arcade's seal before the café's, and the café's before the casino's."],
   ["leave", "How do I leave a building?",
     "Press `Esc`, or walk to the exit and press `E`. On touch, use the Exit button."],
   ["slow", "The picture is slow. What can I do?",
@@ -165,6 +179,7 @@ const QUESTIONS = section("questions", "Questions people ask", null, [
 const GLOSSARY = section("glossary", "Glossary", null, [
   ["district", "District", "A part of the city with its own streets, plots and presence rooms."],
   ["place", "Place", "One room for presence and chat: the plaza, the salon or a single house."],
+  ["landmark", "Landmark", "One of the seven named places of District 01 that the district guide lists."],
   ["plot", "Plot", "A numbered spot on the street where one merchant house can stand."],
   ["deed", "Deed", "The five-step flow from a free plot to an open shop."],
   ["business-passport", "Business Passport", "The server-checked proof a merchant needs before a house opens."],
@@ -175,7 +190,6 @@ const GLOSSARY = section("glossary", "Glossary", null, [
   ["seal", "Seal", "One of the three ceremonial seals the quest asks you to recover."],
   ["salon", "Salon", "The main hall of the OpenPoker casino, and the name of one house interior."],
   ["presence", "Presence", "The live view of who else is in your place."],
-  ["assistant", "Assistant", "A merchant's AI employee, answering in text from that merchant's approved knowledge and listings."],
   ["quality-tier", "Quality tier", "One of four graphics settings: Ultra, High, Medium or Low."],
   ["public-demo", "Public demo", "The copy of the game open to the internet, with payments, passports and deeds off."],
 ]);
