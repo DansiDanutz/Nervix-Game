@@ -9,6 +9,7 @@ import pg from "pg";
 
 import { applySliceFixtures, SESSIONS, SESSION_OWNERS, SUBSCRIBERS } from "../seed/fixtures/index.mjs";
 import { applyAvatars, AVATARS } from "../seed/fixtures/avatars.mjs";
+import { DEFAULT_BODY } from "../src/avatar.mjs";
 import { pgAvailable, createThrowawayDb } from "./helpers/db.mjs";
 import { pickTestPort } from "./helpers/ports.mjs";
 import { startServer } from "./helpers/server.mjs";
@@ -64,7 +65,7 @@ it("each fixture session reads its own distinct preset", async () => {
   for (const [key, userId] of Object.entries(SESSION_OWNERS)) {
     const r = await call("GET", "/me/avatar", key);
     assert.equal(r.status, 200, key);
-    assert.deepEqual(r.body, { preset: AVATARS[userId], body: "k1", source: "saved" }, key);
+    assert.deepEqual(r.body, { preset: AVATARS[userId], body: DEFAULT_BODY, source: "saved" }, key);
     seen.set(key, r.body.preset);
   }
   assert.equal(new Set(seen.values()).size, seen.size);
@@ -73,9 +74,9 @@ it("each fixture session reads its own distinct preset", async () => {
 it("PUT /me/avatar stores a contract preset on the caller's row and GET reads it back", async () => {
   const r = await call("PUT", "/me/avatar", "visitor", { preset: "linen" });
   assert.equal(r.status, 200);
-  assert.deepEqual(r.body, { preset: "linen", body: "k1", source: "saved" });
+  assert.deepEqual(r.body, { preset: "linen", body: DEFAULT_BODY, source: "saved" });
   assert.equal(await storedPreset("usr_visitor"), "linen");
-  assert.deepEqual((await call("GET", "/me/avatar", "visitor")).body, { preset: "linen", body: "k1", source: "saved" });
+  assert.deepEqual((await call("GET", "/me/avatar", "visitor")).body, { preset: "linen", body: DEFAULT_BODY, source: "saved" });
 });
 
 it("an invalid preset is rejected with 400 and leaves the row unchanged", async () => {
@@ -98,7 +99,7 @@ it("a user cannot write another user's avatar: a body userId is ignored", async 
 
 it("a signed-in user without a row gets the default preset", async () => {
   await pool.query("DELETE FROM avatars WHERE user_id = 'usr_sub'");
-  assert.deepEqual((await call("GET", "/me/avatar", "sub")).body, { preset: "teal", body: "k1", source: "default" });
+  assert.deepEqual((await call("GET", "/me/avatar", "sub")).body, { preset: "teal", body: DEFAULT_BODY, source: "default" });
 });
 
 it("the fixture loader is idempotent and restores the fixture presets", async () => {
