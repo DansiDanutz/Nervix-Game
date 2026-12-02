@@ -16,6 +16,7 @@ import { SpeechBubble } from "../world3d/SpeechBubble";
 import { advanceSeconds } from "./worldSeconds";
 import { errandLine, questErrand, speaksOfErrand } from "../world/questErrand";
 import { announcer } from "../world/announce";
+import { tallyStore } from "../world/tallyStore";
 import {
   INITIAL_TOWNSFOLK,
   type ErrandSpeech,
@@ -275,6 +276,7 @@ function TownsfolkVoices({ cast, castGroup }: { cast: readonly WalkerPlan[]; cas
     // Here, not in an effect: exactly once per bubble, also under StrictMode's double effects.
     const spoken = spokenAnnouncement(prev, next);
     if (spoken) announcer.announce(spoken);
+    if (spoken && next.bubble) tallyStore.dispatch({ type: "role", role: next.bubble.role });
     if (next.bubble !== prev.bubble) setCaption(captionOf(next.bubble, speakers));
     if (import.meta.env.DEV) (window as unknown as Record<string, unknown>)[PROBE_KEY] = probeOf(next, speakers, player);
   });

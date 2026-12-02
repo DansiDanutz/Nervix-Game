@@ -5,6 +5,7 @@ import {
   JOURNAL_COPY, countLabel, foundDate, journalCount, journalEntries, journalStore, type JournalEntry, type JournalState,
 } from "../world/journal";
 import { LANDMARKS } from "../world/landmarks";
+import { JournalTally } from "./JournalTally";
 import "./JournalPanel.css";
 
 /** The game speaks English, and its dates follow: "2 December 2026", on the reader's own calendar day. */
@@ -39,6 +40,7 @@ function Pages({ found }: { found: readonly JournalFound[] }) {
       {count.found === 0 && <p className="journal__note" data-testid="journal-empty">{JOURNAL_COPY.empty}</p>}
       {/* Focusable, so the arrow keys scroll it: its rows hold no control to tab to. */}
       <div className="journal__scroll" tabIndex={0} role="group" aria-label="Landmarks">
+        <JournalTally found={found} />
         <ol className="journal__list" role="list">
           {journalEntries(LANDMARKS, found).map((entry) => <Row key={entry.id} entry={entry} />)}
         </ol>
