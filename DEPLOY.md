@@ -205,6 +205,20 @@ Add `--drop-db` to also drop `nervix_world_demo`. Logs are kept.
   client_unattributed` rather than sharing one budget among all visitors.
 - **Presence bounds.** At most 8 open sockets per client address, and a
   socket that has not joined within 10 s is closed, on top of the global cap.
+- **Connection limits.** The API accepts 1024 connections in all
+  (`NERVIX_API_MAX_CONNECTIONS`), but its per-address cap cannot apply here:
+  every client reaches it from the proxy on loopback. So the proxy, which
+  knows the client as the address tailscaled wrote into `X-Forwarded-For`,
+  limits what it opens on the API (`scripts/deploy/proxy-limits.mjs`): 32
+  requests and presence sockets in flight per client address, 256 requests
+  and 512 presence sockets in all. Past a limit it answers `429` (that
+  client) or `503` (everyone, for that pool) with `Retry-After`. The numbers
+  are constants sized against the API's default total; do not lower
+  `NERVIX_API_MAX_CONNECTIONS` under 768 plus some headroom. What this does
+  not stop: a client with many addresses (an IPv6 prefix) can fill a pool,
+  and others get `503` for API calls or for joining presence until it
+  drains; the API itself keeps room. Like every per-client limit, this
+  depends on the Funnel go/no-go above.
 - **Robust requests.** A malformed request URL (for example `/api//`) is a
   4xx, never a crash; the proxy collapses leading slashes, and a stray
   rejected promise is logged instead of exiting.
@@ -243,7 +257,7 @@ and any self-hosted run that is not the public demo.
 | `NERVIXPAY_AGENT_TOKEN` + `NERVIXPAY_BASE_URL` (+ `NERVIXPAY_WEBHOOK_SECRET`, `NERVIXPAY_MODE=live`) | unset | Live payments (`payments-config.mjs`). Unset means the demo adapter, whose order events a participant can send. Live membership checkout stays refused (`live_checkout_disabled`) until the NervixPay test-mode round trip. |
 | `NERVIX_MEMBERSHIP_*`, `NERVIX_PUBLIC_DEMO_MEMBERSHIP_DAYS` | plan defaults | Membership prices and windows (`server/src/membership-config.mjs`; listed in `world-platform.md` 2.1). An invalid value stops the server at startup. |
 | `NERVIX_PASSPORT_RECHECK_HOURS`, `NERVIX_PASSPORT_AUTO_APPROVE`, `NERVIX_PASSPORT_OFFER_NEEDS_DESCRIPTION`, `NERVIX_PASSPORT_ALLOW_RESUBMIT`, `NERVIX_PASSPORT_CHECK_INTERVAL_SECONDS`, `NERVIX_PASSPORT_RESUBMIT_COOLDOWN_HOURS` | 24, `0`, `1`, `1`, 60, 24 | Business Passport defaults (`server/src/passport-config.mjs`, `world-platform.md` 7A): re-check interval, manual admin approval, offer needs a description, a rejected passport may be resubmitted, owner check budget, and how long a rejection holds when nothing changed (a changed part input resubmits at once). An invalid value stops the server at startup. The re-check itself is `node server/scripts/passport-recheck.mjs` (no scheduler is installed). |
-| `NERVIX_API_MAX_CONNECTIONS`, `NERVIX_API_MAX_CONNECTIONS_PER_ADDRESS` | 1024, 64 | Open connections the API accepts, in all and per socket address (`server/src/connection-cap.mjs`, threat T30); these apply in the public demo too. Presence sockets are counted in both, so the total must be at least `PRESENCE_MAX_CONNECTIONS` (400) plus 64: raise it together with the presence cap. A connection past a cap is closed unanswered. Loopback is not counted per address, so behind the local proxy, where every client arrives from `127.0.0.1`, only the total applies. An invalid value stops the server at startup. |
+| `NERVIX_API_MAX_CONNECTIONS`, `NERVIX_API_MAX_CONNECTIONS_PER_ADDRESS` | 1024, 64 | Open connections the API accepts, in all and per socket address (`server/src/connection-cap.mjs`, threat T30); these apply in the public demo too. Presence sockets are counted in both, so the total must be at least `PRESENCE_MAX_CONNECTIONS` (400) plus 64: raise it together with the presence cap. A connection past a cap is closed unanswered, and refusals are logged as counts, at most one line a minute. Loopback is not counted per address, so **behind the local proxy, where every client arrives from `127.0.0.1`, the per-address cap does not apply**: only the total does, and the proxy's own limits (see "Connection limits" above) are what stop one client. The per-address key is the whole address, so on an API reached directly a client with an IPv6 /64 can rotate past it. An invalid value stops the server at startup. |
 | `NERVIX_PASSPORT_NERVIXPAY_LOOKUP` | `off` | `live` lets the passport confirm a NervixPay merchant id through the NervixPay API (needs live payments too). With live payments and `off`, every NervixPay part fails closed; without live payments the deterministic demo adapter is used (ids starting `demo_` exist). |
 
 - **Boot guard (`startupRefusal`).** A non-loopback `HOST` is refused unless
