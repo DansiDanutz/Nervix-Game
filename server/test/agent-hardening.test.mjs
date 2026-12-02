@@ -1,7 +1,8 @@
 /**
  * S3 review fixes, pure layer: server-built proposals, catalogue-priced agent
  * checkout, merchant availability, bounded conversation state, the race-free
- * conversation cache and fixed public error codes.
+ * conversation cache, support requests the store did not keep, and fixed public
+ * error codes.
  */
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -13,7 +14,7 @@ import {
   newState, normalizeState, runTool, say, confirmProposal, ToolError,
   HISTORY_MAX, SUPPORT_MAX, PROPOSALS_MAX,
 } from "../src/conversation.mjs";
-import { agentConfig, conversationFor, publicError, CONVERSATION_CACHE_MAX } from "../src/routes/agent.mjs";
+import { agentConfig, conversationFor, publicError, storeSupportRequest, CONVERSATION_CACHE_MAX } from "../src/routes/agent.mjs";
 import { AccessError } from "../src/entitlement.mjs";
 
 const config = {
@@ -174,6 +175,39 @@ test("the conversation cache is a bounded LRU", async () => {
   await conversationFor(cache, "new", load);
   assert.ok(cache.has("k5"));
   assert.ok(!cache.has("k6"));
+});
+
+const WHO = Object.freeze({ property: { id: "prop_1" }, user: { id: "u1" } });
+
+/** A state holding one stored support request and the one a confirm has just added to it. */
+function confirmedSupport() {
+  const ctx = makeCtx();
+  const { support: stored } = runTool(TOOLS.REQUEST_SUPPORT, { message: "stored" }, ctx);
+  const { support: added } = runTool(TOOLS.REQUEST_SUPPORT, { message: "just confirmed" }, ctx);
+  return { state: ctx.state, stored, added };
+}
+
+test("a confirmed support request is filed in the caller's own stored conversation", async () => {
+  const { state, stored, added } = confirmedSupport();
+  const saved = [];
+  const store = { saveConversation: async (...args) => { saved.push(args); return { history: [], support: [stored, added] }; } };
+  await storeSupportRequest(store, WHO, state, added);
+  assert.deepEqual(saved, [["prop_1", "u1", { support: [added] }]]);
+  assert.deepEqual(state.support, [stored, added]);
+});
+
+test("a support request the store refuses is a support_limit and leaves the state", async () => {
+  const { state, stored, added } = confirmedSupport();
+  const store = { saveConversation: async () => null };
+  await assert.rejects(storeSupportRequest(store, WHO, state, added), (e) => e instanceof ToolError && e.code === "support_limit");
+  assert.deepEqual(state.support, [stored]);
+});
+
+test("a support request the store failed to save leaves the state", async () => {
+  const { state, stored, added } = confirmedSupport();
+  const store = { saveConversation: async () => { throw new Error("db down"); } };
+  await assert.rejects(storeSupportRequest(store, WHO, state, added), /db down/);
+  assert.deepEqual(state.support, [stored]);
 });
 
 test("publicError maps tool and input errors to fixed codes and hides internals", () => {
