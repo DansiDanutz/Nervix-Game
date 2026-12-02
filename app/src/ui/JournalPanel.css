@@ -2,7 +2,8 @@
 
 /* Like the guide: seven places with their stories are taller than a window, so the list scrolls inside the panel. */
 .panel.journal {
-  max-height: min(72dvh, calc(100dvh - 200px));
+  /* Two menu entries sit above it now (Handbook, the account): leave them their room. */
+  max-height: min(72dvh, calc(100dvh - 290px));
   min-width: 0;
 }
 
