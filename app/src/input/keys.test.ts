@@ -179,3 +179,40 @@ test("P never fires while typing, with a modifier, on auto-repeat or seated at a
 test("toggling the postcard does not consume the key", () => {
   assert.equal(consumesKey(["toggle-postcard"]), false);
 });
+
+/* Emotes: 1 to 4, handled exactly as G and P are. */
+
+test("1 to 4 emote, and the keys are the emote list's own", async () => {
+  const { EMOTES } = await import("../world/emotes.ts");
+  const { EMOTE_KEYS } = await import("./keys.ts");
+  assert.deepEqual([...EMOTE_KEYS], EMOTES.map((e) => e.key));
+  for (const key of EMOTE_KEYS) {
+    assert.deepEqual(shellKeyActions(shell({ key })), ["emote"], key);
+    assert.deepEqual(shellKeyActions(shell({ key, atPlaza: false, hasTarget: true, target: el("BUTTON") })), ["emote"], `${key} from a focused button, at a door`);
+  }
+});
+
+test("no other key emotes: not 0, 5 to 9, or a shifted digit", () => {
+  for (const key of ["0", "5", "6", "7", "8", "9", "!", "@", "#", "$", "F1"]) assert.deepEqual(shellKeyActions(shell({ key })), [], key);
+});
+
+test("a digit typed into the chat or a form never emotes", () => {
+  for (const key of ["1", "2", "3", "4"]) {
+    for (const tag of ["INPUT", "TEXTAREA", "SELECT"]) assert.deepEqual(shellKeyActions(shell({ key, target: el(tag) })), [], `${key} in ${tag}`);
+    assert.deepEqual(shellKeyActions(shell({ key, target: el("DIV", true) })), [], `${key} in editable content`);
+  }
+});
+
+test("a digit never emotes with a modifier, on auto-repeat or seated at a poker table", () => {
+  for (const key of ["1", "2", "3", "4"]) {
+    assert.deepEqual(shellKeyActions(shell({ key, metaKey: true })), [], key);
+    assert.deepEqual(shellKeyActions(shell({ key, ctrlKey: true })), [], key);
+    assert.deepEqual(shellKeyActions(shell({ key, altKey: true })), [], key);
+    assert.deepEqual(shellKeyActions(shell({ key, repeat: true })), [], `${key} held down`);
+    assert.deepEqual(shellKeyActions(shell({ key, seated: true, atPlaza: false })), [], `${key} at the table`);
+  }
+});
+
+test("emoting does not consume the key", () => {
+  assert.equal(consumesKey(["emote"]), false);
+});
