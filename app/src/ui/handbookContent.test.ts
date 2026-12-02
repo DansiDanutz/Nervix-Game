@@ -17,6 +17,9 @@ import { LANDMARKS } from "../world/landmarks.ts";
 import { QUEST_STEPS, QUEST_TITLE } from "../world/questFlow.ts";
 import { whereFrom } from "../world/bearing.ts";
 import { TOWN_GUIDE } from "../scene/plazaWalkers.ts";
+import { PLAQUE_KEY, PLAQUE_LORE } from "../world/plaques.ts";
+import { NOTICES, NOTICE_COPY } from "../world/noticeBoard.ts";
+import { GUIDE_NAME, GUIDE_TIPS } from "../world/townGuide.ts";
 
 /**
  * The Traveller's Handbook (W3) is content, so it is tested as content: shape
@@ -95,12 +98,13 @@ test("the handbook is frozen all the way down", () => {
   assert.throws(() => { (HANDBOOK.sections[0] as { title: string }).title = "x"; }, TypeError);
 });
 
-test("the text is 1,100 to 1,900 words, however the titles are counted", () => {
+test("the text is 1,100 to 2,100 words, however the titles are counted", () => {
   const all = handbookWordCount(HANDBOOK);
   const bodiesOnly = HANDBOOK.sections.reduce((n, s) => n + wordCount(s.intro ?? "") + s.entries.reduce((m, e) => m + wordCount(e.body), 0), 0);
   assert.ok(bodiesOnly >= 1100, `bodies and intros: ${bodiesOnly} words`);
-  // The ceiling rose from 1,600 when the landmarks and the playable quest (W1) had to be explained.
-  assert.ok(all <= 1900, `with every title: ${all} words`);
+  // The ceiling rose from 1,600 when the landmarks and the playable quest (W1) had to be explained, and from
+  // 1,900 when the square gained things to do: plaques, the town map, the town guide's tips and the notice board.
+  assert.ok(all <= 2100, `with every title: ${all} words`);
 });
 
 test("there are at least 12 questions (with headroom) and 14 glossary terms", () => {
@@ -196,6 +200,8 @@ const KEY_SOURCES: Readonly<Record<string, readonly [file: string, pattern: RegE
   Enter: ["input/keys.ts", /key === "e" \|\| key === "enter"/],
   Esc: ["input/keys.ts", /key === "escape"/],
   G: ["input/keys.ts", /key === "g"/],
+  F: ["input/keys.ts", /key === "f"/],
+  M: ["input/keys.ts", /key === "m"/],
   T: ["ui/playerChatModel.ts", /key === "t"\) return "focus"/],
 });
 /** Chat's key is not in docs/CONTROLS.md; its source is the chat model and the box's own placeholder. */
@@ -539,4 +545,49 @@ test("the questions the brief asked for are answered", () => {
     "How do I run on a phone?", "Is my chat stored?", "What is open source here?",
     "How do I find a place?", "Why can't I take a seal yet?",
   ]) assert.ok(titles.includes(wanted), wanted);
+});
+
+// --- Facts: things to do on the square ---------------------------------------
+
+test("a plaque is read as the handbook says: F or the prompt's button at any of the seven landmarks, Esc to close", () => {
+  const body = entry("getting-around", "getting-around-square").body;
+  assert.equal(PLAQUE_KEY, "F");
+  assert.ok(keysIn(body).includes(PLAQUE_KEY) && keysIn(body).includes("Esc"));
+  assert.equal(Object.keys(PLAQUE_LORE).length, LANDMARKS.length, "every landmark has a plaque");
+  assert.equal(LANDMARKS.length, 7);
+  assert.match(plainText(body), /At a landmark/);
+  // The prompt is a button too, and an open plaque is a panel to Esc.
+  assert.match(readFileSync(join(SRC, "ui", "LandmarkPlaque.tsx"), "utf8"), /<button\b/);
+  assert.match(readFileSync(join(SRC, "input", "keys.ts"), "utf8"), /key === "f"\) return !input\.repeat && input\.canReadPlaque \? only\("read-plaque"\) : NONE;/);
+});
+
+test("the town map is what the handbook says: M on the square, or its menu entry", () => {
+  const body = entry("getting-around", "getting-around-square").body;
+  assert.ok(keysIn(body).includes("M"));
+  assert.match(readFileSync(join(SRC, "input", "keys.ts"), "utf8"), /key === "m"\) return input\.repeat \|\| !input\.atPlaza \? NONE : only\("toggle-map"\);/, "only in the square");
+  assert.ok(readFileSync(join(SRC, "features", "townMapPanel.tsx"), "utf8").includes("Town map (M)"));
+  assert.ok(ALL_PLAIN.includes("Town map"));
+  const panel = readFileSync(join(SRC, "ui", "TownMapPanel.tsx"), "utf8");
+  for (const shown of [/landmark/i, /door/i, /quest/i, /player/i]) assert.match(panel, shown);
+  for (const word of [/landmarks/, /open doors/, /quest/, /where you stand/]) assert.match(plainText(body), word);
+});
+
+test("the town guide's tips and the notice board are as the handbook says", () => {
+  const body = entry("getting-around", "getting-around-square").body;
+  assert.equal(GUIDE_NAME, "Town guide");
+  assert.ok(GUIDE_TIPS.length >= 12);
+  assert.match(plainText(body), /town guide/);
+  assert.match(readFileSync(join(SRC, "input", "keys.ts"), "utf8"), /key === "e" && !input\.repeat && input\.guideTalking \? only\("next-tip"\)/, "E asks for the next tip");
+  assert.equal(NOTICE_COPY.title, "Notices");
+  assert.ok(ALL_PLAIN.includes("Notices"));
+  assert.ok(NOTICES.length >= 28, "a different notice for each day of a month");
+  assert.equal(NOTICE_COPY.houses, "Open houses");
+  assert.match(plainText(entry("questions", "questions-to-do").body), /plaque/);
+});
+
+test("docs/CONTROLS.md lists the plaque key, the map key and what E does at the guide", () => {
+  const controls = read("docs", "CONTROLS.md");
+  assert.match(controls, /\| F \| Read the plaque of the landmark in reach/);
+  assert.match(controls, /\| M \| Toggle the town map/);
+  assert.match(controls, /\| E \|[^\n]*next tip/);
 });
