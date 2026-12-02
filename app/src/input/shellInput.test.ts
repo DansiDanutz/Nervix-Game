@@ -60,3 +60,11 @@ test("in photo mode Esc closes the postcard layer first, and never also leaves t
   stack.push(() => undefined);
   assert.deepEqual(shellKeyActions(shellInput(esc(), state(), stack)), ["close-panels"]);
 });
+
+test("the town guide is talking only when the shell says so", () => {
+  const e = { key: "e", target: null };
+  assert.equal(shellInput(e, state({ placeKind: "plaza", hasTarget: false }), createEscapeStack()).guideTalking, false);
+  const input = shellInput(e, state({ placeKind: "plaza", hasTarget: false, guideTalking: true }), createEscapeStack());
+  assert.equal(input.guideTalking, true);
+  assert.deepEqual(shellKeyActions(input), ["next-tip"]);
+});
