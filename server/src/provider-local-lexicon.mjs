@@ -22,8 +22,17 @@ export const CATALOGUE_QUESTIONS = Object.freeze([
   [["cat"], ["costa", "e", "este", "face", "fac"]],
 ]);
 
+/** Asking for a product without asking about the range: "I'd like ...", "can I have ...", "tell me about ...". */
+export const PRODUCT_REQUESTS = Object.freeze([
+  [["have", "want", "wants", "wanted", "need", "needs", "like", "get", "take", "order", "ordering", "find", "show", "see", "tell", "give", "looking"]],
+  [["vreau", "doresc", "dori", "vrea", "caut", "iau", "arata", "arati", "aratati"]],
+]);
+
 /** Words that join two things asked about: "coffee or croissant". */
 export const CONJUNCTIONS = new Set(["and", "or", "plus", "si", "sau", "ori"]);
+
+/** Words that may stand beside a product name without making the message more than its name: "a coffee, please". */
+export const NAMING_WORDS = new Set(["the", "a", "an", "some", "any", "one", "please", "pls", "thanks", "thank", "un", "o", "niste", "va", "rog", "multumesc", ...CONJUNCTIONS]);
 
 /** Asking for the lowest-priced item. "Least expensive" is not "most expensive": each phrase needs all its groups. */
 export const CHEAPEST_QUESTIONS = Object.freeze([
@@ -46,21 +55,21 @@ export const PRICIEST_QUESTIONS = Object.freeze([
 const FILLER_WORDS = Object.freeze([
   "please", "pls", "thanks", "thank", "thx", "hi", "hello", "hey", "ok", "okay", "yes", "yeah",
   "me", "we", "us", "our", "can", "could", "would", "will", "may", "might", "should", "does", "did", "am", "be", "been", "was", "were",
-  "has", "had", "having", "get", "getting", "there", "here", "this", "that", "these", "those", "which",
+  "has", "had", "having", "getting", "there", "here", "this", "that", "these", "those", "which",
   "any", "some", "all", "anything", "something", "everything", "thing", "things", "stuff", "one", "ones", "other", "else", "more",
   "kind", "kinds", "type", "types", "sort", "sorts", "option", "options",
   "today", "now", "currently", "right", "just", "also", "too", "so", "very", "really", "many",
   "about", "at", "by", "from", "if", "as", "than", "then", "out", "up",
-  "like", "want", "wanted", "wants", "need", "needs", "looking", "look", "find", "know", "wondering", "tell", "show", "give", "see", "list", "take", "let",
+  "look", "know", "wondering", "list", "let",
   "shop", "store", "sale", "whats", "im", "ive", "ll", "ve", "re", "its", "don", "doesn", "isn", "aren",
   "va", "rog", "te", "ma", "mi", "imi", "ne", "la", "de", "din", "pe", "cu", "si", "sau", "un", "una", "niste", "ce", "care", "este", "sunt",
   "aici", "acum", "azi", "astazi", "buna", "salut", "ziua", "multumesc", "mersi", "ceva", "tot", "toate", "puteti", "poti",
-  "vrea", "vreau", "doresc", "dori", "arata", "arati", "aratati", "spune", "spuneti", "despre", "pentru", "lucruri",
+  "spune", "spuneti", "despre", "pentru", "lucruri",
   "magazin", "magazinul", "fel", "feluri", "da", "bine", "cel", "cea", "cele", "mai",
 ]);
 
 const FILLER = new Set(FILLER_WORDS);
-const PHRASES = Object.freeze([...CATALOGUE_QUESTIONS, ...CHEAPEST_QUESTIONS, ...PRICIEST_QUESTIONS]);
+const PHRASES = Object.freeze([...CATALOGUE_QUESTIONS, ...PRODUCT_REQUESTS, ...CHEAPEST_QUESTIONS, ...PRICIEST_QUESTIONS]);
 
 const saysPhrase = (tokens, phrase) => phrase.every((group) => group.some((word) => tokens.has(word)));
 

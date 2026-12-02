@@ -12,7 +12,9 @@
 import { FULFILLMENT_MODES } from "./ledger.mjs";
 import { currencyCode, formatPrice } from "./money-format.mjs";
 import { wordsOf } from "./provider-local-text.mjs";
-import { CATALOGUE_QUESTIONS, CHEAPEST_QUESTIONS, PRICIEST_QUESTIONS, CONJUNCTIONS, framingWords, saysAny } from "./provider-local-lexicon.mjs";
+import {
+  CATALOGUE_QUESTIONS, PRODUCT_REQUESTS, CHEAPEST_QUESTIONS, PRICIEST_QUESTIONS, CONJUNCTIONS, NAMING_WORDS, framingWords, saysAny,
+} from "./provider-local-lexicon.mjs";
 
 /** Products named when the visitor asks about the range. */
 export const LIST_NAMED_MAX = 5;
@@ -88,18 +90,24 @@ function matchProducts(products, things) {
 
 /**
  * A message read as a question about the catalogue: `subject` is the words
- * that could name a product, `matches` the products they name.
+ * that could name a product and `matches` the products they name.
+ * `isCatalogueQuestion` asks about the range, a price or an extreme;
+ * `asksForProduct` is that, or asking for a product ("I'd like ..."), or a
+ * message that is nothing but a product's name ("croissant", "a coffee, please").
  */
 export function readQuestion(said, products) {
   const things = thingsAsked(said);
   const subject = [...new Set(things.flat())];
   const extremes = EXTREMES.filter((extreme) => saysAny(said.tokens, extreme.questions));
+  const isCatalogueQuestion = extremes.length > 0 || saysAny(said.tokens, CATALOGUE_QUESTIONS);
+  const isNameOnly = said.sequence.every((token) => subject.includes(token) || NAMING_WORDS.has(token));
   return Object.freeze({
     products,
     subject,
     matches: matchProducts(products, things),
     extremes,
-    isCatalogueQuestion: extremes.length > 0 || saysAny(said.tokens, CATALOGUE_QUESTIONS),
+    isCatalogueQuestion,
+    asksForProduct: isCatalogueQuestion || isNameOnly || saysAny(said.tokens, PRODUCT_REQUESTS),
   });
 }
 
@@ -113,7 +121,7 @@ export function readQuestion(said, products) {
  */
 export function outranksKnowledge(question, knowledgeHits) {
   if (knowledgeHits.some((word) => question.subject.includes(word))) return false;
-  return question.extremes.length > 0 || (question.isCatalogueQuestion && question.matches.length > 0);
+  return question.extremes.length > 0 || (question.asksForProduct && question.matches.length > 0);
 }
 
 const inWords = (items) => (items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`);
@@ -162,10 +170,16 @@ function describeExtremes({ products, subject, matches, extremes }) {
   return extremes.map((extreme) => describeExtreme(pool, extreme, namesNothing ? WHOLE_CATALOGUE : MATCHES_ONLY)).join(" ");
 }
 
-/** The catalogue's answer, or null when the catalogue does not hold one. */
+/**
+ * The catalogue's answer, or null when the catalogue does not hold one. A
+ * product is described only when the visitor asks for it: a product word in a
+ * question about something else ("Are you open?" beside an "Open mic ticket")
+ * is not a question about that product.
+ */
 export function answerQuestion(question) {
-  const { products, subject, matches, extremes, isCatalogueQuestion } = question;
+  const { products, subject, matches, extremes, isCatalogueQuestion, asksForProduct } = question;
   if (extremes.length > 0) return describeExtremes(question);
+  if (matches.length > 0 && !asksForProduct) return null;
   if (matches.length === 1) return describeProduct(matches[0]);
   if (matches.length > 1) return describeMatches(matches);
   if (subject.length === 0 && isCatalogueQuestion && products.length > 0) return describeRange(products);

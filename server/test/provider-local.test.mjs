@@ -179,6 +179,26 @@ test("a product is a match only when it carries every meaningful word asked for"
   }
 });
 
+test("a product is described only when the visitor asks about it, asks for it, or says nothing else", () => {
+  const venue = contextOf({ catalog: [product("Open Mic Ticket", 500, "EUR", "digital"), product("Sunday roast", 1500)] });
+  for (const question of ["Are you open?", "Are you open on Sunday?", "Is it Sunday?", "When is the open mic?", "open today?", "I was here on Sunday"]) {
+    assert.equal(ask(venue, question), null, question);
+  }
+  const ticket = "Open Mic Ticket is 5.00 EUR, digital.";
+  for (const question of ["How much is the open mic ticket?", "Do you sell open mic tickets?", "I'd like an open mic ticket", "Can I have an open mic ticket?", "Tell me about the open mic", "open mic", "Open mic ticket, please"]) {
+    assert.equal(ask(venue, question), ticket, question);
+  }
+});
+
+test("a bare product word still gets its price", () => {
+  const context = contextOf({ catalog: CAFE });
+  const croissant = "Butter croissant is 2.80 EUR, pickup.";
+  for (const question of ["croissant", "Croissant?", "the croissant, please", "a croissant", "any croissants?", "one croissant please"]) {
+    assert.equal(ask(context, question), croissant, question);
+  }
+  assert.equal(ask(context, "Can I get a croissant and a coffee?"), "Matching items in the catalogue: Coffee (3.50 EUR) and Butter croissant (2.80 EUR).");
+});
+
 test("a shorter question still finds the longer names", () => {
   const context = contextOf({ catalog: CAFE });
   const lattes = "Matching items in the catalogue: Latte (3.90 EUR), Oat latte (4.20 EUR) and Large oat latte (4.80 EUR).";
@@ -360,6 +380,7 @@ test("knowledge that only shares the question's own words does not answer for a 
   const notice = "How much notice do I need to cancel? One day.";
   const context = contextOf({ knowledge: [fact("k1", PARKING), fact("k2", notice)], catalog: CAFE });
   assert.equal(ask(context, "Do you have coffee?"), "Coffee is 3.50 EUR, pickup.");
+  assert.equal(ask(context, "Can I have a coffee?"), "Coffee is 3.50 EUR, pickup.");
   assert.equal(ask(context, "How much is the coffee?"), "Coffee is 3.50 EUR, pickup.");
   assert.equal(ask(context, "Do you have parking?"), PARKING);
   assert.equal(ask(context, "Do you have parking near the coffee machine?"), PARKING);
