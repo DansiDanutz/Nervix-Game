@@ -3,9 +3,10 @@ import type { Marker } from "../scene/marker";
 import { distanceToMarker } from "../scene/marker";
 import { playerPose, type PlayerPose } from "../player/poseStore";
 import { HERE_M, whereFrom, wind } from "../world/bearing";
-import { compassView, labelCharDeg, spokenWaitMs, type CompassTools } from "../world/compass";
+import { compassView, labelCharDeg, spokenWaitMs, type CompassTools, type StripPip } from "../world/compass";
 import { LANDMARKS } from "../world/landmarks";
 import { questDestination, type QuestState } from "../world/questFlow";
+import { tourStopNow, walksStore } from "../world/walkingTourStore";
 import "./CompassStrip.css";
 
 const TOOLS: CompassTools = { distanceTo: distanceToMarker, whereFrom, wind, hereM: HERE_M };
@@ -55,15 +56,22 @@ function useWidth(): [(el: HTMLElement | null) => void, number] {
 
 type StripProps = { markers: readonly Marker[]; destination: string | null };
 
+/** The quest's destination keeps its own pip; the tour's next stop adds its ring to whichever pip it is. */
+const pipClass = (p: StripPip) => ["compass__pip", p.destination ? "compass__pip--destination" : "", p.tourStop ? "compass__pip--tour" : ""].filter(Boolean).join(" ");
+const pipTestId = (p: StripPip) => (p.destination ? "compass-destination" : p.tourStop ? "compass-tour-stop" : "compass-pip");
+
 /** The band and its caption for one pose. */
 function Band({ pose, markers, destination }: StripProps & { pose: PlayerPose }) {
   const [trackRef, trackPx] = useWidth();
-  const view = compassView({ pose, landmarks: LANDMARKS, markers, destination, charDeg: labelCharDeg(trackPx) }, TOOLS);
+  // The walking tour's next stop (world/walkingTours.ts): marked apart from the quest's destination.
+  const tourStop = useSyncExternalStore(walksStore.subscribe, tourStopNow);
+  const view = compassView({ pose, landmarks: LANDMARKS, markers, destination, tourStop, charDeg: labelCharDeg(trackPx) }, TOOLS);
   const spoken = useSpoken(view.spoken);
   const wanted = view.destination;
+  const stop = view.tourStop;
   return (
     <div className="compass" role="img" aria-label={spoken} data-testid="compass-strip"
-      data-facing={view.facing} data-destination={wanted?.id} data-arrow={wanted?.arrow ?? undefined}>
+      data-facing={view.facing} data-destination={wanted?.id} data-arrow={wanted?.arrow ?? undefined} data-tour-stop={stop?.id}>
       <div className="compass__band" aria-hidden="true">
         <span className="compass__centre" data-testid="compass-centre" />
         <div className="compass__track" ref={trackRef}>
@@ -72,14 +80,14 @@ function Band({ pose, markers, destination }: StripProps & { pose: PlayerPose })
               data-cardinal={m.letter ?? undefined} style={left(m.x)}>{m.letter}</span>
           ))}
           {view.pips.map((p) => (
-            <span key={p.id} className={p.destination ? "compass__pip compass__pip--destination" : "compass__pip"}
-              data-testid={p.destination ? "compass-destination" : "compass-pip"} data-landmark={p.id} style={left(p.x)}>
+            <span key={p.id} className={pipClass(p)} data-testid={pipTestId(p)} data-landmark={p.id} data-tour-stop={p.tourStop || undefined} style={left(p.x)}>
               <span className="compass__dot" />
               {p.labelled && <span className="compass__label">{p.label}</span>}
             </span>
           ))}
         </div>
         {wanted?.arrow && <span className={`compass__arrow compass__arrow--${wanted.arrow}`} data-testid="compass-arrow" data-side={wanted.arrow} />}
+        {stop?.arrow && <span className={`compass__arrow compass__arrow--tour compass__arrow--${stop.arrow}`} data-testid="compass-tour-arrow" data-side={stop.arrow} />}
       </div>
       {wanted && (
         <p className="compass__caption" aria-hidden="true" data-testid="compass-caption">

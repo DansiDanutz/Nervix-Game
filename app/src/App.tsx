@@ -4,6 +4,7 @@ import { Hud } from "./ui/Hud";
 import { GuidePanel } from "./ui/GuidePanel";
 import { CompassStrip } from "./ui/CompassStrip";
 import { TownMap } from "./ui/TownMapPanel";
+import { TourCard } from "./ui/TourCard";
 import { landmarkFootprints } from "./scene/landmarkFootprints";
 import { landmarkMarkers } from "./world/landmarks";
 import { sealAt } from "./world/questFlow";
@@ -11,6 +12,7 @@ import { useQuestFlow } from "./shell/useQuestFlow";
 import { useJournal } from "./shell/useJournal";
 import { usePlaque } from "./shell/usePlaque";
 import { useTally } from "./shell/useTally";
+import { useWalkingTour } from "./shell/useWalkingTour";
 import { JournalNotice } from "./ui/JournalNotice";
 import { TownGuideCard } from "./ui/TownGuideCard";
 import { AccessGate } from "./ui/AccessGate";
@@ -213,6 +215,8 @@ export function App() {
   useJournal({ session, entered, landmark });
   // The traveller's tally, kept in this browser. Fed `exploring`: nothing is walked or announced in the arrival shot.
   useTally({ session, entered, exploring, placeKind: place.kind });
+  // Walking tours, started from the town map. Fed `exploring`: no tour starts or speaks in the arrival shot, and none outlasts the square.
+  useWalkingTour({ exploring: entered && exploring, placeKind: place.kind, markers });
 
   // W5: photo mode (P or the menu entry). Its HUD pieces are hidden in CSS (ui/PostcardMode.css), not unmounted.
   const photo = usePostcardMode(entered);
@@ -303,6 +307,8 @@ export function App() {
         onEnter={() => target && activate(target)} onExit={() => target && activate(target)} />}
       {/* W6: the compass strip. A leaf that follows the player's pose by itself (player/poseStore.ts); never on the first untouched frame. */}
       <CompassStrip markers={markers} quest={quest} show={entered && exploring && place.kind === "plaza"} />
+      {/* The walking tour under way, just under the strip that marks its next stop; nothing until one is started. */}
+      {entered && <TourCard markers={markers} photoMode={photo.on} />}
       {entered && !interior && <Hud
           session={session ?? NO_SESSION}
           nearby={landmark}

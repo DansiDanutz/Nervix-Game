@@ -109,6 +109,8 @@ export interface CompassInput {
   markers: readonly Marker[];
   /** The landmark the quest wants next (questFlow.questDestination), or null. */
   destination: string | null;
+  /** The next stop of the walking tour under way (walkingTours.nextStopOf), or null. */
+  tourStop?: string | null;
   fov?: number;
   /** Degrees of strip one label character takes at the strip's drawn width (labelCharDeg). */
   charDeg?: number;
@@ -125,6 +127,8 @@ export type StripPip = Readonly<{
   labelled: boolean;
   /** The quest's destination: drawn as a different pip. */
   destination: boolean;
+  /** The walking tour's next stop: marked in its own way, also on the destination's pip. */
+  tourStop: boolean;
 }>;
 
 export type StripDestination = Readonly<{
@@ -146,6 +150,8 @@ export type CompassView = Readonly<{
   marks: readonly StripMark[];
   pips: readonly StripPip[];
   destination: StripDestination | null;
+  /** The walking tour's next stop, placed and measured as the destination is; null with no tour. */
+  tourStop: StripDestination | null;
   /** The strip in words: "Facing north-west. The Café is 25 m south-west." */
   spoken: string;
 }>;
@@ -161,7 +167,7 @@ function marksOn(heading: number, fov: number): readonly StripMark[] {
 }
 
 /** A landmark as seen from the pose. */
-type Sighting = Readonly<{ id: string; name: string; label: string; where: string; here: boolean; bearing: number; x: number; wanted: boolean }>;
+type Sighting = Readonly<{ id: string; name: string; label: string; where: string; here: boolean; bearing: number; x: number; wanted: boolean; stop: boolean }>;
 
 function sightings(input: CompassInput, heading: number, fov: number, tools: CompassTools): readonly Sighting[] {
   const { x, z } = input.pose;
@@ -174,20 +180,20 @@ function sightings(input: CompassInput, heading: number, fov: number, tools: Com
     return [{
       id: l.id, name: l.name, label: shortName(l.name), bearing,
       where: tools.whereFrom(distance, mx - x, mz - z), here: distance < tools.hereM,
-      x: stripX(heading, bearing, fov), wanted: input.destination === l.id,
+      x: stripX(heading, bearing, fov), wanted: input.destination === l.id, stop: input.tourStop === l.id,
     }];
   });
 }
 
 /**
- * Which pips keep their label: the destination first, then whatever is nearest the centre mark,
+ * Which pips keep their label: the destination first, then the tour's next stop, then whatever is nearest the centre mark,
  * each only if it stays clear of the labels already kept. A label the strip's edge would cut off
  * is not drawn; the destination holds its place all the same, so no neighbour's name sits under
  * its pip.
  */
 function labelledIds(pips: readonly Sighting[], charDeg: number, fov: number): ReadonlySet<string> {
   const offCentre = (s: Sighting) => Math.abs(s.x - CENTRE);
-  const order = [...pips].sort((a, b) => Number(b.wanted) - Number(a.wanted) || offCentre(a) - offCentre(b));
+  const order = [...pips].sort((a, b) => Number(b.wanted) - Number(a.wanted) || Number(b.stop) - Number(a.stop) || offCentre(a) - offCentre(b));
   const clear = (a: Sighting, b: Sighting) =>
     Math.abs(a.x - b.x) * fov >= ((a.label.length + b.label.length) / 2 + LABEL_PAD_CHARS) * charDeg;
   const fits = (s: Sighting) => Math.min(s.x, 1 - s.x) * fov >= (s.label.length / 2) * charDeg;
@@ -215,12 +221,15 @@ export function compassView(input: CompassInput, tools: CompassTools): CompassVi
   const inView = seen.filter((s) => !s.here && onStrip(s.x));
   const labelled = labelledIds(inView, input.charDeg ?? DEFAULT_CHAR_DEG, fov);
   const destination = destinationOf(seen.find((s) => s.wanted), heading, fov);
+  const tourStop = destinationOf(seen.find((s) => s.stop), heading, fov);
+  const spoken = [`Facing ${facing}.`, ...(destination ? [`${destination.name} is ${destination.where}.`] : []), ...(tourStop ? [`Next stop on your walk: ${tourStop.name}, ${tourStop.where}.`] : [])];
   return Object.freeze({
     heading,
     facing,
     marks: marksOn(heading, fov),
-    pips: Object.freeze(inView.map((s) => Object.freeze({ id: s.id, x: s.x, label: s.label, labelled: labelled.has(s.id), destination: s.wanted }))),
+    pips: Object.freeze(inView.map((s) => Object.freeze({ id: s.id, x: s.x, label: s.label, labelled: labelled.has(s.id), destination: s.wanted, tourStop: s.stop }))),
     destination,
-    spoken: destination ? `Facing ${facing}. ${destination.name} is ${destination.where}.` : `Facing ${facing}.`,
+    tourStop,
+    spoken: spoken.join(" "),
   });
 }
