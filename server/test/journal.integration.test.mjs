@@ -13,12 +13,14 @@
  */
 import test from "node:test";
 import assert from "node:assert/strict";
+import http from "node:http";
 import pg from "pg";
 
 import { PostgresStore } from "../src/store.mjs";
 import { AccessError } from "../src/entitlement.mjs";
 import { JOURNAL_CAP, LANDMARK_IDS } from "../src/journal.mjs";
 import { createJournalRoutes, JOURNAL_WRITE_RATE } from "../src/routes/journal.mjs";
+import { createRequestHandler } from "../src/routes/dispatch.mjs";
 import { pgAvailable, createThrowawayDb } from "./helpers/db.mjs";
 import { createFakeClock } from "./helpers/fakeClock.mjs";
 import { pickTestPort } from "./helpers/ports.mjs";
@@ -234,6 +236,30 @@ it("the cap is hard: a journal already holding seven rows takes no new landmark,
   assert.equal(r.body.error, "journal_full");
   assert.equal((await rowsOf(a.id)).length, JOURNAL_CAP);
   assert.deepEqual((await read(a)).body, EMPTY);
+});
+
+it("a user deleted between the session lookup and the write gets 401 unauthorized, never a database error", async () => {
+  const a = await traveller();
+  // The real store and dispatcher, with the session answered as it was read just before the user row went away.
+  const resolvedBeforeDeletion = Object.assign(Object.create(store), { getSession: async () => ({ id: a.id }) });
+  const api = http.createServer(createRequestHandler(createJournalRoutes({ db: { store: resolvedBeforeDeletion } })));
+  await new Promise((done) => api.listen(0, "127.0.0.1", done));
+  await pool.query("DELETE FROM users WHERE id = $1", [a.id]);
+  try {
+    const res = await fetch(`http://127.0.0.1:${api.address().port}/me/journal`, {
+      method: "POST",
+      headers: { "content-type": "application/json", authorization: `Bearer ${a.token}` },
+      body: JSON.stringify({ landmark: "fountain" }),
+    });
+    const text = await res.text();
+    assert.equal(res.status, 401);
+    assert.deepEqual(JSON.parse(text), { error: "unauthorized", message: "sign in to keep a journal" });
+    assert.doesNotMatch(text, /journal_entries|fkey|constraint|foreign key/i);
+    assert.deepEqual(await rowsOf(a.id), []);
+  } finally {
+    api.closeAllConnections?.();
+    await new Promise((done) => api.close(done));
+  }
 });
 
 // ---------- the write budget ----------

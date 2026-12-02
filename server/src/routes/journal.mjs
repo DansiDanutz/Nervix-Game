@@ -44,7 +44,7 @@ export function createJournalRoutes(ctx) {
       if (known) return { entry: entryView(known), created: false };
       assertRoom(rows);
       const saved = await db.store.addJournalEntry(user.id, landmark);
-      // The row can be missing only if the user was deleted since the session was read.
+      // Null: the user was deleted after the session was read (the store answers the foreign-key error).
       if (!saved) throw signedOut();
       return { entry: entryView(saved), created: saved.created };
     },

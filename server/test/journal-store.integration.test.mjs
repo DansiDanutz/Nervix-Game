@@ -101,6 +101,16 @@ it("eight adds of one entry at once write one row; every call answers that row's
   assert.equal((await rowsOf(userId)).length, 1);
 });
 
-it("adding for a user that does not exist is refused by the database", async () => {
-  await assert.rejects(store.addJournalEntry("usr_nobody", "fountain"), /journal_entries_user_id_fkey/);
+it("adding for a user whose row is gone answers null and writes nothing: no database error reaches the caller", async () => {
+  assert.equal(await store.addJournalEntry("usr_nobody", "fountain"), null);
+  const userId = await newUser();
+  await store.pool.query("DELETE FROM users WHERE id = $1", [userId]);
+  assert.equal(await store.addJournalEntry(userId, "fountain"), null);
+  assert.deepEqual(await rowsOf(userId), []);
+  assert.deepEqual(await rowsOf("usr_nobody"), []);
+});
+
+it("any other database error still surfaces from the store", async () => {
+  const userId = await newUser();
+  await assert.rejects(store.addJournalEntry(userId, "Not An Id"), /journal_entries_landmark_id_check/);
 });
