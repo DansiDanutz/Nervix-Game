@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  EMPTY_TALLY, INITIAL_TALLY, MAX_STEP_M, TALLY_TITLES, createTallyStore, distanceLabel, earnedTitles, heardRole, onlyWalkDiffers,
+  EMPTY_TALLY, INITIAL_TALLY, MAX_STEP_M, TALLY_TITLES, createTallyStore, distanceLabel, earnedTitles, heardRole, mergeTallies, onlyWalkDiffers,
   readPlaque, savedPostcard, serialiseTally, stepMetres, tallyFrom, tallyKey, tallyLines, tallyNoticeText, tallyReducer, walked,
   type TallyRecord, type TallyState, type TallyWorld,
 } from "./tally.ts";
@@ -251,4 +251,71 @@ test("the store tells its listeners only when something changed", () => {
   off();
   store.dispatch({ type: "postcard" });
   assert.equal(calls, 2);
+});
+
+// --- two tabs, one account: merging ---------------------------------------------------------------------
+
+const TAB_A = record({ plaques: ["fountain"], roles: ["artisan"], walkedM: 120.5, postcards: 0, announced: ["plaques"] });
+const TAB_B = record({ plaques: ["cafe"], roles: ["merchant", "artisan"], walkedM: 40, postcards: 2, announced: ["postcard-1"] });
+const SAMPLES: readonly TallyRecord[] = [EMPTY_TALLY, TAB_A, TAB_B, record({ walkedM: 9000, postcards: 7, announced: ["walk-500", "walk-2000", "walk-5000", "postcard-1", "postcard-5"] })];
+
+test("merging keeps everything either side has: the lists are joined and each counter is the larger", () => {
+  const merged = mergeTallies(TAB_A, TAB_B, WORLD);
+  assert.deepEqual(merged, { plaques: ["fountain", "cafe"], roles: ["merchant", "artisan"], walkedM: 120.5, postcards: 2, announced: ["plaques", "postcard-1"] });
+  assert.ok(Object.isFrozen(merged) && Object.isFrozen(merged.plaques) && Object.isFrozen(merged.announced));
+  assert.deepEqual(TAB_A.plaques, ["fountain"], "neither side is changed in place");
+});
+
+test("merging is commutative and idempotent, and never loses progress", () => {
+  for (const a of SAMPLES) {
+    assert.equal(mergeTallies(a, a, WORLD), a, "merging a record with itself is that record");
+    for (const b of SAMPLES) {
+      const ab = mergeTallies(a, b, WORLD);
+      assert.deepEqual(ab, mergeTallies(b, a, WORLD));
+      assert.deepEqual(mergeTallies(ab, b, WORLD), ab, "merging the same snapshot again adds nothing");
+      assert.equal(mergeTallies(ab, b, WORLD), ab, "and returns the same record, so nothing is written or announced for it");
+      for (const side of [a, b]) {
+        for (const id of side.plaques) assert.ok(ab.plaques.includes(id));
+        for (const role of side.roles) assert.ok(ab.roles.includes(role));
+        for (const id of side.announced) assert.ok(ab.announced.includes(id));
+        assert.ok(ab.walkedM >= side.walkedM && ab.postcards >= side.postcards);
+      }
+      for (const c of SAMPLES) assert.deepEqual(mergeTallies(ab, c, WORLD), mergeTallies(a, mergeTallies(b, c, WORLD), WORLD), "the order tabs write in does not matter");
+    }
+  }
+});
+
+test("a merge with nothing new returns the first record itself", () => {
+  assert.equal(mergeTallies(TAB_A, EMPTY_TALLY, WORLD), TAB_A);
+  assert.equal(mergeTallies(TAB_A, record({ plaques: ["fountain"], walkedM: 3 }), WORLD), TAB_A);
+});
+
+test("what another tab left is untrusted too: a tampered record merges as nothing, and unknown items never get in", () => {
+  for (const raw of ["not json", "[]", '{"plaques":["atlantis"],"roles":["mayor"],"walkedM":"far","postcards":-3,"announced":["grand-prize"]}']) {
+    assert.equal(mergeTallies(TAB_A, tallyFrom(raw, WORLD), WORLD), TAB_A, raw);
+  }
+  // Even a record that skipped the reader cannot add what the town does not have, or a number that is not an amount.
+  const forged = { plaques: ["atlantis", "cafe"], roles: ["mayor"], walkedM: Number.NaN, postcards: -1, announced: ["grand-prize"] } as unknown as TallyRecord;
+  assert.deepEqual(mergeTallies(TAB_A, forged, WORLD), { ...TAB_A, plaques: ["fountain", "cafe"] });
+  const huge = mergeTallies(TAB_A, { ...EMPTY_TALLY, walkedM: Number.POSITIVE_INFINITY, postcards: 1e308 }, WORLD);
+  assert.equal(huge.walkedM, TAB_A.walkedM);
+  assert.ok(Number.isSafeInteger(huge.postcards) && huge.postcards <= 1e6);
+});
+
+test("the open tally takes in what another tab wrote, without announcing a title that tab already announced", () => {
+  const mine = step(OPEN, { type: "plaque", id: "fountain" });
+  const theirs = record({ postcards: 1, announced: ["postcard-1"] });
+  const merged = step(mine, { type: "merge", record: theirs });
+  assert.deepEqual(merged.record, record({ plaques: ["fountain"], postcards: 1, announced: ["postcard-1"] }));
+  assert.deepEqual(merged.notices, []);
+  assert.equal(step(merged, { type: "titles", earned: earnedTitles(merged.record, WORLD, NONE_FOUND), quiet: false }), merged, "Keen eye was the other tab's to announce");
+  assert.equal(step(merged, { type: "merge", record: theirs }), merged, "the same write again changes nothing");
+  assert.equal(step(INITIAL_TALLY, { type: "merge", record: theirs }), INITIAL_TALLY, "nobody's tally takes nothing in");
+});
+
+test("titles are remembered in one fixed order, so two tabs write the same words for the same tally", () => {
+  const s = step(OPEN, { type: "titles", earned: ["postcard-1"], quiet: false }, { type: "titles", earned: ["plaques", "postcard-1"], quiet: false });
+  assert.deepEqual(s.record.announced, ["plaques", "postcard-1"]);
+  assert.deepEqual(s.notices, ["postcard-1", "plaques"], "the notices keep the order they were reached in");
+  assert.equal(serialiseTally(mergeTallies(TAB_A, TAB_B, WORLD)), serialiseTally(mergeTallies(TAB_B, TAB_A, WORLD)));
 });

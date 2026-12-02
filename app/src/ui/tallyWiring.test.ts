@@ -83,3 +83,15 @@ test("the Journal panel shows the tally as real text with a heading, inside the 
   assert.match(tally, /data-testid="tally-line" data-line=\{line\.id\}/);
   assert.doesNotMatch(tally, /<button|<a |tabIndex|aria-hidden|dangerouslySetInnerHTML/, "nothing to tab to, nothing hidden");
 });
+
+test("two tabs of one account: a write merges with what is stored, and a tab takes in the other's writes", () => {
+  const hook = read("shell/useTally.ts");
+  // Written through one function, which first merges what is stored now (read back through the model).
+  assert.equal(hook.match(/writeKept\(/g)?.length, 2, "one definition, one call");
+  assert.match(hook, /tallyStore\.dispatch\(\{ type: "merge", record: tallyFrom\(raw, TALLY_WORLD\) \}\);[\s\S]*?writeKept\(key, /);
+  assert.match(hook, /window\.addEventListener\("storage", onStorage\)/);
+  assert.match(hook, /window\.removeEventListener\("storage", onStorage\)/);
+  assert.match(hook, /event\.key !== key/, "only this account's own key");
+  assert.match(hook, /type: "merge", record: tallyFrom\(event\.newValue, TALLY_WORLD\)/, "validated like any read");
+  assert.match(read("world/tally.ts"), /export function mergeTallies\(/);
+});
