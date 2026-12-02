@@ -1,0 +1,153 @@
+/* The traveller's journal (W4): the side panel and its "added" notice. Shared panel tokens come from styles.css. */
+
+/* Like the guide: seven places with their stories are taller than a window, so the list scrolls inside the panel. */
+.panel.journal {
+  max-height: min(72dvh, calc(100dvh - 200px));
+  min-width: 0;
+}
+
+.journal__title {
+  margin: 0;
+  font-size: inherit;
+  font-weight: 700;
+}
+
+.journal__title:focus-visible {
+  outline: 2px solid var(--plum, #5b3a5e);
+  outline-offset: 2px;
+}
+
+.journal__count {
+  margin: 0;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  opacity: 0.75;
+}
+
+.journal__note {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+/* The panel is a flex column (styles.css .panel): the list takes what the window leaves and scrolls. */
+.journal__scroll {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-radius: 10px;
+}
+
+.journal__scroll:focus-visible {
+  outline: 2px solid var(--teal, #2f6f6a);
+  outline-offset: 2px;
+}
+
+.journal__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.journal__row {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: #f6efe2;
+  overflow-wrap: anywhere;
+}
+
+.journal__row.is-found {
+  box-shadow: inset 3px 0 0 var(--teal, #2f6f6a);
+}
+
+.journal__name {
+  margin: 0;
+  font-size: inherit;
+  font-weight: 600;
+}
+
+.journal__when {
+  margin: 0;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  opacity: 0.75;
+}
+
+.journal__hint {
+  margin: 0;
+  font-size: 12px;
+}
+
+.journal__story {
+  margin: 4px 0 2px;
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+@media (max-width: 900px) {
+  /* Narrow screens anchor the side column to the bottom: the open journal goes to its foot, where it stays in the window. */
+  .panel.journal {
+    order: 1;
+  }
+
+  /* The chat field lies over the column's foot there (PlayerChat.css): room to scroll the last row clear of it. */
+  .journal__scroll {
+    padding-bottom: 44px;
+  }
+}
+
+@media (max-width: 640px) {
+  /* On a phone the side column starts lower and the chat field sits at the bottom (as for the guide). */
+  .panel.journal {
+    max-height: calc(100dvh - 300px);
+  }
+}
+
+/*
+ * The notice: one line above the landmark prompt (.hud__prompt in styles.css), which shows at the
+ * same moment. The region is always in the page and draws nothing; only the line inside it does.
+ */
+.journal-notice {
+  position: absolute;
+  left: 50%;
+  bottom: 180px;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: min(360px, calc(100vw - 32px));
+  pointer-events: none;
+}
+
+.journal-notice__text {
+  margin: 0;
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.92);
+  box-shadow: 0 2px 14px rgba(43, 33, 24, 0.18);
+  font-size: 13px;
+  line-height: 1.4;
+  text-align: center;
+  animation: journal-notice-in 0.3s ease-out;
+}
+
+@keyframes journal-notice-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+@media (min-width: 1000px) {
+  /* Wide screens dock the landmark prompt lower (styles.css), and the notice follows it down. */
+  .journal-notice {
+    bottom: 108px;
+  }
+}
