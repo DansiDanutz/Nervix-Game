@@ -9,6 +9,7 @@ import { sealAt } from "./world/questFlow";
 import { useQuestFlow } from "./shell/useQuestFlow";
 import { useJournal } from "./shell/useJournal";
 import { JournalNotice } from "./ui/JournalNotice";
+import { TownGuideCard } from "./ui/TownGuideCard";
 import { AccessGate } from "./ui/AccessGate";
 import { InteriorCatalog } from "./ui/InteriorCatalog";
 import { TouchControls } from "./ui/TouchControls";
@@ -296,6 +297,8 @@ export function App() {
         />}
       {photo.on && <PostcardMode place={place} nearby={nearby} />}
       {entered && place.kind === "plaza" && <JournalNotice />}
+      {/* The town guide's tip: drawn only while the player stands at the guide, never on the first untouched frame. */}
+      {entered && place.kind === "plaza" && <TownGuideCard />}
 
       {/* Open-source link: before the side column, so the menu's panels draw over it; hidden inside a house. */}
       {entered && !interior && <RepoBadge variant="corner" liftForPad={!!target && target.kind !== "exit"} />}

@@ -115,10 +115,11 @@ export const PLAZA_WALKERS: readonly WalkerPlan[] = Object.freeze([
  * east of the spawn and facing west, toward the square. The arrival camera sits just behind the
  * spawn and looks west, so the guide is behind it and can never be in the first untouched frame
  * (AGENTS.md); townGuideSpot.test.ts proves that against the exported square. Not one of
- * PLAZA_WALKERS: the guide has a voice of their own.
+ * PLAZA_WALKERS: the guide has a voice of their own. The burgundy coat sets the guide apart from a
+ * new player's default traveller body.
  */
 export const TOWN_GUIDE: WalkerPlan = Object.freeze({
-  id: "town_guide", preset: "traveller", hero: "a15_traveler", clip: "idle", path: Object.freeze([[26, 1.8] as const]), speed: 0, offset: 0, yaw: -Math.PI / 2,
+  id: "town_guide", preset: "burgundy", hero: "a13_merchant", clip: "idle", path: Object.freeze([[26, 1.8] as const]), speed: 0, offset: 0, yaw: -Math.PI / 2,
 });
 
 /** Walkers whose whole path is clear; the rest are dropped (the export moved something). */
