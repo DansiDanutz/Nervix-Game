@@ -13,6 +13,7 @@ import {
   PUBLIC_DEMO_ALLOWED, PUBLIC_DEMO_DISABLED, PUBLIC_DEMO_LIMITED,
 } from "../src/routes/public-demo-policy.mjs";
 import { FORBIDDEN_ENV, publicDemoRefusals } from "../src/public-demo.mjs";
+import { SESSIONS } from "../seed/fixtures/index.mjs";
 
 const routes = createRoutes(createContext({ env: {} }));
 const writes = Object.keys(routes).filter(isWriteRoute);
@@ -59,4 +60,17 @@ test("M3: membership money routes are disabled on the public demo; only the revi
   }
   assert.ok(Object.hasOwn(PUBLIC_DEMO_LIMITED, "POST /memberships/demo"));
   assert.ok(!PUBLIC_DEMO_ALLOWED.some((key) => key.includes("/memberships")));
+});
+
+test("W4: the journal write is allowed on the public demo, where it still needs a real session", async () => {
+  assert.ok(PUBLIC_DEMO_ALLOWED.includes("POST /me/journal"));
+  assert.ok(!PUBLIC_DEMO_DISABLED.includes("POST /me/journal") && !Object.hasOwn(PUBLIC_DEMO_LIMITED, "POST /me/journal"));
+  const demo = createRoutes(createContext({ env: SAFE_DEMO_ENV }));
+  const from = (headers) => ({ req: { socket: { remoteAddress: "203.0.113.40" }, headers } });
+  const unauthorized = (e) => e.code === "unauthorized";
+  await assert.rejects(demo["POST /me/journal"]({ landmark: "fountain" }, from({})), unauthorized);
+  // Fixture session ids are published in the repository: the public demo never looks one up.
+  const fixture = from({ authorization: `Bearer ${SESSIONS.visitor}` });
+  await assert.rejects(demo["POST /me/journal"]({ landmark: "fountain", userId: "usr_visitor" }, fixture), unauthorized);
+  assert.deepEqual(await demo["GET /me/journal"]({}, fixture), { journal: { found: [], total: 7 } });
 });
