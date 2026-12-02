@@ -16,6 +16,11 @@
  *   Review (M3): it moves no money and is off unless
  *   NERVIX_PUBLIC_DEMO_MEMBERSHIPS=1; the safety argument is on
  *   publicDemoGrant in routes/memberships.mjs and in the plan's threat table (T24);
+ * - the traveller's journal (POST /me/journal, W4) is served unchanged. Review:
+ *   it writes only the session user's own rows, at most one per landmark of a
+ *   closed contract list (seven), stores no text a visitor chose, moves no
+ *   money and grants nothing, and carries its own per-client budget in every
+ *   mode (routes/journal.mjs; the plan's threat table, T29);
  * - every other write route is listed in PUBLIC_DEMO_ALLOWED. A write route in
  *   none of the three lists makes applyPublicDemoPolicy throw, so a new route
  *   is never exposed to the internet by default (T9).
@@ -90,6 +95,7 @@ export const PUBLIC_DEMO_ALLOWED = Object.freeze([
   "PUT /me/avatar",
   "PUT /me/privacy",
   "POST /progress",
+  "POST /me/journal",
   "POST /merchants/provision",
   "POST /merchants/:merchantId/products",
   "PATCH /merchants/:merchantId/agent",

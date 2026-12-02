@@ -9,7 +9,7 @@ const KEYS = JSON.parse(readFileSync(new URL("./snapshots/route-keys.json", impo
 const ctx = createContext({ env: {} });
 const routes = createRoutes(ctx);
 
-test("the registry exposes exactly the 92 snapshot keys (66 before M3, plus 7 membership routes, 9 M14-lite passport routes, 8 M4 deed routes, the B4 passport name route and the repo badge's GET /meta/repo)", () => {
+test("the registry exposes exactly the 94 snapshot keys (66 before M3, plus 7 membership routes, 9 M14-lite passport routes, 8 M4 deed routes, the B4 passport name route, the repo badge's GET /meta/repo and W4's GET and POST /me/journal)", () => {
   assert.deepEqual(Object.keys(routes).sort(), KEYS);
 });
 
@@ -21,7 +21,7 @@ test("every key belongs to exactly one route module", () => {
       owners.set(key, name);
     }
   }
-  assert.equal(owners.size, 92);
+  assert.equal(owners.size, 94);
 });
 
 test("the registry names the planned route modules", () => {

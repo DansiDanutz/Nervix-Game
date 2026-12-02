@@ -12,6 +12,7 @@ import { createBuilderRoutes } from "./builders.mjs";
 import { createHouseRoutes } from "./houses.mjs";
 import { createOrderRoutes } from "./orders.mjs";
 import { createProgressRoutes } from "./progress.mjs";
+import { createJournalRoutes } from "./journal.mjs";
 import { createAgentRoutes } from "./agent.mjs";
 import { createAdminRoutes } from "./admin.mjs";
 import { createPresenceRoutes } from "./presence.mjs";
@@ -35,6 +36,7 @@ export const ROUTE_MODULES = Object.freeze({
   builders: createBuilderRoutes,
   houses: createHouseRoutes,
   progress: createProgressRoutes,
+  journal: createJournalRoutes,
   orders: createOrderRoutes,
   agent: createAgentRoutes,
   campaigns: createCampaignRoutes,
