@@ -18,6 +18,8 @@ const TAP_MS = 5_000;
 const MIN_TARGET = 44;
 /** The fewest controls any state shows (Menu, chat field, quest chip and the two badge links): guards against a sweep that matches nothing. */
 const MIN_SWEPT = 5;
+/** How far the finger swipes up the open menu. */
+const SWIPE_PX = 120;
 /** Metres the forward pad must carry the player in PAD_HOLD_MS. */
 const PAD_HOLD_MS = 700;
 const PAD_MOVES_M = 0.5;
@@ -62,54 +64,71 @@ const coveredBy = (page: Page, selector: string) =>
     return hit.getAttribute("data-testid") ?? hit.getAttribute("aria-label") ?? ((hit.textContent ?? "").trim().slice(0, 32) || hit.tagName.toLowerCase());
   }, selector);
 
-/** Which of the named controls are on screen, and every pair of different controls whose boxes intersect. */
-const controlOverlaps = (page: Page) =>
+/**
+ * One pass over the page.
+ * - The named controls: which are on screen, every pair of different controls whose boxes intersect,
+ *   and any that reach past the screen edge. A box is the part the player can see: a row of the
+ *   scrolling side sheet is cut to the sheet, and one scrolled out of it is not on screen.
+ * - The sweep: every visible button, link, input and role=button whose centre shows something else.
+ *   A row scrolled out of the sheet is skipped (a swipe brings it back); a control that is off
+ *   screen with nothing to scroll is reported.
+ */
+const layoutReport = (page: Page) =>
   page.evaluate((controls) => {
+    type Box = { left: number; top: number; right: number; bottom: number };
+    /** The scroll container that clips `el`; none for a fixed element, which is laid out against the screen. */
+    const clipOf = (el: Element): Box | null => {
+      for (let node: Element | null = el; node; node = node.parentElement) {
+        if (getComputedStyle(node).position === "fixed") return null;
+        const parent = node.parentElement;
+        if (parent && /auto|scroll/.test(getComputedStyle(parent).overflowY)) return parent.getBoundingClientRect();
+      }
+      return null;
+    };
+    const seen = (el: Element): Box | null => {
+      const r = el.getBoundingClientRect();
+      const clip = clipOf(el);
+      const box = clip
+        ? { left: Math.max(r.left, clip.left), top: Math.max(r.top, clip.top), right: Math.min(r.right, clip.right), bottom: Math.min(r.bottom, clip.bottom) }
+        : { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
+      return box.right - box.left > 0 && box.bottom - box.top > 0 ? box : null;
+    };
+    const label = (e: Element | null) =>
+      !e ? "nothing (off screen)" : e.getAttribute("data-testid") ?? e.getAttribute("aria-label") ?? ((e.textContent ?? "").trim().slice(0, 32) || `${e.tagName.toLowerCase()}.${String((e as HTMLElement).className)}`);
+
     const boxes = Object.entries(controls).flatMap(([name, selector]) =>
-      [...document.querySelectorAll<HTMLElement>(selector)]
-        .map((el) => ({ name, label: el.getAttribute("aria-label") ?? (el.textContent ?? "").trim().slice(0, 24), r: el.getBoundingClientRect() }))
-        .filter((b) => b.r.width > 0 && b.r.height > 0));
-    const hit = (a: DOMRect, b: DOMRect) => a.x < b.right && b.x < a.right && a.y < b.bottom && b.y < a.bottom;
+      [...document.querySelectorAll<HTMLElement>(selector)].flatMap((el) => {
+        const box = seen(el);
+        return box ? [{ name, label: label(el), box }] : [];
+      }));
+    const intersect = (a: Box, b: Box) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
     const overlaps: string[] = [];
     for (let i = 0; i < boxes.length; i++) {
       for (let j = i + 1; j < boxes.length; j++) {
-        if (boxes[i].name !== boxes[j].name && hit(boxes[i].r, boxes[j].r)) overlaps.push(`${boxes[i].name} (${boxes[i].label}) x ${boxes[j].name} (${boxes[j].label})`);
+        if (boxes[i].name !== boxes[j].name && intersect(boxes[i].box, boxes[j].box)) overlaps.push(`${boxes[i].name} (${boxes[i].label}) x ${boxes[j].name} (${boxes[j].label})`);
       }
     }
-    const offScreen = boxes.filter((b) => b.r.x < 0 || b.r.y < 0 || b.r.right > window.innerWidth || b.r.bottom > window.innerHeight).map((b) => `${b.name} (${b.label})`);
-    return { present: [...new Set(boxes.map((b) => b.name))].sort(), overlaps, offScreen };
-  }, CONTROLS);
+    const offScreen = boxes
+      .filter(({ box }) => box.left < 0 || box.top < 0 || box.right > window.innerWidth || box.bottom > window.innerHeight)
+      .map((b) => `${b.name} (${b.label})`);
 
-/**
- * The sweep: every visible button, link, input and role=button whose centre shows something else.
- * A control scrolled out of its own scroll container is skipped (a swipe brings it back); one that
- * is off screen with nothing to scroll is reported.
- */
-const coveredControls = (page: Page) =>
-  page.evaluate(() => {
-    const name = (e: Element | null) =>
-      !e ? "nothing (off screen)" : e.getAttribute("data-testid") ?? e.getAttribute("aria-label") ?? ((e.textContent ?? "").trim().slice(0, 32) || `${e.tagName.toLowerCase()}.${String((e as HTMLElement).className)}`);
-    const scroller = (e: Element) => {
-      for (let p = e.parentElement; p; p = p.parentElement) if (/auto|scroll/.test(getComputedStyle(p).overflowY)) return p;
-      return null;
-    };
     const covered: string[] = [];
-    let measured = 0;
+    let swept = 0;
     for (const el of document.querySelectorAll<HTMLElement>("button, a[href], input, [role=button]")) {
       const r = el.getBoundingClientRect();
       if (r.width <= 1 || r.height <= 1 || !el.checkVisibility({ visibilityProperty: true })) continue;
-      const x = r.x + r.width / 2;
-      const y = r.y + r.height / 2;
-      const box = scroller(el)?.getBoundingClientRect();
-      if (box && (x < box.x || x > box.right || y < box.y || y > box.bottom)) continue;
-      measured++;
+      const x = r.left + r.width / 2;
+      const y = r.top + r.height / 2;
+      const clip = clipOf(el);
+      if (clip && (x < clip.left || x > clip.right || y < clip.top || y > clip.bottom)) continue;
+      swept++;
       const hit = document.elementFromPoint(x, y);
       // A press on a label reaches the input inside it.
       if (hit && (hit === el || el.contains(hit) || el.closest("label")?.contains(hit))) continue;
-      covered.push(`${name(el)} is under ${name(hit)}`);
+      covered.push(`${label(el)} is under ${label(hit)}`);
     }
-    return { covered, measured };
-  });
+    return { present: [...new Set(boxes.map((b) => b.name))].sort(), overlaps, offScreen, covered, swept };
+  }, CONTROLS);
 
 /**
  * In-world labels (scene/WorldLabel) that are faded out yet would still take a press: for each
@@ -143,17 +162,33 @@ const pressLands = (target: Locator, press: "tap" | "click") => target[press]({ 
 const shot = (page: Page, name: string) => page.screenshot({ path: test.info().outputPath(`${name}.png`) });
 
 const expectSweepClean = async (page: Page, state: string) => {
-  const { covered, measured } = await coveredControls(page);
+  const { covered, swept } = await layoutReport(page);
   expect.soft(covered, `${state}: controls with something else at their centre`).toEqual([]);
-  expect.soft(measured, `${state}: controls measured by the sweep`).toBeGreaterThanOrEqual(MIN_SWEPT);
+  expect.soft(swept, `${state}: controls measured by the sweep`).toBeGreaterThanOrEqual(MIN_SWEPT);
 };
 
-const expectNoOverlap = async (page: Page, state: string, present: readonly Control[]) => {
-  const found = await controlOverlaps(page);
-  expect.soft(found.present, `${state}: controls on screen`).toEqual([...present].sort());
+/** `present` must all be on screen and clear of each other; `maybe` may be there or not (the name chip scrolls with the open menu). */
+const expectNoOverlap = async (page: Page, state: string, present: readonly Control[], maybe: readonly Control[] = []) => {
+  const found = await layoutReport(page);
+  expect.soft(found.present.filter((name) => !maybe.includes(name as Control)), `${state}: controls on screen`).toEqual([...present].sort());
   expect.soft(found.overlaps, `${state}: overlapping controls`).toEqual([]);
   expect.soft(found.offScreen, `${state}: controls partly off screen`).toEqual([]);
 };
+
+/**
+ * A finger swipe through Chromium's own input pipeline: when the open menu is taller than its
+ * sheet, the sheet must scroll under the finger, so the rows below the fold can be reached.
+ */
+async function swipeScrollsTheSheet(page: Page, size: string) {
+  const side = page.locator(".app__side");
+  const hidden = await side.evaluate((el) => el.scrollHeight - el.clientHeight);
+  if (hidden <= 0) return;
+  const row = (await side.getByRole("button", { name: /^Appearance$/ }).boundingBox())!;
+  const session = await page.context().newCDPSession(page);
+  await session.send("Input.synthesizeScrollGesture", { x: row.x + row.width / 2, y: row.y + row.height / 2, yDistance: -Math.min(hidden, SWIPE_PX), gestureSourceType: "touch" });
+  await session.detach();
+  await expect.poll(() => side.evaluate((el) => el.scrollTop), { message: `${size}: a swipe scrolls the open menu` }).toBeGreaterThan(0);
+}
 
 async function arrive(page: Page, tag: string) {
   await mockStars(page);
@@ -254,8 +289,10 @@ for (const [width, height] of PHONES) {
         await expect(menu).toHaveAttribute("aria-expanded", "true");
         expect.soft(await coveredBy(page, CONTROLS.menu), `${size}: on top at the Close menu button's centre`).toBe("");
         await expectSweepClean(page, `${size}, menu open`);
-        await expectNoOverlap(page, `${size}, menu open`, ["menu", "chat", "pad", "name chip", "quest", "badge"]);
+        await expectNoOverlap(page, `${size}, menu open`, ["menu", "chat", "pad", "quest", "badge"], ["name chip"]);
         await shot(page, `${size}-menu-open`);
+        await swipeScrollsTheSheet(page, size);
+        await expectSweepClean(page, `${size}, menu open and scrolled`);
       });
 
       await test.step("every menu entry opens its panel and the panel's close control takes a tap", () => openEveryPanel(page, "tap", size));

@@ -19,14 +19,6 @@
 }
 
 /*
- * Phones: the side column drops to the bottom, where the touch pad's turn and Run buttons
- * sit over it, so the chip moves to the top right, under the Seals pill and below the
- * collapsed quest card (wordmark row + quest row, about 108px), clear of both and of the pad.
+ * Phones: the chip stays in the side column, which there is a sheet under the Menu button, clear
+ * of the touch pad, the chat field and the top chips (styles.css).
  */
-@media (max-width: 900px) {
-  .name-chip {
-    position: fixed;
-    top: calc(env(safe-area-inset-top, 0px) + 120px);
-    right: max(16px, env(safe-area-inset-right));
-  }
-}
