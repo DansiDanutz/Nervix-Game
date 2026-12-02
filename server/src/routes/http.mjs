@@ -25,7 +25,8 @@ const KIB = 1024;
 /**
  * The largest request body read, JSON or raw (T30). The dispatcher reads the
  * body before the handler runs, so before any rate limit or authorisation:
- * this is what an anonymous client can make the server hold per request.
+ * this is what an anonymous client can make the server hold per request,
+ * in one buffer however the body is chunked (createBodyBuffer).
  *
  * Sized from the routes. The largest body any route keeps whole is a
  * knowledge source (routes/merchants.mjs: content 8000 characters, kind 20,
@@ -82,30 +83,64 @@ function declaredLength(req) {
   return typeof value === "string" && BYTE_COUNT.test(value) ? Number(value) : null;
 }
 
+const INITIAL_BODY_BYTES = KIB;
+const NO_BYTES = Buffer.alloc(0);
+
+/**
+ * One buffer for a whole body, however many chunks it arrives in. Each chunk
+ * is copied in and let go: a body costs at most `maxBytes` (plus the buffer
+ * being replaced, while it grows), not one Buffer per socket read. Kept
+ * chunks made a 64 KiB body sent a byte at a time hold 13.7 MiB of heap
+ * (53 MiB resident) for one connection. Nothing is reserved until the first
+ * byte; the buffer then doubles from 1 KiB, never past `maxBytes`.
+ */
+export function createBodyBuffer(maxBytes) {
+  let buffer = NO_BYTES;
+  let length = 0;
+  const grow = (needed) => {
+    const grown = Buffer.alloc(Math.min(maxBytes, Math.max(needed, buffer.length * 2, INITIAL_BODY_BYTES)));
+    buffer.copy(grown, 0, 0, length);
+    buffer = grown;
+  };
+  return Object.freeze({
+    /** Copies `chunk` in. False, with nothing copied, when it would pass `maxBytes`. */
+    add(chunk) {
+      const needed = length + chunk.length;
+      if (needed > maxBytes) return false;
+      if (needed > buffer.length) grow(needed);
+      chunk.copy(buffer, length);
+      length = needed;
+      return true;
+    },
+    /** The bytes so far: a view of the one buffer, not a copy. */
+    bytes: () => buffer.subarray(0, length),
+    capacity: () => buffer.length,
+  });
+}
+
 /**
  * The request body as one Buffer of at most `maxBytes`. A Content-Length over
  * the cap is refused before a byte is read. Otherwise the bytes are counted as
  * they arrive (a chunked body declares nothing, and the count never relies on
  * the header) and reading stops at the chunk that passes the cap: nothing is
- * buffered beyond it. On a refusal the stream is left paused, so the caller
- * can answer and then discardBody.
+ * kept beyond it, and what is kept sits in one buffer (createBodyBuffer). On
+ * a refusal the stream is left paused, so the caller can answer and then
+ * discardBody.
  */
 export function readRaw(req, maxBytes = MAX_BODY_BYTES) {
   return new Promise((resolve, reject) => {
     if ((declaredLength(req) ?? 0) > maxBytes) return reject(tooLarge(maxBytes));
-    const chunks = [];
-    let received = 0;
+    const body = createBodyBuffer(maxBytes);
     const settle = (finish, value) => {
       req.off("data", onData).off("end", onEnd).off("error", onError).off("close", onClose);
       finish(value);
     };
     function onData(chunk) {
-      received += chunk.length;
-      if (received <= maxBytes) return void chunks.push(chunk);
+      if (body.add(chunk)) return;
       req.pause();
       settle(reject, tooLarge(maxBytes));
     }
-    const onEnd = () => settle(resolve, Buffer.concat(chunks, received));
+    const onEnd = () => settle(resolve, body.bytes());
     const onError = (error) => settle(reject, error);
     const onClose = () => settle(reject, new Error("request closed before its body ended"));
     req.on("data", onData).on("end", onEnd).on("error", onError).on("close", onClose);

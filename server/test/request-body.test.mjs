@@ -10,7 +10,7 @@ import assert from "node:assert/strict";
 import { once } from "node:events";
 import { Readable } from "node:stream";
 
-import { BodyError, DRAIN_MAX_BYTES, DRAIN_TIMEOUT_MS, MAX_BODY_BYTES, discardBody, readJson, readRaw } from "../src/routes/http.mjs";
+import { BodyError, DRAIN_MAX_BYTES, DRAIN_TIMEOUT_MS, MAX_BODY_BYTES, createBodyBuffer, discardBody, readJson, readRaw } from "../src/routes/http.mjs";
 
 const KIB = 1024;
 const TOO_LARGE = Object.freeze({ status: 413, code: "payload_too_large", message: `request body exceeds ${MAX_BODY_BYTES} bytes` });
@@ -137,6 +137,79 @@ test("after a whole body the reader leaves no listeners behind", async () => {
   const req = fakeRequest(["{}"]);
   await readJson(req);
   assert.deepEqual(["data", "end", "error", "close"].map((e) => req.listenerCount(e)), [0, 0, 0, 0]);
+});
+
+/** The byte at position `i` of a body whose every position is recognisable. */
+const byteAt = (i) => (i * 31 + 7) % 251;
+const patterned = (bytes) => Buffer.from(Array.from({ length: bytes }, (_, i) => byteAt(i)));
+
+/**
+ * Drips `bytes` into a pending `read`, one at a time, every chunk being the
+ * SAME one-byte Buffer with a new value in it, handed straight to the reader
+ * (a flowing stream with nothing buffered emits what is pushed at once). A
+ * reader that keeps its chunks (one Buffer per socket read, a few hundred
+ * bytes each) ends up with `bytes` references to that one Buffer, all showing
+ * the last value; only a reader that copies each byte out as it arrives
+ * returns the body that was sent.
+ */
+async function drip(read, bytes, headers = {}) {
+  const req = Object.assign(new Readable({ read() {} }), { headers });
+  const reading = read(req);
+  reading.catch(() => {});
+  await new Promise((r) => setImmediate(r));
+  const scratch = Buffer.alloc(1);
+  for (let i = 0; i < bytes; i++) {
+    scratch[0] = byteAt(i);
+    req.push(scratch);
+  }
+  req.push(null);
+  return reading;
+}
+
+test("a body dripped a byte at a time is copied into one buffer no larger than the cap: no chunk is kept", async () => {
+  const dripped = await drip(readRaw, MAX_BODY_BYTES, { "content-length": String(MAX_BODY_BYTES) });
+  assert.equal(dripped.length, MAX_BODY_BYTES);
+  assert.ok(dripped.equals(patterned(MAX_BODY_BYTES)), "byte for byte what was sent");
+  assert.ok(dripped.buffer.byteLength <= MAX_BODY_BYTES, `the body sits in one ${dripped.buffer.byteLength}-byte buffer`);
+  const short = await drip(readRaw, 3000);
+  assert.ok(short.equals(patterned(3000)));
+  assert.ok(short.buffer.byteLength <= 4 * KIB, `a small body does not reserve the cap (${short.buffer.byteLength} bytes)`);
+  const text = JSON.stringify({ name: "caf\u00e9 \u6f22" });
+  assert.deepEqual(await readJson(fakeRequest([...Buffer.from(text)].map((byte) => [byte]))), { name: "caf\u00e9 \u6f22" });
+  await assert.rejects(drip(readRaw, MAX_BODY_BYTES + 1), refused(TOO_LARGE));
+});
+
+test("the one buffer grows geometrically up to the cap, and never past it, however the body is chunked", () => {
+  const body = createBodyBuffer(MAX_BODY_BYTES);
+  assert.equal(body.capacity(), 0, "nothing is reserved before the first byte");
+  const capacities = new Set();
+  const one = Buffer.alloc(1);
+  for (let i = 0; i < MAX_BODY_BYTES; i++) {
+    one[0] = byteAt(i);
+    assert.equal(body.add(one), true);
+    capacities.add(body.capacity());
+  }
+  assert.ok(Math.max(...capacities) <= MAX_BODY_BYTES);
+  assert.ok(capacities.size <= 8, `${MAX_BODY_BYTES} one-byte chunks cost ${capacities.size} allocations: ${[...capacities].join(", ")}`);
+  assert.ok(body.bytes().equals(patterned(MAX_BODY_BYTES)));
+  assert.equal(body.bytes().buffer.byteLength, body.capacity(), "the bytes are a view of that one buffer");
+  assert.equal(body.add(one), false, "one byte past the cap is not taken");
+  assert.equal(body.bytes().length, MAX_BODY_BYTES);
+  assert.equal(body.capacity(), MAX_BODY_BYTES);
+});
+
+test("the buffer takes chunks of any size up to the cap exactly, and a refused chunk leaves it as it was", () => {
+  const whole = createBodyBuffer(MAX_BODY_BYTES);
+  assert.equal(whole.add(patterned(MAX_BODY_BYTES)), true);
+  assert.equal(whole.capacity(), MAX_BODY_BYTES);
+  const mixed = createBodyBuffer(10);
+  assert.equal(mixed.add(Buffer.from("abcd")), true);
+  assert.equal(mixed.add(Buffer.from("efghijk")), false, "4 + 7 passes 10");
+  assert.equal(mixed.bytes().toString(), "abcd");
+  assert.equal(mixed.add(Buffer.from("efghij")), true);
+  assert.equal(mixed.bytes().toString(), "abcdefghij");
+  assert.ok(mixed.capacity() <= 10);
+  assert.equal(createBodyBuffer(8).bytes().length, 0);
 });
 
 /** A refused request: the reader stopped at a 4 KiB cap, the rest is unread. */
