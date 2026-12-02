@@ -69,5 +69,5 @@ export const sidePanels: PanelRegistry = register(
     [account, orders, guide, ads, admin, avatarPanel, privacyPanel, controlSettingsPanel, membershipPanel, passportPanel, passportQueuePanel].reduce(register, createRegistry<PanelContext, ReactNode>()),
     deedWizardPanel, // M4: menu order comes from its `order` (after Membership, before Business passport).
   ),
-  handbookPanel, // W3: after the district guide, before Controls.
+  handbookPanel, // W3: the menu's first entry (its `order`), so the tall panel opens at the top of the column.
 );

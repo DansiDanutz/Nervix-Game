@@ -1,6 +1,6 @@
 import { test, expect, type Locator, type Page, type TestInfo } from "@playwright/test";
 import { placeOf, player } from "./helpers/walk";
-import { signUpThroughGate } from "./helpers/newVisitor";
+import { signUpThroughGate, walkOffSpawn } from "./helpers/newVisitor";
 import { HANDBOOK } from "../src/ui/handbookContent";
 
 /**
@@ -8,7 +8,8 @@ import { HANDBOOK } from "../src/ui/handbookContent";
  * up at the gate, opens the side menu and the Handbook, reads the eight
  * sections, narrows them with the search, meets the empty state and closes the
  * panel with Esc. No fixture session and no dev hook that opens anything; the
- * DEV position probe (__nervixPlayer) is read only to prove typing never walks.
+ * DEV position probe (__nervixPlayer) is read only to prove that typing never
+ * walks and that walking stays active while the panel is open.
  */
 
 const HEADINGS = [
@@ -67,6 +68,8 @@ const duplicateIds = (page: Page) =>
 const measure = (panel: Locator) =>
   panel.evaluate((root) => {
     const box = root.getBoundingClientRect();
+    const describe = (hit: Element | null, wanted: Element, name = "field") =>
+      hit === wanted ? name : `${hit?.tagName.toLowerCase() ?? "nothing"}.${hit?.className ?? ""}[${hit?.getAttribute("data-testid") ?? ""}]`;
     const spills = Array.from(root.querySelectorAll("*")).filter((el) => {
       const r = el.getBoundingClientRect();
       return r.width > 0 && (r.left < box.left - 0.5 || r.right > box.right + 0.5);
@@ -74,19 +77,34 @@ const measure = (panel: Locator) =>
     const field = root.querySelector("input")!;
     const f = field.getBoundingClientRect();
     const scroller = document.scrollingElement ?? document.documentElement;
+    const close = root.querySelector('[aria-label="Close handbook"]')!;
+    const c = close.getBoundingClientRect();
+    /** Points just inside each corner: nothing else (name chip, touch pad, chat, badge) lies over the panel there. */
+    const inset = 14;
+    const corners = [[box.left + inset, box.top + inset], [box.right - inset, box.top + inset], [box.left + inset, box.bottom - inset], [box.right - inset, box.bottom - inset]];
     return {
+      inFlow: getComputedStyle(root).position !== "fixed" && root.parentElement?.className === "app__side",
+      onClose: describe(document.elementFromPoint(c.left + c.width / 2, c.top + c.height / 2), close, "close"),
+      cornersOnTop: corners.every(([x, y]) => root.contains(document.elementFromPoint(x, y))),
       inViewport: box.left >= 0 && box.top >= 0 && box.right <= window.innerWidth && box.bottom <= window.innerHeight,
       panelOverflowX: root.scrollWidth - root.clientWidth,
       pageOverflowX: scroller.scrollWidth - window.innerWidth,
       pageScrolled: window.scrollX !== 0 || window.scrollY !== 0 || document.body.scrollTop !== 0 || (document.getElementById("root")?.scrollTop ?? 0) !== 0,
       spills: spills.map((el) => el.outerHTML.slice(0, 80)),
       scrollsInside: root.scrollHeight > root.clientHeight,
-      fieldOnTop: document.elementFromPoint(f.left + f.width / 2, f.top + f.height / 2) === field,
+      // What a click on the search field would hit: "field", or whatever lies over it.
+      onField: describe(document.elementFromPoint(f.left + f.width / 2, f.top + f.height / 2), field),
       width: Math.round(box.width),
     };
   });
 
-const CLEAN = { inViewport: true, panelOverflowX: 0, pageOverflowX: 0, pageScrolled: false, spills: [], scrollsInside: true, fieldOnTop: true };
+const CLEAN = {
+  inFlow: true, inViewport: true, panelOverflowX: 0, pageOverflowX: 0, pageScrolled: false, spills: [], scrollsInside: true,
+  onField: "field", onClose: "close", cornersOnTop: true,
+};
+
+/** The player's last pointer was a finger, so the touch pad is on screen (input/pointerModality.ts). */
+const asTouch = (page: Page) => page.evaluate(() => { window.dispatchEvent(new PointerEvent("pointerdown", { pointerType: "touch", bubbles: true })); });
 
 test("a new visitor opens the Handbook from the menu, reads it, searches it and closes it with Esc", async ({ page }, testInfo: TestInfo) => {
   test.setTimeout(240_000);
@@ -103,7 +121,7 @@ test("a new visitor opens the Handbook from the menu, reads it, searches it and 
   await handbookButton(page).click();
   const panel = panelOf(page);
   await expect(panel).toBeVisible();
-  await expect(page.getByRole("dialog", { name: "Traveller's Handbook" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Traveller's Handbook" })).toBeVisible();
   await expect(panel.getByRole("heading", { level: 2, name: "Traveller's Handbook" })).toBeFocused();
   for (const name of HEADINGS) await expect(sectionHeading(panel, name)).toBeVisible();
   await expect(panel.getByRole("heading", { level: 3 })).toHaveText([...HEADINGS]);
@@ -114,10 +132,16 @@ test("a new visitor opens the Handbook from the menu, reads it, searches it and 
   await expect(panel.locator("kbd").first()).toHaveText("W");
   await page.screenshot({ path: testInfo.outputPath("handbook-open.png") });
 
-  // Keyboard: focus never leaves the sheet for the menu it covers. Shift+Tab from the title wraps to the
-  // last control, Tab wraps on to Close, and the next Tab is the labelled search field.
-  await page.keyboard.press("Shift+Tab");
-  await expect(panel.getByRole("navigation", { name: "Handbook sections" }).getByRole("button", { name: "Glossary" })).toBeFocused();
+  // A side panel, not a modal: with it open (focus on its title) the player still walks.
+  const standing = (await player(page))!;
+  await page.keyboard.down("w");
+  await expect.poll(async () => { const p = (await player(page))!; return Math.hypot(p.x - standing.x, p.z - standing.z); }, { timeout: 10_000 }).toBeGreaterThan(0.5);
+  await page.keyboard.up("w");
+  await expect(panel).toBeVisible();
+  // Let the walk ease out, so the standing-still check below starts from rest.
+  await expect.poll(async () => { const a = (await player(page))!; await page.waitForTimeout(150); const b = (await player(page))!; return Math.hypot(b.x - a.x, b.z - a.z); }).toBeLessThan(0.001);
+
+  // Keyboard: Tab reaches Close and then the labelled search field.
   await page.keyboard.press("Tab");
   await expect(panel.getByRole("button", { name: "Close handbook" })).toBeFocused();
   await page.keyboard.press("Tab");
@@ -147,7 +171,7 @@ test("a new visitor opens the Handbook from the menu, reads it, searches it and 
   await expect(panel.getByRole("heading", { level: 3 })).toHaveText(["Glossary"]);
   await expect(panel.locator("dl dt")).toHaveCount(HANDBOOK.sections.find((s) => s.id === "glossary")!.entries.length);
   await search.fill("cafe");
-  await expect(panel.getByRole("heading", { level: 4, name: "The café" })).toBeVisible();
+  await expect(panel.getByRole("heading", { level: 4, name: "The Café", exact: true })).toBeVisible();
 
   // Nonsense: the empty state, announced in the status line, with a way back.
   await search.fill(NONSENSE);
@@ -180,6 +204,9 @@ test("a new visitor opens the Handbook from the menu, reads it, searches it and 
 test("the Handbook fits desktop and phone widths with no sideways scroll and no unnamed control", async ({ page }, testInfo: TestInfo) => {
   test.setTimeout(240_000);
   await arrive(page, "handbookfit");
+  // An explorer who has taken a few steps: the "Choose your name" chip is out, pinned to the top corner on a phone.
+  await walkOffSpawn(page);
+  await expect(page.getByTestId("name-chip")).toBeVisible();
   const panel = await openHandbook(page);
   expect(await unnamedControls(panel)).toEqual([]);
   expect(await duplicateIds(page)).toEqual([]);
@@ -187,6 +214,9 @@ test("the Handbook fits desktop and phone widths with no sideways scroll and no 
   for (const [width, height] of [[1280, 720], [390, 844], [320, 640]] as const) {
     await page.setViewportSize({ width, height });
     await expect(panel).toBeVisible();
+    // Measured as a finger would find it: with the touch pad on screen.
+    await asTouch(page);
+    await expect(page.getByTestId("touch-controls")).toBeVisible();
     await expect.poll(() => measure(panel), { message: `${width}x${height}` }).toMatchObject(CLEAN);
     expect((await measure(panel)).width, `${width}x${height}`).toBeLessThanOrEqual(width);
 
@@ -195,11 +225,9 @@ test("the Handbook fits desktop and phone widths with no sideways scroll and no 
     const glossary = sectionHeading(panel, "Glossary");
     await expect(glossary).toBeFocused();
     await expect(glossary).toBeInViewport({ ratio: 1 });
-    // From a heading, which is no Tab stop itself, Tab still stays in the sheet.
-    await page.keyboard.press("Tab");
-    await expect(panel.getByRole("button", { name: "Close handbook" })).toBeFocused();
     // The search stays pinned above the text, and jumping scrolled the panel, never the page.
     await expect(panel.getByRole("searchbox", { name: "Search the handbook" })).toBeInViewport({ ratio: 1 });
+    await asTouch(page);
     await expect.poll(() => measure(panel), { message: `${width}x${height} after a jump` }).toMatchObject(CLEAN);
     await page.screenshot({ path: testInfo.outputPath(`handbook-${width}x${height}.png`) });
 

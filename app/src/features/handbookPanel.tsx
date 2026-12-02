@@ -19,10 +19,11 @@ function HandbookButton({ open, onOpen }: { open: boolean; onOpen: () => void })
 
 /**
  * Closed until the player opens it from the menu, and it has no keyboard shortcut: nothing of
- * it shows on arrival. Listed after the district guide, the other entry that explains the city.
+ * it shows on arrival. The menu's first entry: help comes first for a new player, and a panel
+ * this tall has to open at the top of the side column to stay on screen (ui/HandbookPanel.css).
  */
 export const handbookPanel: PanelFeature = {
-  id: HANDBOOK_PANEL_ID, slot: "side", order: 42,
+  id: HANDBOOK_PANEL_ID, slot: "side", order: 5,
   render: ({ entered, isOpen, setOpen }) => entered && (
     <>
       <HandbookButton open={isOpen(HANDBOOK_PANEL_ID)} onOpen={() => setOpen(HANDBOOK_PANEL_ID, true)} />

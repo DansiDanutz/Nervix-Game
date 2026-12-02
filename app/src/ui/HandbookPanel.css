@@ -1,21 +1,20 @@
 /*
  * The Traveller's Handbook (W3). The shared .panel look from styles.css, plus its own layout.
+ * A side panel in the side column's flow, like the District guide: it is taller than a window,
+ * so it scrolls inside itself. It is the menu's first entry: on a desktop, where the column
+ * hangs from the top, it opens just under the Menu button and the whole of it is on screen.
+ * The height is the guide's (.panel.guide in styles.css) less 50px, which keeps the last lines
+ * above the touch pad when that shows in the bottom corner.
  *
- * Unlike the short side panels it holds some 1,500 words, so it is pinned to the viewport
- * rather than flowing in the side column. In the column it would start below the menu's
- * buttons on a desktop and end under the chat box and the touch pad on a phone (the page
- * itself never scrolls, so anything off-screen is lost). Pinned, it is always whole: it
- * scrolls inside itself and stays above the chat box (z-index 20) and the pad (12). Its
- * height is fixed, so it does not jump about while a search narrows the text.
+ * The z-index is one above the in-world labels (scene/WorldLabel.tsx DEFAULT_Z_RANGE). A door
+ * label that projects onto the side column would otherwise lie over the text, and even one
+ * faded out of sight keeps its box and takes the click meant for the search field.
  */
 .handbook.panel {
-  position: fixed;
-  top: 72px;
-  right: 16px;
-  z-index: 30;
-  width: min(360px, calc(100vw - 32px));
-  height: calc(100vh - 88px);
-  height: calc(100dvh - 88px);
+  position: relative;
+  z-index: 16777272;
+  max-height: min(72vh, calc(100vh - 250px));
+  max-height: min(72dvh, calc(100dvh - 250px));
   padding: 0 12px 12px;
   gap: 10px;
   overflow-x: hidden;
@@ -28,15 +27,21 @@
   overflow-wrap: anywhere;
 }
 
-/* Phones (where the side column drops to the bottom): a sheet from the top, inside the safe area. */
+/*
+ * Narrow screens: the column hangs from the bottom instead (styles.css, max-width 900px), so
+ * the ten entries listed after the panel would push its title off the top of the screen. Here
+ * it is ordered last, nearest the bottom edge, and lifted clear of the touch pad and of the
+ * chat field and its log, so walking and chat stay usable while it is read. The name chip is
+ * pinned to the same corner on these screens (NameChip.css); the panel lies over it.
+ */
 @media (max-width: 900px) {
   .handbook.panel {
-    top: max(12px, env(safe-area-inset-top));
-    right: max(12px, env(safe-area-inset-right));
-    left: max(12px, env(safe-area-inset-left));
-    width: auto;
-    height: calc(100vh - 24px);
-    height: calc(100dvh - 24px);
+    order: 1;
+    align-self: flex-end;
+    width: min(100%, 420px);
+    margin-bottom: 164px;
+    max-height: max(200px, calc(100vh - 300px));
+    max-height: max(200px, calc(100dvh - 300px));
   }
 }
 

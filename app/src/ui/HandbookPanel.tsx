@@ -8,24 +8,6 @@ import "./HandbookPanel.css";
 const TERMS_SECTION_ID = "glossary";
 /** Element ids are prefixed, so a section called "places" can never clash with another panel's id. */
 const domId = (id: string) => `handbook-${id}`;
-const TAB_STOPS = "button:not([disabled]), input:not([disabled]), a[href], [tabindex]:not([tabindex='-1'])";
-
-/**
- * Keeps Tab inside the sheet. It lies over the menu (and, on a phone, over everything), so focus
- * leaving it would land on a control the player cannot see. Only the two ends are handled: Tab
- * with no stop after the focused element goes to the first stop, Shift+Tab with none before it
- * to the last. A heading focused by a jump is no stop itself, so its position is what counts.
- */
-function loopFocus(e: KeyboardEvent<HTMLElement>) {
-  if (e.key !== "Tab") return;
-  const stops = Array.from(e.currentTarget.querySelectorAll<HTMLElement>(TAB_STOPS));
-  const from = document.activeElement;
-  if (stops.length === 0 || from === null) return;
-  const side = e.shiftKey ? Node.DOCUMENT_POSITION_PRECEDING : Node.DOCUMENT_POSITION_FOLLOWING;
-  if (stops.some((stop) => (from.compareDocumentPosition(stop) & side) !== 0)) return;
-  e.preventDefault();
-  stops[e.shiftKey ? stops.length - 1 : 0].focus();
-}
 
 /** A text with its key names (`W`) as <kbd>. */
 function Marked({ text }: { text: string }) {
@@ -109,9 +91,10 @@ function Search({ view, query, setQuery, field, onClose }: {
 /**
  * The Traveller's Handbook (W3): the game explained in its own words, from
  * ui/handbookContent.ts, with a search over every title and body
- * (ui/handbookModel.ts). Opened from the side menu only. A labelled dialog:
- * focus moves to the title on open and Tab stays inside (loopFocus); Esc
- * closes the panel before it would leave a place.
+ * (ui/handbookModel.ts). Opened from the side menu only, and a side panel like
+ * its neighbours: it sits in the side column, scrolls inside itself and leaves
+ * walking active. Focus moves to the title on open; Esc closes the panel
+ * before it would leave a place.
  */
 export function HandbookPanel({ onClose }: { onClose: () => void }) {
   const [query, setQuery] = useState("");
@@ -141,7 +124,7 @@ export function HandbookPanel({ onClose }: { onClose: () => void }) {
   };
 
   return (
-    <section className="panel handbook" role="dialog" aria-modal="true" aria-labelledby={titleId} ref={panel} onKeyDown={loopFocus} data-testid="handbook-panel">
+    <section className="panel handbook" aria-labelledby={titleId} ref={panel} data-testid="handbook-panel">
       <div className="handbook__top" ref={top}>
         <header className="panel__head">
           <h2 id={titleId} ref={title} tabIndex={-1} className="handbook__title">{HANDBOOK.title}</h2>
