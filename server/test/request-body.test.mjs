@@ -246,6 +246,18 @@ test("discardBody destroys a request whose body stalls past the deadline", async
   assert.ok(Date.now() - started < 1000);
 });
 
+test("discardBody's deadline is cleared once the rest has arrived: it never fires on a connection that is in use again", async () => {
+  const timeoutMs = 30;
+  // Like a node:http request, not destroyed by reaching its end: only the deadline could destroy it.
+  const chunks = kibChunks(40).map((chunk) => Buffer.from(chunk));
+  const req = Object.assign(new Readable({ autoDestroy: false, highWaterMark: 1, read() { this.push(chunks.shift() ?? null); } }), { headers: {} });
+  await assert.rejects(readRaw(req, 4 * KIB));
+  discardBody(req, { maxBytes: 64 * KIB, timeoutMs });
+  await once(req, "end");
+  await new Promise((r) => setTimeout(r, timeoutMs * 4));
+  assert.equal(req.destroyed, false, "the deadline did not fire after the body ended");
+});
+
 test("discardBody lets go of a request that already arrived whole without counting or timing it", async () => {
   const total = 40;
   const arrived = Object.assign(fakeRequest(kibChunks(total)), { complete: true });

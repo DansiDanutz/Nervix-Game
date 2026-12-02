@@ -234,13 +234,16 @@ const nextTurn = () => new Promise((resolve) => setImmediate(resolve));
 /**
  * POSTs `parts` on a connection of its own, writing each only once the server
  * has read the one before, so every part arrives as a separate read whatever
- * the machine is doing; resolves the JSON answer.
+ * the machine is doing; resolves the JSON answer. `chunked` sends them with
+ * Transfer-Encoding: chunked in place of a Content-Length.
  */
-async function postInParts(path, headers, parts) {
+async function postInParts(path, headers, parts, { chunked = false } = {}) {
   const { port } = server.address();
   const total = parts.reduce((sum, part) => sum + part.length, 0);
   const accepted = sockets.length;
-  const req = http.request({ host: LOOPBACK, port, method: "POST", path, headers: { ...headers, "content-length": String(total) }, agent: false });
+  // Without a Content-Length node:http sends each part as one chunk of a chunked body.
+  const framing = chunked ? {} : { "content-length": String(total) };
+  const req = http.request({ host: LOOPBACK, port, method: "POST", path, headers: { ...headers, ...framing }, agent: false });
   const answered = new Promise((resolve, reject) => {
     req.on("response", (res) => {
       let text = "";
@@ -280,6 +283,16 @@ test("a webhook's signature is verified over the bytes received: multi-byte char
   tampered[cuts[0]] ^= 1;
   const forged = await postInParts("/webhooks/signed", signed.headers, [tampered]);
   assert.deepEqual(forged.verdict, { ok: false, code: "invalid_signature" }, "one changed byte fails the same check");
+});
+
+test("a webhook delivered with Transfer-Encoding: chunked is verified over its payload bytes: the chunk framing is no part of them", async () => {
+  const signed = signEvent({ event: "payment.paid", orderId: "np_chunked", itemName: "Caf\u00e9 \u6f22\u5b57 \u{1f600}" }, WEBHOOK_SECRET);
+  const cuts = [1, 2, 7, Math.floor(signed.raw.length / 2), signed.raw.length - 1];
+  const parts = [0, ...cuts].map((from, n, all) => signed.raw.subarray(from, all[n + 1] ?? signed.raw.length));
+  assert.ok(Buffer.concat(parts).equals(signed.raw));
+  const answer = await postInParts("/webhooks/signed", signed.headers, parts, { chunked: true });
+  assert.deepEqual(answer.verdict.ok, true, JSON.stringify(answer.verdict));
+  assert.deepEqual([answer.bytes, answer.sha256], [signed.raw.length, sha256(signed.raw)], "byte for byte what was signed");
 });
 
 test("a raw webhook body exactly at the cap reaches its handler whole", async () => {
