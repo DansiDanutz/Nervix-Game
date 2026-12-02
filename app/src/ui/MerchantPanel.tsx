@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { formatPrice } from "./ProductCardModel";
 import { api, type CatalogItem } from "../net/api";
 
 const TEMPLATES = ["merchant_house", "cafe_shop", "casino_venue"];
@@ -48,7 +49,7 @@ export function MerchantPanel({ merchantId, propertyId }: { merchantId: string; 
       <ul className="panel__list">
         {items.map((i) => (
           <li key={i.sku}>
-            {i.name} · {i.unitAmountMinor} {i.currency}
+            {i.name} · {formatPrice(i.unitAmountMinor, i.currency)}
           </li>
         ))}
       </ul>
