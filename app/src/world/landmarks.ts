@@ -30,6 +30,8 @@ export interface Landmark {
   readonly hint: string;
   /** What the city guide tells you about it. */
   readonly story: string;
+  /** What the guide adds once all three seals are back: the part kept for those who earned it. */
+  readonly epilogue: string;
   readonly source: LandmarkSource;
   /** The seal recovered here, and what the guide says when it is. */
   readonly seal?: Readonly<{ id: SealId; name: string; recovered: string }>;
@@ -48,6 +50,10 @@ export const LANDMARKS: readonly Landmark[] = Object.freeze([
       "who laid the paving say the long point of the star aims at the fountain, so that nobody who arrives " +
       "after dark has to ask the way. Stand on it and turn slowly: almost everything in District 01 can be " +
       "seen from this one spot.",
+    epilogue:
+      "With the seals returned, the masons have re-cut the star's worn points. They say the rose was laid the " +
+      "year the district took its first merchant, and that its shortest point aims at the house where the first " +
+      "deed was signed. Nobody agrees which house that is, and every merchant on the street will tell you it is theirs.",
     source: { kind: "spawn" },
   }),
   landmark({
@@ -60,6 +66,10 @@ export const LANDMARKS: readonly Landmark[] = Object.freeze([
       "stand around the rim. Merchants agree to meet here because it cannot be missed, and travellers " +
       "sit on the benches beside it to decide which door to try first. When the district is quiet the " +
       "fountain is the only sound in it.",
+    epilogue:
+      "The three seals were once kept in a niche under the fountain's lowest tier, where anyone could see them " +
+      "and nobody could carry one off unnoticed. The niche is still there, on the side that faces the café. Now " +
+      "that the seals are back, the district is deciding whether to trust it again.",
     source: { kind: "fountain" },
   }),
   landmark({
@@ -72,6 +82,10 @@ export const LANDMARKS: readonly Landmark[] = Object.freeze([
       "others. Nobody is hurried here. It is where a deal made at the fountain is talked over a second " +
       "time, and where a newcomer can watch the whole square without being in anyone's way. The door " +
       "behind the terrace leads to the counter.",
+    epilogue:
+      "The Seal of the Open Table was the café's by right. Its first keeper fed the masons who built the square " +
+      "and asked for nothing but a place on it. The seal is the reason the terrace has never had a gate to " +
+      "close, and why the table by the pergola is kept for whoever arrived last.",
     source: { kind: "objects", names: ["cafe_terrace"] },
     seal: {
       id: "seal-cafe",
@@ -91,6 +105,10 @@ export const LANDMARKS: readonly Landmark[] = Object.freeze([
       "square, under ribbed domes the colour of dried roses, with banners over the portal and bougainvillea " +
       "along the front. There are two ways in, and both lead to the Grand Salon and its reception. Nothing " +
       "is wagered in this world; the tables are a place to sit down together.",
+    epilogue:
+      "The Seal of the Evening was struck for the lamplighters, who gathered on these steps at dusk before the " +
+      "lamps had keepers of their own. The house behind them was built later and took its hours from theirs. " +
+      "When the lanterns over the portal are lit before any others, that is why.",
     source: { kind: "objects", names: ["casino_perron_W"] },
     seal: {
       id: "seal-venue",
@@ -110,6 +128,10 @@ export const LANDMARKS: readonly Landmark[] = Object.freeze([
       "boxes. This is the Merchant Quarter: the plots along it are where verified merchants open their " +
       "houses, and a doorway that is dark today may carry a signboard tomorrow. Walk its whole length " +
       "once. The goods stacked outside change the further you go.",
+    epilogue:
+      "The Seal of Fair Measure hung in the arcade so that any buyer could ask for a scale to be checked against " +
+      "it, and any merchant could ask the same of a rival. The quarter's rule comes from it: a house has one " +
+      "verified owner, and that owner answers for everything on its shelves.",
     source: { kind: "objects", names: ["arcade_arches"] },
     seal: {
       id: "seal-court",
@@ -128,6 +150,10 @@ export const LANDMARKS: readonly Landmark[] = Object.freeze([
       "door carries the merchant's own name, and everything inside, the welcome, the shelves and what is " +
       "on them, was set out by that merchant and nobody else. Visitors may walk in, look and ask questions; " +
       "they cannot move so much as a jar. A house appears on a plot only after its owner has been verified.",
+    epilogue:
+      "Every merchant's house keeps a copy of its deed behind the door. The original names the plot, the owner " +
+      "and the day the house was opened, and it cannot change hands without the district knowing. The oldest " +
+      "deeds carry all three seals in the margin, pressed so hard they show on the other side.",
     source: { kind: "merchant-door" },
   }),
   landmark({
@@ -139,6 +165,10 @@ export const LANDMARKS: readonly Landmark[] = Object.freeze([
       "valley an aqueduct strides along the hillside among cypress trees and tiled roofs, catching the " +
       "last of the sun. Nobody has walked out there yet; the road past the arch has not been laid. It is " +
       "the best place in the district to stand when the light turns gold, and the furthest you can go.",
+    epilogue:
+      "The road past the West Arch is surveyed but not laid. The banners on the arch are changed whenever the " +
+      "district grows, and there is room on the crossbar for more. People say the next street will begin here. " +
+      "Nobody has said when, and the surveyors only smile.",
     source: { kind: "objects", names: ["street_arch"] },
   }),
 ]);
