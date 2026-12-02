@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import type { Marker } from "../scene/marker";
+import { nearestMarker } from "../scene/marker";
 import { touch, touchPad, withTouch } from "../net/input";
 import { useDragLook } from "../input/useDragLook";
 import { bindHeldKeys, EMPTY_KEYS, isZoomResetKey } from "../input/keys";
@@ -271,15 +272,7 @@ export function PlayerController({
       onPosition(g.position.x, g.position.z);
     }
 
-    let best: Marker | null = null;
-    let bestDist = INTERACT_DISTANCE;
-    for (const m of markers) {
-      const d = Math.hypot(m.position[0] - g.position.x, m.position[2] - g.position.z);
-      if (d < bestDist) {
-        bestDist = d;
-        best = m;
-      }
-    }
+    const best = nearestMarker(markers, g.position.x, g.position.z, INTERACT_DISTANCE);
     if ((best?.id ?? null) !== nearbyId) {
       setNearbyId(best?.id ?? null);
       onNearby(best);

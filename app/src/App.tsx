@@ -1,7 +1,11 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { Marker } from "./scene/marker";
 import { Hud } from "./ui/Hud";
 import { GuidePanel } from "./ui/GuidePanel";
+import { landmarkFootprints } from "./scene/landmarkFootprints";
+import { landmarkMarkers } from "./world/landmarks";
+import { sealAt } from "./world/questFlow";
+import { useQuestFlow } from "./shell/useQuestFlow";
 import { AccessGate } from "./ui/AccessGate";
 import { InteriorCatalog } from "./ui/InteriorCatalog";
 import { TouchControls } from "./ui/TouchControls";
@@ -47,10 +51,7 @@ const ArrivalPreload = lazy(() => import("./loading/ArrivalPreload"));
 const EXPLORE_DISTANCE = 1.0;
 const SIGN_IN_REQUIRED = "Sign in to step inside businesses.";
 const NO_SESSION: Session = { userId: "", displayName: "", role: "player", demo: true };
-/**
- * Point-of-interest markers came from the retired root /manifest.json (CityScene, E1). The arrival
- * square carries none yet, so the HUD, guide and player controller get an empty list.
- */
+/** No points of interest: inside a house or the salon, and on a plaza with no arrival square. */
 const NO_MARKERS: Marker[] = [];
 
 export function App() {
@@ -73,6 +74,10 @@ export function App() {
   const [questPinned, setQuestPinned] = useState<boolean | null>(null);
   const questOpen = questPinned ?? exploring;
   const [showGuide, setShowGuide] = useState(false);
+  // W1: the district's landmarks, placed from the slice layout and the loaded square (world/landmarks.ts).
+  const footprints = useSyncExternalStore(landmarkFootprints.subscribe, landmarkFootprints.get);
+  const position = useRef({ x: 0, z: 0 });
+  const getPosition = useCallback(() => position.current, []);
   useState(resetPlace); // once per mount, before the first read of the place
   const place = usePlace();
   const hintsSettled = useHintsSettled(entered, placeKey(place));
@@ -114,6 +119,7 @@ export function App() {
   /** What the player can interact with from where they stand. */
   const onPosition = useCallback(
     (x: number, z: number) => {
+      position.current = { x, z };
       setTarget(targetAt(place, layout, x, z, directory, occupied));
       if (!exploring && Math.hypot(x - spawn.x, z - spawn.z) > EXPLORE_DISTANCE) setExploring(true);
     },
@@ -183,8 +189,19 @@ export function App() {
     if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).__nervixPlace = placeKey(place);
   }, [place]);
 
+  const plaza = layout?.plaza ?? null;
+  const markers = useMemo(
+    // A landmark where a seal waits keeps the prompt over a nearer neighbour (scene/marker.ts nearestMarker).
+    () => (plaza && place.kind === "plaza" ? landmarkMarkers(plaza, footprints).map((m) => ({ ...m, wanted: sealAt(quest, m.seal) !== null })) : NO_MARKERS),
+    [plaza, place.kind, footprints, quest],
+  );
+  // A prompt on arrival would change the first untouched frame (AGENTS.md): landmarks speak once the player has moved.
+  const landmark = place.kind === "plaza" && exploring ? nearby : null;
+  const questFlow = useQuestFlow({ session, quest, nearby: landmark, guideOpen: showGuide && place.kind === "plaza", onQuest: setQuest });
+
   useWorldKeys({
-    session, nearby, quest, place, target, goPlaza, activate, toggleGuide, closeGuide, onQuest: setQuest,
+    session, nearby: landmark, quest, place, target, goPlaza, activate, toggleGuide, closeGuide,
+    canRecoverSeal: questFlow.canRecover, recoverSeal: questFlow.recoverSeal,
     seated: table.locked, leaveTable: table.leave,
   });
 
@@ -214,7 +231,7 @@ export function App() {
       {/* The scene mounts once the layout is known and the square downloaded, so the first frame is the real arrival. */}
       {entered && (layout || layoutError) && (!arrivalExpected || downloadSettled(arrivalLoad)) && <Suspense fallback={null}>
         <SceneView
-          markers={NO_MARKERS}
+          markers={markers}
           onNearby={setNearby}
           onMove={sendMove}
           onFps={setFps}
@@ -258,10 +275,12 @@ export function App() {
         onEnter={() => target && activate(target)} onExit={() => target && activate(target)} />}
       {entered && !interior && <Hud
           session={session ?? NO_SESSION}
-          nearby={place.kind === "plaza" ? nearby : null}
-          seals={quest?.seals.length ?? 0}
+          nearby={landmark}
+          quest={quest}
           questOpen={questOpen}
           onToggleQuest={() => setQuestPinned(!questOpen)}
+          onRecoverSeal={questFlow.recoverSeal}
+          notice={questFlow.notice}
         />}
 
       {/* Open-source link: before the side column, so the menu's panels draw over it; hidden inside a house. */}
@@ -282,7 +301,7 @@ export function App() {
         <PanelHost registry={sidePanels} ctx={shellCtx} />
         {entered && nameChip && place.kind === "plaza" && <NameChip onOpen={profile.askForName} />}
         {/* G toggles the guide even while the menu is closed. */}
-        {entered && showGuide && <GuidePanel markers={NO_MARKERS} onClose={() => setShowGuide(false)} />}
+        {entered && showGuide && <GuidePanel markers={markers} quest={quest} getPosition={getPosition} onClose={() => setShowGuide(false)} />}
       </div>
     </div>
   );

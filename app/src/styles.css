@@ -154,7 +154,45 @@ body,
   text-transform: capitalize;
 }
 
+.hud__prompt--action {
+  border: 0;
+  font: inherit;
+  cursor: pointer;
+  pointer-events: auto;
+  box-shadow: 0 0 0 2px var(--sand);
+}
+
+.hud__prompt--action:focus-visible {
+  outline: 3px solid var(--teal);
+  outline-offset: 3px;
+}
+
+.hud__notice {
+  align-self: center;
+  max-width: min(520px, 90vw);
+  margin: 12px 0 0;
+  padding: 10px 16px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.92);
+  box-shadow: 0 2px 14px rgba(43, 33, 24, 0.18);
+  font-size: 13px;
+  line-height: 1.5;
+  text-align: center;
+}
+
+.hud__quest li.is-current {
+  font-weight: 600;
+}
+
+.hud__quest-done {
+  margin: 8px 0 0;
+  font-size: 12px;
+  color: var(--plum);
+}
+
 .hud__prompt small {
+  /* A sentence, not a title: "Press G for its story". */
+  text-transform: none;
   opacity: 0.7;
   font-size: 11px;
 }
@@ -470,6 +508,27 @@ body,
   cursor: pointer;
 }
 
+/* Seven places with their stories are taller than a window: the guide scrolls inside itself. */
+.panel.guide {
+  max-height: min(72dvh, calc(100dvh - 200px));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+@media (max-width: 640px) {
+  /* On a phone the side column starts lower and the chat field sits at the bottom. */
+  .panel.guide {
+    max-height: calc(100dvh - 300px);
+  }
+}
+
+.guide__intro {
+  margin: 0 0 10px;
+  font-size: 13px;
+  line-height: 1.5;
+  font-style: italic;
+}
+
 .guide__list {
   margin: 0;
   padding: 0;
@@ -501,6 +560,35 @@ body,
 
 .guide__hint {
   font-size: 12px;
+}
+
+.guide__row.is-wanted {
+  box-shadow: inset 3px 0 0 var(--plum);
+}
+
+.guide__quest {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--plum);
+}
+
+.guide__story summary {
+  cursor: pointer;
+  font-size: 12px;
+  color: var(--teal);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.guide__story summary:focus-visible {
+  outline: 2px solid var(--teal);
+  outline-offset: 2px;
+}
+
+.guide__story p {
+  margin: 6px 0 2px;
+  font-size: 13px;
+  line-height: 1.55;
 }
 
 .panel__close {

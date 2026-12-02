@@ -1,28 +1,46 @@
+import { useEffect, useState } from "react";
 import type { Marker } from "../scene/marker";
+import { distanceToMarker } from "../scene/marker";
+import { whereFrom } from "../world/bearing";
+import { GUIDE_INTRO, guideEntries, type GuideTools } from "../world/guideEntries";
+import { LANDMARKS } from "../world/landmarks";
+import { questDestination, sealAt, type QuestState } from "../world/questFlow";
 import { LINK_REL } from "./repoBadgeModel";
 import { useRepoMeta } from "./useRepoMeta";
 
-const LANDMARKS: Record<string, { name: string; hint: string }> = {
-  "slot-01": { name: "Merchant House", hint: "Two storeys, a balcony and a teal awning; the shop sign hangs over the door." },
-  "slot-02": { name: "Café", hint: "Teal awning, tables on the pavement and the smell of coffee; the counter is inside." },
-  "slot-03": { name: "Casino", hint: "Three tall arches and a flight of steps; the widest doorway in the city." },
-};
+const TOOLS: GuideTools = { distanceTo: distanceToMarker, whereFrom, sealAt };
+/** How often the bearings follow the player while the guide is open. */
+const REFRESH_MS = 500;
 
-function compass(dx: number, dz: number) {
-  if (Math.abs(dx) < 2 && Math.abs(dz) < 2) return "at the fountain";
-  const ns = dz > 0 ? "north" : "south";
-  const ew = dx > 0 ? "east" : "west";
-  if (Math.abs(dx) < 2) return ns;
-  if (Math.abs(dz) < 2) return ew;
-  return `${ns}-${ew}`;
+export interface GuideProps {
+  markers: Marker[];
+  quest: QuestState | null;
+  /** Where the player stands now (district frame); read on a timer, never stored in App state. */
+  getPosition: () => { x: number; z: number };
+  onClose: () => void;
 }
 
-export function GuidePanel({ markers, onClose }: { markers: Marker[]; onClose: () => void }) {
-  const buildings = markers.filter((m) => m.kind === "building");
+/**
+ * The District guide (G): the district's landmarks, each with a bearing from where the player
+ * stands, a line on what to look for and a story to open, in the voice of the city guide.
+ */
+export function GuidePanel({ markers, quest, getPosition, onClose }: GuideProps) {
   const { url } = useRepoMeta();
+  const [position, setPosition] = useState(getPosition);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      const next = getPosition();
+      // Re-render only when the player has moved: an open story must not flicker.
+      setPosition((prev) => (prev.x === next.x && prev.z === next.z ? prev : next));
+    }, REFRESH_MS);
+    return () => window.clearInterval(timer);
+  }, [getPosition]);
+
+  const entries = guideEntries({ landmarks: LANDMARKS, markers, position, quest, destination: questDestination(quest) }, TOOLS);
 
   return (
-    <section className="panel guide" aria-label="District guide">
+    <section className="panel guide" aria-label="District guide" data-testid="guide">
       <header className="panel__head">
         <strong>District guide</strong>
         <button type="button" className="panel__close" onClick={onClose} aria-label="Close guide">
@@ -30,20 +48,26 @@ export function GuidePanel({ markers, onClose }: { markers: Marker[]; onClose: (
         </button>
       </header>
 
-      <ul className="guide__list">
-        {buildings.map((b) => {
-          const info = LANDMARKS[b.slot ?? ""] ?? { name: b.id, hint: "A merchant property." };
-          // manifest positions are Blender world (x, y=depth, z=height)
-          const where = compass(b.position[0], b.position[1]);
-          return (
-            <li key={b.id} className="guide__row">
-              <span className="guide__name">{info.name}</span>
-              <span className="guide__where">{where}</span>
-              <span className="guide__hint">{info.hint}</span>
+      <p className="guide__intro">{GUIDE_INTRO}</p>
+
+      {entries.length === 0 ? (
+        <p className="panel__hint" role="status">The guide is still finding its bearings. The district's places appear here as the square loads.</p>
+      ) : (
+        <ul className="guide__list">
+          {entries.map((e) => (
+            <li key={e.id} className={e.wanted ? "guide__row is-wanted" : "guide__row"} data-testid="guide-entry" data-landmark={e.id}>
+              <span className="guide__name">{e.name}</span>
+              <span className="guide__where">{e.where}</span>
+              <span className="guide__hint">{e.hint}</span>
+              {e.quest && <span className="guide__quest">{e.quest}</span>}
+              <details className="guide__story">
+                <summary>Hear its story</summary>
+                <p>{e.story}</p>
+              </details>
             </li>
-          );
-        })}
-      </ul>
+          ))}
+        </ul>
+      )}
 
       <p className="panel__hint">
         Nervix World is open source (AGPL-3.0):{" "}
