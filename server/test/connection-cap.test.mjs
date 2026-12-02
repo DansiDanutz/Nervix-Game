@@ -27,12 +27,23 @@ const PATIENCE_MS = 3000;
 const NO_EXEMPTION = () => false;
 const handler = (req, res) => res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ ok: true }));
 
+/** Every raw client socket a test opened, so a failed test leaves none behind. */
+const clients = new Set();
+function connect(port, onConnect) {
+  const socket = net.connect(port, "127.0.0.1", onConnect);
+  clients.add(socket);
+  socket.on("error", () => {});
+  socket.once("close", () => clients.delete(socket));
+  return socket;
+}
+
 async function withServer(options, fn) {
   const server = createApiServer(handler, options);
   await new Promise((r) => server.listen(0, "127.0.0.1", r));
   try {
     await fn(server.address().port, server);
   } finally {
+    for (const socket of clients) socket.destroy();
     server.closeAllConnections();
     await new Promise((r) => server.close(r));
   }
@@ -57,17 +68,15 @@ async function until(check, what) {
 /** A connection that sends nothing, held open until `close()`; resolved once the server has it. */
 async function hold(port, server) {
   const before = await openOn(server);
-  const socket = net.connect(port, "127.0.0.1");
-  socket.on("error", () => {});
+  const socket = connect(port);
   await untilEvent(socket, "connect");
   await until(async () => (await openOn(server)) > before, "the server to accept the connection");
   return Object.freeze({
     socket,
     close: async () => {
-      const closed = socket.destroyed ? null : untilEvent(socket, "close");
+      const held = await openOn(server);
       socket.destroy();
-      await closed;
-      await until(async () => (await openOn(server)) <= before, "the server to see the connection close");
+      await until(async () => (await openOn(server)) < held, "the server to see the connection close");
     },
   });
 }
@@ -75,11 +84,10 @@ async function hold(port, server) {
 /** One GET on its own connection: the status, or "refused" when the server closed the connection without a byte. */
 function get(port) {
   return new Promise((resolve, reject) => {
-    const socket = net.connect(port, "127.0.0.1", () => socket.write("GET /x HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n"));
+    const socket = connect(port, () => socket.write("GET /x HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n"));
     let received = "";
     const timer = setTimeout(() => (socket.destroy(), reject(new Error(`no answer and no close within ${PATIENCE_MS} ms`))), PATIENCE_MS);
     socket.on("data", (chunk) => (received += chunk));
-    socket.on("error", () => {});
     socket.on("close", () => {
       clearTimeout(timer);
       resolve(received === "" ? "refused" : Number(received.split(" ")[1]));
@@ -236,8 +244,9 @@ test("a kept-alive connection is one connection however many requests it carries
     const agent = new http.Agent({ keepAlive: true, maxSockets: 1 });
     const request = () => new Promise((resolve, reject) => {
       http.get({ host: "127.0.0.1", port, path: "/x", agent }, (res) => {
+        const { localPort } = res.socket;
         res.resume();
-        res.on("end", () => resolve({ status: res.statusCode, localPort: res.socket.localPort }));
+        res.on("end", () => resolve({ status: res.statusCode, localPort }));
       }).on("error", reject);
     });
     try {
