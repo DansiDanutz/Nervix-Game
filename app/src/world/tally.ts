@@ -201,7 +201,7 @@ const isRecord = (value: unknown): value is Record<string, unknown> => typeof va
 
 /** The known items a kept list names, once each, in the town's order. */
 const knownOf = <T extends string>(known: readonly T[], kept: unknown): readonly T[] => {
-  const list: readonly unknown[] = Array.isArray(kept) ? kept.slice(0, MAX_LIST) : NONE;
+  const list: readonly unknown[] = Array.isArray(kept) ? kept.slice(0, MAX_LIST * 2) : NONE;
   const held = known.filter((item) => list.includes(item));
   return held.length === 0 ? NONE : Object.freeze(held);
 };
@@ -235,6 +235,43 @@ export function tallyFrom(raw: string | null, world: TallyWorld): TallyRecord {
   });
 }
 
+// --- two tabs, one account ---------------------------------------------------------------------------------
+
+const TITLE_IDS: readonly TallyTitleId[] = Object.freeze(TALLY_TITLES.map((t) => t.id));
+
+/** `merged` when it holds more than `mine`, else `mine` itself: an unchanged list keeps its identity. */
+const grown = <T>(mine: readonly T[], merged: readonly T[]): readonly T[] => (merged.length === mine.length && merged.every((item, i) => item === mine[i]) ? mine : merged);
+
+/**
+ * One tally from two copies of the same account's (this tab's and the one in storage, which
+ * another tab may have written since). The rule:
+ *
+ * - plaques, roles and announced titles: the union. Something read, heard or announced in either
+ *   tab stays so, and a title one tab announced is never announced again by the other.
+ * - distance and postcards: the larger of the two. Not the sum: every tab merges on each write and
+ *   on each write it hears of, so the same snapshot is merged many times, and a sum would count it
+ *   again each time. The larger value is safe to repeat (idempotent), gives the same answer in
+ *   either order, and never takes away from either side. Because a tab takes in the other's writes
+ *   as they land, its next postcard or step counts on from the merged value; only two counts made
+ *   in the same few seconds, before either write is heard, collapse into one. For a keepsake that
+ *   grants nothing, that small undercount is the honest price of never double counting.
+ *
+ * `theirs` is checked again here (known items only, sensible amounts), so nothing unknown gets in
+ * even from a record that skipped tallyFrom. Returns `mine` itself when `theirs` adds nothing.
+ */
+export function mergeTallies(mine: TallyRecord, theirs: TallyRecord, world: TallyWorld): TallyRecord {
+  const merged: TallyRecord = {
+    plaques: grown(mine.plaques, knownOf(world.plaques.map((p) => p.id), [...mine.plaques, ...theirs.plaques])),
+    roles: grown(mine.roles, knownOf(world.roles, [...mine.roles, ...theirs.roles])),
+    walkedM: Math.max(mine.walkedM, amount(theirs.walkedM, MAX_WALKED_M)),
+    postcards: Math.max(mine.postcards, Math.floor(amount(theirs.postcards, MAX_POSTCARDS))),
+    announced: grown(mine.announced, knownOf(TITLE_IDS, [...mine.announced, ...theirs.announced])),
+  };
+  const same = merged.plaques === mine.plaques && merged.roles === mine.roles && merged.announced === mine.announced
+    && merged.walkedM === mine.walkedM && merged.postcards === mine.postcards;
+  return same ? mine : Object.freeze(merged);
+}
+
 // --- the state ------------------------------------------------------------------------------------------
 
 export interface TallyState {
@@ -252,6 +289,8 @@ export type TallyEvent =
   | Readonly<{ type: "role"; role: string }>
   | Readonly<{ type: "walk"; metres: number }>
   | Readonly<{ type: "postcard" }>
+  /** What another tab of the same account wrote, already read through tallyFrom. */
+  | Readonly<{ type: "merge"; record: TallyRecord }>
   /** The titles the tally holds now. `quiet`: held on arrival, so remembered without a notice. */
   | Readonly<{ type: "titles"; earned: readonly TallyTitleId[]; quiet: boolean }>
   | Readonly<{ type: "notice-done" }>;
@@ -263,7 +302,8 @@ const withRecord = (state: TallyState, record: TallyRecord): TallyState => (reco
 function titled(state: TallyState, earned: readonly TallyTitleId[], quiet: boolean): TallyState {
   const due = TALLY_TITLES.map((t) => t.id).filter((id) => earned.includes(id) && !state.record.announced.includes(id));
   if (due.length === 0) return state;
-  const record = Object.freeze({ ...state.record, announced: Object.freeze([...state.record.announced, ...due]) });
+  // In the titles' own order, so every tab writes the same words for the same tally.
+  const record = Object.freeze({ ...state.record, announced: knownOf(TITLE_IDS, [...state.record.announced, ...due]) });
   return Object.freeze({ ...state, record, notices: quiet ? state.notices : Object.freeze([...state.notices, ...due]) });
 }
 
@@ -285,6 +325,8 @@ export function tallyReducer(state: TallyState, event: TallyEvent, world: TallyW
       return withRecord(state, walked(state.record, event.metres));
     case "postcard":
       return withRecord(state, savedPostcard(state.record));
+    case "merge":
+      return withRecord(state, mergeTallies(state.record, event.record, world));
     case "titles":
       return titled(state, event.earned, event.quiet);
     case "notice-done":

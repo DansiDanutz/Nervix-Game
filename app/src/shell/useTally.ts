@@ -59,13 +59,21 @@ function useKeptTally(userId: string | null, counting: boolean): void {
     let saved = tallyFrom(readKept(key), TALLY_WORLD);
     let timer: number | null = null;
     tallyStore.dispatch({ type: "open", userId, record: saved });
+    // Another tab of this account may have written since: what is stored is merged in, never replaced.
     const flush = () => {
       if (timer !== null) window.clearTimeout(timer);
       timer = null;
-      const { record, userId: owner } = tallyStore.get();
-      if (owner !== userId || record === saved) return;
-      saved = record;
-      writeKept(key, record);
+      if (tallyStore.get().userId !== userId || tallyStore.get().record === saved) return;
+      const raw = readKept(key);
+      tallyStore.dispatch({ type: "merge", record: tallyFrom(raw, TALLY_WORLD) });
+      saved = tallyStore.get().record;
+      // The same words again would tell the other tabs nothing.
+      if (serialiseTally(saved) !== raw) writeKept(key, saved);
+    };
+    // The other tab's write, as it lands: untrusted like any read, so it comes in through the model.
+    const onStorage = (event: StorageEvent) => {
+      if (event.key !== key || tallyStore.get().userId !== userId) return;
+      tallyStore.dispatch({ type: "merge", record: tallyFrom(event.newValue, TALLY_WORLD) });
     };
     const onChange = () => {
       const { record, userId: owner } = tallyStore.get();
@@ -75,7 +83,9 @@ function useKeptTally(userId: string | null, counting: boolean): void {
     };
     const unsubscribe = tallyStore.subscribe(onChange);
     window.addEventListener("pagehide", flush);
+    window.addEventListener("storage", onStorage);
     return () => {
+      window.removeEventListener("storage", onStorage);
       window.removeEventListener("pagehide", flush);
       unsubscribe();
       flush();
