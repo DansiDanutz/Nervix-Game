@@ -14,6 +14,7 @@ import { productSelection } from "../ui/ProductCardModel";
 import { useQuality } from "../render/qualityStore";
 import { CAFE, CafeShellDressing, FurnitureDressing } from "./InteriorDressing";
 import { FLOOR_TILE, speckleSequence } from "./floorTile";
+import { sharedInteriorTextures } from "./interiorTextures";
 
 const ROOM = { w: ROOM_FRAME.width, d: ROOM_FRAME.depth, h: ROOM_FRAME.height };
 /** The room has no plot of its own yet (B2): every house uses the K2 medium template. */
@@ -71,14 +72,16 @@ const sharedFloorTexture = () => (floorTexture === undefined ? (floorTexture = m
  * lights bring the room to a lit-shop level without changing its colours or the tone mapping.
  */
 const INTERIOR_LIGHT = Object.freeze({
-  fill: Object.freeze({ intensity: 0.9, sky: "#fff1dc", ground: "#8a6a48" }),
-  ceiling: Object.freeze({ intensity: 48, distance: 16, colour: "#ffcf94" }),
-  counter: Object.freeze({ intensity: 32, distance: 12, colour: "#ffcf8a" }),
+  fill: Object.freeze({ intensity: 1.05, sky: "#fff4e2", ground: "#9a6c4a" }),
+  ceiling: Object.freeze({ intensity: 52, distance: 18, colour: "#ffd298" }),
+  counter: Object.freeze({ intensity: 36, distance: 13, colour: "#ffd490" }),
+  windowSun: Object.freeze({ intensity: 2.1, colour: "#ffcf8e" }),
 });
 
-/** The room shell: floor, walls, the exit door on the far wall and its label (unchanged behaviour). */
+/** The room shell: floor, sandstone ashlar walls, the exit door on the far wall and its label. */
 function RoomShell({ accent, nearExit }: { accent: string; nearExit: boolean }) {
   const floorMap = useMemo(() => sharedFloorTexture(), []);
+  const wallMap = useMemo(() => sharedInteriorTextures().wallStone, []);
   return (
     <>
       <mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
@@ -93,7 +96,7 @@ function RoomShell({ accent, nearExit }: { accent: string; nearExit: boolean }) 
       ].map(([x, y, z, w, d], i) => (
         <mesh key={i} position={[x, y, z]} receiveShadow>
           <boxGeometry args={[w, ROOM.h, d]} />
-          <meshStandardMaterial color={WALL} roughness={0.95} />
+          <meshStandardMaterial color={wallMap ? "#ffffff" : WALL} map={wallMap} roughness={0.92} />
         </mesh>
       ))}
       <CafeShellDressing room={ROOM} />
@@ -175,6 +178,8 @@ export function InteriorRoom({ door, house }: { door: HouseDoor; house: WorldHou
       <RoomShell accent={accent} nearExit={nearExit} />
       {template && <TemplateContents door={door} house={house} template={template} accent={accent} />}
       <hemisphereLight intensity={INTERIOR_LIGHT.fill.intensity} color={INTERIOR_LIGHT.fill.sky} groundColor={INTERIOR_LIGHT.fill.ground} />
+      {/* Golden-hour sunlight streaming through the left arched window across the floor and counter */}
+      <directionalLight position={[-9, 6.2, 1.2]} intensity={INTERIOR_LIGHT.windowSun.intensity} color={INTERIOR_LIGHT.windowSun.colour} />
       <pointLight
         position={[0, ROOM.h - 0.6, 0]}
         intensity={INTERIOR_LIGHT.ceiling.intensity}
