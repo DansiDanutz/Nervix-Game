@@ -4,10 +4,10 @@
  * among the HUD: the HUD and the menu's panels (later in the DOM) draw over it.
  *
  * Where it sits, clear of every HUD box (compass-strip.spec.ts measures them):
- * - phones: full width under the top-right chips, which end with the name chip (top 120px, 44px
- *   tall, NameChip.css); under 400px the wordmark row wraps and the quest chip reaches as far down;
- * - from 400px, once the name chip is gone, it moves up to 114px: under the quest chip (ends at
- *   102px), the open-source badge (100px) and, from 901px, the Menu button (105px);
+ * - up to 900px (the side column's phone layout): full width under the Menu button and the name
+ *   chip, see the rules below;
+ * - from 901px, once the name chip is gone, it moves up to 114px: under the quest chip (ends at
+ *   102px) and the Menu button (105px);
  * - from 641px the open quest card lists its steps down the left (320px at most), so the strip
  *   keeps to its right;
  * - from 1000px the hint line docks at the top centre (styles.css .hint-stack, two lines of hint
@@ -39,6 +39,37 @@
 @media (min-width: 400px) and (max-width: 999px) {
   .app:not(:has(.name-chip)) .compass {
     top: 114px;
+  }
+}
+
+/*
+ * The phone layout of the side column (styles.css, "Phones and touch screens"): the Menu button is
+ * pinned in the top right under the badge (it ends at 152px) and the name chip is the first row of
+ * the sheet under it (160px to 204px). The strip goes under whichever is last. On the narrowest
+ * phones the badge stacks and both sit 50px lower. On a phone on its side the sheet is left of the
+ * Menu button, so the chip is beside it and the strip stays right under them.
+ */
+@media (max-width: 900px), (pointer: coarse) and (max-width: 999px) {
+  .app:not(:has(.name-chip)) .compass {
+    top: 160px;
+  }
+  .app:has(.name-chip) .compass {
+    top: 212px;
+  }
+}
+
+@media (max-width: 375px) {
+  .app:not(:has(.name-chip)) .compass {
+    top: 210px;
+  }
+  .app:has(.name-chip) .compass {
+    top: 262px;
+  }
+}
+
+@media (max-height: 500px) and (min-width: 560px) and (max-width: 900px), (max-height: 500px) and (min-width: 560px) and (max-width: 999px) and (pointer: coarse) {
+  .app:has(.name-chip) .compass {
+    top: 160px;
   }
 }
 
