@@ -81,6 +81,7 @@ export class BodyError extends Error {
 
 const tooLarge = (maxBytes) => new BodyError(PAYLOAD_TOO_LARGE, "payload_too_large", `request body exceeds ${maxBytes} bytes`);
 const invalidJson = () => new BodyError(BAD_REQUEST, "invalid_json", "request body is not valid JSON");
+const notAnObject = () => new BodyError(BAD_REQUEST, "invalid_json", "request body must be a JSON object");
 
 /** The Content-Length a request declares, or null when it has none (a chunked body) or it is not a byte count. */
 function declaredLength(req) {
@@ -163,6 +164,16 @@ function parseJson(text) {
   } catch {
     throw invalidJson();
   }
+}
+
+/**
+ * `value` when it is a JSON object, else a BodyError: `null`, an array, a
+ * string, a number and a boolean all parse, and none is a body a handler can
+ * read fields off (`null.x` throws).
+ */
+export function jsonObject(value) {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) throw notAnObject();
+  return value;
 }
 
 /** The request body parsed as JSON ({} when empty), read under the same cap as readRaw. */

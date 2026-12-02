@@ -10,9 +10,9 @@
 
 import { AccessError } from "../entitlement.mjs";
 import { HouseProfileError } from "../house-authority.mjs";
-import { send, readJson, readRaw, statusAndBody, BodyError, discardBody } from "./http.mjs";
+import { send, readJson, readRaw, statusAndBody, BodyError, discardBody, jsonObject } from "./http.mjs";
 import { matchRoute } from "./index.mjs";
-import { hostRefusal, rawBodyRefusal, writeRefusal } from "./write-guard.mjs";
+import { hostRefusal, rawBodyRefusal, writeRefusal, OWN_BODY_SHAPE_ROUTES } from "./write-guard.mjs";
 
 const BODY_METHODS = ["POST", "PATCH", "PUT"];
 
@@ -48,6 +48,16 @@ function errorResponse(reply, error) {
   return reply(BAD_REQUEST, { error: error.name, message: error.message });
 }
 
+/**
+ * The parsed JSON body for the route `key`: a plain object, or a BodyError
+ * (400 invalid_json), unless the route judges the shape of its own body
+ * (write-guard.mjs OWN_BODY_SHAPE_ROUTES).
+ */
+async function jsonBody(req, key) {
+  const parsed = await readJson(req);
+  return OWN_BODY_SHAPE_ROUTES.includes(key) ? parsed : jsonObject(parsed);
+}
+
 /** The request URL, parsed against a fixed origin: the Host header never takes part, and "//x" stays a path. Null when unparseable. */
 function requestUrl(rawUrl) {
   const raw = String(rawUrl ?? "/");
@@ -73,7 +83,7 @@ export function createRequestHandler(routes, { allowedOrigins = [], trustedHosts
     const url = requestUrl(req.url);
     if (!url) return reply(BAD_REQUEST, { error: "bad_request", message: "malformed request URL" });
     const path = url.pathname.replace(/\/$/, "") || "/";
-    const { handler, params: pathParams } = matchRoute(routes, req.method, path);
+    const { key, handler, params: pathParams } = matchRoute(routes, req.method, path);
 
     const params = { ...Object.fromEntries(url.searchParams.entries()), ...pathParams, req, res };
     if (!handler) return reply(404, { error: "not_found", path });
@@ -89,7 +99,7 @@ export function createRequestHandler(routes, { allowedOrigins = [], trustedHosts
       }
       const refusal = writeRefusal(req, allowedOrigins);
       if (refusal) return reply(refusal.status, { error: refusal.error, message: refusal.message });
-      const body = BODY_METHODS.includes(req.method) ? await readJson(req) : {};
+      const body = BODY_METHODS.includes(req.method) ? await jsonBody(req, key) : {};
       return reply(...statusAndBody(await handler(body, params)));
     } catch (error) {
       return errorResponse(reply, error);
