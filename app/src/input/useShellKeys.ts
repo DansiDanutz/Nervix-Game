@@ -6,6 +6,7 @@ import type { Target } from "../world/targets";
 import { escapeLayers } from "./escapeLayers";
 import { consumesKey, shellKeyActions, type ShellAction } from "./keys";
 import { shellInput } from "./shellInput";
+import { townMapOpen } from "../world/townMap";
 
 export interface ShellKeys {
   session: Session | null;
@@ -36,6 +37,8 @@ function run(action: ShellAction, k: ShellKeys) {
   else if (action === "leave-place") k.goPlaza();
   else if (action === "activate-target" && k.target) k.activate(k.target);
   else if (action === "collect-seal") k.recoverSeal();
+  // The map's open state is a store of its own (world/townMap.ts): M needs nothing passed in from the shell.
+  else if (action === "toggle-map") townMapOpen.toggle();
 }
 
 /**

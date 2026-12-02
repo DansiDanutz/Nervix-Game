@@ -83,7 +83,7 @@ export function isZoomResetKey(e: KeyEventLike): boolean {
   return keyName(e) === "z";
 }
 
-export type ShellAction = "toggle-guide" | "close-panels" | "close-guide" | "leave-place" | "activate-target" | "collect-seal" | "leave-table" | "toggle-postcard";
+export type ShellAction = "toggle-guide" | "close-panels" | "close-guide" | "leave-place" | "activate-target" | "collect-seal" | "leave-table" | "toggle-postcard" | "toggle-map";
 
 export interface ShellKeyInput extends KeyEventLike {
   /** A side panel or menu is open and visible (Esc closes it before anything else). */
@@ -124,6 +124,8 @@ export function shellKeyActions(input: ShellKeyInput): readonly ShellAction[] {
   if (key === "g") return input.repeat ? NONE : only("toggle-guide");
   // W5: P turns photo mode on and off; Esc leaves it as an escape layer (ui/PostcardMode.tsx).
   if (key === "p") return input.repeat ? NONE : only("toggle-postcard");
+  // The town map: M opens and closes it, in the square it draws only (ui/TownMapPanel.tsx).
+  if (key === "m") return input.repeat || !input.atPlaza ? NONE : only("toggle-map");
   if (key === "e" || key === "enter") return useActions(key, input);
   return NONE;
 }
