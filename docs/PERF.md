@@ -52,7 +52,7 @@ are ignored):
 | Tick (snapshot rate) | 100 ms (10 Hz) | `PRESENCE_TICK_MS` (10–1000) |
 | Heartbeat (ping; a socket silent for a whole heartbeat is terminated) | 15 s | `PRESENCE_HEARTBEAT_MS` (1000–120000) |
 | Room capacity | 200 | `PRESENCE_ROOM_CAPACITY` (1–5000) |
-| Open sockets | 400 | `PRESENCE_MAX_CONNECTIONS` (1–20000) |
+| Open sockets | 400 | `PRESENCE_MAX_CONNECTIONS` (1–20000); the API's own cap on all connections, `NERVIX_API_MAX_CONNECTIONS` (1024), must be at least this plus 64 or the server refuses to start |
 | Move token bucket | burst 20, 20/s | option only |
 | Emote token bucket | burst 3, 1/s | option only |
 | Origin allow-list | same host and loopback | `PRESENCE_ALLOWED_ORIGINS` (comma list) |

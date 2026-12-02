@@ -1,0 +1,112 @@
+/*
+ * The town notice board. The shared .panel look from styles.css, plus its own layout. A side
+ * panel in the side column's flow, like the journal it sits under: it scrolls inside itself when
+ * the window is short. Three menu entries sit above it (Handbook, the account, Journal).
+ *
+ * The z-index is one above the in-world labels (scene/WorldLabel.tsx DEFAULT_Z_RANGE), as for the
+ * Handbook: a door label that projects onto the side column would otherwise lie over the text.
+ */
+.panel.notices {
+  position: relative;
+  z-index: 16777272;
+  max-height: min(72vh, calc(100vh - 330px));
+  max-height: min(72dvh, calc(100dvh - 330px));
+  min-width: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+@media (max-width: 900px) {
+  /* Narrow screens hang the side column from the bottom: the open board goes to its foot, clear of the chat field. */
+  .panel.notices {
+    order: 1;
+    margin-bottom: 60px;
+  }
+}
+
+@media (max-width: 640px) {
+  /* On a phone the side column starts lower and the chat field sits at the bottom (as for the guide). */
+  .panel.notices {
+    max-height: calc(100vh - 300px);
+    max-height: calc(100dvh - 300px);
+  }
+}
+
+.notices__title {
+  margin: 0;
+  font-size: inherit;
+  font-weight: 700;
+}
+
+.notices__heading {
+  margin: 4px 0 0;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--plum, #5b3a5e);
+}
+
+/* The pinned note itself: paper, with the pin's edge down its left side. */
+.notices__today {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #f6efe2;
+  box-shadow: inset 3px 0 0 var(--teal, #2f6f6a);
+  line-height: 1.55;
+}
+
+.notices__note {
+  margin: 0;
+}
+
+.notices__houses {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.notices__house {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: #f6efe2;
+}
+
+.notices__house-name {
+  font-weight: 600;
+}
+
+.notices__where {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  opacity: 0.75;
+}
+
+.notices :focus-visible {
+  outline: 2px solid var(--plum, #5b3a5e);
+  outline-offset: 2px;
+}
+
+/* The unread dot on the menu entry: inside the menu only, so never on the arrival view. */
+.notice-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-left: 6px;
+  border-radius: 50%;
+  background: #e9a13b;
+  vertical-align: 1px;
+}

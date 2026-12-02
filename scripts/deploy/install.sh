@@ -59,7 +59,7 @@ done
 CHECKOUT="$(cd "$CHECKOUT_ARG" && pwd -P)"
 readonly CHECKOUT
 [[ "$CHECKOUT" != *[\|\&\<\>\"\']* ]] || die "checkout path has characters that cannot go into a plist: $CHECKOUT"
-for f in server/src/index.mjs server/src/public-demo.mjs server/seed/public-demo.mjs scripts/deploy/serve.mjs scripts/deploy/precompress.mjs \
+for f in server/src/index.mjs server/src/public-demo.mjs server/seed/public-demo.mjs scripts/deploy/serve.mjs scripts/deploy/proxy-limits.mjs scripts/deploy/precompress.mjs \
   scripts/deploy/launchd/com.nervix.world.demo-api.plist.template scripts/deploy/launchd/com.nervix.world.demo-web.plist.template; do
   [[ -f "$CHECKOUT/$f" ]] || die "checkout lacks $f (is it a public-demo-capable revision?)"
 done
