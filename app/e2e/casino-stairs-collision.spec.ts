@@ -10,7 +10,10 @@ import { test, expect, type Page } from "@playwright/test";
  *   4. Solid collision blocking players from walking through the casino doors/walls, east portal
  *      body, and arcade shop counters.
  */
-type Player = { x: number; y: number; z: number; yaw: number; cx: number; cy: number; cz: number; lookY: number };
+type Player = { x: number; y: number; z: number; yaw: number; cx: number; cy: number; cz: number; lookY: number; t: number };
+
+/** Where leaving the casino puts the player: 2.6 m back from the front doors (0, -9.7), see arrival() in scene/slice.ts. */
+const CASINO_EXIT = { x: 0, z: -7.1 };
 
 const player = (page: Page) => page.evaluate(() => (window as unknown as { __nervixPlayer?: Player }).__nervixPlayer ?? null);
 const placeOf = (page: Page) => page.getByTestId("place-hint").getAttribute("data-place");
@@ -136,9 +139,22 @@ test("main front casino stairs enter cleanly and buildings/arcade counters block
   await expect.poll(() => placeOf(page), { timeout: 15_000 }).toBe("venue");
 
   // Return to plaza and verify solid collision blocks walking through an arcade shop counter.
+  const beforeLeaving = (await player(page))!;
   await page.keyboard.press("Escape");
   await expect.poll(() => placeOf(page), { timeout: 15_000 }).toBe("plaza");
   await expect.poll(async () => (await player(page))?.z ?? 0, { timeout: 15_000 }).toBeLessThan(-5.5);
+  // The square compiles its shaders before its first draw and takes no input until then, and the
+  // DEV pose hook keeps the last pose of the previous canvas meanwhile (at the doors, z = -8.85,
+  // which also passes the check above). Wait for the pose of the new canvas: the step back from
+  // the front doors, facing them, on the top landing.
+  await expect
+    .poll(async () => { const p = await player(page); return p ? Math.hypot(p.x - CASINO_EXIT.x, p.z - CASINO_EXIT.z) : null; },
+      { timeout: 30_000, message: "the player never arrived back outside the front doors" })
+    .toBeLessThan(0.05);
+  const outside = (await player(page))!;
+  expect(outside.t, "the pose comes from the square's own canvas, not the one left behind").not.toBe(beforeLeaving.t);
+  expect(outside.yaw).toBeCloseTo(0, 2);
+  expect(outside.y).toBeGreaterThanOrEqual(0.55);
 
   await walkTo(page, -6.5, -2.0, 1.2);
   await walkTo(page, -14.5, 5.0, 1.2);

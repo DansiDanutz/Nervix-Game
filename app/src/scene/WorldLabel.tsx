@@ -22,6 +22,8 @@ export interface WorldLabelProps {
   readonly position: readonly [number, number, number];
   readonly center?: boolean;
   readonly distanceFactor?: number;
+  /** Distance (m) below which the label stops growing (labelPlacement's nearDistance). */
+  readonly nearDistance?: number;
   readonly zIndexRange?: readonly [number, number];
   readonly children: ReactNode;
 }
@@ -35,7 +37,7 @@ interface Mounted {
 
 const world = new THREE.Vector3();
 
-export function WorldLabel({ position, center = false, distanceFactor, zIndexRange = DEFAULT_Z_RANGE, children }: WorldLabelProps) {
+export function WorldLabel({ position, center = false, distanceFactor, nearDistance, zIndexRange = DEFAULT_Z_RANGE, children }: WorldLabelProps) {
   const group = useRef<THREE.Group>(null);
   const mounted = useRef<Mounted | null>(null);
   const gl = useThree((s) => s.gl);
@@ -68,7 +70,7 @@ export function WorldLabel({ position, center = false, distanceFactor, zIndexRan
     const g = group.current;
     if (!m || !g) return;
     g.getWorldPosition(world);
-    const p = labelPlacement(world, camera, size, { distanceFactor, zIndexRange });
+    const p = labelPlacement(world, camera, size, { distanceFactor, nearDistance, zIndexRange });
     const shown = !p.behind;
     if (shown !== m.shown) {
       m.el.style.display = shown ? "block" : "none";
