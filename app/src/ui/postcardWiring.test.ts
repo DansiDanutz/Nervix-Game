@@ -39,6 +39,8 @@ const HIDDEN: readonly (readonly [string, string, RegExp])[] = [
   // W6: the compass strip is part of the HUD a postcard must not show.
   [".compass", "ui/CompassStrip.tsx", /className="compass"/],
   [".player-chat", "ui/PlayerChat.tsx", /className="player-chat"/],
+  // Emotes: the toggle and its row of four are HUD too (they also sit inside the chat, hidden above).
+  [".emote-bar", "ui/EmoteBar.tsx", /className="emote-bar"/],
   [".app__side", "App.tsx", /className="app__side"/],
   [".repo-badge", "ui/RepoBadge.tsx", /className=\{`repo-badge /],
   [".catalog-overlay", "ui/InteriorCatalog.tsx", /className="catalog-overlay"/],

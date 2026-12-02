@@ -1,0 +1,95 @@
+/*
+ * Emotes: a toggle at the end of the chat input's row, and a row of four that opens on a line of
+ * its own above that row. Both are items of the chat's own column (PlayerChat.css
+ * .player-chat__row), so they stand wherever the chat stands (above the touch pad on phones,
+ * bottom left on a desktop), the open row moves the chat log up instead of covering it, and four
+ * 44px buttons fit a 320px phone, where the chat is 288px wide. Colours are the chat's. Nothing
+ * here moves. Photo mode hides the bar with the rest of the HUD (PostcardMode.css).
+ */
+.emote-bar {
+  display: contents;
+}
+
+.emote-bar__toggle,
+.emote-bar__emote {
+  min-width: 44px;
+  min-height: 44px;
+  border: 1px solid rgb(232 220 192 / 0.4);
+  border-radius: 8px;
+  background: rgb(43 33 24 / 0.82);
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  pointer-events: auto;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* 44px beside a shorter input: the toggle overhangs the row evenly, so the row keeps the input's
+   height and the chat field stays exactly where it was when the toggle appears. */
+.emote-bar__toggle {
+  flex: none;
+  margin-block: -6px;
+  padding: 0 12px;
+}
+
+.emote-bar__toggle[aria-expanded="true"] {
+  background: var(--teal, #2f6f6a);
+}
+
+.emote-bar__row {
+  order: -1;
+  flex: 0 0 100%;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(44px, 1fr));
+  gap: 6px;
+  /* Clear of the toggle's overhang on the line below. */
+  margin-bottom: 6px;
+}
+
+.emote-bar__emote {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 0 4px;
+  line-height: 1.15;
+}
+
+.emote-bar__emote:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+/* The number key, as a hint: only where there is a keyboard to press it on. */
+.emote-bar__key {
+  display: none;
+  padding: 1px 5px;
+  border: 1px solid rgb(232 220 192 / 0.55);
+  border-radius: 4px;
+  font: inherit;
+  font-size: 0.75em;
+  font-weight: 500;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .emote-bar__key {
+    display: inline-block;
+  }
+}
+
+.emote-bar__hint {
+  grid-column: 1 / -1;
+  margin: 0;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: rgb(43 33 24 / 0.72);
+  font-size: 0.8rem;
+}
+
+.emote-bar__toggle:focus-visible,
+.emote-bar__emote:focus-visible {
+  outline: 2px solid var(--sand, #e8dcc0);
+  outline-offset: 2px;
+}
