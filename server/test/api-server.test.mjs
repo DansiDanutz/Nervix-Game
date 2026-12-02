@@ -16,6 +16,7 @@ import WebSocket from "ws";
 import { createApiServer, CONNECTIONS_CHECK_INTERVAL_MS, HEADERS_TIMEOUT_MS, REQUEST_TIMEOUT_MS } from "../src/api-server.mjs";
 import { attachPresence } from "../src/presence.mjs";
 import { createRequestHandler } from "../src/routes/dispatch.mjs";
+import { MAX_BODY_BYTES } from "../src/routes/http.mjs";
 import { join, nextRoom, open, selfIn, send, settle } from "./helpers/presenceClient.mjs";
 
 const NODE_HEADERS_TIMEOUT_MS = 60_000;
@@ -27,6 +28,8 @@ const FAST = Object.freeze({ headersTimeoutMs: 150, requestTimeoutMs: 300, conne
 const JITTER_MS = 500;
 const EARLY_MS = 25;
 const PATIENCE_MS = 3000;
+/** Well under every FAST deadline: a dripping client is never idle for long. */
+const DRIP_MS = 20;
 const NODE_MAX_HEADER_BYTES = 16 * 1024;
 
 const calls = [];
@@ -47,14 +50,26 @@ async function withServer(options, fn, handler = dispatcher()) {
   }
 }
 
-/** Writes `head` on a raw socket and sends nothing more; resolves what the server sent and how long until it closed the connection. */
-function exchange(port, head) {
+/**
+ * Writes `head` on a raw socket, then nothing more, or `drip` every DRIP_MS
+ * for as long as the server keeps the connection (a client that never stalls
+ * and never finishes); resolves what the server sent and how long until it
+ * closed the connection.
+ */
+function exchange(port, head, { drip = null } = {}) {
   return new Promise((resolve, reject) => {
     const started = Date.now();
-    const socket = net.connect(port, "127.0.0.1", () => socket.write(head));
+    let dripping = null;
+    const socket = net.connect(port, "127.0.0.1", () => {
+      socket.write(head);
+      if (drip) dripping = setInterval(() => socket.writable && socket.write(drip), DRIP_MS);
+    });
     let received = "";
     socket.on("data", (chunk) => (received += chunk));
-    socket.on("close", () => resolve({ received, ms: Date.now() - started }));
+    socket.on("close", () => {
+      clearInterval(dripping);
+      resolve({ received, ms: Date.now() - started });
+    });
     socket.on("error", () => {});
     setTimeout(() => {
       socket.destroy();
@@ -121,6 +136,64 @@ test("headers that stall are cut off no later than the headers deadline plus one
     assertEnvelope(received, 408, REQUEST_TIMEOUT);
     assert.ok(ms >= FAST.headersTimeoutMs - EARLY_MS, `not before the deadline (${ms} ms)`);
     assert.ok(ms <= FAST.headersTimeoutMs + FAST.connectionsCheckingInterval + JITTER_MS, `closed after ${ms} ms`);
+  });
+});
+
+test("a request that never stalls but never finishes is cut off at the same deadlines: they are totals, not idle times", async () => {
+  const slow = {
+    "a body dripped a byte at a time": [`${POST_HEAD}Content-Length: 5000\r\n\r\n`, "x", FAST.requestTimeoutMs],
+    "a chunked body dripped a chunk at a time": [`${POST_HEAD}Transfer-Encoding: chunked\r\n\r\n`, "1\r\nx\r\n", FAST.requestTimeoutMs],
+    "a header dripped a byte at a time": ["POST /thing HTTP/1.1\r\nHost: x\r\nX-Padding: ", "a", FAST.headersTimeoutMs],
+  };
+  await withServer(FAST, async (port) => {
+    for (const [name, [head, drip, deadlineMs]] of Object.entries(slow)) {
+      const { received, ms } = await exchange(port, head, { drip });
+      assertEnvelope(received, 408, REQUEST_TIMEOUT);
+      assert.ok(ms >= deadlineMs - EARLY_MS, `${name}: not before the deadline (${ms} ms)`);
+      assert.ok(ms <= deadlineMs + FAST.connectionsCheckingInterval + JITTER_MS, `${name}: closed after ${ms} ms`);
+    }
+    assert.equal(calls.length, 0);
+  });
+});
+
+test("a request answered before its body arrived gets that one answer: the deadline closes the connection without writing a second", async () => {
+  const answeredEarly = {
+    "no such route": [404, `POST /nope HTTP/1.1\r\nHost: x\r\nContent-Type: application/json\r\nContent-Length: 100\r\n\r\n{"a":`],
+    "a write that is not JSON": [415, `POST /thing HTTP/1.1\r\nHost: x\r\nContent-Type: text/plain\r\nContent-Length: 100\r\n\r\nabc`],
+    "a Content-Length over the cap": [413, `${POST_HEAD}Content-Length: ${MAX_BODY_BYTES + 1}\r\n\r\n{"a":`],
+    "a chunked body past the cap": [413, `${POST_HEAD}Transfer-Encoding: chunked\r\n\r\n${(MAX_BODY_BYTES + 1).toString(16)}\r\n${"x".repeat(MAX_BODY_BYTES + 1)}`],
+  };
+  await withServer(FAST, async (port) => {
+    for (const [name, [status, head]] of Object.entries(answeredEarly)) {
+      // The body never ends, and the drain (5 s) outlasts the request deadline: Node's deadline is what closes the connection.
+      const { received, ms } = await exchange(port, head);
+      assert.equal(parseReply(received).status, status, name);
+      assert.equal(received.split("HTTP/1.1 ").length - 1, 1, `${name}: one response only, got ${JSON.stringify(received)}`);
+      assert.equal(received.includes("request_timeout"), false, name);
+      assert.ok(ms <= FAST.requestTimeoutMs + FAST.connectionsCheckingInterval + JITTER_MS, `${name}: closed after ${ms} ms`);
+    }
+    assert.equal(calls.length, 0);
+  });
+});
+
+test("after an early answer whose body then arrives whole, the connection is a normal one again: a later stall gets its 408", async () => {
+  await withServer(FAST, async (port) => {
+    const first = `POST /nope HTTP/1.1\r\nHost: x\r\nContent-Type: application/json\r\nContent-Length: 2\r\n\r\n{}`;
+    const { received } = await exchange(port, `${first}${POST_HEAD}Content-Length: 100\r\n\r\n{"a":`);
+    const statuses = [...received.matchAll(/HTTP\/1\.1 (\d{3})/g)].map((match) => Number(match[1]));
+    assert.deepEqual(statuses, [404, 408]);
+    assert.equal(received.endsWith(JSON.stringify(REQUEST_TIMEOUT)), true);
+    assert.equal(calls.length, 0);
+  });
+});
+
+test("a Content-Length smaller than what was sent: the handler gets the declared bytes only, and the excess is refused as a malformed request", async () => {
+  await withServer({}, async (port) => {
+    const { received } = await exchange(port, `${POST_HEAD}Content-Length: 7\r\n\r\n{"a":1}{"smuggled":true}`);
+    assert.deepEqual(calls, [{ a: 1 }], "the body is the seven bytes declared, never what follows them");
+    assert.equal(received.includes("smuggled"), false);
+    assert.ok(received.includes("HTTP/1.1 400 Bad Request\r\n"), "the excess is not parsed as a request");
+    assert.ok(/\r\nconnection: close\r\n/i.test(received), "and the connection is closed");
   });
 });
 

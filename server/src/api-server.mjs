@@ -17,7 +17,9 @@
  * with Transfer-Encoding, headers over 16 KiB, a passed deadline) never
  * reaches the dispatcher. Node's own reply is a bare status line, so the
  * `clientError` handler here answers in the API's envelope, with the headers
- * every API response carries, and closes the connection.
+ * every API response carries, and closes the connection. It writes nothing
+ * for a request that was answered before its body arrived (a refused or
+ * unread body, routes/dispatch.mjs): that connection is only closed.
  */
 
 import http from "node:http";
@@ -47,14 +49,36 @@ const REPLIES = Object.freeze(Object.fromEntries(Object.entries(CLIENT_ERRORS).m
 const MALFORMED_REPLY = rawReply(MALFORMED);
 
 /**
+ * The request and response last handed to the handler on each connection.
+ * A connection serves one request at a time (Node holds a pipelined request
+ * back until the answer before it has finished), so this is the exchange an
+ * error on the socket falls into, or follows.
+ */
+const lastExchange = new WeakMap();
+const rememberExchange = (req, res) => lastExchange.set(req.socket, Object.freeze({ req, res }));
+
+/**
+ * True when nothing more may be written to `socket`: an answer is on the wire
+ * for it and is not finished (a second would be read as part of the first),
+ * or one was finished before its request had arrived whole, which the
+ * dispatcher does for every body it refuses or never reads. In that case the
+ * error (the body stalling past the deadline, or not parsing) belongs to a
+ * request that has had its answer, and a second would be read as the answer
+ * to a request never made.
+ */
+function alreadyAnswered(socket) {
+  const last = lastExchange.get(socket);
+  if (!last?.res.headersSent) return false;
+  return !last.res.writableFinished || !last.req.complete;
+}
+
+/**
  * Answers a request Node refused, then closes the connection. Nothing is
- * written when the socket cannot take it (the client reset it) or when an
- * answer is already on the wire for it: a second response would be read as
- * part of the first (the same care Node's default handler takes).
+ * written when the socket cannot take it (the client reset it) or when the
+ * request the error belongs to has its answer already (alreadyAnswered).
  */
 function onClientError(error, socket) {
-  const answering = socket._httpMessage?.headersSent === true;
-  if (!socket.writable || answering) return void socket.destroy();
+  if (!socket.writable || alreadyAnswered(socket)) return void socket.destroy();
   socket.write(REPLIES[error?.code] ?? MALFORMED_REPLY);
   socket.destroySoon();
 }
@@ -67,5 +91,5 @@ export function createApiServer(handler, options = {}) {
     connectionsCheckingInterval = CONNECTIONS_CHECK_INTERVAL_MS,
   } = options;
   const server = http.createServer({ headersTimeout: headersTimeoutMs, requestTimeout: requestTimeoutMs, connectionsCheckingInterval }, handler);
-  return server.on("clientError", onClientError);
+  return server.on("request", rememberExchange).on("clientError", onClientError);
 }
