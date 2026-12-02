@@ -84,3 +84,10 @@ From the [plan of record](docs/architecture/world-platform.md#100-plan-of-record
 6. **Platform:** M2 decision (preset path or avatar spec), M3 leftovers, Q3, then M5–M12. None of M5–M12 has started.
 7. **Mobile:** 30 fps on phones is a target, not a gate (D14).
 8. **Live services need keys:** NervixPay credentials, `RESEND_API_KEY`, an agent model provider. All are absent by design in the public demo.
+
+## Presence startup and favicon repair — 2026-12-02
+
+Work order: repair the public site's presence startup warning and missing favicon.
+Lane: client, world-art. Presence already accepted a plaza join and returned live players in Chrome; the warning came from retiring a CONNECTING socket during session startup. Retirement now waits for open before closing, with application handlers detached. Added SVG favicon declaration and conventional ICO fallback.
+
+Regression evidence: `node --test app/src/net/presenceRetirement.test.ts` failed before the fix (1 pass, 1 fail), then targeted presence tests passed 17/17. `npm test` passed 1230/1230, no skips; `npm run build` passed including TypeScript. Existing dependencies reused, no installation. Live Chrome acceptance: production deployment `dpl_GXmJ2sUfdxZTEa8h4aTwcU9pKUx1`, both icons HTTP 200 with image content types, no console errors/warnings after cache-bypassing reload, two presence sockets welcomed into plaza and remote movement received. Landing images all loaded. No server, authentication, payment or Blender changes.

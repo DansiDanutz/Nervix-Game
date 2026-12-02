@@ -191,3 +191,10 @@ Superseded by B2–B4 and P3–P5. Each house's listings now render as product o
 - Money is integer minor units; authoritative order state is server-side.
 - No secrets or customer records in `.blend` files, exports or git.
 - Live checkout now persists the provider link ID against the game order before returning its URL; see SETUP.md.
+
+## Presence startup and favicon repair — 2026-12-02
+
+Work order: repair the public site's presence startup warning and missing favicon.
+Lane: client, world-art. Presence already accepted a plaza join and returned live players in Chrome; the warning came from retiring a CONNECTING socket during session startup. Retirement now waits for open before closing, with application handlers detached. Added SVG favicon declaration and conventional ICO fallback.
+
+Regression evidence: `node --test app/src/net/presenceRetirement.test.ts` failed before the fix (1 pass, 1 fail), then targeted presence tests passed 17/17. `npm test` passed 1230/1230, no skips; `npm run build` passed including TypeScript. Existing dependencies reused, no installation. Live Chrome acceptance: production deployment `dpl_GXmJ2sUfdxZTEa8h4aTwcU9pKUx1`, both icons HTTP 200 with image content types, no console errors/warnings after cache-bypassing reload, two presence sockets welcomed into plaza and remote movement received. Landing images all loaded. No server, authentication, payment or Blender changes.
