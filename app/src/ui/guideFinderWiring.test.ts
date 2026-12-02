@@ -11,10 +11,15 @@ const strip = (css: string) => css.replace(/\/\*[\s\S]*?\*\//g, "");
 test("the scene says where the guide stands only while the figure is mounted", () => {
   const guide = read("scene/TownGuide.tsx");
   // Inside the figure's own group: GPU tier, spot clear and a kit loaded, or nothing is reported.
-  assert.match(guide, /guideSpot\.set\(GUIDE_SPOT\);\s*return \(\) => guideSpot\.set\(null\);/);
+  assert.match(guide, /const GUIDE_BODY = walkerNode\(TOWN_GUIDE\.id\);/);
+  // And only once the body is in the scene: the model may still be loading, or have failed with no fallback.
+  assert.match(guide, /const shown = scene\.getObjectByName\(GUIDE_BODY\) !== undefined;/);
+  assert.match(guide, /guideSpot\.set\(shown \? GUIDE_SPOT : null\);/);
+  assert.match(guide, /useEffect\(\(\) => \(\) => guideSpot\.set\(null\), \[\]\);/, "cleared when the guide leaves the scene");
+  assert.doesNotMatch(guide, /guideSpot\.set\(GUIDE_SPOT\);/, "never published before the body is seen");
   assert.match(guide, /const GUIDE_SPOT = Object\.freeze\(\{ x: GUIDE_X, z: GUIDE_Z \}\);/);
   const voice = guide.slice(guide.indexOf("function GuideVoice("), guide.indexOf("export function TownGuide("));
-  assert.match(voice, /guideSpot\.set\(GUIDE_SPOT\)/, "set by the part that is mounted only with the figure");
+  assert.match(voice, /guideSpot\.set\(shown \? GUIDE_SPOT : null\)/, "set by the part that is mounted only with the figure");
   assert.match(guide, /if \(tier !== "gpu" \|\| !placed \|\| \(!heroKit && !kit\)\) return null;/);
   const setters = ["App.tsx", "ui/TownMapPanel.tsx", "ui/CompassStrip.tsx", "ui/GuidePointer.tsx", "shell/useGuidePointer.ts"].map(read).join("\n");
   assert.doesNotMatch(setters, /guideSpot\.set\(/, "nothing else claims a guide is there");
