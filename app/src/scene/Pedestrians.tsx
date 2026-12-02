@@ -1,4 +1,4 @@
-import { Component, Suspense, useEffect, useMemo, useRef, type ReactNode } from "react";
+import { Component, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import { useGLTF } from "@react-three/drei";
 import * as THREE from "three";
@@ -12,14 +12,47 @@ import { useRimLight } from "../world3d/SkinnedAvatar";
 import type { PlazaLayout } from "./slice";
 import { ContactShadow } from "./ContactShadow";
 import { FIGURE_HEIGHT_M } from "../player/avatarShape";
+import { SpeechBubble } from "../world3d/SpeechBubble";
+import { announcer } from "../world/announce";
+import {
+  INITIAL_TOWNSFOLK,
+  ROLE_LABELS,
+  roleOfHero,
+  spokenAnnouncement,
+  stepTownsfolk,
+  type GroundPoint,
+  type Speaker,
+  type TownsfolkBubble,
+  type TownsfolkRole,
+  type TownsfolkState,
+} from "../world/townsfolkLines";
 
 /**
  * Animated ambient pedestrians on the arrival square (People gap, A01 / A13-A15): AV2 sculpted
  * hero figures (A13 merchant, A15 traveler) walking the fountain arc and the street, and a talking
  * pair by the casino steps, falling back to K1 only while the hero kit loads or if a GLB fails.
  * GPU tier only: the software rasteriser already sits near its frame-rate floor.
+ *
+ * They have voices (W2): a figure the player walks up to shows one caption bubble, drawn like a
+ * player chat bubble. Who speaks, what and when is decided by world/townsfolkLines.ts; captions
+ * only, never audio.
  */
 const CROSSFADE_S = 0.3;
+/** Scene name of the group that holds the cast. */
+const CAST_NODE = "arrival_pedestrians";
+/** Scene name of one walker's root, a direct child of the cast group. */
+const walkerNode = (id: string) => `pedestrian_${id}`;
+/** Scene name of the local player's group (PlayerController). */
+const PLAYER_NODE = "player";
+/** The voices run at 10 Hz: distances change slowly, and every step makes a new state. */
+const VOICE_STEP_S = 0.1;
+
+/** Stands a figure on its path, `travelled` metres into its walk. */
+function placeOnPath(root: THREE.Object3D, plan: WalkerPlan, travelled: number) {
+  const pose = samplePath(plan.path, travelled);
+  root.position.set(pose.x, 0, pose.z);
+  root.rotation.y = plan.speed > 0 ? pose.heading : plan.yaw ?? 0;
+}
 
 function useWalkerMotion(
   root: THREE.Object3D,
@@ -48,13 +81,14 @@ function useWalkerMotion(
     };
   }, [animations, mixer, plan.clip, plan.offset, plan.speed, walkClipSpeedMps, root]);
 
+  // On the path from the first commit: the voices measure to a walker before its first frame has run.
+  useLayoutEffect(() => placeOnPath(root, plan, travelled.current), [root, plan]);
+
   useFrame((_, delta) => {
     const dt = Math.min(delta, 0.1);
     mixer.update(dt);
     travelled.current += plan.speed * dt;
-    const pose = samplePath(plan.path, travelled.current);
-    root.position.set(pose.x, 0, pose.z);
-    root.rotation.y = plan.speed > 0 ? pose.heading : plan.yaw ?? 0;
+    placeOnPath(root, plan, travelled.current);
   });
 }
 
@@ -68,7 +102,7 @@ function HeroWalker({ plan, hero }: { plan: WalkerPlan; hero: Hero }) {
   useRimLight(dressed.root, true);
 
   return (
-    <primitive object={dressed.root} name={`pedestrian_${plan.id}`}>
+    <primitive object={dressed.root} name={walkerNode(plan.id)}>
       <ContactShadow height={FIGURE_HEIGHT_M} />
     </primitive>
   );
@@ -82,7 +116,7 @@ function Walker({ plan, kit }: { plan: WalkerPlan; kit: K1Kit }) {
   useRimLight(dressed.root, true);
 
   return (
-    <primitive object={dressed.root} name={`pedestrian_${plan.id}`}>
+    <primitive object={dressed.root} name={walkerNode(plan.id)}>
       <ContactShadow height={FIGURE_HEIGHT_M} />
     </primitive>
   );
@@ -105,8 +139,122 @@ class PedestrianBoundary extends Component<{ children: ReactNode; fallback?: Rea
   }
 }
 
+interface VoicedWalker {
+  readonly id: string;
+  readonly role: TownsfolkRole;
+  readonly node: string;
+}
+
+/** The walkers that can speak: those whose hero body has a role. */
+function voicedWalkers(cast: readonly WalkerPlan[]): readonly VoicedWalker[] {
+  return cast.flatMap((plan) => {
+    const role = roleOfHero(plan.hero);
+    return role ? [{ id: plan.id, role, node: walkerNode(plan.id) }] : [];
+  });
+}
+
+const walkerRoot = (cast: THREE.Object3D, node: string) => cast.children.find((child) => child.name === node);
+
+/** Where each voiced walker that is in the scene stands now. */
+function speakersIn(cast: THREE.Object3D, voiced: readonly VoicedWalker[]): readonly Speaker[] {
+  return voiced.flatMap(({ id, role, node }) => {
+    const root = walkerRoot(cast, node);
+    return root ? [{ id, role, x: root.position.x, z: root.position.z }] : [];
+  });
+}
+
+interface ShownCaption {
+  readonly bubble: TownsfolkBubble;
+  /** Where the speaker stood when the bubble opened; the anchor follows them from there. */
+  readonly x: number;
+  readonly z: number;
+}
+
+function captionOf(bubble: TownsfolkBubble | null, speakers: readonly Speaker[]): ShownCaption | null {
+  const speaker = bubble ? speakers.find((s) => s.id === bubble.walkerId) : undefined;
+  return bubble && speaker ? { bubble, x: speaker.x, z: speaker.z } : null;
+}
+
+/** DEV only: window.__nervixTownsfolk for e2e/townsfolk-voices.spec.ts (who stands where, who is speaking). */
+export interface TownsfolkProbeState {
+  awake: boolean;
+  /** Bubbles shown so far in this place. */
+  spoken: number;
+  bubble: { walkerId: string; text: string; seq: number } | null;
+  walkers: { id: string; role: TownsfolkRole; x: number; z: number; distance: number }[];
+}
+
+const PROBE_KEY = "__nervixTownsfolk";
+const round = (n: number) => +n.toFixed(2);
+
+function probeOf(state: TownsfolkState, speakers: readonly Speaker[], player: GroundPoint): TownsfolkProbeState {
+  const { bubble } = state;
+  return {
+    awake: state.awake,
+    spoken: state.bubbleCount,
+    bubble: bubble ? { walkerId: bubble.walkerId, text: bubble.text, seq: bubble.seq } : null,
+    walkers: speakers.map((s) => ({ id: s.id, role: s.role, x: round(s.x), z: round(s.z), distance: round(Math.hypot(s.x - player.x, s.z - player.z)) })),
+  };
+}
+
+/**
+ * The cast's voices: steps the model against the player in this canvas, shows its one bubble over
+ * the speaker and reads each new line to the polite live region once. The player is the scene's own
+ * "player" group, which is created on the spawn: unlike playerState it never holds the position of
+ * a place the player has just left, so the model's wake gate starts from the real spawn.
+ */
+function TownsfolkVoices({ cast, castGroup }: { cast: readonly WalkerPlan[]; castGroup: RefObject<THREE.Group | null> }) {
+  const voiced = useMemo(() => voicedWalkers(cast), [cast]);
+  const voices = useRef<TownsfolkState>(INITIAL_TOWNSFOLK);
+  const lastStepS = useRef(-Infinity);
+  const playerNode = useRef<THREE.Object3D | null>(null);
+  const anchor = useRef<THREE.Group>(null);
+  const [caption, setCaption] = useState<ShownCaption | null>(null);
+
+  useEffect(
+    () => () => {
+      delete (window as unknown as Record<string, unknown>)[PROBE_KEY];
+    },
+    [],
+  );
+
+  useFrame(({ clock, scene }) => {
+    const group = castGroup.current;
+    if (!group) return;
+    // Every frame: the bubble stays over a walking head.
+    const showing = voices.current.bubble;
+    const speaking = showing ? walkerRoot(group, walkerNode(showing.walkerId)) : undefined;
+    if (speaking && anchor.current) anchor.current.position.set(speaking.position.x, 0, speaking.position.z);
+
+    const nowS = clock.elapsedTime;
+    if (nowS - lastStepS.current < VOICE_STEP_S) return;
+    lastStepS.current = nowS;
+    if (!playerNode.current?.parent) playerNode.current = scene.getObjectByName(PLAYER_NODE) ?? null;
+    if (!playerNode.current) return;
+    const player = { x: playerNode.current.position.x, z: playerNode.current.position.z };
+    const speakers = speakersIn(group, voiced);
+    const prev = voices.current;
+    const next = stepTownsfolk(prev, { nowS, player, speakers });
+    voices.current = next;
+    // Here, not in an effect: exactly once per bubble, also under StrictMode's double effects.
+    const spoken = spokenAnnouncement(prev, next);
+    if (spoken) announcer.announce(spoken);
+    if (next.bubble !== prev.bubble) setCaption(captionOf(next.bubble, speakers));
+    if (import.meta.env.DEV) (window as unknown as Record<string, unknown>)[PROBE_KEY] = probeOf(next, speakers, player);
+  });
+
+  if (!caption) return null;
+  const { bubble } = caption;
+  return (
+    <group key={bubble.seq} ref={anchor} name="townsfolk_caption" position={[caption.x, 0, caption.z]}>
+      <SpeechBubble name={ROLE_LABELS[bubble.role]} text={bubble.text} data-testid="townsfolk-bubble" data-walker={bubble.walkerId} />
+    </group>
+  );
+}
+
 /** Mounts the cast on GPU renderers once the kit manifest has loaded. */
 export function Pedestrians({ plaza }: { plaza: PlazaLayout }) {
+  const castGroup = useRef<THREE.Group>(null);
   const gl = useThree((s) => s.gl);
   const tier = useMemo(() => gpuTierOf(gl), [gl]);
   const { kit: heroKit } = useHeroKit(tier === "gpu");
@@ -115,7 +263,7 @@ export function Pedestrians({ plaza }: { plaza: PlazaLayout }) {
   if (tier !== "gpu" || (!heroKit && !kit)) return null;
   return (
     <PedestrianBoundary>
-      <group name="arrival_pedestrians">
+      <group name={CAST_NODE} ref={castGroup}>
         {cast.map((plan) => {
           const hero = heroKit ? heroById(heroKit, plan.hero) : null;
           const k1Fallback = kit ? (
@@ -135,6 +283,7 @@ export function Pedestrians({ plaza }: { plaza: PlazaLayout }) {
             </Suspense>
           );
         })}
+        <TownsfolkVoices cast={cast} castGroup={castGroup} />
       </group>
     </PedestrianBoundary>
   );

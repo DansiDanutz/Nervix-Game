@@ -5,26 +5,16 @@
  * (playerState). Display only: no interaction, nothing persisted.
  */
 import { useRef } from "react";
-import { WorldLabel } from "../scene/WorldLabel";
 import { useFrame } from "@react-three/fiber";
 import type * as THREE from "three";
 import type { RemotePlayer } from "../net/presenceCore";
 import { useChatBubbles } from "../net/presenceChatStore";
 import { playerState } from "../player/playerState";
 import { bubbleAnchors, type BubbleAnchor } from "../world/chatBubbleAnchors";
-import "./ChatBubbles.css";
-
-/** Bubble height above the ground (m): just over a 1.8 m figure. */
-const BUBBLE_Y = 2.35;
+import { SpeechBubble } from "./SpeechBubble";
 
 function Bubble({ anchor }: { anchor: BubbleAnchor }) {
-  return (
-    <WorldLabel position={[0, BUBBLE_Y, 0]} center distanceFactor={10} zIndexRange={[20, 0]}>
-      <div className="chat-bubble" data-testid={`chat-bubble-${anchor.key}`} data-self={anchor.self}>
-        <small>{anchor.name}</small> {anchor.text}
-      </div>
-    </WorldLabel>
-  );
+  return <SpeechBubble name={anchor.name} text={anchor.text} data-testid={`chat-bubble-${anchor.key}`} data-self={anchor.self} />;
 }
 
 function SelfBubble({ anchor }: { anchor: BubbleAnchor }) {
