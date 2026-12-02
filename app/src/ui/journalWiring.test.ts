@@ -73,7 +73,7 @@ test("the list scrolls inside the panel and can be scrolled from the keyboard", 
   assert.ok(existsSync(join(SRC, "ui", "JournalPanel.css")));
   const css = read("ui", "JournalPanel.css");
   // Like the guide (.panel.guide in styles.css): never taller than the window.
-  assert.match(rule(css, ".panel.journal"), /max-height:\s*min\(72dvh, calc\(100dvh - 200px\)\)/);
+  assert.match(rule(css, ".panel.journal"), /max-height:\s*min\(72dvh, calc\(100dvh - 290px\)\)/);
   assert.match(rule(css, ".journal__scroll"), /overflow-y:\s*auto/);
   assert.match(rule(css, ".journal__scroll"), /min-height:\s*0/);
   assert.match(rule(css, ".journal__row"), /overflow-wrap:\s*anywhere/);
