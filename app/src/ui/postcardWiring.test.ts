@@ -112,7 +112,8 @@ test("the menu entry is one registered side feature", () => {
   assert.ok(side.includes(importLine));
   const uses = side.replace(importLine, "").match(/[^\n]*\bpostcardPanel\b[^\n]*/g) ?? [];
   assert.equal(uses.length, 1, "registered once");
-  assert.ok(uses[0].startsWith("), postcardPanel);"), "with one more register, as the file asks");
+  // One more argument to one more `register(...)`, as the file asks (the line's layout is free).
+  assert.match(uses[0], /^\s*(\), )?postcardPanel[,)]/, "with one more register, as the file asks");
 });
 
 test("the shell only adds: the mode mounts while it is on, and nothing shows before P or the menu entry", () => {
