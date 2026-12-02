@@ -103,11 +103,11 @@ export function pathClear(path: readonly Point[], obstacles: readonly Box[], bou
  * traveller shawl (A15), teal tunic and the A01 robes.
  */
 export const PLAZA_WALKERS: readonly WalkerPlan[] = Object.freeze([
-  { id: "fountain_arc", preset: "sage", hero: "a13_merchant", clip: "walk", path: arcPoints(0, 0, 6.6, -60, 60, 12), speed: WALK_SPEED, offset: 0 },
+  { id: "fountain_arc", preset: "sage", hero: "ref3_artisan", clip: "walk", path: arcPoints(0, 0, 6.6, -60, 60, 12), speed: WALK_SPEED, offset: 0 },
   { id: "street_north", preset: "burgundy", hero: "a13_merchant", clip: "walk", path: [[8.5, 1.8], [16.5, 1.8]], speed: WALK_SPEED, offset: 3 },
   { id: "street_south", preset: "traveller", hero: "a15_traveler", clip: "walk", path: [[16.5, -1.8], [8.5, -1.8]], speed: WALK_SPEED * 0.9, offset: 9 },
-  { id: "talk_a", preset: "linen", hero: "a15_traveler", clip: "talk", path: [[6.4, -4.1]], speed: 0, offset: 0, yaw: Math.atan2(0.7, 0.55) },
-  { id: "talk_b", preset: "terracotta", hero: "a13_merchant", clip: "idle", path: [[7.1, -3.55]], speed: 0, offset: 0, yaw: Math.atan2(-0.7, -0.55) },
+  { id: "talk_a", preset: "linen", hero: "a14_cafe_keeper", clip: "talk", path: [[6.4, -4.1]], speed: 0, offset: 0, yaw: Math.atan2(0.7, 0.55) },
+  { id: "talk_b", preset: "terracotta", hero: "ref3_artisan", clip: "idle", path: [[7.1, -3.55]], speed: 0, offset: 0, yaw: Math.atan2(-0.7, -0.55) },
 ]);
 
 /** Walkers whose whole path is clear; the rest are dropped (the export moved something). */

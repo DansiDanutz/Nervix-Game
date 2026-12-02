@@ -2,11 +2,13 @@
   "contract": "avatar-bodies",
   "version": 1,
   "frozen": true,
-  "note": "Avatar body ids, the single source for the server (server/src/avatar.mjs) and the client (app/src/net/api/avatar.ts). The av2 bodies (A15 traveler default, A13 merchant) are the sculpted hero GLBs (app/public/kits/av2/manifest.json heroes); k1 is the stylised Classic kit body dressed by the player's preset. Players store a body id, never a model URL. Additive changes only.",
+  "note": "Avatar body ids, the single source for the server (server/src/avatar.mjs) and the client (app/src/net/api/avatar.ts). The av2 bodies (A15 traveler default, A13 merchant, A14 cafe keeper, ref3 artisan) are the sculpted hero GLBs (app/public/kits/av2/manifest.json heroes); k1 is the stylised Classic kit body dressed by the player's preset. Players store a body id, never a model URL. Additive changes only.",
   "default": "a15_traveler",
   "bodies": [
     { "id": "a13_merchant", "label": "Merchant", "kit": "av2" },
+    { "id": "a14_cafe_keeper", "label": "Café Keeper", "kit": "av2" },
     { "id": "a15_traveler", "label": "Traveler", "kit": "av2" },
+    { "id": "ref3_artisan", "label": "Artisan", "kit": "av2" },
     { "id": "k1", "label": "Classic", "kit": "k1" }
   ]
 }

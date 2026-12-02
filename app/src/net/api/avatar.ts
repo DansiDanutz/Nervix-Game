@@ -61,7 +61,9 @@ const body = (id: string, label: string, kit: AvatarBody["kit"]): AvatarBody => 
 /** Mirrors shared/contracts/avatar-bodies.json (v1); a test guards drift against it and the AV2 kit. */
 export const AVATAR_BODIES: readonly AvatarBody[] = Object.freeze([
   body("a13_merchant", "Merchant", "av2"),
+  body("a14_cafe_keeper", "Café Keeper", "av2"),
   body("a15_traveler", "Traveler", "av2"),
+  body("ref3_artisan", "Artisan", "av2"),
   body("k1", "Classic", "k1"),
 ]);
 

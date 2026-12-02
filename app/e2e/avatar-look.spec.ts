@@ -154,12 +154,12 @@ test("a fresh player renders the skinned K1 avatar: idle standing, a planted-foo
   await expect.poll(async () => (await avatar(page))?.look ?? null, { timeout: 60_000, message: "the local avatar never became skinned" }).toBe("skinned");
   const view = (await avatar(page))!;
   const local = await page.evaluate(
-    (preset) => {
+    ({ preset, body }) => {
       const hook = (window as unknown as { __nervixScene?: { scene: { getObjectByName(n: string): { getObjectByName(n: string): unknown } | undefined } } }).__nervixScene;
       const p = hook?.scene.getObjectByName("player");
-      return { player: !!p, skinned: !!p?.getObjectByName(`skinned_avatar_${preset}`) };
+      return { player: !!p, skinned: !!(p?.getObjectByName(`skinned_avatar_${body}`) ?? p?.getObjectByName(`skinned_avatar_${preset}`)) };
     },
-    view.preset,
+    { preset: view.preset, body: view.body },
   );
   expect(local, "the player group holds skinned_avatar_<preset>").toEqual({ player: true, skinned: true });
 
@@ -264,12 +264,15 @@ async function startBots(browser: Browser, count: number) {
   return ctx;
 }
 
-/** A signed-in fixture player (sess_fixture_openplayers: saved preset burgundy) standing near the street spawn. */
+/** A signed-in fixture player (sess_fixture_openplayers: saved preset burgundy, explicit k1 body) standing near the street spawn. */
 async function startPlayerBot(browser: Browser, session: string, x: number, z: number): Promise<BrowserContext> {
   const ctx = await browser.newContext();
   await ctx.addCookies([{ name: "nervix_session", value: session, domain: "127.0.0.1", path: "/" }]);
   const page = await ctx.newPage();
   await page.goto("/slice/manifest.json");
+  await page.evaluate(async () => {
+    await fetch("/api/me/avatar", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ preset: "burgundy", body: "k1" }) });
+  });
   await page.evaluate(({ x, z }) => {
     const ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/presence`);
     let seq = 0;

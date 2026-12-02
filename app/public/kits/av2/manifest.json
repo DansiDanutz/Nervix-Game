@@ -2,7 +2,7 @@
   "kit": "av2",
   "category": "character",
   "version": 1,
-  "description": "Hero bodies for the local player and the near merchant NPCs, matching the A13 and A15 reference sheets. Far figures and the crowd keep the K1 kit.",
+  "description": "Hero bodies for the local player and near NPCs, completing the 4-character Nervix lineup (A13 merchant, A14 cafe keeper, A15 traveler, ref3 artisan). Far figures and the crowd keep the K1 kit.",
   "credit": "3D models generated with Hyper3D Rodin from Nervix reference art",
   "units": "metres",
   "up": "+Y",
@@ -28,6 +28,22 @@
       ]
     },
     {
+      "id": "a14_cafe_keeper",
+      "label": "Café Keeper",
+      "reference": "assets/references/A14-cafe-keeper.png",
+      "glb": "a14_cafe_keeper.glb",
+      "height_m": 1.8,
+      "triangles": 14000,
+      "bytes": 1138504,
+      "k1_preset": "linen",
+      "clips": [
+        { "name": "idle", "duration_s": 8.3, "loop": true, "speed_mps": 0 },
+        { "name": "idle_happy", "duration_s": 2.9333, "loop": true, "speed_mps": 0 },
+        { "name": "walk", "duration_s": 1.0333, "loop": true, "speed_mps": 1.652 },
+        { "name": "run", "duration_s": 1.0667, "loop": true, "speed_mps": 3.75 }
+      ]
+    },
+    {
       "id": "a15_traveler",
       "label": "Traveler",
       "reference": "assets/references/A15-traveler.png",
@@ -40,6 +56,22 @@
         { "name": "idle", "duration_s": 8.3, "loop": true, "speed_mps": 0 },
         { "name": "idle_happy", "duration_s": 2.9333, "loop": true, "speed_mps": 0 },
         { "name": "walk", "duration_s": 1.0333, "loop": true, "speed_mps": 1.652 },
+        { "name": "run", "duration_s": 1.0667, "loop": true, "speed_mps": 3.75 }
+      ]
+    },
+    {
+      "id": "ref3_artisan",
+      "label": "Artisan",
+      "reference": "assets/references/ref3-character-lineup.png",
+      "glb": "ref3_artisan.glb",
+      "height_m": 1.8,
+      "triangles": 13999,
+      "bytes": 1202484,
+      "k1_preset": "terracotta",
+      "clips": [
+        { "name": "idle", "duration_s": 8.3, "loop": true, "speed_mps": 0 },
+        { "name": "idle_happy", "duration_s": 2.9333, "loop": true, "speed_mps": 0 },
+        { "name": "walk", "duration_s": 1.0333, "loop": true, "speed_mps": 1.7782 },
         { "name": "run", "duration_s": 1.0667, "loop": true, "speed_mps": 3.75 }
       ]
     }

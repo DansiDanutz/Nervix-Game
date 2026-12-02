@@ -8,8 +8,14 @@ import "./AvatarPicker.css";
 const PRESET_IDS: readonly string[] = AVATAR_PRESETS.map((p) => p.id);
 const BODY_IDS: readonly string[] = AVATAR_BODIES.map((b) => b.id);
 const reducer = createPickerReducer(PRESET_IDS, BODY_IDS, DEFAULT_BODY);
-/** What each body is, under its label (the hero bodies follow the A13/A15 reference sheets). */
-const BODY_HINTS: Readonly<Record<string, string>> = Object.freeze({ k1: "Stylised, wears your colours", a13_merchant: "A13 hero", a15_traveler: "A15 hero" });
+/** What each body is, under its label (the hero bodies follow the ref3 / A13-A15 reference sheets). */
+const BODY_HINTS: Readonly<Record<string, string>> = Object.freeze({
+  k1: "Stylised, wears your colours",
+  a13_merchant: "A13 hero",
+  a14_cafe_keeper: "A14 hero",
+  a15_traveler: "A15 hero",
+  ref3_artisan: "Artisan hero",
+});
 
 const message = (e: unknown, fallback: string) =>
   e instanceof ApiError && e.status === 401 ? "Sign in to choose an appearance." : e instanceof Error ? e.message : fallback;

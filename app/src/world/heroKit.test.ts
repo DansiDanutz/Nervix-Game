@@ -9,8 +9,8 @@ const bodies = load("../../../shared/contracts/avatar-bodies.json") as { bodies:
 const k1 = load("../../public/kits/k1/manifest.json") as { presets: { id: string }[] };
 const kit = parseHeroKit(manifest);
 
-test("parses the shipped AV2 manifest: two heroes, frozen, each with idle, walk and run", () => {
-  assert.deepEqual(kit.heroes.map((h) => h.id), ["a13_merchant", "a15_traveler"]);
+test("parses the shipped AV2 manifest: four heroes, frozen, each with idle, walk and run", () => {
+  assert.deepEqual(kit.heroes.map((h) => h.id), ["a13_merchant", "a14_cafe_keeper", "a15_traveler", "ref3_artisan"]);
   assert.equal(kit.lodDistanceM, 25);
   for (const hero of kit.heroes) {
     for (const name of ["idle", "walk", "run"]) assert.ok(hero.clips.some((c) => c.name === name), `${hero.id}.${name}`);
