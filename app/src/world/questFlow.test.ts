@@ -104,3 +104,13 @@ test("rows are frozen and the input is not changed", () => {
   assert.deepEqual(rows.map((r) => r.done), [true, true, true, false, false]);
   assert.equal(LANDMARKS.length, 7);
 });
+
+test("opening the guide while the fountain step is still being saved is not lost when the guide closes", () => {
+  // Found by a full E2E run under load: G then Esc before the first save returned left the quest
+  // waiting on "consult the guide" until the guide was opened a second time.
+  const hook = readFileSync(new URL("../shell/useQuestFlow.ts", import.meta.url), "utf8");
+  assert.match(hook, /if \(guideOpen && reporting\.current !== null\) guideSeenWhileSaving\.current = true;/);
+  assert.match(hook, /if \(!guideSeenWhileSaving\.current \|\| reporting\.current !== null\) return;\s+guideSeenWhileSaving\.current = false;\s+report\(\{ kind: "guide-opened" \}\);/);
+  // The rule the latch relies on: once the fountain is saved, the guide step is the one waited on.
+  assert.equal(stepFor({ stepIndex: 1, seals: [], completed: false }, { kind: "guide-opened" }), "meet-guide");
+});

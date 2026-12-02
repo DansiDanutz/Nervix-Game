@@ -26,6 +26,12 @@ export function useQuestFlow({ session, quest, nearby, guideOpen, onQuest }: Que
   const [notice, setNotice] = useState<string | null>(null);
   /** One report in flight at a time: a second effect run must not send the same step again. */
   const reporting = useRef<StepId | null>(null);
+  /**
+   * The guide was opened while an earlier step was still being saved. The quest could not take
+   * "consult the guide" yet, and the player may close the guide before it can: without this the
+   * step was lost until they opened the guide a second time.
+   */
+  const guideSeenWhileSaving = useRef(false);
   const userId = session?.userId ?? null;
 
   const report = useCallback(
@@ -57,8 +63,16 @@ export function useQuestFlow({ session, quest, nearby, guideOpen, onQuest }: Que
   }, [nearbyId, report]);
 
   useEffect(() => {
+    if (guideOpen && reporting.current !== null) guideSeenWhileSaving.current = true;
     if (guideOpen) report({ kind: "guide-opened" });
   }, [guideOpen, report]);
+
+  // `report` is rebuilt when the quest changes: the earlier step has now been saved.
+  useEffect(() => {
+    if (!guideSeenWhileSaving.current || reporting.current !== null) return;
+    guideSeenWhileSaving.current = false;
+    report({ kind: "guide-opened" });
+  }, [report]);
 
   useEffect(() => {
     if (!notice) return;

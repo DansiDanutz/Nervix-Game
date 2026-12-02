@@ -106,3 +106,8 @@ test("the landmark list and its entries are frozen", () => {
   assert.ok(Object.isFrozen(LANDMARKS));
   for (const l of LANDMARKS) assert.ok(Object.isFrozen(l) && Object.isFrozen(l.source));
 });
+
+test("the landmark ids are the contract's, in its order: the server validates the journal against the same list (W4)", () => {
+  const contract = JSON.parse(read("../../../shared/contracts/landmarks.json")) as { landmarks: { id: string }[] };
+  assert.deepEqual(LANDMARKS.map((l) => l.id), contract.landmarks.map((l) => l.id));
+});

@@ -38,6 +38,8 @@ const HIDDEN: readonly (readonly [string, string, RegExp])[] = [
   [".hint-stack", "shell/HintStack.tsx", /className="hint-stack"/],
   // W6: the compass strip is part of the HUD a postcard must not show.
   [".compass", "ui/CompassStrip.tsx", /className="compass"/],
+  // W4: a "new entry" notice is HUD too.
+  [".journal-notice", "ui/JournalNotice.tsx", /className="journal-notice"/],
   [".player-chat", "ui/PlayerChat.tsx", /className="player-chat"/],
   [".app__side", "App.tsx", /className="app__side"/],
   [".repo-badge", "ui/RepoBadge.tsx", /className=\{`repo-badge /],
