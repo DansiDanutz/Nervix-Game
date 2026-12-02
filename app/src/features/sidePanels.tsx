@@ -11,6 +11,7 @@ import { membershipPanel } from "./membershipPanel";
 import { passportPanel, passportQueuePanel } from "./passportPanel";
 import { controlSettingsPanel } from "./controlSettingsPanel";
 import { deedWizardPanel } from "./deedWizardPanel";
+import { handbookPanel } from "./handbookPanel";
 import type { PanelContext, PanelFeature, PanelRegistry } from "./panelContext";
 
 const MenuButton = ({ label, onClick }: { label: string; onClick: () => void }) => (
@@ -64,6 +65,9 @@ const admin: PanelFeature = {
  * features/interiorPanels.tsx and ui/InteriorPanelHost.tsx (the side column is
  * hidden inside houses). Milestones add a panel with one more `register` here (the lead holds the shell token). */
 export const sidePanels: PanelRegistry = register(
-  [account, orders, guide, ads, admin, avatarPanel, privacyPanel, controlSettingsPanel, membershipPanel, passportPanel, passportQueuePanel].reduce(register, createRegistry<PanelContext, ReactNode>()),
-  deedWizardPanel, // M4: menu order comes from its `order` (after Membership, before Business passport).
+  register(
+    [account, orders, guide, ads, admin, avatarPanel, privacyPanel, controlSettingsPanel, membershipPanel, passportPanel, passportQueuePanel].reduce(register, createRegistry<PanelContext, ReactNode>()),
+    deedWizardPanel, // M4: menu order comes from its `order` (after Membership, before Business passport).
+  ),
+  handbookPanel, // W3: after the district guide, before Controls.
 );
