@@ -1,4 +1,5 @@
 import { test, expect, devices, type Page } from "@playwright/test";
+import { worldReady } from "./helpers/frames";
 import { layout, placeOf, player, walkToTestBuilderDoor } from "./helpers/walk";
 import { holdRequests, level, openCardFromChip, signUpThroughGate } from "./helpers/newVisitor";
 import { holdPad } from "./helpers/touchWalk";
@@ -109,6 +110,9 @@ test.describe("on a phone", () => {
     await expect.poll(() => player(page), { timeout: 30_000 }).not.toBeNull();
     const chip = page.getByTestId("name-chip");
     await expect(chip).toHaveCount(0);
+    // Walking is held until the square is drawn. Since the shader precompile the page stays live
+    // during that wait, so a pad press sent too early is simply not a walk yet.
+    await worldReady(page);
     await holdPad(page, "Forward", 900);
     await expect(chip).toBeVisible({ timeout: 10_000 });
     for (const [width, height] of [[390, 844], [844, 390]]) {
