@@ -20,7 +20,9 @@ concurrency:
 
 defaults:
   run:
-    # An explicit shell makes GitHub run bash with -eo pipefail, so `| tee` keeps the test exit code.
+    # An explicit shell makes GitHub run bash with -eo pipefail, so a pipe keeps the exit code of
+    # its left side. This default does not reach a job that sets its own `defaults.run`: those
+    # steps ran plain `bash -e`, and `| tee` hid failing server tests. Each such job repeats it.
     shell: bash
 
 env:
@@ -35,6 +37,7 @@ jobs:
     timeout-minutes: 15
     defaults:
       run:
+        shell: bash
         working-directory: app
     steps:
       - uses: actions/checkout@v4
@@ -60,6 +63,7 @@ jobs:
     timeout-minutes: 20
     defaults:
       run:
+        shell: bash
         working-directory: server
     services:
       postgres:
@@ -105,10 +109,16 @@ jobs:
       - name: Server tests
         env:
           NO_COLOR: "1"
+        # The pipe needs pipefail (the job's `shell: bash`): without it the step's exit code is tee's.
         run: node --test --test-reporter=spec test/ | tee "$RUNNER_TEMP/server-tests.log"
-      - name: No test was skipped
-        # The integration tests skip silently without Postgres; in CI they must all run.
-        run: grep -qx 'ℹ skipped 0' "$RUNNER_TEMP/server-tests.log" || { echo "::error::server tests were skipped"; grep -E '^ℹ ' "$RUNNER_TEMP/server-tests.log"; exit 1; }
+      - name: No test failed or was skipped
+        # A second guard, read from the summary itself: a failure must not pass through the pipe
+        # above, and the integration tests skip silently without Postgres; in CI they must all run.
+        run: |
+          log="$RUNNER_TEMP/server-tests.log"
+          for line in 'ℹ fail 0' 'ℹ skipped 0'; do
+            grep -qx "$line" "$log" || { echo "::error::server tests: the summary has no '$line' line"; grep -E '^ℹ ' "$log"; exit 1; }
+          done
 
   world:
     name: World (district spec, Blender tests, check-world)
