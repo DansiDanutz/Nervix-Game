@@ -1,0 +1,228 @@
+/*
+ * The town map (M). The shared .panel look from styles.css, plus its own layout. A side panel in
+ * the side column's flow, like the District guide, but wider than the column on a desktop: the
+ * street is three times as long as it is deep, and the drawing needs the width to be read.
+ *
+ * The z-index is one above the in-world labels (scene/WorldLabel.tsx DEFAULT_Z_RANGE), which
+ * would otherwise lie over the drawing and take its clicks (see HandbookPanel.css).
+ */
+.townmap.panel {
+  position: relative;
+  z-index: 16777272;
+  /* First in the column, above the Menu button: with the menu open its entries would push the map off the window. */
+  order: -1;
+  align-self: flex-end;
+  box-sizing: border-box;
+  width: min(440px, calc(100vw - 32px));
+  max-height: min(72vh, calc(100vh - 200px));
+  max-height: min(72dvh, calc(100dvh - 200px));
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: #fffdf8;
+  color: var(--ink, #2b2118);
+  font-size: 13px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+/*
+ * Narrow screens: the column hangs from the bottom (styles.css, max-width 900px). The map is
+ * lifted clear of the touch pad and the chat field, as the Handbook is, so walking by touch
+ * stays possible while it is open.
+ */
+@media (max-width: 900px) {
+  .townmap.panel {
+    order: 1;
+    margin-bottom: 164px;
+    max-height: max(200px, calc(100vh - 300px));
+    max-height: max(200px, calc(100dvh - 300px));
+  }
+}
+
+.townmap p,
+.townmap ol {
+  margin: 0;
+  padding: 0;
+}
+
+.townmap__title {
+  margin: 0;
+  font-size: 1rem;
+  line-height: 1.3;
+}
+
+.panel .townmap__close {
+  flex: none;
+  min-height: 32px;
+  padding: 6px 4px;
+  background: transparent;
+  color: var(--teal, #2f6f6a);
+  font-size: 12px;
+  text-decoration: underline;
+}
+
+.townmap__svg {
+  display: block;
+  flex: none;
+  width: 100%;
+  height: auto;
+  border-radius: 10px;
+  background: #d9ccb0;
+  font-family: inherit;
+  user-select: none;
+}
+
+.townmap__ground {
+  fill: #f6efdf;
+}
+
+.townmap__obstacle {
+  fill: #c9b994;
+}
+
+.townmap__fountain {
+  fill: #9fd0d8;
+  stroke: #4f8f99;
+  stroke-width: 1.2;
+}
+
+.townmap__door {
+  fill: var(--teal, #2f6f6a);
+  stroke: #fff;
+  stroke-width: 0.8;
+}
+
+.townmap__marker {
+  cursor: pointer;
+}
+
+.townmap__pin {
+  fill: var(--plum, #5b3a5e);
+  stroke: #fff;
+  stroke-width: 1.2;
+}
+
+.townmap__marker.is-selected .townmap__pin {
+  fill: var(--teal, #2f6f6a);
+  stroke: var(--ink, #2b2118);
+}
+
+.townmap__ring {
+  fill: none;
+  stroke: #c98a12;
+  stroke-width: 2.4;
+}
+
+.townmap__marker text {
+  fill: #fff;
+  font-size: 9.5px;
+  font-weight: 700;
+  pointer-events: none;
+}
+
+.townmap__north {
+  pointer-events: none;
+}
+
+.townmap__north circle {
+  fill: rgba(255, 253, 248, 0.9);
+  stroke: var(--ink, #2b2118);
+  stroke-width: 0.6;
+}
+
+.townmap__north path {
+  fill: var(--ink, #2b2118);
+}
+
+.townmap__north text {
+  fill: var(--ink, #2b2118);
+  font-size: 8px;
+  font-weight: 700;
+}
+
+.townmap__player {
+  pointer-events: none;
+}
+
+.townmap__wedge {
+  fill: #c0392b;
+  stroke: #fff;
+  stroke-width: 0.8;
+  stroke-linejoin: round;
+}
+
+.townmap__dot {
+  fill: #c0392b;
+  stroke: #fff;
+  stroke-width: 1.4;
+}
+
+.townmap__player--off .townmap__dot,
+.townmap__player--off .townmap__wedge {
+  fill: #8a7a5c;
+}
+
+.townmap__places {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  list-style: none;
+}
+
+.panel .townmap__place {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 4px 10px 4px 4px;
+  border-radius: 999px;
+  background: #f3ede2;
+  color: var(--ink, #2b2118);
+  font-size: 12px;
+  text-align: left;
+}
+
+.panel .townmap__place[aria-pressed="true"] {
+  background: var(--teal, #2f6f6a);
+  color: #fff;
+}
+
+.panel .townmap__place.is-destination {
+  box-shadow: inset 0 0 0 2px #c98a12;
+}
+
+.townmap__number {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--plum, #5b3a5e);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+/* Two classes: the reset on `.townmap p` above must not take its padding. */
+.townmap .townmap__detail {
+  min-height: 2.9em;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: #f3ede2;
+}
+
+.townmap__quest,
+.townmap__doors,
+.townmap__hint {
+  font-size: 12px;
+  color: var(--ink-soft, #5a4a3a);
+}
+
+.townmap__title:focus-visible,
+.panel .townmap__close:focus-visible,
+.panel .townmap__place:focus-visible {
+  outline: 2px solid var(--ink, #2b2118);
+  outline-offset: 2px;
+}
