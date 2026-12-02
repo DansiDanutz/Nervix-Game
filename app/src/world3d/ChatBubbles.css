@@ -25,3 +25,12 @@
 .chat-bubble[data-self="true"] {
   background: rgba(225, 240, 236, 0.94);
 }
+
+/* An emote caption ("waves") reads as an action, not as speech: italics under the upright name. */
+.chat-bubble[data-emote] {
+  font-style: italic;
+}
+
+.chat-bubble[data-emote] small {
+  font-style: normal;
+}
