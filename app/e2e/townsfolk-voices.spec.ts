@@ -44,6 +44,13 @@ const SLACK_MS = 10_000;
 const LIFETIME_MS = BUBBLE_LIFETIME_S * 1000;
 /** Sign-up, the cast loading, a walker's lap past the spawn, the walk and two bubble lifetimes, on a busy machine. */
 const TEST_TIMEOUT_MS = 240_000;
+/**
+ * The largest scale a bubble is drawn at: SpeechBubble's distance factor (10) at its near distance
+ * (6 m) under the scene camera's 55 degree field of view (labelPlacement.ts).
+ */
+const BUBBLE_SCALE_CAP = 10 / (2 * Math.tan((55 * Math.PI) / 360) * 6);
+/** A caption never takes more than this share of the viewport's height. */
+const MAX_BUBBLE_VIEWPORT_SHARE = 0.25;
 
 const probe = (page: Page) =>
   page.evaluate(() => (window as unknown as { __nervixTownsfolk?: TownsfolkProbeState }).__nervixTownsfolk ?? null);
@@ -67,6 +74,9 @@ async function captionFrom(page: Page, walkers: readonly string[], timeout: numb
         // Layout size, before the label's distance scale.
         width: el.offsetWidth,
         height: el.offsetHeight,
+        // Drawn size over layout size: the label's distance scale on this frame.
+        scale: box.width / el.offsetWidth,
+        viewportHeight: window.innerHeight,
         bubbles: document.querySelectorAll(selector).length,
         live: document.querySelector('[data-testid="live-region"]')?.textContent?.trim() ?? "",
       };
@@ -158,6 +168,10 @@ test("townsfolk stay silent on arrival, speak when walked up to, and their capti
     expect(caption.live, "the same line is in the polite live region").toBe(`${label}: ${line}`);
     expect(caption.bubbles, "one bubble at a time").toBe(1);
     expect(caption.width, `laid out as lines of words (${caption.width} x ${caption.height} px), not a column of letters`).toBeGreaterThan(caption.height);
+    // Close range: the bubble is no larger than it would be at BUBBLE_NEAR_DISTANCE (labelPlacement's nearDistance).
+    expect(caption.scale, `drawn at ${caption.scale.toFixed(2)}x`).toBeLessThanOrEqual(BUBBLE_SCALE_CAP * 1.01);
+    expect(caption.height * caption.scale, "a caption is a note over a head, not a banner").toBeLessThan(caption.viewportHeight * MAX_BUBBLE_VIEWPORT_SHARE);
+    await page.screenshot({ path: test.info().outputPath("caption-close-range.png") });
     return caption.walker;
   });
 

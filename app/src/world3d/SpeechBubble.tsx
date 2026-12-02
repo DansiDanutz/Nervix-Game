@@ -11,6 +11,8 @@ import "./ChatBubbles.css";
 const BUBBLE_Y = 2.35;
 /** WorldLabel's distanceFactor: the bubble shrinks with its distance from the camera. */
 const BUBBLE_DISTANCE_FACTOR = 10;
+/** Closer than this (m) the bubble stops growing: a speaker one step away stays readable, not huge. */
+export const BUBBLE_NEAR_DISTANCE = 6;
 /** [nearest, farthest] z-index: a nearer bubble sits above a farther one. */
 const BUBBLE_Z_RANGE: readonly [number, number] = Object.freeze([20, 0]) as readonly [number, number];
 const BUBBLE_OFFSET: readonly [number, number, number] = Object.freeze([0, BUBBLE_Y, 0]) as readonly [number, number, number];
@@ -20,7 +22,7 @@ type DataAttributes = { readonly [name: `data-${string}`]: string | boolean };
 
 export function SpeechBubble({ name, text, ...attributes }: { readonly name: string; readonly text: string } & DataAttributes) {
   return (
-    <WorldLabel position={BUBBLE_OFFSET} center distanceFactor={BUBBLE_DISTANCE_FACTOR} zIndexRange={BUBBLE_Z_RANGE}>
+    <WorldLabel position={BUBBLE_OFFSET} center distanceFactor={BUBBLE_DISTANCE_FACTOR} nearDistance={BUBBLE_NEAR_DISTANCE} zIndexRange={BUBBLE_Z_RANGE}>
       <div className="chat-bubble" {...attributes}>
         <small>{name}</small> {text}
       </div>
