@@ -50,8 +50,69 @@ export function shownNameIn(room: readonly RoomMember[], selfHandle: string | nu
   return memberIn(room, selfHandle, place)?.name ?? null;
 }
 
+/*
+ * An emote that arrives before its sender. The server broadcasts an emote at once, but tells a
+ * room who joined or changed place only on its next tick (server/src/presence.mjs), so the first
+ * emote of a newcomer can be here before the delta that names them. It is held for a moment and
+ * shown when the room lists its sender, instead of being lost.
+ */
+
+/**
+ * How long such an emote waits: a little over two of the server's room ticks
+ * (server/src/presence-transport.mjs DEFAULT_TICK_MS = 100), so one late tick still makes it.
+ */
+export const EMOTE_HOLD_MS = 250;
+/** At most this many wait at once: frames are untrusted, and a flood from unknown handles must not grow memory. */
+export const EMOTE_HOLD_MAX = 8;
+/** A handle is "p_" and twelve characters; nothing much longer is kept. */
+const HELD_ID_MAX_CHARS = 64;
+
+export interface HeldEmote {
+  readonly id: string;
+  readonly emote: string;
+  /** The place it was heard in: it is shown there or nowhere. */
+  readonly place: string;
+  /** Dropped from this time on. */
+  readonly until: number;
+}
+
+const NONE_HELD: readonly HeldEmote[] = Object.freeze([]);
+
+/**
+ * The held emotes after one whose sender this place's room does not list. Nothing is kept that
+ * could never be shown (no room, a malformed frame, a slug the client does not own). One per
+ * handle, the newer; what has run out goes; past the cap the oldest go. Oldest first.
+ */
+export function holdEmote(held: readonly HeldEmote[], frame: unknown, place: string | null, now: number, isKnownSlug: (slug: unknown) => boolean): readonly HeldEmote[] {
+  if (place === null || !isRecord(frame) || frame.type !== EMOTE_FRAME || !isText(frame.id) || frame.id.length > HELD_ID_MAX_CHARS) return held;
+  if (typeof frame.emote !== "string" || !isKnownSlug(frame.emote)) return held;
+  const { id } = frame;
+  const entry: HeldEmote = Object.freeze({ id, emote: frame.emote, place, until: now + EMOTE_HOLD_MS });
+  const kept = held.filter((h) => h.id !== id && h.until > now);
+  return Object.freeze([...kept, entry].slice(-EMOTE_HOLD_MAX));
+}
+
+export interface Released {
+  /** The held emotes whose sender this place's room now lists, oldest first. */
+  readonly seen: readonly EmoteSeen[];
+  /** What still waits. The same list when nothing changed. */
+  readonly held: readonly HeldEmote[];
+}
+
+/** The room changed: what can be shown now, and what still waits. What ran out or was heard in another place is dropped. */
+export function releaseHeld(held: readonly HeldEmote[], room: readonly RoomMember[], selfHandle: string | null, place: string | null, now: number): Released {
+  if (held.length === 0) return Object.freeze({ seen: Object.freeze([]), held });
+  const live = held.filter((h) => h.until > now && h.place === place);
+  const found = live.map((h) => emoteSeenIn({ type: EMOTE_FRAME, id: h.id, emote: h.emote }, room, selfHandle, place));
+  const waiting = live.filter((_, i) => found[i] === null);
+  return Object.freeze({
+    seen: Object.freeze(found.filter((seen): seen is EmoteSeen => seen !== null)),
+    held: waiting.length === held.length ? held : Object.freeze(waiting),
+  });
+}
+
 type Sender = (frame: ReturnType<typeof emoteMessage>) => void;
-type EmoteModel = Pick<typeof Model, "initialEmoteState" | "pressEmote" | "seeEmote" | "withShownAs" | "withoutExpired">;
+type EmoteModel = Pick<typeof Model, "emoteBySlug" | "initialEmoteState" | "pressEmote" | "seeEmote" | "withShownAs" | "withoutExpired">;
 
 export interface EmoteStoreDeps {
   readonly now: () => number;
@@ -66,11 +127,11 @@ export interface EmoteStore {
   subscribe: (listener: () => void) => () => void;
   /** The live socket's sender while connected, null while offline. */
   setSender: (sender: Sender | null) => void;
-  /** The room after a server frame: decides whether anyone can see this player, and under which name. */
+  /** The room after a server frame: decides whether anyone can see this player, and under which name, and shows the held emotes of who just arrived. */
   setRoom: (room: readonly RoomMember[], selfHandle: string | null, place: string | null) => void;
-  /** The place changed: its captions go at once, and nobody sees the player until the next room arrives. */
+  /** The place changed: its captions and held emotes go at once, and nobody sees the player until the next room arrives. */
   leavePlace: () => void;
-  /** One `emote` frame from the server. */
+  /** One `emote` frame from the server. From a sender the room does not list yet, it is held for EMOTE_HOLD_MS. */
   receive: (frame: unknown, room: readonly RoomMember[], selfHandle: string | null, place: string | null) => void;
   /** A key or button press. */
   press: (id: EmoteId) => PressResult;
@@ -85,11 +146,19 @@ export function createEmoteStore(model: EmoteModel, deps: EmoteStoreDeps): Emote
   let state = model.initialEmoteState(deps.now());
   let listeners: ReadonlyArray<() => void> = [];
   let sender: Sender | null = null;
+  let held: readonly HeldEmote[] = NONE_HELD;
+  const isKnownSlug = (slug: unknown) => model.emoteBySlug(slug) !== null;
 
   const set = (next: EmoteState) => {
     if (next === state) return;
     state = next;
     listeners.forEach((l) => l());
+  };
+
+  const show = (seen: EmoteSeen) => {
+    const step = model.seeEmote(state, seen, deps.now());
+    set(step.state);
+    if (step.announce) deps.announce(step.announce);
   };
 
   return Object.freeze({
@@ -103,15 +172,20 @@ export function createEmoteStore(model: EmoteModel, deps: EmoteStoreDeps): Emote
     setSender: (next: Sender | null) => {
       sender = next;
     },
-    setRoom: (room: readonly RoomMember[], selfHandle: string | null, place: string | null) =>
-      set(model.withShownAs(state, shownNameIn(room, selfHandle, place))),
-    leavePlace: () => set(model.withShownAs(state, null)),
+    setRoom: (room: readonly RoomMember[], selfHandle: string | null, place: string | null) => {
+      set(model.withShownAs(state, shownNameIn(room, selfHandle, place)));
+      const released = releaseHeld(held, room, selfHandle, place, deps.now());
+      held = released.held;
+      released.seen.forEach(show);
+    },
+    leavePlace: () => {
+      held = NONE_HELD;
+      set(model.withShownAs(state, null));
+    },
     receive: (frame: unknown, room: readonly RoomMember[], selfHandle: string | null, place: string | null) => {
       const seen = emoteSeenIn(frame, room, selfHandle, place);
-      if (!seen) return;
-      const step = model.seeEmote(state, seen, deps.now());
-      set(step.state);
-      if (step.announce) deps.announce(step.announce);
+      if (seen) return show(seen);
+      held = holdEmote(held, frame, place, deps.now(), isKnownSlug);
     },
     press: (id: EmoteId): PressResult => {
       if (!sender) return refused("unseen");
