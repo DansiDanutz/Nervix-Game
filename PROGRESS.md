@@ -19,6 +19,40 @@ Omit secrets. Record evidence, not intentions.
 | Email | Resend, from nervix.space | sends when `RESEND_API_KEY` is set, otherwise a labelled `devCode` |
 | Public demo | live | https://dans-mac-studio.tailc56ca0.ts.net:10000, launchd + Tailscale Funnel, deployed from `12aaa77`; see `DEPLOY.md` |
 
+## World content and foundation fixes (2026-12-02)
+
+One working day, 21 pull requests merged (#58 to #78), each with CI green and a commit-bound QA record. Built by a lead session with subagents, each in its own checkout; every subagent's work was reviewed, rebased and re-verified by the lead before its PR.
+
+**What a player gets**
+
+- **The square no longer freezes on entry** (Q1-rest, #58). Shaders compile before the first draw while the page stays live. Longest frozen frame at a 4x slower CPU: 2683 ms to 650-850 ms on WebGPU, 1100 ms to 570-730 ms on WebGL. Gated by `e2e/first-draw-stall.spec.ts`; numbers in `docs/PERF.md`.
+- **Landmarks and a guide worth opening** (W1, #61). Seven landmarks with stories, placed from the Blender export at run time, never from client constants. The guide lists them with a bearing from where the player stands.
+- **The Lost Seals can be played** (W1, #60, #61). It could not: the guide was empty, no seal could be collected, the old client never reported a step, and on a fresh database the first save failed on a foreign key. `e2e/lost-seals.spec.ts` now walks a new visitor from the fountain to the third seal.
+- **A seal to find with your eyes** (#64): a gold medallion hovers where the next seal waits.
+- **A second story for every place** once the quest is finished (#70).
+- **Townsfolk with voices** (W2, #63): 64 caption lines across four roles, spoken when the player walks up; and every second line points the way to the quest's next step (#65).
+- **The Traveller's Handbook** (W3, #67): a searchable in-game guide, 1,892 words, its facts pinned to the code in tests.
+- **A compass strip** (W6, #72) that marks landmarks and the quest's destination as the player turns.
+- **Postcards** (W5, #73): a photo mode that saves a captioned PNG; nothing leaves the browser.
+- **A traveller's journal** (W4, #69 contract, #71 server, #75 client): the landmarks a player has found, with their stories, kept per user on the server behind a security-reviewed, rate-limited route.
+- **A shopkeeper that states real prices** (#77): the offline assistant said "350 EUR" for 3.50; it now words prices from minor units and answers what is sold, what something costs and what is cheapest, from the catalogue only.
+- **The merchant workspace shows prices, not minor units** (#74).
+
+**What the project gets**
+
+- **CI can fail on a failing server test** (#68). It could not: the step piped into `tee` under a shell without `pipefail`. A green run on `main` had `fail 4` in its log, and one of the four had failed in all 97 CI runs since CI began. Those four are fixed (#62, #66); the server suite's log is now truly green.
+- **Strict CI then surfaced two more intermittent failures**, both real. One was a teardown race in the test database helper, fixed for every test file (#78). The other was a lost-update race in the server: two quick messages to a merchant's assistant could overwrite each other (fix in PR #79, database-reviewed).
+- **A full browser run on `main`**: 116 passed, 10 failed, 3 skipped. Two of the ten came from this day's features and are fixed (#76); the rest are listed in `STATUS.md`.
+- **Plan of record**: W1 to W6 added (#59).
+
+**Evidence**: each PR's description and QA record; `docs/evidence/q1/first-draw-stall-*.json`.
+
+**Open** (see `STATUS.md` for the full list):
+
+- `first-frame-quality` on WebGL fails its clarity gate on `main`, and the WebGPU one is marginal. Both predate this work (they fail on `84797e8`); not fixed here.
+- The shadow pass is still built on the first drawn frame (Q1-rest).
+- In progress in other checkouts when this was written: a request body size limit (security-reviewed, fixes being applied), the conversation race fix (PR #79), world labels that can cover the menu and a phone menu that cannot be tapped open, emotes, and the avatar and casino-stairs specs left red by the visual steps.
+
 ## Walk, pool and mouse steering (branch `fix/walk-sky-mouse-steer`, 2026-11-29)
 
 This branch answers Dan's demo report.
