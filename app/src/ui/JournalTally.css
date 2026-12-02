@@ -1,0 +1,59 @@
+/* The traveller's tally: the first block inside the Journal panel's scrolling list (JournalPanel.css). */
+.tally {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 8px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: #eef3ee;
+  overflow-wrap: anywhere;
+}
+
+.tally__heading {
+  margin: 0;
+  font-size: inherit;
+  font-weight: 600;
+}
+
+.tally__intro,
+.tally__note {
+  margin: 0;
+  font-size: 12px;
+  opacity: 0.8;
+}
+
+.tally__list {
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.tally__row {
+  margin: 0;
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 13px;
+}
+
+.tally__value {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.tally__title {
+  margin: 0;
+  font-size: 12px;
+  font-style: italic;
+  color: var(--teal, #2f6f6a);
+}
+
+.tally__line.is-complete {
+  padding-left: 8px;
+  box-shadow: inset 3px 0 0 var(--teal, #2f6f6a);
+}

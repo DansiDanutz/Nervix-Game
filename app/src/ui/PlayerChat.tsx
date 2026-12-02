@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type RefObject } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from "react";
 import { isActivatableTarget, isTypingTarget } from "../input/keys";
 import { SAY_MAX_CHARS } from "../net/presenceChat";
 import { chatStore, useChat } from "../net/presenceChatStore";
@@ -14,6 +14,8 @@ interface PlayerChatProps {
    * and exits; the App passes `enterFocuses={target === null}` (T always works).
    */
   enterFocuses?: boolean;
+  /** Controls that share the input's row: the emote toggle and its row of four (ui/EmoteBar.tsx). */
+  children?: ReactNode;
 }
 
 /** T or Enter in the world focuses the chat input. */
@@ -40,7 +42,7 @@ function useFocusKeys(input: RefObject<HTMLInputElement | null>, enterFocuses: b
  * lives in memory only. While the input has focus, movement keys are ignored
  * (isTypingTarget). Merchant conversations have their own panel, never this one.
  */
-export function PlayerChat({ enterFocuses = false }: PlayerChatProps) {
+export function PlayerChat({ enterFocuses = false, children }: PlayerChatProps) {
   const chat = useChat();
   const input = useRef<HTMLInputElement>(null);
   const [draft, setDraft] = useState("");
@@ -72,19 +74,22 @@ export function PlayerChat({ enterFocuses = false }: PlayerChatProps) {
         ))}
       </ol>
       {chat.notice && <p className="player-chat__notice" role="status">{chat.notice}</p>}
-      <input
-        ref={input}
-        className="player-chat__input"
-        data-testid="player-chat-input"
-        type="text"
-        value={draft}
-        autoComplete="off"
-        spellCheck={false}
-        aria-label="Say something to everyone in this place"
-        placeholder="Press T to chat"
-        onChange={(e) => setDraft(capDraft(e.target.value, SAY_MAX_CHARS))}
-        onKeyDown={onKeyDown}
-      />
+      <div className="player-chat__row">
+        <input
+          ref={input}
+          className="player-chat__input"
+          data-testid="player-chat-input"
+          type="text"
+          value={draft}
+          autoComplete="off"
+          spellCheck={false}
+          aria-label="Say something to everyone in this place"
+          placeholder="Press T to chat"
+          onChange={(e) => setDraft(capDraft(e.target.value, SAY_MAX_CHARS))}
+          onKeyDown={onKeyDown}
+        />
+        {children}
+      </div>
     </section>
   );
 }

@@ -20,9 +20,14 @@
  * every API response carries, and closes the connection. It writes nothing
  * for a request that was answered before its body arrived (a refused or
  * unread body, routes/dispatch.mjs): that connection is only closed.
+ *
+ * The deadlines bound one connection; connection-cap.mjs bounds how many are
+ * open at once, in total (`server.maxConnections`, upgraded presence sockets
+ * included) and per remote address.
  */
 
 import http from "node:http";
+import { CONNECTION_DEFAULTS, createConnectionGate, createRefusalLog } from "./connection-cap.mjs";
 import { JSON_CONTENT_TYPE, SECURITY_HEADERS } from "./routes/http.mjs";
 
 export const HEADERS_TIMEOUT_MS = 15_000;
@@ -83,13 +88,28 @@ function onClientError(error, socket) {
   socket.destroySoon();
 }
 
-/** A server (not listening) for `handler`; the options exist so tests can use deadlines of milliseconds. */
+/**
+ * A server (not listening) for `handler`. The deadline options exist so tests
+ * can use milliseconds; the connection caps are the entry point's validated
+ * configuration (loadConnectionConfig), and `exemptAddress` lets a test count
+ * loopback like any other address. `onRefused(kind)` hears of each
+ * connection a cap refused; by default they are counted and logged at a
+ * bounded rate (createRefusalLog).
+ */
 export function createApiServer(handler, options = {}) {
   const {
     headersTimeoutMs = HEADERS_TIMEOUT_MS,
     requestTimeoutMs = REQUEST_TIMEOUT_MS,
     connectionsCheckingInterval = CONNECTIONS_CHECK_INTERVAL_MS,
+    maxConnections = CONNECTION_DEFAULTS.maxConnections,
+    maxPerAddress = CONNECTION_DEFAULTS.maxPerAddress,
+    exemptAddress,
+    onRefused = createRefusalLog().note,
   } = options;
   const server = http.createServer({ headersTimeout: headersTimeoutMs, requestTimeout: requestTimeoutMs, connectionsCheckingInterval }, handler);
-  return server.on("request", rememberExchange).on("clientError", onClientError);
+  server.maxConnections = maxConnections;
+  const gate = createConnectionGate({ maxPerAddress, exemptAddress, onRefused });
+  // Node closes a connection past maxConnections itself and says so with `drop`.
+  server.on("drop", () => onRefused("total"));
+  return server.on("connection", gate.onConnection).on("request", rememberExchange).on("clientError", onClientError);
 }

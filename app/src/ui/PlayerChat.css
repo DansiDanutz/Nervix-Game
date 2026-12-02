@@ -52,6 +52,20 @@
   background: rgb(91 58 94 / 0.85);
 }
 
+/* The input's row. Alone, the input fills it as before; the emote toggle ends it and the open
+   emote row wraps onto a line of its own above it (EmoteBar.css). */
+.player-chat__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+}
+
+.player-chat__row > .player-chat__input {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
 .player-chat__input {
   pointer-events: auto;
   width: 100%;

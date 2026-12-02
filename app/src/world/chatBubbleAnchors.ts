@@ -2,7 +2,8 @@
  * CT3 hookup glue: where each live chat bubble (useChatBubbles) is drawn.
  * A remote bubble sits over its speaker's latest presence position; the local
  * bubble has no position (the scene follows the local player every frame).
- * A speaker who is not in this place has no bubble. Pure; type-only shapes.
+ * A speaker who is not in this place has no bubble. An emote caption (world/emotes.ts) is
+ * anchored the same way and keeps its `emote` for the scene. Pure; type-only shapes.
  */
 
 interface BubbleLike {
@@ -10,6 +11,8 @@ interface BubbleLike {
   readonly self: boolean;
   readonly name: string;
   readonly text: string;
+  /** Set on an emote caption only. */
+  readonly emote?: string;
 }
 
 interface PlayerLike {
@@ -23,6 +26,7 @@ export interface BubbleAnchor {
   readonly text: string;
   readonly name: string;
   readonly self: boolean;
+  readonly emote?: string;
   readonly x?: number;
   readonly z?: number;
 }
@@ -30,7 +34,7 @@ export interface BubbleAnchor {
 export const SELF_BUBBLE_KEY = "self";
 
 function anchorOf(bubble: BubbleLike, byId: ReadonlyMap<string, PlayerLike>): BubbleAnchor | null {
-  const base = { text: bubble.text, name: bubble.name, self: bubble.self };
+  const base = { text: bubble.text, name: bubble.name, self: bubble.self, ...(bubble.emote === undefined ? {} : { emote: bubble.emote }) };
   if (bubble.self) return Object.freeze({ key: SELF_BUBBLE_KEY, ...base });
   const p = byId.get(bubble.playerId);
   if (!p || !Number.isFinite(p.x) || !Number.isFinite(p.z)) return null;
