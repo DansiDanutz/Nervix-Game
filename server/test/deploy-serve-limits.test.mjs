@@ -56,6 +56,8 @@ function holdingApi() {
     state.upgrades.push(socket);
     note();
     socket.on("error", () => {});
+    // As the presence server does: a peer that has ended its side is gone.
+    socket.on("end", () => socket.destroy());
     socket.on("close", () => drop(state.upgrades, socket));
     socket.write("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\r\n");
   });
