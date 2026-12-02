@@ -4,8 +4,9 @@
  * The journal belongs to the session user; a `userId` in the query or body is ignored. A
  * signed-out reader gets an empty journal and cannot write. A write names one landmark from
  * shared/contracts/landmarks.json and is idempotent: a repeat answers the stored entry with
- * its first time and writes nothing. Writes are budgeted per client in every mode, and the
- * budget is spent before the session or the body is read.
+ * its first time and writes nothing. Writes are budgeted per client in every mode. The budget
+ * is spent before the session lookup and before any database access; the dispatcher has already
+ * read and parsed the request body by then.
  *
  * NOT CHECKED, on purpose: that the player stood at the landmark (see ../journal.mjs). That is
  * why the journal carries no reward and nothing may be granted from it (plan threat table, T29).

@@ -316,7 +316,7 @@ it("the budget is exact on a fixed clock: a refused write stores nothing, other 
   assert.deepEqual((await idsOf(a.id)).sort(), ["arcade", "cafe", "fountain"]);
 });
 
-it("refused requests spend the budget too: the limiter runs before the session and the body are read", async () => {
+it("refused requests spend the budget too: the limiter runs before the session lookup and before the body is validated", async () => {
   const routes = createJournalRoutes({ db: { store }, clock: createFakeClock(HOUR_MS) });
   const a = await traveller();
   const from = (headers) => ({ req: { socket: { remoteAddress: "198.51.100.9" }, headers } });
