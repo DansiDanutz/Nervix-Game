@@ -180,6 +180,27 @@ test("toggling the postcard does not consume the key", () => {
   assert.equal(consumesKey(["toggle-postcard"]), false);
 });
 
+test("E asks the town guide for the next tip only while the guide is talking, and never Enter", () => {
+  assert.deepEqual(shellKeyActions(shell({ key: "e", guideTalking: true })), ["next-tip"]);
+  assert.deepEqual(shellKeyActions(shell({ key: "E", guideTalking: true, target: el("BUTTON") })), ["next-tip"], "also with the card's button focused");
+  assert.deepEqual(shellKeyActions(shell({ key: "e" })), []);
+  assert.deepEqual(shellKeyActions(shell({ key: "e", guideTalking: false })), []);
+  assert.deepEqual(shellKeyActions(shell({ key: "Enter", guideTalking: true })), []);
+});
+
+test("a door or a seal in reach takes E before the guide does", () => {
+  assert.deepEqual(shellKeyActions(shell({ key: "e", guideTalking: true, hasTarget: true })), ["activate-target"]);
+  assert.deepEqual(shellKeyActions(shell({ key: "e", guideTalking: true, canCollectSeal: true })), ["collect-seal"]);
+});
+
+test("the next tip never comes on auto-repeat, with a modifier, while typing or seated at a table", () => {
+  assert.deepEqual(shellKeyActions(shell({ key: "e", guideTalking: true, repeat: true })), []);
+  assert.deepEqual(shellKeyActions(shell({ key: "e", guideTalking: true, ctrlKey: true })), []);
+  assert.deepEqual(shellKeyActions(shell({ key: "e", guideTalking: true, target: el("INPUT") })), []);
+  assert.deepEqual(shellKeyActions(shell({ key: "e", guideTalking: true, seated: true })), []);
+  assert.equal(consumesKey(shellKeyActions(shell({ key: "e", guideTalking: true }))), false);
+});
+
 /* The town map: M opens and closes it, handled as G is, but only in the square it draws. */
 
 test("M toggles the town map in the square", () => {

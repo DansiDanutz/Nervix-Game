@@ -83,7 +83,7 @@ export function isZoomResetKey(e: KeyEventLike): boolean {
   return keyName(e) === "z";
 }
 
-export type ShellAction = "toggle-guide" | "close-panels" | "close-guide" | "leave-place" | "activate-target" | "collect-seal" | "leave-table" | "toggle-postcard" | "read-plaque" | "toggle-map";
+export type ShellAction = "toggle-guide" | "close-panels" | "close-guide" | "leave-place" | "activate-target" | "collect-seal" | "leave-table" | "toggle-postcard" | "read-plaque" | "toggle-map" | "next-tip";
 
 export interface ShellKeyInput extends KeyEventLike {
   /** A side panel or menu is open and visible (Esc closes it before anything else). */
@@ -94,6 +94,8 @@ export interface ShellKeyInput extends KeyEventLike {
   readonly canCollectSeal: boolean;
   /** Sitting at a poker table (table app seat flow): Esc leaves the table, world keys are off. */
   readonly seated?: boolean;
+  /** Standing at the town guide, who is giving a tip (world/townGuide.ts). */
+  readonly guideTalking?: boolean;
   /** A landmark's plaque is on offer where the player stands (world/plaques.ts). */
   readonly canReadPlaque?: boolean;
 }
@@ -116,7 +118,13 @@ function useActions(key: string, input: ShellKeyInput): readonly ShellAction[] {
   return key === "e" && input.canCollectSeal ? only("collect-seal") : NONE;
 }
 
-/** What one shell keydown does: G guide, P postcard, F plaque, Esc panels → guide → leave, E/Enter doors, E seals. */
+/** E with no door and no seal to take asks the town guide, when the player stands there, for the next tip. */
+function useOrAsk(key: string, input: ShellKeyInput): readonly ShellAction[] {
+  const used = useActions(key, input);
+  return used.length === 0 && key === "e" && !input.repeat && input.guideTalking ? only("next-tip") : used;
+}
+
+/** What one shell keydown does: G guide, P postcard, F plaque, M map, Esc panels → guide → leave, E/Enter doors, E seals, E the guide's next tip. */
 export function shellKeyActions(input: ShellKeyInput): readonly ShellAction[] {
   if (isTypingTarget(input.target)) return NONE;
   if (input.metaKey || input.ctrlKey || input.altKey) return NONE;
@@ -130,7 +138,7 @@ export function shellKeyActions(input: ShellKeyInput): readonly ShellAction[] {
   if (key === "m") return input.repeat || !input.atPlaza ? NONE : only("toggle-map");
   // F reads the plaque of the landmark in reach, and puts it away again; Esc closes it as a panel.
   if (key === "f") return !input.repeat && input.canReadPlaque ? only("read-plaque") : NONE;
-  if (key === "e" || key === "enter") return useActions(key, input);
+  if (key === "e" || key === "enter") return useOrAsk(key, input);
   return NONE;
 }
 

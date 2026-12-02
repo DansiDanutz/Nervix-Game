@@ -1,0 +1,122 @@
+/*
+ * The town guide's tip (ui/TownGuideCard.tsx). A paper card at the bottom centre, in the slot of
+ * the landmark prompt (.hud__prompt in styles.css): the guide stands out of reach of every
+ * landmark (scene/townGuideSpot.test.ts), so the two never show together. As wide as its words up
+ * to a cap, and never wider than a phone. Only the button takes the pointer: a drag that starts on
+ * the words still looks around.
+ */
+.town-guide {
+  position: absolute;
+  left: 50%;
+  bottom: 96px;
+  transform: translateX(-50%);
+  z-index: 17;
+  width: max-content;
+  max-width: min(440px, calc(100vw - 32px));
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 10px 14px 12px;
+  border-radius: 12px;
+  background: rgba(255, 253, 248, 0.95);
+  color: var(--ink);
+  box-shadow: 0 2px 14px rgba(43, 33, 24, 0.22);
+  font-size: 14px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}
+
+.town-guide__name {
+  margin: 0;
+  color: #6b4128;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.town-guide__tip {
+  margin: 0;
+}
+
+.town-guide kbd {
+  display: inline-block;
+  min-width: 1.5em;
+  padding: 0 5px;
+  border: 1px solid rgba(43, 33, 24, 0.35);
+  border-bottom-width: 2px;
+  border-radius: 5px;
+  background: #fff;
+  font: 600 0.86em/1.5 ui-monospace, SFMono-Regular, Menlo, monospace;
+  text-align: center;
+}
+
+.town-guide__next {
+  align-self: flex-end;
+  min-height: 36px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--ink);
+  color: var(--sand);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.town-guide__next kbd {
+  margin-left: 4px;
+  border-color: rgba(232, 220, 192, 0.5);
+  background: transparent;
+  color: inherit;
+}
+
+.town-guide__next:focus-visible {
+  outline: 3px solid var(--teal);
+  outline-offset: 3px;
+}
+
+/* A landmark just added to the journal (the Compass Rose, on the way here) has its line in this
+   slot for a few seconds (JournalPanel.css .journal-notice): the card waits above it. */
+.app:has(.journal-notice__text) .town-guide {
+  bottom: 226px;
+}
+
+@media (min-width: 1000px) {
+  .app:has(.journal-notice__text) .town-guide {
+    bottom: 154px;
+  }
+}
+
+@media (pointer: coarse) {
+  .town-guide__next {
+    min-height: 44px;
+  }
+}
+
+/* Touch: the pad owns the bottom band and the chat box sits on it (PlayerChat.css); the card sits
+   above both. Pad: three 48px rows with 6px gaps, its inset and an 8px gap; then the chat box. */
+@media not ((hover: hover) and (pointer: fine)) {
+  .town-guide {
+    bottom: calc(max(16px, env(safe-area-inset-bottom)) + 3 * 48px + 2 * 6px + 8px + 52px);
+  }
+
+  /* There is no E key to show. */
+  .town-guide__next kbd {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .town-guide {
+    animation: town-guide-in 0.25s ease-out;
+  }
+}
+
+@keyframes town-guide-in {
+  from {
+    opacity: 0;
+  }
+}
