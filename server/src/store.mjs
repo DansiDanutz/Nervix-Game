@@ -20,6 +20,7 @@ import { houseMethods } from "./store/houses.mjs";
 import { offeringMethods } from "./store/offerings.mjs";
 import { orderMethods } from "./store/orders.mjs";
 import { progressMethods } from "./store/progress.mjs";
+import { journalMethods } from "./store/journal.mjs";
 import { conversationMethods } from "./store/conversations.mjs";
 import { agentMethods } from "./store/agents.mjs";
 import { campaignMethods } from "./store/campaigns.mjs";
@@ -40,6 +41,7 @@ export const STORE_MODULES = Object.freeze({
   offerings: offeringMethods,
   orders: orderMethods,
   progress: progressMethods,
+  journal: journalMethods,
   conversations: conversationMethods,
   agents: agentMethods,
   campaigns: campaignMethods,
