@@ -20,6 +20,7 @@ import { applyLook, moveVector, PITCH_LIMITS, pulledInCamera, resolveMove, VIEW,
 import { followPivot, type Pivot } from "./cameraFollow";
 import { easeGroundY, groundYAt } from "./groundHeight";
 import { playerState } from "./playerState";
+import { playerPose } from "./poseStore";
 import { arrivalDrawn, holdsWalking } from "../scene/arrivalReady";
 import { zoomedRig } from "./zoomRig";
 
@@ -267,6 +268,8 @@ export function PlayerController({
     }
 
     const nowPos = performance.now();
+    // W6: the slow copy of the pose the shell's compass strip subscribes to (poseStore.ts keeps about ten a second).
+    playerPose.write(g.position.x, g.position.z, look.current.yaw, nowPos);
     if (onPosition && nowPos - lastPos.current > 120) {
       lastPos.current = nowPos;
       onPosition(g.position.x, g.position.z);
