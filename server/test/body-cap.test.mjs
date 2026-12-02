@@ -1,0 +1,244 @@
+/**
+ * T29 through the real dispatcher on a real socket: a body over the cap is
+ * answered 413 with the usual envelope and headers before the handler (or a
+ * webhook's signature check) runs, the unread rest is discarded within the
+ * drain allowance, and the server keeps answering. Also behind the public
+ * demo proxy (scripts/deploy/serve.mjs), which has its own, larger cap.
+ */
+import test from "node:test";
+import assert from "node:assert/strict";
+import http from "node:http";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { createRequestHandler } from "../src/routes/dispatch.mjs";
+import { DRAIN_MAX_BYTES, MAX_BODY_BYTES } from "../src/routes/http.mjs";
+import { rawBodyRoute } from "../src/routes/write-guard.mjs";
+import { createServeServer, MAX_BODY_BYTES as PROXY_MAX_BODY_BYTES } from "../../scripts/deploy/serve.mjs";
+
+const KIB = 1024;
+const MIB = 1024 * KIB;
+/** One socket read may land after the limit was passed, and the request head is counted too. */
+const READ_SLACK_BYTES = 256 * KIB;
+const QUICK_MS = 2000;
+const TOO_LARGE = Object.freeze({ error: "payload_too_large", message: `request body exceeds ${MAX_BODY_BYTES} bytes` });
+
+const calls = [];
+const ROUTES = Object.freeze({
+  "POST /thing": async (body) => (calls.push(body), { ok: true }),
+  "PATCH /thing": async (body) => (calls.push(body), { ok: true }),
+  "PUT /thing": async (body) => (calls.push(body), { ok: true }),
+  // Stands for the payment webhook: the handler is where the signature would be verified.
+  "POST /webhooks/nervixpay": rawBodyRoute(async ({ raw }) => (calls.push(raw.length), { bytes: raw.length }), { hmacVerified: true }),
+});
+const JSON_TYPE = Object.freeze({ "content-type": "application/json" });
+
+let server;
+let base;
+/** Every connection the server accepted, to see how much it read from each. */
+const sockets = [];
+
+const listen = (s) => new Promise((done) => s.listen(0, "127.0.0.1", () => done(s.address().port)));
+const close = (s) => new Promise((done) => s.close(() => done()));
+
+test.before(async () => {
+  server = http.createServer(createRequestHandler(ROUTES, { allowedOrigins: [] }));
+  server.on("connection", (socket) => sockets.push(socket));
+  base = `http://127.0.0.1:${await listen(server)}`;
+});
+test.after(async () => {
+  server.closeAllConnections();
+  await close(server);
+});
+test.beforeEach(() => {
+  calls.length = 0;
+});
+
+/** `bytes` of valid JSON, exactly. */
+const jsonOfBytes = (bytes) => `{"p":"${"x".repeat(bytes - 8)}"}`;
+const post = (body, { path = "/thing", method = "POST", headers = JSON_TYPE, at = base } = {}) => fetch(`${at}${path}`, { method, headers, body });
+const answersNormally = async () => assert.equal((await post('{"x":1}')).status, 200, "a normal request is still answered");
+
+/**
+ * An upload of `bytes` over node:http, chunked unless `sized` (then with a
+ * Content-Length). `end: false` leaves the request open after the last byte,
+ * like a client that stalls. Resolves the response; rejects when the
+ * connection fails before one arrives.
+ */
+function upload({ bytes, path = "/thing", headers = JSON_TYPE, sized = false, end = true, agent }) {
+  return new Promise((resolve, reject) => {
+    const { port } = server.address();
+    const allHeaders = sized ? { ...headers, "content-length": String(bytes) } : headers;
+    const req = http.request({ host: "127.0.0.1", port, method: "POST", path, headers: allHeaders, agent });
+    let answered = false;
+    req.on("response", (res) => {
+      answered = true;
+      // Read now: a keep-alive agent takes the socket back when the response ends.
+      const { localPort } = res.socket;
+      let text = "";
+      res.on("data", (c) => (text += c));
+      res.on("end", () => resolve({ status: res.statusCode, headers: res.headers, body: JSON.parse(text), localPort, request: req }));
+    });
+    req.on("error", (error) => (answered ? undefined : reject(error)));
+    req.setTimeout(QUICK_MS, () => req.destroy(new Error(`no response within ${QUICK_MS} ms`)));
+    let left = bytes;
+    const pump = () => {
+      while (left > 0) {
+        const chunk = Buffer.alloc(Math.min(8 * KIB, left), "x");
+        left -= chunk.length;
+        if (!req.write(chunk)) return void req.once("drain", pump);
+      }
+      if (end) req.end();
+    };
+    pump();
+  });
+}
+
+/** Runs `send`, then resolves the most bytes the server read from one connection because of it, once that connection is closed. */
+async function bytesReadDuring(send) {
+  const before = new Map(sockets.map((socket) => [socket, socket.bytesRead]));
+  const outcome = await send();
+  const used = sockets.filter((socket) => socket.bytesRead > (before.get(socket) ?? 0));
+  await Promise.all(used.map((socket) => (socket.destroyed ? null : new Promise((done) => socket.once("close", done)))));
+  return { outcome, read: Math.max(...used.map((socket) => socket.bytesRead - (before.get(socket) ?? 0))) };
+}
+
+test("an oversized JSON body is refused with 413, the usual envelope and headers, and never reaches the handler", async () => {
+  for (const method of ["POST", "PATCH", "PUT"]) {
+    const res = await post(jsonOfBytes(MAX_BODY_BYTES + 1), { method });
+    assert.equal(res.status, 413, method);
+    assert.deepEqual(await res.json(), TOO_LARGE);
+    assert.equal(res.headers.get("content-type"), "application/json; charset=utf-8");
+    assert.equal(res.headers.get("x-content-type-options"), "nosniff");
+    assert.equal(res.headers.get("referrer-policy"), "strict-origin");
+  }
+  assert.equal(calls.length, 0);
+  await answersNormally();
+});
+
+test("the refusal never repeats what was sent", async () => {
+  const marker = "ECHO-ME-7f3a";
+  const res = await post(`{"p":"${marker}${"x".repeat(MAX_BODY_BYTES)}"}`);
+  const text = await res.text();
+  assert.equal(res.status, 413);
+  assert.equal(text.includes(marker), false);
+  assert.deepEqual(JSON.parse(text), TOO_LARGE);
+});
+
+test("a body exactly at the cap reaches the handler whole", async () => {
+  const res = await post(jsonOfBytes(MAX_BODY_BYTES));
+  assert.equal(res.status, 200);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].p.length, MAX_BODY_BYTES - 8);
+});
+
+test("a chunked body with no Content-Length is answered 413 as soon as it passes the cap, though the upload never ends", async () => {
+  const started = Date.now();
+  const res = await upload({ bytes: MAX_BODY_BYTES + 16 * KIB, end: false });
+  assert.equal(res.status, 413);
+  assert.deepEqual(res.body, TOO_LARGE);
+  assert.equal(res.headers["x-content-type-options"], "nosniff");
+  assert.ok(Date.now() - started < QUICK_MS, "answered when the cap was passed, not when the body ended");
+  res.request.destroy();
+  assert.equal(calls.length, 0);
+  await answersNormally();
+});
+
+test("what the server reads of a refused body is bounded by the cap plus the drain allowance", async () => {
+  const stillSending = (send) => send().then((res) => res.status, () => "connection closed");
+  const uploads = {
+    "with a Content-Length": () => post(Buffer.alloc(8 * MIB, "x")),
+    "chunked": () => upload({ bytes: 8 * MIB }),
+  };
+  for (const [name, send] of Object.entries(uploads)) {
+    const { outcome, read } = await bytesReadDuring(() => stillSending(send));
+    assert.ok(outcome === 413 || outcome === "connection closed", `${name}: ${outcome}`);
+    assert.ok(read > DRAIN_MAX_BYTES, `${name}: read ${read}`);
+    assert.ok(read <= MAX_BODY_BYTES + DRAIN_MAX_BYTES + READ_SLACK_BYTES, `${name}: read ${read} of ${8 * MIB} bytes`);
+  }
+  assert.equal(calls.length, 0);
+  await answersNormally();
+});
+
+test("a body the drain allowance covers gets its 413 every time, and the server stays responsive under a burst", async () => {
+  const sizes = [MAX_BODY_BYTES + 1, 100 * KIB, 200 * KIB, DRAIN_MAX_BYTES];
+  const burst = await Promise.all(Array.from({ length: 24 }, (_, i) => post(Buffer.alloc(sizes[i % sizes.length], "x"))));
+  assert.deepEqual([...new Set(burst.map((res) => res.status))], [413]);
+  await Promise.all(burst.map((res) => res.arrayBuffer()));
+  assert.equal(calls.length, 0);
+  await answersNormally();
+});
+
+test("after a refused body was drained, the same keep-alive connection serves the next request", async () => {
+  for (const sized of [false, true]) {
+    const agent = new http.Agent({ keepAlive: true, maxSockets: 1 });
+    try {
+      // Large enough that the rest is still on the wire when the 413 goes out: without a drain the connection would stall.
+      const refused = await upload({ bytes: DRAIN_MAX_BYTES, sized, agent });
+      assert.equal(refused.status, 413);
+      assert.notEqual(refused.headers.connection, "close");
+      const next = await upload({ bytes: 0, agent });
+      assert.equal(next.status, 200, "the next request on the connection is parsed and answered");
+      assert.equal(next.localPort, refused.localPort, `on the same TCP connection (sized: ${sized})`);
+    } finally {
+      agent.destroy();
+    }
+  }
+  assert.deepEqual(calls, [{}, {}]);
+});
+
+test("an oversized raw webhook body is refused with 413 before the handler, where the signature is verified", async () => {
+  const headers = { "content-type": "application/json", "x-nervixpay-signature": "t=1,v1=00" };
+  const sized = await post(Buffer.alloc(MAX_BODY_BYTES + 1, "x"), { path: "/webhooks/nervixpay", headers });
+  assert.equal(sized.status, 413);
+  assert.deepEqual(await sized.json(), TOO_LARGE);
+  assert.equal(sized.headers.get("x-content-type-options"), "nosniff");
+  const chunked = await upload({ path: "/webhooks/nervixpay", headers, bytes: MAX_BODY_BYTES + 16 * KIB, end: false });
+  assert.equal(chunked.status, 413);
+  chunked.request.destroy();
+  assert.equal(calls.length, 0, "the webhook handler never ran");
+});
+
+test("a raw webhook body exactly at the cap reaches its handler whole", async () => {
+  const res = await post(Buffer.alloc(MAX_BODY_BYTES, "x"), { path: "/webhooks/nervixpay", headers: { "content-type": "application/octet-stream" } });
+  assert.equal(res.status, 200);
+  assert.deepEqual(await res.json(), { bytes: MAX_BODY_BYTES });
+});
+
+test("requests refused before the body is read answer as before", async () => {
+  const big = jsonOfBytes(MAX_BODY_BYTES + 1);
+  assert.equal((await post(big, { headers: { "content-type": "text/plain" } })).status, 415);
+  assert.equal((await post(big, { path: "/nope" })).status, 404);
+  assert.equal(calls.length, 0);
+});
+
+/** The public demo proxy in front of this dispatcher, as in DEPLOY.md. */
+async function withDemoProxy(fn) {
+  const dist = mkdtempSync(join(tmpdir(), "nervix-body-cap-"));
+  writeFileSync(join(dist, "index.html"), "<!doctype html>");
+  const web = await createServeServer({ distDir: dist, apiUrl: base });
+  try {
+    await fn(`http://127.0.0.1:${await listen(web)}/api`);
+  } finally {
+    web.closeAllConnections();
+    await close(web);
+    rmSync(dist, { recursive: true, force: true });
+  }
+}
+
+test("behind the public demo proxy, a body between the two caps gets the API's 413 relayed whole", async () => {
+  assert.ok(PROXY_MAX_BODY_BYTES > MAX_BODY_BYTES, "the proxy forwards more than the API accepts");
+  assert.ok(DRAIN_MAX_BYTES >= PROXY_MAX_BODY_BYTES, "the API drains anything the proxy can forward");
+  await withDemoProxy(async (at) => {
+    for (const bytes of [MAX_BODY_BYTES + 1, 150 * KIB, PROXY_MAX_BODY_BYTES]) {
+      const res = await post(jsonOfBytes(bytes), { at });
+      assert.equal(res.status, 413, `${bytes} bytes`);
+      assert.deepEqual(await res.json(), TOO_LARGE);
+    }
+    assert.equal(calls.length, 0);
+    const ok = await post(jsonOfBytes(MAX_BODY_BYTES), { at });
+    assert.equal(ok.status, 200);
+    assert.equal(calls.length, 1);
+  });
+});

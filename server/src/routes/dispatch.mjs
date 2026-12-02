@@ -1,8 +1,13 @@
-/** The HTTP request handler: route lookup, body parsing and error-to-status mapping. */
+/**
+ * The HTTP request handler: route lookup, body parsing and error-to-status
+ * mapping. The body is read before the handler runs, so the readers cap it
+ * (T29, MAX_BODY_BYTES in http.mjs): an oversized body is answered 413 here,
+ * before any handler, rate limit or webhook signature check.
+ */
 
 import { AccessError } from "../entitlement.mjs";
 import { HouseProfileError } from "../house-authority.mjs";
-import { send, readJson, readRaw, statusAndBody } from "./http.mjs";
+import { send, readJson, readRaw, statusAndBody, BodyError, discardBody } from "./http.mjs";
 import { matchRoute } from "./index.mjs";
 import { hostRefusal, rawBodyRefusal, writeRefusal } from "./write-guard.mjs";
 
@@ -23,6 +28,16 @@ function errorResponse(res, error) {
     return send(res, SERVER_ERROR, { error: "server_error", message: "internal error" });
   }
   return send(res, BAD_REQUEST, { error: error.name, message: error.message });
+}
+
+/**
+ * Answers a body the readers refused (http.mjs BodyError), then drops what is
+ * left of it within the drain limits, so the client reads the answer and the
+ * connection is either reusable or closed.
+ */
+function refuseBody(req, res, error) {
+  send(res, error.status, { error: error.code, message: error.message });
+  discardBody(req);
 }
 
 /** The request URL, parsed against a fixed origin: the Host header never takes part, and "//x" stays a path. Null when unparseable. */
@@ -68,6 +83,7 @@ export function createRequestHandler(routes, { allowedOrigins = [], trustedHosts
       const body = BODY_METHODS.includes(req.method) ? await readJson(req) : {};
       return send(res, ...statusAndBody(await handler(body, params)));
     } catch (error) {
+      if (error instanceof BodyError) return refuseBody(req, res, error);
       return errorResponse(res, error);
     }
   };

@@ -20,20 +20,121 @@ export const send = (res, code, body) => {
   res.end(JSON.stringify(body));
 };
 
-export async function readJson(req) {
-  const chunks = [];
-  for await (const chunk of req) chunks.push(chunk);
-  if (chunks.length === 0) return {};
-  return JSON.parse(Buffer.concat(chunks).toString("utf8"));
+const KIB = 1024;
+
+/**
+ * The largest request body read, JSON or raw (T29). The dispatcher reads the
+ * body before the handler runs, so before any rate limit or authorisation:
+ * this is what an anonymous client can make the server hold per request.
+ *
+ * Sized from the routes. The largest body any route keeps whole is a
+ * knowledge source (routes/merchants.mjs: content 8000 characters, kind 20,
+ * uri 400); JSON spends at most 6 bytes on a character (\uXXXX), so it is
+ * under 51 KB, and 64 KiB is the next power of two. An agent message
+ * (4000 + 2000 characters) is under 37 KB the same way, every other write is
+ * a few kilobytes, and a NervixPay webhook delivery is 13 short fields. The
+ * public demo proxy refuses 256 KiB before any of this (scripts/deploy/serve.mjs).
+ */
+export const MAX_BODY_BYTES = 64 * KIB;
+
+/**
+ * How much of a refused body is read off and thrown away, and for how long,
+ * before the connection is destroyed (discardBody).
+ *
+ * After an early 413 the rest of the body is still arriving. Destroying the
+ * socket at once closes it with unread bytes, which resets the connection: a
+ * client still uploading sees EPIPE or ECONNRESET in place of the answer
+ * (Node 26 on loopback, 1 MiB body: 9 of 10 fetches; 2 of 10 with
+ * `Connection: close`; none with a drain). Leaving the stream paused stalls
+ * the connection until the keep-alive timeout, and Node's own drain of an
+ * unread request (`_dump`) has no byte limit. So the rest is discarded, never
+ * buffered, within these two limits, and the connection stays usable when it
+ * fits. 256 KiB is the public demo proxy's cap: whatever the proxy forwards
+ * gets its 413 relayed whole, and no client of ours sends more. 5 s is enough
+ * for that much at 51 KiB/s; a slower client only loses a refused request.
+ */
+export const DRAIN_MAX_BYTES = 256 * KIB;
+export const DRAIN_TIMEOUT_MS = 5_000;
+
+const PAYLOAD_TOO_LARGE = 413;
+const BYTE_COUNT = /^\d+$/;
+
+/**
+ * A body refused before any handler runs. `status` and `code` are what the
+ * client gets; `message` is fixed text, never the input or a parser's words.
+ */
+export class BodyError extends Error {
+  constructor(status, code, message) {
+    super(message);
+    this.name = "BodyError";
+    this.status = status;
+    this.code = code;
+  }
 }
 
-export function readRaw(req) {
+const tooLarge = (maxBytes) => new BodyError(PAYLOAD_TOO_LARGE, "payload_too_large", `request body exceeds ${maxBytes} bytes`);
+
+/** The Content-Length a request declares, or null when it has none (a chunked body) or it is not a byte count. */
+function declaredLength(req) {
+  const value = req.headers?.["content-length"];
+  return typeof value === "string" && BYTE_COUNT.test(value) ? Number(value) : null;
+}
+
+/**
+ * The request body as one Buffer of at most `maxBytes`. A Content-Length over
+ * the cap is refused before a byte is read. Otherwise the bytes are counted as
+ * they arrive (a chunked body declares nothing, and the count never relies on
+ * the header) and reading stops at the chunk that passes the cap: nothing is
+ * buffered beyond it. On a refusal the stream is left paused, so the caller
+ * can answer and then discardBody.
+ */
+export function readRaw(req, maxBytes = MAX_BODY_BYTES) {
   return new Promise((resolve, reject) => {
+    if ((declaredLength(req) ?? 0) > maxBytes) return reject(tooLarge(maxBytes));
     const chunks = [];
-    req.on("data", (c) => chunks.push(c));
-    req.on("end", () => resolve(Buffer.concat(chunks)));
-    req.on("error", reject);
+    let received = 0;
+    const settle = (finish, value) => {
+      req.off("data", onData).off("end", onEnd).off("error", onError).off("close", onClose);
+      finish(value);
+    };
+    function onData(chunk) {
+      received += chunk.length;
+      if (received <= maxBytes) return void chunks.push(chunk);
+      req.pause();
+      settle(reject, tooLarge(maxBytes));
+    }
+    const onEnd = () => settle(resolve, Buffer.concat(chunks, received));
+    const onError = (error) => settle(reject, error);
+    const onClose = () => settle(reject, new Error("request closed before its body ended"));
+    req.on("data", onData).on("end", onEnd).on("error", onError).on("close", onClose);
   });
+}
+
+/** The request body parsed as JSON ({} when empty), read under the same cap as readRaw. */
+export async function readJson(req, maxBytes = MAX_BODY_BYTES) {
+  const raw = await readRaw(req, maxBytes);
+  if (raw.length === 0) return {};
+  return JSON.parse(raw.toString("utf8"));
+}
+
+/**
+ * Reads off and drops what is left of a refused body (see DRAIN_MAX_BYTES).
+ * Past `maxBytes` more, or `timeoutMs`, the request and its socket are
+ * destroyed. A request already read to its end is left alone.
+ */
+export function discardBody(req, { maxBytes = DRAIN_MAX_BYTES, timeoutMs = DRAIN_TIMEOUT_MS } = {}) {
+  if (req.readableEnded || req.destroyed) return;
+  let discarded = 0;
+  const giveUp = () => req.destroy();
+  const deadline = setTimeout(giveUp, timeoutMs);
+  deadline.unref();
+  const done = () => clearTimeout(deadline);
+  req.on("data", (chunk) => {
+    discarded += chunk.length;
+    if (discarded > maxBytes) giveUp();
+  });
+  req.once("end", done).once("close", done);
+  req.resume();
 }
 
 export function cookie(req, name) {
