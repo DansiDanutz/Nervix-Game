@@ -2,7 +2,8 @@ import { test, expect, devices, type Locator, type Page } from "@playwright/test
 import { signUpThroughGate, walkOffSpawn } from "./helpers/newVisitor";
 import { worldReady } from "./helpers/frames";
 import { holdPad, padButton } from "./helpers/touchWalk";
-import { player } from "./helpers/walk";
+import { layout, player, walkRoute } from "./helpers/walk";
+import { TOWN_GUIDE } from "../src/scene/plazaWalkers";
 
 /**
  * Phone reachability of the HUD: on a 320 to 430 px wide phone, in portrait and in landscape, the
@@ -33,6 +34,7 @@ const CONTROLS = Object.freeze({
   quest: '[data-testid="quest"]',
   seals: ".hud__seals",
   badge: '[data-testid="repo-badge"] a',
+  compass: '[data-testid="compass-strip"]',
 });
 type Control = keyof typeof CONTROLS;
 
@@ -40,10 +42,13 @@ type Control = keyof typeof CONTROLS;
  * Every menu entry a fresh visitor sees, the panel it opens and that panel's close control (some have none).
  * `reads` marks the panels that are long texts (they scroll inside themselves): their title must be
  * whole on screen when they open, and the panel must fit the sheet, so no line of it is under the pad or the chat field.
+ * `fits` asks the same of a panel that is not a text.
  */
-const ENTRIES: ReadonlyArray<{ entry: RegExp; panel: string; close?: string; reads?: true }> = Object.freeze([
+const ENTRIES: ReadonlyArray<{ entry: RegExp; panel: string; close?: string; reads?: true; fits?: true }> = Object.freeze([
   { entry: /^Handbook$/, panel: '[data-testid="handbook-panel"]', close: "Close handbook", reads: true },
   { entry: /^Journal$/, panel: '[data-testid="journal"]', close: "Close journal", reads: true },
+  // The town map is wider than the side column on a desktop: on a phone it must keep to the sheet (`fits`).
+  { entry: /^Town map \(M\)$/, panel: '[data-testid="town-map"]', close: "Close map", fits: true },
   { entry: /^Appearance$/, panel: '[data-testid="avatar-picker"]', close: "Close" },
   { entry: /^Privacy$/, panel: '[data-testid="privacy-settings"]', close: "Close" },
   { entry: /^Membership$/, panel: '[data-testid="membership-panel"]', close: "Close" },
@@ -246,7 +251,7 @@ const FITS = Object.freeze({ above: 0, below: 0, left: 0, right: 0, sideways: 0,
 async function openEveryPanel(page: Page, press: "tap" | "click", size: string) {
   const menu = page.getByTestId("side-menu");
   const side = page.locator(".app__side");
-  for (const { entry, panel, close, reads } of ENTRIES) {
+  for (const { entry, panel, close, reads, fits } of ENTRIES) {
     const button = side.getByRole("button", { name: entry });
     await expect(button, `${size}: menu entry ${entry}`).toHaveCount(1);
     if (press === "tap") expect.soft((await button.boundingBox())?.height, `${size}: ${entry} is a ${MIN_TARGET}px target`).toBeGreaterThanOrEqual(MIN_TARGET);
@@ -254,11 +259,13 @@ async function openEveryPanel(page: Page, press: "tap" | "click", size: string) 
     const opened = side.locator(panel);
     await expect(opened, `${size}: ${entry} opens its panel`).toBeVisible();
     await expect(opened, `${size}: the panel ${entry} opened is on screen`).toBeInViewport();
-    if (reads) {
+    if (reads || fits) {
       await expect(opened.getByRole("heading", { level: 2 }), `${size}: the title of ${entry} is whole on screen`).toBeInViewport({ ratio: 1 });
       await expect.poll(() => fitInSheet(opened), { message: `${size}: the panel ${entry} opened fits the sheet` }).toEqual(FITS);
       await expectSweepClean(page, `${size}, ${entry} open`);
       await shot(page, `${size}-${entry.source.replace(/\W/g, "").toLowerCase()}`);
+    }
+    if (reads) {
       // The text can be read, not only the title: the first entry is whole on screen, after a press on a section's jump button where the panel has them.
       const jumps = opened.getByRole("navigation").getByRole("button");
       if (await jumps.count()) expect(await pressLands(jumps.last(), press), `${size}: a ${press} on the last section of ${entry} lands`).toBe(true);
@@ -327,13 +334,13 @@ for (const [width, height] of PHONES) {
         await holdPad(page, "Forward", 900);
         await expect(page.getByTestId("name-chip")).toBeVisible({ timeout: 10_000 });
         await expect(quest).toHaveAttribute("data-open", "true");
-        await expectNoOverlap(page, `${size}, quest open`, ["menu", "chat", "pad", "name chip", "quest", "seals", "badge"]);
+        await expectNoOverlap(page, `${size}, quest open`, ["menu", "chat", "pad", "name chip", "quest", "seals", "badge"], ["compass"]);
         await expectSweepClean(page, `${size}, quest open`);
         await expectLabelsInert(page, `${size}, after walking`);
         await shot(page, `${size}-controls`);
         expect.soft(await pressLands(quest.getByRole("button"), "tap"), `${size}: a tap collapses the quest card`).toBe(true);
         await expect.soft(quest).toHaveAttribute("data-open", "false");
-        await expectNoOverlap(page, `${size}, quest collapsed`, ["menu", "chat", "pad", "name chip", "quest", "badge"]);
+        await expectNoOverlap(page, `${size}, quest collapsed`, ["menu", "chat", "pad", "name chip", "quest", "badge"], ["compass"]);
       });
 
       await test.step("the Menu button is on top at its own centre and a tap opens the menu", async () => {
@@ -344,7 +351,7 @@ for (const [width, height] of PHONES) {
         await expect(menu).toHaveAttribute("aria-expanded", "true");
         expect.soft(await coveredBy(page, CONTROLS.menu), `${size}: on top at the Close menu button's centre`).toBe("");
         await expectSweepClean(page, `${size}, menu open`);
-        await expectNoOverlap(page, `${size}, menu open`, ["menu", "chat", "pad", "quest", "badge"], ["name chip"]);
+        await expectNoOverlap(page, `${size}, menu open`, ["menu", "chat", "pad", "quest", "badge"], ["name chip", "compass"]);
         await shot(page, `${size}-menu-open`);
         await swipeScrollsTheSheet(page, size);
         await expectSweepClean(page, `${size}, menu open and scrolled`);
@@ -368,6 +375,83 @@ for (const [width, height] of PHONES) {
   });
 }
 
+/**
+ * What reads over the world away from the menu: a landmark's plaque (its offer in the nearby prompt
+ * and the card it opens) and the town guide's card. On a phone each keeps to the room between the
+ * Menu button and the chat field: none lies over the Menu button, the name chip, the chat field,
+ * the pad or the compass strip, and their own buttons take a tap.
+ */
+const BESIDE_FOUNTAIN = Object.freeze({ x: 6, z: 0.5, reach: 0.7 });
+const GUIDE_REACH_M = 1.6;
+const AROUND = Object.freeze({
+  "Menu button": CONTROLS.menu,
+  "name chip": CONTROLS["name chip"],
+  "chat field": CONTROLS.chat,
+  pad: CONTROLS.pad,
+  "compass strip": CONTROLS.compass,
+});
+
+/** The names in AROUND whose visible box meets `selector`'s, and whether `selector` is whole on screen. */
+const placed = (page: Page, selector: string) =>
+  page.evaluate(({ selector, around }) => {
+    const shown = (el: Element) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && (el as HTMLElement).checkVisibility({ visibilityProperty: true }) ? r : null; };
+    const own = shown(document.querySelector(selector)!);
+    if (!own) return { over: ["not shown"], onScreen: false };
+    const over = Object.entries(around).filter(([, sel]) =>
+      [...document.querySelectorAll(sel)].some((el) => { const r = shown(el); return !!r && r.left < own.right && own.left < r.right && r.top < own.bottom && own.top < r.bottom; })).map(([name]) => name);
+    return { over, onScreen: own.left >= 0 && own.top >= 0 && own.right <= window.innerWidth && own.bottom <= window.innerHeight };
+  }, { selector, around: AROUND });
+const CLEAR = Object.freeze({ over: [], onScreen: true });
+
+for (const [width, height] of [[390, 844], [320, 568], [844, 390]] as const) {
+  const size = `${width}x${height}`;
+  test.describe(`on a ${size} phone`, () => {
+    const { defaultBrowserType: _browser, ...pixel } = devices["Pixel 7"];
+    test.use({ ...pixel, viewport: { width, height } });
+
+    test("a landmark's plaque and the town guide's card keep clear of the Menu button, the chat field, the pad and the compass strip", async ({ page }) => {
+      test.setTimeout(240_000);
+      await arrive(page, `plaque${width}`);
+      const L = await layout(page);
+
+      await test.step("beside the fountain the prompt offers the plaque and a tap opens it", async () => {
+        await walkRoute(page, BESIDE_FOUNTAIN.x, BESIDE_FOUNTAIN.z, BESIDE_FOUNTAIN.reach, L);
+        const offer = page.getByTestId("plaque-prompt");
+        await expect(offer).toBeVisible();
+        expect.soft((await offer.boundingBox())?.height, `${size}: the offer is a ${MIN_TARGET}px target`).toBeGreaterThanOrEqual(MIN_TARGET);
+        await expect.poll(() => placed(page, '[data-testid="landmark-prompt"]'), { message: `${size}: the nearby prompt` }).toEqual(CLEAR);
+        await shot(page, `${size}-plaque-offer`);
+        expect(await pressLands(offer, "tap"), `${size}: a tap on the offer lands`).toBe(true);
+      });
+
+      await test.step("the card is whole on screen, clear of every control, and its Close takes a tap", async () => {
+        const card = page.getByTestId("plaque-card");
+        await expect(card).toBeVisible();
+        await expect.poll(() => placed(page, '[data-testid="plaque-card"]'), { message: `${size}: the plaque card` }).toEqual(CLEAR);
+        await expect(card.getByRole("heading"), `${size}: the plaque's name is whole on screen`).toBeInViewport({ ratio: 1 });
+        expect.soft(await card.evaluate((el) => el.scrollWidth - el.clientWidth), `${size}: the card's text wraps`).toBeLessThanOrEqual(0);
+        await expectSweepClean(page, `${size}, plaque open`);
+        await shot(page, `${size}-plaque`);
+        expect(await pressLands(card.getByRole("button", { name: "Close the plaque" }), "tap"), `${size}: a tap on the card's Close lands`).toBe(true);
+        await expect(card).toHaveCount(0);
+      });
+
+      await test.step("the town guide's card is clear of every control and its button takes a tap", async () => {
+        const [x, z] = TOWN_GUIDE.path[0];
+        await walkRoute(page, x, z, GUIDE_REACH_M, L);
+        const card = page.getByTestId("town-guide-card");
+        await expect(card).toBeVisible({ timeout: 20_000 });
+        await expect.poll(() => placed(page, '[data-testid="town-guide-card"]'), { message: `${size}: the guide's card` }).toEqual(CLEAR);
+        await expectSweepClean(page, `${size}, guide card`);
+        await shot(page, `${size}-guide-card`);
+        const tip = await card.getAttribute("data-tip");
+        expect(await pressLands(page.getByTestId("town-guide-next"), "tap"), `${size}: a tap on the guide's button lands`).toBe(true);
+        await expect(card).not.toHaveAttribute("data-tip", tip ?? "");
+      });
+    });
+  });
+}
+
 /** A narrow desktop window: a mouse, no touch pad, the chat field along the bottom edge. */
 for (const [width, height] of [[390, 844], [320, 640]] as const) {
   const size = `${width}x${height}`;
@@ -380,7 +464,7 @@ for (const [width, height] of [[390, 844], [320, 640]] as const) {
       const menu = page.getByTestId("side-menu");
       await expect(page.getByTestId("touch-controls")).toBeHidden();
       expect.soft(await coveredBy(page, CONTROLS.menu), `${size}: on top at the Menu button's centre`).toBe("");
-      await expectNoOverlap(page, `${size} window, arrival`, ["menu", "chat", "quest", "badge"]);
+      await expectNoOverlap(page, `${size} window, arrival`, ["menu", "chat", "quest", "badge"], ["compass"]);
       await expectSweepClean(page, `${size} window, arrival`);
       expect(await pressLands(menu, "click"), `${size}: a click on the Menu button lands`).toBe(true);
       await expect(menu).toHaveAttribute("aria-expanded", "true");
