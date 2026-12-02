@@ -182,6 +182,104 @@ test("an internal sku is not something a visitor asks for", () => {
   assert.equal(ask(context, "table seat"), "Table seat is 17.50 EUR, pickup.");
 });
 
+// --- 4. Cheapest and most expensive -----------------------------------------
+
+const CHEAPEST_QUESTIONS = Object.freeze([
+  "What is the cheapest?", "what's the cheapest thing you have?", "Which one is the least expensive?", "lowest price?", "Care e cel mai ieftin produs?",
+]);
+const PRICIEST_QUESTIONS = Object.freeze([
+  "What is the most expensive?", "Which is your priciest item?", "highest price?", "Care e cea mai scumpă?",
+]);
+
+test("the cheapest and the most expensive item come from the catalogue", () => {
+  const context = contextOf({ catalog: CAFE });
+  for (const question of CHEAPEST_QUESTIONS) assert.equal(ask(context, question), "The cheapest item in the catalogue is Butter croissant at 2.80 EUR.", question);
+  for (const question of PRICIEST_QUESTIONS) assert.equal(ask(context, question), "The most expensive item in the catalogue is Gift card at 25.00 EUR.", question);
+});
+
+test("both can be asked at once", () => {
+  const context = contextOf({ catalog: CAFE });
+  assert.equal(
+    ask(context, "What are the cheapest and the most expensive?"),
+    "The cheapest item in the catalogue is Butter croissant at 2.80 EUR. The most expensive item in the catalogue is Gift card at 25.00 EUR.",
+  );
+});
+
+test("naming a product compares only the products that match it", () => {
+  const context = contextOf({ catalog: CAFE });
+  assert.equal(ask(context, "What's the cheapest latte?"), "The cheapest matching item is Latte at 3.90 EUR.");
+  assert.equal(ask(context, "most expensive latte?"), "The most expensive matching item is Large oat latte at 4.80 EUR.");
+  assert.equal(ask(context, "what is the cheapest oat latte"), "The cheapest matching item is Oat latte at 4.20 EUR.");
+});
+
+test("items at the same price are named together, up to three", () => {
+  const same = (names) => names.map((name) => product(name, 200));
+  const two = contextOf({ catalog: [...same(["Mint tea", "Green tea"]), product("Cocoa", 300)] });
+  assert.equal(ask(two, "What is the cheapest?"), "The cheapest items in the catalogue are Mint tea and Green tea at 2.00 EUR each.");
+  const five = contextOf({ catalog: same(["Mint tea", "Green tea", "Black tea", "Rooibos", "Chai"]) });
+  assert.equal(ask(five, "What is the most expensive?"), "The most expensive items in the catalogue are Mint tea, Green tea and Black tea at 2.00 EUR each. 2 more cost the same.");
+  const four = contextOf({ catalog: same(["Mint tea", "Green tea", "Black tea", "Rooibos"]) });
+  assert.ok(ask(four, "cheapest?").endsWith("each. 1 more costs the same."));
+});
+
+test("a free item is the cheapest, and large amounts compare exactly", () => {
+  const context = contextOf({ catalog: [product("Coffee", 350), product("Sample", 0), product("Atlas", 999999999), product("Globe", 1000000000)] });
+  assert.equal(ask(context, "cheapest?"), "The cheapest item in the catalogue is Sample at 0.00 EUR.");
+  assert.equal(ask(context, "most expensive?"), "The most expensive item in the catalogue is Globe at 10000000.00 EUR.");
+});
+
+test("items in different currencies are not compared: null", () => {
+  const mixed = contextOf({ catalog: [product("Oat latte", 420), product("Latte", 390), product("Ceai", 500, "RON")] });
+  for (const question of [...CHEAPEST_QUESTIONS, ...PRICIEST_QUESTIONS]) assert.equal(ask(mixed, question), null, question);
+  assert.equal(ask(mixed, "cheapest latte?"), "The cheapest matching item is Latte at 3.90 EUR.", "the lattes share a currency");
+});
+
+test("an item without a safe price cannot be compared: null", () => {
+  const unknownCurrency = contextOf({ catalog: [product("Coffee", 350), product("Lantern", 50000, "JPY")] });
+  const allUnknown = contextOf({ catalog: [product("Lantern", 50000, "JPY"), product("Fan", 30000, "JPY")] });
+  const brokenAmount = contextOf({ catalog: [product("Coffee", 350), product("Ribbon", 3.5)] });
+  for (const context of [unknownCurrency, allUnknown, brokenAmount, contextOf()]) {
+    assert.equal(ask(context, "What is the cheapest?"), null);
+    assert.equal(ask(context, "What is the most expensive?"), null);
+  }
+});
+
+test("the cheapest of something the catalogue does not list is not known", () => {
+  const context = contextOf({ catalog: CAFE });
+  for (const question of ["What is the cheapest submarine?", "cheapest flight to Paris?", "most expensive wine?"]) assert.equal(ask(context, question), null, question);
+});
+
+test("knowledge about something else does not answer a cheapest question about a listed product", () => {
+  const tram = "The cheapest way to reach us is tram 4.";
+  const context = contextOf({ knowledge: [fact("k1", tram)], catalog: CAFE });
+  assert.equal(ask(context, "What's the cheapest latte?"), "The cheapest matching item is Latte at 3.90 EUR.");
+  assert.equal(ask(context, "What's the cheapest way to reach you?"), tram);
+});
+
+test("the cheapest and most expensive are exactly the catalogue's own extremes, or null", () => {
+  const random = seeded(4);
+  let answered = 0;
+  for (let round = 0; round < 500; round++) {
+    const catalog = generatedCatalogue(random);
+    const context = contextOf({ catalog });
+    const comparable = catalog.length > 0 && catalog.every((p) => formatPrice(p.unitAmountMinor, p.currency) !== null && p.currency === catalog[0].currency);
+    for (const [question, extremeOf] of [["What is the cheapest?", Math.min], ["What is the most expensive?", Math.max]]) {
+      const reply = ask(context, question);
+      if (!comparable) {
+        assert.equal(reply, null, JSON.stringify(catalog));
+        continue;
+      }
+      answered++;
+      const amount = extremeOf(...catalog.map((p) => p.unitAmountMinor));
+      const winners = catalog.filter((p) => p.unitAmountMinor === amount).map((p) => p.name);
+      assert.deepEqual(reply.match(PRICE_MENTION), [formatPrice(amount, catalog[0].currency)], reply);
+      assert.deepEqual(catalog.map((p) => p.name).filter((name) => reply.includes(name)), winners.slice(0, MATCHES_NAMED_MAX), reply);
+      assert.equal(/(\d+) more/.exec(reply)?.[1], winners.length > MATCHES_NAMED_MAX ? String(winners.length - MATCHES_NAMED_MAX) : undefined, reply);
+    }
+  }
+  assert.ok(answered > 100, `only ${answered} comparable catalogues`);
+});
+
 // --- 5. Approved knowledge still wins when it matches well ------------------
 
 test("the knowledge threshold is unchanged", () => {
@@ -355,6 +453,7 @@ function questionsFor(catalog, random) {
   const kind = random.pick(KINDS);
   return [
     "What do you sell?", "what do you have", "what are your prices?", `How much is the ${named}?`, `Do you have ${kind}s?`, `price of ${kind}`, named, kind,
+    "What is the cheapest?", "Which is the most expensive one?", `what is the cheapest ${kind}?`, `cheapest and most expensive ${kind}`,
   ];
 }
 
@@ -378,8 +477,9 @@ test("no reply states an amount that is not a catalogue price of the product it 
         if (!reply.includes(name)) continue;
         const attached = price === null
           ? [`${name} (price not available here)`, `${name} is in the catalogue, but I can't state its price reliably.`]
-          : [`${name} (${price})`, `${name} is ${price}`];
-        assert.ok(attached.some((wording) => reply.includes(wording)), `${name} is not with its own price in: ${reply}`);
+          : [`${name} (${price})`, `${name} is ${price}`, `${name} at ${price}`];
+        const sharedPrice = price !== null && reply.includes(` at ${price} each`);
+        assert.ok(sharedPrice || attached.some((wording) => reply.includes(wording)), `${name} is not with its own price in: ${reply}`);
       }
       const leftover = reply.replace(PRICE_MENTION, "").replace(COUNT_MENTION, "");
       assert.doesNotMatch(leftover, /\d/, `a number that is neither a price nor a count: ${reply}`);

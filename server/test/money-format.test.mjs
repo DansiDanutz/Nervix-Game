@@ -6,7 +6,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { CURRENCY_EXPONENTS, formatMinorUnits, formatPrice } from "../src/money-format.mjs";
+import { CURRENCY_EXPONENTS, currencyCode, formatMinorUnits, formatPrice } from "../src/money-format.mjs";
 
 const HOUSE_MINOR_DIGITS = 2;
 
@@ -53,6 +53,12 @@ test("a currency whose decimals are not known has no price", () => {
   for (const currency of ["JPY", "KWD", "USDC", "XYZ", "LEI", "€", "", "EURO", null, undefined, 978, {}]) {
     assert.equal(formatPrice(500, currency), null, String(currency));
   }
+});
+
+test("currencyCode is the listed code in upper case, or null", () => {
+  assert.equal(currencyCode("eur"), "EUR");
+  assert.equal(currencyCode(" RON "), "RON");
+  for (const currency of ["JPY", "XYZ", "", null, undefined, 978, "constructor"]) assert.equal(currencyCode(currency), null, String(currency));
 });
 
 test("object keys that are not currencies are not currencies", () => {

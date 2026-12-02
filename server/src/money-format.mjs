@@ -34,16 +34,16 @@ export function formatMinorUnits(amountMinor, exponent) {
   return `${major}.${String(units % unitsPerMajor).padStart(exponent, "0")}`;
 }
 
-/** The exponent of a listed currency code (any case), or null. */
-function exponentOf(currency) {
+/** The listed code of a currency written in any case ("eur" is "EUR"), or null when it is not listed. */
+export function currencyCode(currency) {
   const code = typeof currency === "string" ? currency.trim().toUpperCase() : "";
-  return Object.hasOwn(CURRENCY_EXPONENTS, code) ? { code, exponent: CURRENCY_EXPONENTS[code] } : null;
+  return Object.hasOwn(CURRENCY_EXPONENTS, code) ? code : null;
 }
 
 /** "39.99 EUR" for 3999 minor units of EUR; null when the amount or the currency cannot be worded safely. */
 export function formatPrice(amountMinor, currency) {
-  const known = exponentOf(currency);
-  if (!known) return null;
-  const amount = formatMinorUnits(amountMinor, known.exponent);
-  return amount === null ? null : `${amount} ${known.code}`;
+  const code = currencyCode(currency);
+  if (code === null) return null;
+  const amount = formatMinorUnits(amountMinor, CURRENCY_EXPONENTS[code]);
+  return amount === null ? null : `${amount} ${code}`;
 }

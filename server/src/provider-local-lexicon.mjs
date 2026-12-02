@@ -19,6 +19,23 @@ export const CATALOGUE_QUESTIONS = Object.freeze([
   [["pret", "pretul", "preturi", "preturile", "costa"]],
 ]);
 
+/** Asking for the lowest-priced item. "Least expensive" is not "most expensive": each phrase needs all its groups. */
+export const CHEAPEST_QUESTIONS = Object.freeze([
+  [["cheapest"]],
+  [["least"], ["expensive", "pricey", "costly"]],
+  [["most"], ["affordable"]],
+  [["lowest"], ["price", "prices", "priced", "cost"]],
+  [["mai"], ["ieftin", "ieftina", "ieftine", "ieftini", "ieftinul"]],
+]);
+
+/** Asking for the highest-priced item. */
+export const PRICIEST_QUESTIONS = Object.freeze([
+  [["priciest", "dearest", "costliest"]],
+  [["most"], ["expensive", "pricey", "costly"]],
+  [["highest"], ["price", "prices", "priced", "cost"]],
+  [["mai"], ["scump", "scumpa", "scumpe", "scumpi", "scumpul"]],
+]);
+
 /** Small talk and grammar: never the name of what the visitor is asking about. */
 const FILLER_WORDS = Object.freeze([
   "please", "pls", "thanks", "thank", "thx", "hi", "hello", "hey", "ok", "okay", "yes", "yeah",
@@ -33,11 +50,11 @@ const FILLER_WORDS = Object.freeze([
   "va", "rog", "te", "ma", "mi", "imi", "ne", "la", "de", "din", "pe", "cu", "si", "sau", "un", "una", "niste", "ce", "care", "este", "sunt",
   "aici", "acum", "azi", "astazi", "buna", "salut", "ziua", "multumesc", "mersi", "ceva", "tot", "toate", "puteti", "poti",
   "vrea", "vreau", "doresc", "dori", "arata", "arati", "aratati", "spune", "spuneti", "despre", "pentru", "lucruri",
-  "magazin", "magazinul", "fel", "feluri", "da", "bine",
+  "magazin", "magazinul", "fel", "feluri", "da", "bine", "cel", "cea", "cele",
 ]);
 
 /** Words that frame a question without naming a product: filler and every word of a phrase above. */
-export const FRAME_WORDS = new Set([...FILLER_WORDS, ...CATALOGUE_QUESTIONS.flat(2)]);
+export const FRAME_WORDS = new Set([...FILLER_WORDS, ...[CATALOGUE_QUESTIONS, CHEAPEST_QUESTIONS, PRICIEST_QUESTIONS].flat(3)]);
 
 const saysPhrase = (tokens, phrase) => phrase.every((group) => group.some((word) => tokens.has(word)));
 
