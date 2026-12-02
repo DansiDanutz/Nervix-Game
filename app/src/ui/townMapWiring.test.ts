@@ -99,4 +99,14 @@ test("the styles keep the panel in the column's flow, over the world's labels, a
   assert.ok(labelTop > 1000);
   assert.equal(Number(/z-index:\s*(\d+);/.exec(sheet)?.[1]), labelTop + 1);
   assert.doesNotMatch(sheet, /animation|transition/, "nothing moves by itself, so reduced motion needs no rule");
+  // On a phone the side column is a scrolling sheet (styles.css): the map is no taller and no wider than it, and nothing
+  // is left of the column that hung from the bottom.
+  const styles = read("styles.css");
+  const phone = /@media \(max-width: 900px\), \(pointer: coarse\) \{[\s\S]*?\n\}\n/.exec(styles)?.[0] ?? "";
+  assert.match(phone, /\.app__side > \.panel\.townmap \{\s*max-height: 100%;/);
+  assert.match(read("ui/TownMapPanel.tsx"), /closest\("\.townmap"\)\?\.scrollIntoView\(\{ block: "nearest" \}\)/, "opened from an entry further down the sheet, it scrolls into it");
+  assert.match(phone, /\.app__side > \.panel\.townmap \{\s*max-width: 100%;/);
+  assert.doesNotMatch(sheet, /margin-bottom|max-height:\s*max\(|@media \(max-width/);
+  // On a desktop the column scrolls and clips: while the map is open it is as wide as the map.
+  assert.match(styles, /@media \(min-width: 901px\) and \(not \(pointer: coarse\)\) \{\s*\.app__side:has\(> \.townmap\) \{\s*width: min\(464px, 100vw\);/);
 });

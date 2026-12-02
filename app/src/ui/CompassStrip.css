@@ -4,10 +4,10 @@
  * among the HUD: the HUD and the menu's panels (later in the DOM) draw over it.
  *
  * Where it sits, clear of every HUD box (compass-strip.spec.ts measures them):
- * - phones: full width under the top-right chips, which end with the name chip (top 120px, 44px
- *   tall, NameChip.css); under 400px the wordmark row wraps and the quest chip reaches as far down;
- * - from 400px, once the name chip is gone, it moves up to 114px: under the quest chip (ends at
- *   102px), the open-source badge (100px) and, from 901px, the Menu button (105px);
+ * - up to 900px (the side column's phone layout): full width under the Menu button and the name
+ *   chip, see the rules below;
+ * - from 901px, once the name chip is gone, it moves up to 114px: under the quest chip (ends at
+ *   102px) and the Menu button (105px);
  * - from 641px the open quest card lists its steps down the left (320px at most), so the strip
  *   keeps to its right;
  * - from 1000px the hint line docks at the top centre (styles.css .hint-stack, two lines of hint
@@ -16,6 +16,7 @@
 .compass {
   --compass-ink: #fff4dc;
   --compass-gold: #f2c14e;
+  --compass-tour: #9fe8dc;
   --compass-band: rgba(32, 22, 30, 0.78);
   --compass-shade: rgba(32, 22, 30, 0.9);
   /* The band's padding at each end: the destination arrows sit in it. */
@@ -42,11 +43,31 @@
   }
 }
 
+/*
+ * The phone layout of the side column (styles.css, "Phones and touch screens", which names the
+ * Menu button's place): the Menu button is pinned in the top right under the badge with the name
+ * chip beside it, and the strip goes 8px under them, with or without the chip.
+ */
+@media (max-width: 900px), (pointer: coarse) and (max-width: 999px) {
+  .app .compass,
+  .app:not(:has(.name-chip)) .compass {
+    top: calc(var(--menu-top) + var(--menu-height) + 8px);
+  }
+}
+
 @media (max-width: 999px) {
-  /* Below 1000px the open menu, a side panel and a seal's story all use this slot: the strip steps aside. */
+  /* Below 1000px the open menu, a side panel, a seal's story and a landmark's plaque all use this slot: the strip steps aside. */
+  .app:has(.plaque) .compass,
   .app:has(.app__menu[aria-expanded="true"]) .compass,
   .app:has(.app__side .panel) .compass,
   .app:has(.hud__notice) .compass {
+    display: none;
+  }
+}
+
+/* A short screen: the town guide's card (ui/TownGuideCard.css) reaches up to the strip, which steps aside for it too. */
+@media (max-width: 999px) and (max-height: 600px) {
+  .app:has(.town-guide) .compass {
     display: none;
   }
 }
@@ -193,6 +214,34 @@
   box-shadow: 0 0 0 2px rgba(242, 193, 78, 0.3);
 }
 
+/* The walking tour's next stop: a round, teal-white pip, unlike the quest's gold diamond. On the
+   destination's own pip the diamond stays and gains the ring. */
+.compass__pip--tour {
+  z-index: 2;
+  color: var(--compass-tour);
+  font-weight: 700;
+}
+
+.compass__pip--tour .compass__dot {
+  width: 7px;
+  height: 7px;
+  border: 2px solid var(--compass-tour);
+  border-radius: 50%;
+  background: transparent;
+  box-shadow: 0 0 0 2px rgba(159, 232, 220, 0.3);
+}
+
+.compass__pip--destination.compass__pip--tour {
+  color: var(--compass-gold);
+}
+
+.compass__pip--destination.compass__pip--tour .compass__dot {
+  border-color: var(--compass-gold);
+  border-radius: 0;
+  background: var(--compass-gold);
+  box-shadow: 0 0 0 2px var(--compass-shade), 0 0 0 4px var(--compass-tour);
+}
+
 .compass__label {
   font-size: 10px;
   line-height: 10px;
@@ -221,6 +270,17 @@
   border-left: 8px solid var(--compass-gold);
 }
 
+/* The tour's arrow sits inside the quest's, so both can be pinned at one end. */
+.compass__arrow--tour.compass__arrow--left {
+  left: 15px;
+  border-right-color: var(--compass-tour);
+}
+
+.compass__arrow--tour.compass__arrow--right {
+  right: 15px;
+  border-left-color: var(--compass-tour);
+}
+
 .compass__caption {
   display: flex;
   align-items: center;
@@ -233,6 +293,35 @@
   font-size: 11px;
   line-height: 14px;
   white-space: nowrap;
+}
+
+/*
+ * The narrowest phones: the badge stacks, the Menu button is 50px lower, and the strip has to end
+ * in the top two fifths of a 640px screen. So it is the band alone, one line 40px tall. The
+ * caption under it (the destination and how far) is not drawn; the strip's spoken name carries the
+ * same words (CompassStrip.tsx aria-label), and the destination keeps its gold mark or arrow.
+ */
+@media (max-width: 375px) {
+  .compass__caption {
+    display: none;
+  }
+}
+
+/*
+ * A phone on its side: under the Menu button the strip would lie over the chat field and the pad's
+ * top row. It is the band alone there too, in the top row between the wordmark (it ends at 270px)
+ * and the Seals pill (88px wide at the 16px inset), level with them.
+ */
+@media (max-height: 500px) and (min-width: 560px) and (max-width: 900px), (max-height: 500px) and (min-width: 560px) and (max-width: 999px) and (pointer: coarse) {
+  .app .compass,
+  .app:not(:has(.name-chip)) .compass {
+    top: calc(env(safe-area-inset-top, 0px) + 16px);
+    left: 286px;
+    right: calc(max(16px, env(safe-area-inset-right)) + 88px + 12px);
+  }
+  .compass__caption {
+    display: none;
+  }
 }
 
 /* No easing under reduced motion: the setting or the OS preference (the same switch as LiveRegion.css). */

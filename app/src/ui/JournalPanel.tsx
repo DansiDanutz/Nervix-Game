@@ -68,14 +68,18 @@ export function JournalPanel({ onClose, returnFocus }: { onClose: () => void; re
   const returnRef = useRef(returnFocus);
   returnRef.current = returnFocus;
 
+  const panel = useRef<HTMLElement>(null);
+
   useEffect(() => {
     heading.current?.focus();
+    // On a phone the side column is a scrolling sheet and the panel opens below other rows: bring the whole of it into the sheet.
+    panel.current?.scrollIntoView({ block: "nearest" });
     return () => returnRef.current?.()?.focus();
   }, []);
   useEscapeLayer(true, onClose);
 
   return (
-    <section className="panel journal" aria-labelledby={headingId} data-testid="journal" data-status={state.status}>
+    <section className="panel journal" aria-labelledby={headingId} ref={panel} data-testid="journal" data-status={state.status}>
       <header className="panel__head">
         <h2 id={headingId} ref={heading} tabIndex={-1} className="journal__title">Journal</h2>
         <button type="button" className="panel__close" onClick={onClose} aria-label="Close journal">Close</button>

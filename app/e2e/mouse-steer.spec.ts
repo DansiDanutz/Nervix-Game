@@ -194,25 +194,26 @@ test("steering keeps working with the cursor over a merchant door label", async 
   await page.mouse.move(canvas.x + canvas.width / 2, (await centreOf(index))!.y, { steps: 2 });
   await page.waitForTimeout(200);
   const before = await yaw(page);
-  await page.evaluate(() => {
+  await page.evaluate((label) => {
     window.addEventListener("pointermove", (e) => {
-      // On an in-world overlay (WorldLabel, portalled into R3F's canvas wrapper), not the canvas itself.
-      const canvasEl = document.querySelector("canvas")!;
-      const onLabel = e.target !== canvasEl && !!canvasEl.parentElement?.parentElement?.contains(e.target as Node);
-      (window as unknown as { __steerOnLabel?: boolean }).__steerOnLabel = onLabel;
+      // An in-world label (WorldLabel) is drawn over the canvas but takes no pointer events
+      // (scene/labelPlacement.ts): with the cursor inside its box, the move still reaches the canvas.
+      const box = document.querySelectorAll(".door-label")[label].getBoundingClientRect();
+      const overLabel = e.clientX > box.left && e.clientX < box.right && e.clientY > box.top && e.clientY < box.bottom;
+      (window as unknown as { __steerOverLabel?: boolean }).__steerOverLabel = overLabel && e.target === document.querySelector("canvas");
     });
-  });
+  }, index);
   await page.keyboard.down("w");
   await page.waitForTimeout(50);
   // The label drifts a little as the player walks: aim at where it is now, in one quick move.
   const t = (await centreOf(index))!;
   await page.mouse.move(t.x, t.y, { steps: 2 });
-  // Whether the move ended on the label (read from the move itself: the view starts turning straight away).
-  const hovered = await page.evaluate(() => (window as unknown as { __steerOnLabel?: boolean }).__steerOnLabel === true);
+  // Whether the move ended over the label (read from the move itself: the view starts turning straight away).
+  const hovered = await page.evaluate(() => (window as unknown as { __steerOverLabel?: boolean }).__steerOverLabel === true);
   await page.waitForTimeout(1500);
   await page.keyboard.up("w");
   await page.waitForTimeout(300);
-  expect(hovered, "the cursor ended on the door label, over the canvas").toBe(true);
+  expect(hovered, "the cursor ended over the door label, and the label let the move through to the canvas").toBe(true);
   const want = await expectedTurn(page, t.offset);
   const turn = wrap((await yaw(page)) - before);
   expect(Math.abs(turn - want), `turned ${turn.toFixed(3)} rad toward the label at ${t.offset.toFixed(2)} (${want.toFixed(3)} rad)`).toBeLessThan(0.05);

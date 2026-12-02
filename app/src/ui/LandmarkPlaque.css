@@ -98,6 +98,57 @@
   }
 }
 
+/*
+ * Phones and touch screens: the card keeps to the side sheet's room (styles.css names it), under
+ * the Menu button and above the chat field and the touch pad, centred in it. Where that room is
+ * shorter than the card (a small phone, or any phone on its side) the card scrolls, so it takes
+ * the pointer there.
+ */
+@media (max-width: 900px), (pointer: coarse) {
+  .plaque {
+    top: calc(var(--sheet-top) + 8px);
+    bottom: calc(var(--sheet-bottom) + 8px);
+    /* 16px from the screen's edge, 8px inside the sheet's room where that is narrower (a phone on its side). */
+    left: max(16px, calc(var(--sheet-left) + 8px));
+    right: max(16px, calc(var(--sheet-right) + 8px));
+    transform: none;
+    width: auto;
+    max-width: 360px;
+    height: fit-content;
+    max-height: calc(100dvh - var(--sheet-top) - var(--sheet-bottom) - 16px);
+    margin: auto;
+  }
+
+  /* The offer in the prompt: a finger's target, in a prompt no taller for it. */
+  .hud__prompt:has(.plaque-prompt) {
+    padding-block: 6px;
+  }
+  .hud__prompt > .plaque-prompt {
+    min-height: 44px;
+  }
+}
+
+/*
+ * A phone on its side: the name chip is the sheet's first row there and the nearby prompt sits in
+ * the middle of the sheet's room. The card starts under the chip, and the prompt is not drawn
+ * while the card is open (the card has its own Close; walking away closes it too).
+ */
+@media (max-height: 500px) and (min-width: 560px) and (max-width: 900px), (max-height: 500px) and (min-width: 560px) and (pointer: coarse) {
+  .app:has(.name-chip) .plaque {
+    top: calc(var(--menu-top) + var(--menu-height) + 8px);
+    max-height: calc(100dvh - var(--menu-top) - var(--menu-height) - var(--sheet-bottom) - 16px);
+  }
+  .hud__prompt:has(.plaque-prompt[aria-expanded="true"]) {
+    visibility: hidden;
+  }
+}
+
+@media (max-width: 900px) and (max-height: 700px), (pointer: coarse) and (max-height: 700px) {
+  .plaque {
+    pointer-events: auto;
+  }
+}
+
 .plaque__head {
   display: flex;
   align-items: baseline;
