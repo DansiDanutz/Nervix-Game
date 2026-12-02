@@ -57,6 +57,7 @@ export const DRAIN_MAX_BYTES = 256 * KIB;
 export const DRAIN_TIMEOUT_MS = 5_000;
 
 const PAYLOAD_TOO_LARGE = 413;
+const BAD_REQUEST = 400;
 const BYTE_COUNT = /^\d+$/;
 
 /**
@@ -73,6 +74,7 @@ export class BodyError extends Error {
 }
 
 const tooLarge = (maxBytes) => new BodyError(PAYLOAD_TOO_LARGE, "payload_too_large", `request body exceeds ${maxBytes} bytes`);
+const invalidJson = () => new BodyError(BAD_REQUEST, "invalid_json", "request body is not valid JSON");
 
 /** The Content-Length a request declares, or null when it has none (a chunked body) or it is not a byte count. */
 function declaredLength(req) {
@@ -110,11 +112,24 @@ export function readRaw(req, maxBytes = MAX_BODY_BYTES) {
   });
 }
 
+/**
+ * The parsed value, or a BodyError. JSON.parse's own message quotes the input
+ * ("Unexpected token 'x', "x..." is not valid JSON"), so it is dropped, not
+ * forwarded: the client gets the same fixed text whatever it sent.
+ */
+function parseJson(text) {
+  try {
+    return JSON.parse(text);
+  } catch {
+    throw invalidJson();
+  }
+}
+
 /** The request body parsed as JSON ({} when empty), read under the same cap as readRaw. */
 export async function readJson(req, maxBytes = MAX_BODY_BYTES) {
   const raw = await readRaw(req, maxBytes);
   if (raw.length === 0) return {};
-  return JSON.parse(raw.toString("utf8"));
+  return parseJson(raw.toString("utf8"));
 }
 
 /**
