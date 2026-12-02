@@ -175,12 +175,24 @@ async function joinedMany(url, count) {
   return sockets;
 }
 
+/** Takes the frames `ws` has recorded so far, leaving its record empty. */
+const drain = (ws) => ws.frames.splice(0);
+const deltaBytes = (frames) => frames.filter((f) => JSON.parse(f).type === "delta").reduce((sum, f) => sum + Buffer.byteLength(f), 0);
+
+/**
+ * The server's backlog for a paused reader only starts to grow once the kernel's socket buffers
+ * for that connection are full, and how much those hold is the host's business: about 0.8 MB on
+ * macOS, and more than the 1.5 MB that 600 ticks send on the Linux CI runner, where tcp_wmem and
+ * tcp_rmem may grow to 4 MiB and 6 MiB by default. So the flood is bounded in bytes, well past
+ * what a stock kernel holds for one connection, and not in ticks.
+ */
+const FLOOD_LIMIT_BYTES = 32 * 1024 * 1024;
+
 test("a client that stops reading but keeps sending moves is dropped once its buffer passes the cap", withClock({
   heartbeatMs: 1000,
   maxBufferedBytes: 32 * 1024,
   moveLimit: { burst: 1000, perSecond: 1000 },
 }, async (url, clock) => {
-  const MAX_TICKS = 600;
   const [watcher, ...movers] = await joinedMany(url, 21);
   const slow = await open(url);
   const ws = await join(slow);
@@ -189,17 +201,24 @@ test("a client that stops reading but keeps sending moves is dropped once its bu
   assert.ok(watcher.room.players.has(ws.id));
 
   slow._socket.pause(); // stops reading; writes still go out
+  drain(watcher); // the flood is counted from here
   let ticks = 0;
-  for (; ticks < MAX_TICKS && watcher.room.players.has(ws.id); ticks += 1) {
+  let flooded = 0; // bytes of deltas sent to the watcher since the pause; the paused reader was sent the same
+  let sent = Infinity; // the latest tick's share; a tick without a delta ends the flood
+  while (sent > 0 && flooded < FLOOD_LIMIT_BYTES && watcher.room.players.has(ws.id)) {
     const seq = ticks + 1;
     movers.forEach((m, i) => send(m, { type: "move", x: (seq + i) % 20, z: 0, seq }));
     send(slow, { type: "move", x: seq % 20, z: 1, seq }); // looks alive to liveness
     await sync(movers.at(-1));
     clock.advance(TICK);
     await sync(watcher);
+    sent = deltaBytes(drain(watcher));
+    movers.forEach(drain); // a long flood must not pile up in the test
+    flooded += sent;
+    ticks += 1;
   }
   const stillOpen = watcher.readyState;
   [slow, watcher, ...movers].forEach((s) => s.terminate()); // before asserting: an open socket would hold the server open
-  assert.equal(watcher.room.players.has(ws.id), false, `the paused reader was still in the room after ${ticks} ticks`);
+  assert.equal(watcher.room.players.has(ws.id), false, `the paused reader was still in the room after ${ticks} ticks and ${flooded} bytes of deltas`);
   assert.equal(stillOpen, 1, "a socket that keeps reading stays");
 }));
