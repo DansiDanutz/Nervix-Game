@@ -36,6 +36,8 @@ test("Esc leaves photo mode as an escape layer, and focus goes to Save and back"
 const HIDDEN: readonly (readonly [string, string, RegExp])[] = [
   [".hud", "ui/Hud.tsx", /className="hud"/],
   [".hint-stack", "shell/HintStack.tsx", /className="hint-stack"/],
+  // W6: the compass strip is part of the HUD a postcard must not show.
+  [".compass", "ui/CompassStrip.tsx", /className="compass"/],
   [".player-chat", "ui/PlayerChat.tsx", /className="player-chat"/],
   [".app__side", "App.tsx", /className="app__side"/],
   [".repo-badge", "ui/RepoBadge.tsx", /className=\{`repo-badge /],
