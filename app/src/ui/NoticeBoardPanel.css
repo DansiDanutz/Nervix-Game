@@ -3,12 +3,13 @@
  * panel in the side column's flow, like the journal it sits under: it scrolls inside itself when
  * the window is short. Three menu entries sit above it (Handbook, the account, Journal).
  *
- * The z-index is one above the in-world labels (scene/WorldLabel.tsx DEFAULT_Z_RANGE), as for the
- * Handbook: a door label that projects onto the side column would otherwise lie over the text.
+ * On a phone the side column is a sheet between the Menu button and the chat field (styles.css,
+ * "Phones and touch screens"), which caps the board's height like the Journal's.
+ *
+ * In-world labels are all in one layer under the HUD that takes no pointer
+ * (scene/labelPlacement.ts LABEL_LAYER_CSS), so it needs no stacking order of its own.
  */
 .panel.notices {
-  position: relative;
-  z-index: 16777272;
   max-height: min(72vh, calc(100vh - 330px));
   max-height: min(72dvh, calc(100dvh - 330px));
   min-width: 0;
@@ -18,22 +19,6 @@
   overflow-wrap: anywhere;
   font-size: 13px;
   line-height: 1.5;
-}
-
-@media (max-width: 900px) {
-  /* Narrow screens hang the side column from the bottom: the open board goes to its foot, clear of the chat field. */
-  .panel.notices {
-    order: 1;
-    margin-bottom: 60px;
-  }
-}
-
-@media (max-width: 640px) {
-  /* On a phone the side column starts lower and the chat field sits at the bottom (as for the guide). */
-  .panel.notices {
-    max-height: calc(100vh - 300px);
-    max-height: calc(100dvh - 300px);
-  }
 }
 
 .notices__title {

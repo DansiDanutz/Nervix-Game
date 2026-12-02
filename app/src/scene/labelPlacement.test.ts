@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as THREE from "three";
-import { labelPlacement, labelTransform } from "./labelPlacement.ts";
+import { LABEL_LAYER_ATTRIBUTE, LABEL_LAYER_CSS, labelPlacement, labelTransform } from "./labelPlacement.ts";
 
 const camera = () => {
   const c = new THREE.PerspectiveCamera(55, 1280 / 720, 0.1, 100);
@@ -37,6 +37,18 @@ test("a point behind the camera is hidden; no distance factor keeps scale 1", ()
 
 test("labelTransform is the CSS drei wrote", () => {
   assert.equal(labelTransform({ x: 10.5, y: 20, scale: 0.5, behind: false, zIndex: 3 }), "translate3d(10.5px,20px,0) scale(0.5)");
+});
+
+test("the label layer is its own stacking context under the HUD and takes no pointer events", () => {
+  const rules = Object.fromEntries(LABEL_LAYER_CSS.split(";").filter(Boolean).map((rule) => rule.split(":")));
+  // Positioned with a z-index: a stacking context, so no label's z-index (up to 16777271) reaches past the layer.
+  assert.equal(rules.position, "absolute");
+  assert.equal(rules["z-index"], "0");
+  // Inherited by every label in the layer: none of them is a pointer target.
+  assert.equal(rules["pointer-events"], "none");
+  // At the wrapper's origin and of no size, so labels are placed exactly as before and the layer covers nothing.
+  assert.deepEqual([rules.top, rules.left, rules.width, rules.height], ["0", "0", "0", "0"]);
+  assert.equal(LABEL_LAYER_ATTRIBUTE, "data-world-labels");
 });
 
 test("nearDistance stops a label growing once the camera is closer than it", () => {

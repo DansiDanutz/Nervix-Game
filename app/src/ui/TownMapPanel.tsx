@@ -148,6 +148,10 @@ function TownMapPanel({ plaza, markers, quest, doors, onClose }: PanelProps) {
   const title = useRef<HTMLHeadingElement>(null);
   useEscapeLayer(true, onClose);
   useEffect(() => title.current?.focus({ preventScroll: true }), []);
+  // The map is the side column's first row, and the column scrolls: opened from an entry further down, it is brought into view.
+  useEffect(() => {
+    title.current?.closest(".townmap")?.scrollIntoView({ block: "nearest" });
+  }, []);
   const select = (id: string) => setSelectedId((prev) => (prev === id ? null : id));
   const selected = view?.landmarks.find((l) => l.id === selectedId) ?? null;
 

@@ -2,6 +2,7 @@
 
 /* Like the guide: seven places with their stories are taller than a window, so the list scrolls inside the panel. */
 .panel.journal {
+  /* On a phone the side sheet caps it instead (styles.css, "Phones and touch screens"). */
   /* Two menu entries sit above it now (Handbook, the account): leave them their room. */
   max-height: min(72dvh, calc(100dvh - 290px));
   min-width: 0;
@@ -92,25 +93,6 @@
   margin: 4px 0 2px;
   font-size: 13px;
   line-height: 1.55;
-}
-
-@media (max-width: 900px) {
-  /* Narrow screens anchor the side column to the bottom: the open journal goes to its foot, where it stays in the window. */
-  .panel.journal {
-    order: 1;
-  }
-
-  /* The chat field lies over the column's foot there (PlayerChat.css): room to scroll the last row clear of it. */
-  .journal__scroll {
-    padding-bottom: 44px;
-  }
-}
-
-@media (max-width: 640px) {
-  /* On a phone the side column starts lower and the chat field sits at the bottom (as for the guide). */
-  .panel.journal {
-    max-height: calc(100dvh - 300px);
-  }
 }
 
 /*

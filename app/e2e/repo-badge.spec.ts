@@ -1,6 +1,7 @@
 import { test, expect, devices, type BrowserContext, type Page } from "@playwright/test";
 import { walkOffSpawn, signUpThroughGate } from "./helpers/newVisitor";
 import { holdPad } from "./helpers/touchWalk";
+import { worldReady } from "./helpers/frames";
 import { layout, player, signInAs, walkToTestBuilderDoor } from "./helpers/walk";
 
 /**
@@ -138,6 +139,8 @@ test.describe("on a phone", () => {
     await signUpThroughGate(page, "starphone");
     await expect(page.getByTestId("arrival-loading")).toHaveCount(0, { timeout: 60_000 });
     await expect.poll(() => player(page), { timeout: 30_000 }).not.toBeNull();
+    // Walking is held until the square is drawn: a pad press sent before that is not a walk yet.
+    await worldReady(page);
     await holdPad(page, "Forward", 900);
     await expect(page.getByTestId("name-chip")).toBeVisible({ timeout: 10_000 });
     for (const [width, height, name] of [[390, 844, "portrait"], [844, 390, "landscape"]] as const) {

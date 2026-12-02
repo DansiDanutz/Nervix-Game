@@ -75,6 +75,22 @@ test("photo mode hides the plaque with the rest of the HUD", () => {
   assert.match(read("ui/Hud.tsx"), /<div className="hud">/);
 });
 
+test("on a phone the card keeps to the side sheet's room and the offer is a finger's target", () => {
+  const css = read("ui/LandmarkPlaque.css");
+  const phone = /@media \(max-width: 900px\), \(pointer: coarse\) \{\n  \.plaque \{([^}]*)\}/.exec(css)?.[1] ?? "";
+  // Under the Menu button, above the chat field and the pad: the same names the sheet is built from (styles.css).
+  assert.match(phone, /top: calc\(var\(--sheet-top\) \+ 8px\);\s*bottom: calc\(var\(--sheet-bottom\) \+ 8px\);/);
+  assert.match(phone, /left: max\(16px, calc\(var\(--sheet-left\) \+ 8px\)\);\s*right: max\(16px, calc\(var\(--sheet-right\) \+ 8px\)\);/);
+  assert.match(phone, /max-height: calc\(100dvh - var\(--sheet-top\) - var\(--sheet-bottom\) - 16px\);/);
+  assert.match(phone, /transform: none;[\s\S]*height: fit-content;[\s\S]*margin: auto;/, "centred in that room, not in the window");
+  assert.match(read("styles.css"), /\n:root \{[^}]*--sheet-top:[^}]*--sheet-bottom:[^}]*--sheet-left: 0px;\s*--sheet-right: 0px;/);
+  // Where the room is shorter than the card it scrolls, so it takes the pointer.
+  assert.match(css, /@media \(max-width: 900px\) and \(max-height: 700px\), \(pointer: coarse\) and \(max-height: 700px\) \{\n  \.plaque \{\n    pointer-events: auto;/);
+  assert.match(css, /\n  \.hud__prompt > \.plaque-prompt \{\n    min-height: 44px;/);
+  // The touch prompt sits between the chat field and the pad's top row.
+  assert.match(read("styles.css"), /@media \(max-width: 999px\) and \(not \(\(hover: hover\) and \(pointer: fine\)\)\) \{\n  \.hud__prompt \{\n    margin-bottom: 104px;/);
+});
+
 test("no easing under reduced motion", () => {
   const css = read("ui/LandmarkPlaque.css");
   assert.doesNotMatch(css, /transition|animation/);

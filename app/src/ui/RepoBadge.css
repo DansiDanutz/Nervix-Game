@@ -1,7 +1,7 @@
 /*
  * Open-source badge. Desktop: bottom-right corner, lifted above the whole door pad (turn buttons, Run, Enter) when it shows.
- * Phones (<= 900px, the same breakpoint as the side column and the name chip) and touch screens: two icon-only chips in the top
- * right, under the Seals pill (top 56px) and above the name chip (top 120px), clear of the touch pad, Menu and Run.
+ * Phones (<= 900px) and touch screens, the same breakpoint as the side column: two icon-only chips in the top right, under the
+ * Seals pill (top 56px) and above the Menu button (top 108px), clear of the touch pad and Run; stacked on the narrowest phones.
  * It sets no stacking order, so the menu's panels (later in the DOM) draw over it.
  */
 .repo-badge {
@@ -92,6 +92,14 @@
   }
   .repo-badge--corner .repo-badge__count {
     padding-left: 4px;
+  }
+}
+
+/* The narrowest phones: the two chips stack, so the badge and its star count stay clear of the quest chip on the left. */
+@media (max-width: 375px) {
+  .repo-badge--corner {
+    flex-direction: column;
+    align-items: flex-end;
   }
 }
 
