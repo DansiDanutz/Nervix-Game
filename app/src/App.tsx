@@ -3,6 +3,7 @@ import type { Marker } from "./scene/marker";
 import { Hud } from "./ui/Hud";
 import { GuidePanel } from "./ui/GuidePanel";
 import { CompassStrip } from "./ui/CompassStrip";
+import { TownMap } from "./ui/TownMapPanel";
 import { landmarkFootprints } from "./scene/landmarkFootprints";
 import { landmarkMarkers } from "./world/landmarks";
 import { sealAt } from "./world/questFlow";
@@ -321,6 +322,8 @@ export function App() {
         {entered && nameChip && place.kind === "plaza" && <NameChip onOpen={profile.askForName} />}
         {/* G toggles the guide even while the menu is closed. */}
         {entered && showGuide && <GuidePanel markers={markers} quest={quest} getPosition={getPosition} onClose={() => setShowGuide(false)} />}
+        {/* M or its menu entry opens the town map; closed (and unmounted) until then. */}
+        <TownMap show={entered && place.kind === "plaza" && !photo.on} plaza={plaza} markers={markers} quest={quest} doors={directory.plazaDoors} />
       </div>
     </div>
   );

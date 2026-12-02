@@ -180,6 +180,26 @@ test("toggling the postcard does not consume the key", () => {
   assert.equal(consumesKey(["toggle-postcard"]), false);
 });
 
+/* The town map: M opens and closes it, handled as G is, but only in the square it draws. */
+
+test("M toggles the town map in the square", () => {
+  assert.deepEqual(shellKeyActions(shell({ key: "m" })), ["toggle-map"]);
+  assert.deepEqual(shellKeyActions(shell({ key: "M", target: el("BUTTON") })), ["toggle-map"]);
+  assert.deepEqual(shellKeyActions(shell({ key: "m", panelsOpen: true })), ["toggle-map"]);
+});
+
+test("M never fires outside the square, while typing, with a modifier, on auto-repeat or seated at a table", () => {
+  assert.deepEqual(shellKeyActions(shell({ key: "m", atPlaza: false })), []);
+  for (const tag of ["INPUT", "TEXTAREA", "SELECT"]) assert.deepEqual(shellKeyActions(shell({ key: "m", target: el(tag) })), [], tag);
+  assert.deepEqual(shellKeyActions(shell({ key: "m", target: el("DIV", true) })), []);
+  assert.deepEqual(shellKeyActions(shell({ key: "m", metaKey: true })), []);
+  assert.deepEqual(shellKeyActions(shell({ key: "m", ctrlKey: true })), []);
+  assert.deepEqual(shellKeyActions(shell({ key: "m", altKey: true })), []);
+  assert.deepEqual(shellKeyActions(shell({ key: "m", repeat: true })), []);
+  assert.deepEqual(shellKeyActions(shell({ key: "m", seated: true })), []);
+  assert.equal(consumesKey(shellKeyActions(shell({ key: "m" }))), false);
+});
+
 /* Landmark plaques: F reads the plaque of the landmark in reach, and puts it away again. */
 
 test("F reads the plaque on offer, in either case and with a button focused", () => {
