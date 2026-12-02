@@ -20,10 +20,12 @@ Scroll down over the world to pull the camera back; scroll up or spread two fing
 | Q (held) | Turn left | 1.8 rad/s (`KEY_TURN_RATE`): 1 s ≈ +1.8 rad |
 | R (held) | Turn right | 1 s ≈ −1.8 rad. Turning keeps the camera zoom |
 | Z | Reset the camera zoom to the default camera | Ignored on auto-repeat, with a modifier and while typing |
-| E | Enter the door in reach; otherwise collect a nearby seal | Ignored on auto-repeat |
+| E | Enter the door in reach; otherwise collect a nearby seal; otherwise, standing at the town guide, ask for the next tip | Ignored on auto-repeat |
 | Enter | Enter the door in reach | **Pending the `useShellKeys` hookup** (today any Enter enters the door): never while a button, link or other control has focus, Enter belongs to that control |
 | Esc | Close the open side menu or a visible panel; otherwise close the guide and leave the venue or house | **Pending the `useShellKeys` hookup** (today Esc always closes the guide and leaves). Only visible layers count, so the hidden side column never holds Esc back inside a house. Holding Esc only ever closes panels: a repeat never leaves |
 | G | Toggle the district guide | |
+| F | Read the plaque of the landmark in reach, and put it away again | Only where the prompt offers one: on the square, after the first steps, with no seal waiting there. Ignored on auto-repeat, with a modifier and while typing; Esc also closes it |
+| M | Toggle the town map | On the square only. Ignored on auto-repeat, with a modifier and while typing; Esc also closes it |
 
 ### Rules that apply to every key
 
