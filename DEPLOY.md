@@ -212,7 +212,9 @@ Add `--drop-db` to also drop `nervix_world_demo`. Logs are kept.
   limits what it opens on the API (`scripts/deploy/proxy-limits.mjs`): 32
   requests and presence sockets in flight per client address, 256 requests
   and 512 presence sockets in all. Past a limit it answers `429` (that
-  client) or `503` (everyone, for that pool) with `Retry-After`. The numbers
+  client) or `503` (everyone, for that pool) with `Retry-After`. A place is
+  held until its API connection is let go, and a request the API answers
+  before its body has arrived is cut off upstream with the answer. The numbers
   are constants sized against the API's default total; do not lower
   `NERVIX_API_MAX_CONNECTIONS` under 768 plus some headroom. What this does
   not stop: a client with many addresses (an IPv6 prefix) can fill a pool,
