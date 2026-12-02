@@ -26,3 +26,23 @@ test("non-finite positions are dropped, and the output is frozen", () => {
   assert.ok(Object.isFrozen(anchors));
   assert.ok(Object.isFrozen(anchors[0]));
 });
+
+/* Emotes: the same anchors, for the same speech bubble (world/emotes.ts emoteBubbles). */
+
+const emoteBubble = (playerId: string, emote: string, self = false) =>
+  Object.freeze({ playerId, self, name: playerId.toUpperCase(), text: "waves", emote });
+
+test("an emote bubble is anchored like a chat bubble and keeps its emote", () => {
+  const anchors = bubbleAnchors([emoteBubble("p1", "wave")], [player("p1", 3, -2)]);
+  assert.deepEqual(anchors, [{ key: "p1", text: "waves", name: "P1", self: false, emote: "wave", x: 3, z: -2 }]);
+});
+
+test("the local player's emote bubble follows them too, and an emoter who is not in this place has none", () => {
+  const anchors = bubbleAnchors([emoteBubble("me", "bow", true), emoteBubble("gone", "wave")], [player("p1", 0, 0)]);
+  assert.deepEqual(anchors, [{ key: "self", text: "waves", name: "ME", self: true, emote: "bow" }]);
+});
+
+test("a chat bubble's anchor carries no emote", () => {
+  const [anchor] = bubbleAnchors([bubble("p1", "hello")], [player("p1", 0, 0)]);
+  assert.equal("emote" in anchor, false);
+});
