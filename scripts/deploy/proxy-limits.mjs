@@ -15,6 +15,12 @@
  * - `upgrades`: presence sockets open in all. A pool of their own, so slow
  *   requests cannot shut presence out.
  *
+ * A place is a connection to the API, so it is held for as long as that
+ * connection is in use and given back only when the upstream request or
+ * socket has closed (serve.mjs), not when the client has its answer: the API
+ * answers some requests before their body has arrived, and the upstream
+ * connection is still open then.
+ *
  * `apiRequests + upgrades` stays under the API's total
  * (NERVIX_API_MAX_CONNECTIONS, 1024) with room to spare, so the proxy cannot
  * fill the API by itself. These are constants, sized against the API's
@@ -71,6 +77,8 @@ export function createProxyLimits(limits = PROXY_LIMITS) {
       });
     },
     inFlight: (pool) => inFlight.get(pool),
+    /** The most `pool` may hold. */
+    capacity: (pool) => totals[pool],
     /** Clients with something in flight now: nothing is kept for one that has none. */
     trackedClients: () => perClientOpen.size,
   });

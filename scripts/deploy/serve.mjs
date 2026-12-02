@@ -265,19 +265,50 @@ function refuseUpgrade(socket, reason) {
   socket.end(`HTTP/1.1 ${status} ${phrase}\r\nRetry-After: ${RETRY_AFTER_SECONDS}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`, () => socket.destroy());
 }
 
-function proxyApi(req, res, { api, headers, path, limits }) {
+/**
+ * The agent for the proxy's API requests: kept-alive sockets, never more of
+ * them than the request limit.
+ *
+ * A place in the limit is held until the upstream request emits `close`
+ * (proxyApi). With a keep-alive agent that means the request is done with
+ * its socket, not that the socket is closed: an answered request hands the
+ * socket back to the agent, where it stays open and idle until the API's
+ * keep-alive timeout, still one of the API's connections. That does not
+ * break the limit, because the agent gives a new request an idle socket
+ * before it opens one, so sockets in use plus idle never pass the most that
+ * were in use at once. `maxSockets` makes the agent itself hold that line:
+ * should the count of places ever be wrong, a request waits for a socket
+ * instead of opening one more on the API. It is the proxy's own agent, not
+ * Node's shared one, so nothing else in the process draws on the bound.
+ */
+const createApiAgent = (limits) => new http.Agent({ keepAlive: true, maxSockets: limits.capacity("apiRequests") });
+
+/** The upstream request for `req`, or null when it cannot even be opened (http.request throws on a path or header it will not send). */
+function openUpstream(req, { api, agent, path }, onAnswer) {
+  try {
+    return http.request({ host: api.hostname, port: api.port, method: req.method, path, headers: upstreamHeaders(req), agent }, onAnswer);
+  } catch {
+    return null;
+  }
+}
+
+function proxyApi(req, res, { api, agent, headers, path, limits }) {
   const declared = Number(req.headers["content-length"] ?? 0);
   if (declared > MAX_BODY_BYTES) return sendText(res, 413, "request too large", headers);
   const place = limits.take("apiRequests", forwardedFor(req));
   if (!place.ok) return refuseRequest(res, place.reason, headers);
-  // Before anything that could throw: the place goes back whenever this response ends, however it ends.
-  res.on("close", place.release);
-  const upstream = http.request({ host: api.hostname, port: api.port, method: req.method, path, headers: upstreamHeaders(req) }, (answer) => {
+  const upstream = openUpstream(req, { api, agent, path }, (answer) => {
     const out = { ...answer.headers, ...headers };
     for (const name of HOP_BY_HOP) delete out[name];
     res.writeHead(answer.statusCode ?? 502, out);
     answer.pipe(res);
   });
+  if (!upstream) {
+    place.release();
+    return sendText(res, 502, "api unavailable", headers);
+  }
+  // The place is the API connection: it goes back when the upstream request has closed, and only then.
+  upstream.on("close", place.release);
   upstream.on("error", () => {
     if (!res.headersSent) sendText(res, 502, "api unavailable", headers);
     else res.destroy();
@@ -286,12 +317,16 @@ function proxyApi(req, res, { api, headers, path, limits }) {
   req.on("close", () => {
     if (!req.complete) upstream.destroy();
   });
-  // So does one that goes away before its answer is: the place it held is for a client still there.
+  // When the answer is over, so is the upstream request, whatever state it is in. The client may have gone
+  // before its answer was, or the API may have answered before the body had arrived (it does for a request
+  // it refuses): the body would then keep the API connection open while the client, who has its answer,
+  // asks again. An unfinished upstream request is ended here; the rest of the body is read and dropped.
   res.on("close", () => {
-    if (!res.writableFinished) upstream.destroy();
-    place.release();
+    if (res.writableFinished && upstream.writableFinished) return;
+    req.unpipe(upstream);
+    upstream.destroy();
+    req.resume();
   });
-  upstream.on("close", place.release);
   let received = 0;
   req.on("data", (chunk) => {
     received += chunk.length;
@@ -324,12 +359,15 @@ function proxyUpgrade(req, socket, head, { api, limits }) {
   const close = () => {
     upstream.destroy();
     socket.destroy();
-    place.release();
   };
   upstream.on("error", close);
   socket.on("error", close);
-  upstream.on("close", close);
   socket.on("close", close);
+  // The place is the API connection: it goes back when that socket has closed, which every path above leads to.
+  upstream.on("close", () => {
+    close();
+    place.release();
+  });
 }
 
 /** The demo web server (not listening). Options default from SERVE_* / API_URL / DIST_DIR / PUBLIC_ORIGIN; `limits` overrides PROXY_LIMITS (tests). */
@@ -339,9 +377,10 @@ export async function createServeServer({ distDir = DEFAULT_DIST_DIR, apiUrl = D
   const api = new URL(apiUrl);
   if (api.protocol !== "http:") throw new Error("API_URL must be an http:// loopback URL");
   const headers = securityHeaders(publicOrigin);
+  const agent = createApiAgent(limits);
   const server = http.createServer((req, res) => {
     const path = stripApiPrefix(req.url ?? "/");
-    if (path !== null) return proxyApi(req, res, { api, headers, path, limits });
+    if (path !== null) return proxyApi(req, res, { api, agent, headers, path, limits });
     serveStatic(req, res, { root, headers }).catch(() => {
       if (!res.headersSent) sendText(res, 500, "internal error", headers);
     });
@@ -350,6 +389,8 @@ export async function createServeServer({ distDir = DEFAULT_DIST_DIR, apiUrl = D
   server.headersTimeout = HEADERS_TIMEOUT_MS;
   server.on("upgrade", (req, socket, head) => proxyUpgrade(req, socket, head, { api, limits }));
   server.on("clientError", (_error, socket) => socket.destroy());
+  // Idle API sockets go with the server.
+  server.on("close", () => agent.destroy());
   return server;
 }
 
