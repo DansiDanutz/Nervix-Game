@@ -1,0 +1,195 @@
+/*
+ * The Traveller's Handbook (W3). The shared .panel look from styles.css, plus its own layout.
+ * A side panel in the side column's flow, like the District guide: it is taller than a window,
+ * so it scrolls inside itself. It is the menu's first entry: on a desktop, where the column
+ * hangs from the top, it opens just under the Menu button and the whole of it is on screen.
+ * The height is the guide's (.panel.guide in styles.css) less 50px, which keeps the last lines
+ * above the touch pad when that shows in the bottom corner.
+ *
+ * The z-index is one above the in-world labels (scene/WorldLabel.tsx DEFAULT_Z_RANGE). A door
+ * label that projects onto the side column would otherwise lie over the text, and even one
+ * faded out of sight keeps its box and takes the click meant for the search field.
+ */
+.handbook.panel {
+  position: relative;
+  z-index: 16777272;
+  max-height: min(72vh, calc(100vh - 250px));
+  max-height: min(72dvh, calc(100dvh - 250px));
+  padding: 0 12px 12px;
+  gap: 10px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: #fffdf8;
+  color: var(--ink, #2b2118);
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+/*
+ * Narrow screens: the column hangs from the bottom instead (styles.css, max-width 900px), so
+ * the ten entries listed after the panel would push its title off the top of the screen. Here
+ * it is ordered last, nearest the bottom edge, and lifted clear of the touch pad and of the
+ * chat field and its log, so walking and chat stay usable while it is read. The name chip is
+ * pinned to the same corner on these screens (NameChip.css); the panel lies over it.
+ */
+@media (max-width: 900px) {
+  .handbook.panel {
+    order: 1;
+    align-self: flex-end;
+    width: min(100%, 420px);
+    margin-bottom: 164px;
+    max-height: max(200px, calc(100vh - 300px));
+    max-height: max(200px, calc(100dvh - 300px));
+  }
+}
+
+.handbook p,
+.handbook dl,
+.handbook dd,
+.handbook ul {
+  margin: 0;
+  padding: 0;
+}
+
+/* The title, Close and the search stay in reach however far the text is scrolled. */
+.handbook__top {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: grid;
+  gap: 8px;
+  margin: 0 -12px;
+  padding: 12px 12px 10px;
+  border-bottom: 1px solid #e6dcc8;
+  background: #fffdf8;
+}
+
+.handbook__title {
+  margin: 0;
+  font-size: 1rem;
+  line-height: 1.3;
+}
+
+.panel .handbook__close {
+  flex: none;
+  min-height: 32px;
+  padding: 6px 4px;
+  background: transparent;
+  color: var(--teal, #2f6f6a);
+  font-size: 12px;
+  text-decoration: underline;
+}
+
+.handbook__search {
+  display: grid;
+  gap: 4px;
+}
+
+.handbook__search label {
+  font-size: 12px;
+  font-weight: 600;
+}
+
+/* 16px keeps phones from zooming the page when the field takes focus. */
+.handbook__search input {
+  width: 100%;
+  min-width: 0;
+  min-height: 40px;
+  padding: 8px 10px;
+  border: 1px solid #8a7a5c;
+  border-radius: 10px;
+  background: #fff;
+  color: inherit;
+  font: inherit;
+  font-size: 16px;
+}
+
+.handbook__summary {
+  font-size: 12px;
+  color: var(--ink-soft, #5a4a3a);
+}
+
+.handbook__empty {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+  padding: 10px;
+  border-radius: 10px;
+  background: #f3ede2;
+}
+
+.handbook__jumps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  list-style: none;
+}
+
+.panel .handbook__jump {
+  min-height: 32px;
+  padding: 6px 10px;
+  border-radius: 999px;
+  background: #f3ede2;
+  color: var(--ink, #2b2118);
+  font-size: 12px;
+  text-align: left;
+}
+
+.handbook__section {
+  display: grid;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid #e6dcc8;
+}
+
+.handbook__heading {
+  margin: 0;
+  font-size: 0.95rem;
+  line-height: 1.3;
+  color: var(--plum, #5b3a5e);
+}
+
+.handbook__intro {
+  color: var(--ink-soft, #5a4a3a);
+}
+
+.handbook__terms {
+  display: grid;
+  gap: 8px;
+}
+
+.handbook__entry {
+  display: grid;
+  gap: 2px;
+}
+
+.handbook__entry-title {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+.handbook__key {
+  padding: 1px 5px;
+  border: 1px solid #b9ab8e;
+  border-bottom-width: 2px;
+  border-radius: 5px;
+  background: #f6efe2;
+  font: inherit;
+  font-size: 0.85em;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.handbook :focus-visible {
+  outline: 2px solid var(--plum, #5b3a5e);
+  outline-offset: 2px;
+}
+
+/* The field sits against the panel's edge: an inset ring is never clipped by the scroller. */
+.handbook__search input:focus-visible {
+  outline-offset: -2px;
+}
