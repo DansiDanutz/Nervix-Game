@@ -8,6 +8,8 @@ export interface ShellState {
   readonly canCollectSeal: boolean;
   /** Sitting at a poker table. */
   readonly seated?: boolean;
+  /** A landmark's plaque is on offer. */
+  readonly canReadPlaque?: boolean;
 }
 
 /**
@@ -23,5 +25,6 @@ export function shellInput(e: KeyEventLike, state: ShellState, stack: Pick<Escap
     hasTarget: state.hasTarget,
     canCollectSeal: state.canCollectSeal,
     seated: state.seated === true,
+    canReadPlaque: state.canReadPlaque === true,
   });
 }

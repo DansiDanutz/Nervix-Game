@@ -9,6 +9,7 @@ import { landmarkMarkers } from "./world/landmarks";
 import { sealAt } from "./world/questFlow";
 import { useQuestFlow } from "./shell/useQuestFlow";
 import { useJournal } from "./shell/useJournal";
+import { usePlaque } from "./shell/usePlaque";
 import { JournalNotice } from "./ui/JournalNotice";
 import { AccessGate } from "./ui/AccessGate";
 import { InteriorCatalog } from "./ui/InteriorCatalog";
@@ -209,11 +210,14 @@ export function App() {
 
   // W5: photo mode (P or the menu entry). Its HUD pieces are hidden in CSS (ui/PostcardMode.css), not unmounted.
   const photo = usePostcardMode(entered);
+  // Landmark plaques: read with F or the prompt's button. Fed `landmark` too, so nothing is offered on arrival.
+  const plaque = usePlaque({ landmark, exploring, placeKind: place.kind, seated: table.locked, sealWaiting: questFlow.canRecover, photoMode: photo.on });
   useWorldKeys({
     session, nearby: landmark, quest, place, target, goPlaza, activate, toggleGuide, closeGuide,
     canRecoverSeal: questFlow.canRecover, recoverSeal: questFlow.recoverSeal,
     seated: table.locked, leaveTable: table.leave,
     togglePostcard: photo.toggle,
+    canReadPlaque: plaque.offer !== null, readPlaque: plaque.toggle,
   });
 
   const shellCtx = useMemo<ShellContext>(() => ({
@@ -294,6 +298,7 @@ export function App() {
           onToggleQuest={() => setQuestPinned(!questOpen)}
           onRecoverSeal={questFlow.recoverSeal}
           notice={questFlow.notice}
+          plaque={plaque}
         />}
       {photo.on && <PostcardMode place={place} nearby={nearby} />}
       {entered && place.kind === "plaza" && <JournalNotice />}
@@ -318,7 +323,7 @@ export function App() {
         {/* G toggles the guide even while the menu is closed. */}
         {entered && showGuide && <GuidePanel markers={markers} quest={quest} getPosition={getPosition} onClose={() => setShowGuide(false)} />}
         {/* M or its menu entry opens the town map; closed (and unmounted) until then. */}
-        <TownMap show={entered && place.kind === "plaza"} plaza={plaza} markers={markers} quest={quest} doors={directory.plazaDoors} />
+        <TownMap show={entered && place.kind === "plaza" && !photo.on} plaza={plaza} markers={markers} quest={quest} doors={directory.plazaDoors} />
       </div>
     </div>
   );

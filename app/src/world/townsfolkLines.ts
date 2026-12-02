@@ -68,136 +68,168 @@ const SCRIPT: Script = {
     greeting: [
       "Good day to you! Welcome to Fountain Square.",
       "Well met, friend. The square is glad of new faces.",
+      "A fine day for a stroll. Do look around.",
     ],
     fountain: [
       "Meet me by the fountain, we always say. Everyone does.",
       "That fountain has overheard every handshake in this square.",
+      "The fountain was here before the first stall was ever set up.",
     ],
     cafe: [
       "I do my best thinking under the café's teal awning.",
       "The café keeps a table by the window for us traders.",
+      "The café keeper knows my order before I sit down.",
     ],
     casino_steps: [
       "The casino steps catch the evening sun better than anywhere.",
       "Half the town sits on the casino steps to watch the square.",
+      "I shake hands on the casino steps; the stone keeps us honest.",
     ],
     aqueduct: [
       "Those aqueduct arches have carried water here longer than any ledger.",
       "On a clear evening the hillside villas glow like lanterns.",
+      "Carts once queued under the aqueduct from dawn until dusk.",
     ],
     merchant_houses: [
       "The merchant houses along the street each have a story.",
       "Look for the signboards; each merchant house hangs its own.",
+      "Knock at the merchant houses; a trader likes a curious visitor.",
     ],
     lost_seals: [
       "They say three ceremonial seals went missing. Odd business, that.",
       "The Lost Seals of the City? The guide knows more than I.",
+      "Without its seals, the city signs nothing properly. A real nuisance.",
     ],
     local_colour: [
       "Mind the paving near the planters; it's worn smooth as glass.",
       "My coat's burgundy so my customers can find me in a crowd.",
+      "Trade is mostly listening, I find. The talking comes last.",
     ],
   },
   traveller: {
     greeting: [
       "Hello there! I've only just arrived myself.",
       "Good day! Lovely to meet another wanderer.",
+      "Oh, hello! Is this your first day in the square too?",
     ],
     fountain: [
       "I followed the sound of the fountain all the way in.",
       "I could watch that fountain for an hour and not tire.",
+      "I rinsed the road dust off at the fountain. Bliss.",
     ],
     cafe: [
       "Someone told me to rest at the café with the teal awning.",
       "The smell from that café nearly made me drop my pack.",
+      "I have promised myself a long sit under that teal awning.",
     ],
     casino_steps: [
       "I sat on the casino steps to rest my feet. Fine view.",
       "From the casino steps you can see the whole square.",
+      "Someone was sketching on the casino steps when I passed.",
     ],
     aqueduct: [
       "I walked in beneath the aqueduct. It's taller than it looks.",
       "The path down the hillside is all olive trees and birdsong.",
+      "You can hear the aqueduct before you see it, a low hum.",
     ],
     merchant_houses: [
       "I mean to visit every merchant house before I move on.",
       "Such handsome doors on the merchant houses! Each one different.",
+      "I keep losing count of the merchant houses. A happy problem.",
     ],
     lost_seals: [
       "Have you heard of the Lost Seals? I'm keeping my eyes open.",
       "A city that loses its seals must have quite a tale.",
+      "If I find one of the Lost Seals, you'll hear me shout.",
     ],
     local_colour: [
       "My shawl has seen four seasons on the road, and it shows.",
       "The evening light here turns the stone the colour of honey.",
+      "My boots know more roads than I can name.",
     ],
   },
   cafe_keeper: {
     greeting: [
       "Welcome, welcome! You look like you've walked a long way.",
       "Good day to you! Mind the step, and make yourself at home.",
+      "Good day! There's always room for one more in this square.",
     ],
     fountain: [
       "I fill my morning jug at the fountain before the square wakes.",
       "On hot days the fountain spray reaches my nearest tables.",
+      "The pigeons at the fountain know my baking days by heart.",
     ],
     cafe: [
       "That's my café, under the teal awning. You can't miss it.",
       "I stitched that teal awning myself, every last seam.",
+      "Come by the café when the awning's shadow reaches the door.",
     ],
     casino_steps: [
       "I carry a tray up the casino steps most evenings.",
       "The musicians used to gather on the casino steps at dusk.",
+      "I sweep my step, then admire the casino steps. Theirs are grander.",
     ],
     aqueduct: [
       "My herbs come from the terraces under the aqueduct.",
       "When the hillside turns gold, I know it's time to light the lamps.",
+      "The water in my kettle came down the aqueduct this morning.",
     ],
     merchant_houses: [
       "The merchant houses keep me busy. Traders are thirsty folk.",
       "I know every merchant house on this street by its door.",
+      "Each of the merchant houses takes its morning cup differently.",
     ],
     lost_seals: [
       "Everyone at my tables is whispering about the Lost Seals.",
       "Three seals gone, and not a soul saw a thing. Imagine!",
+      "If those seals turn up under a table of mine, I'll faint.",
     ],
     local_colour: [
       "There's flour on my apron. There always is.",
       "A warm cup and a kind word, that's my whole trade.",
+      "I can tell the hour by which tables are in the sun.",
     ],
   },
   artisan: {
     greeting: [
       "Good day! Forgive my dusty hands, I've been at the workbench.",
       "Hello, friend. Take your time; this square is best seen slowly.",
+      "Good day to you. Mind the chalk lines, they're mine.",
     ],
     fountain: [
       "Look closely at the fountain's rim. Every leaf was carved by hand.",
       "I come to study the fountain's stonework. It never grows old.",
+      "The fountain's basin is one stone, turned and hollowed. Remarkable.",
     ],
     cafe: [
       "The café's teal awning was dyed in a workshop near mine.",
       "I sketch at the café most mornings. The light is kind there.",
+      "I mended a chair for the café last week. Third table along.",
     ],
     casino_steps: [
       "Count the casino steps as you climb. The mason cut each one true.",
       "The casino steps are good pale stone, quarried from our own hillside.",
+      "The gilding above the casino steps needs a patient brush.",
     ],
     aqueduct: [
       "Whoever raised that aqueduct understood an arch better than I do.",
       "The banners on the aqueduct were woven here in the square.",
+      "Not a drop of mortar in the old aqueduct arches. Only fit.",
     ],
     merchant_houses: [
       "I painted two of the signboards on the merchant houses. Guess which.",
       "A good door tells you about the merchant house behind it.",
+      "The merchant houses share a wall, yet no two cornices match.",
     ],
     lost_seals: [
       "The Lost Seals were fine work, they say. I'd love to see one.",
       "Ceremonial seals take a steady hand to cut. Someone treasured those.",
+      "Seals are carved backwards, you know, so that they print true.",
     ],
     local_colour: [
       "The tiles underfoot are older than my grandmother's grandmother.",
       "Run a hand along that wall. You can feel the chisel marks.",
+      "A workshop is never tidy. Tidy means nothing is being made.",
     ],
   },
 };

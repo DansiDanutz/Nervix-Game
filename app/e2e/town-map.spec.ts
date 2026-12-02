@@ -154,6 +154,18 @@ test("a new visitor opens the map with M, reads a landmark, watches the dot foll
   await expect(panel).toBeVisible();
   await page.keyboard.press("m");
   await expect(panel).toHaveCount(0);
+
+  // Photo mode hides the HUD: an open map closes, M opens none, and Esc leaves photo mode with the map still closed.
+  await page.keyboard.press("m");
+  await expect(panel).toBeVisible();
+  await page.keyboard.press("p");
+  await expect(page.locator(".app")).toHaveClass(/is-postcard/);
+  await expect(panel).toHaveCount(0);
+  await page.keyboard.press("m");
+  await expect(panel).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".app")).not.toHaveClass(/is-postcard/);
+  await expect(panel).toHaveCount(0);
 });
 
 test("the map opens from the side menu, fits desktop and phone widths, and hands focus back on Esc", async ({ page }, testInfo: TestInfo) => {

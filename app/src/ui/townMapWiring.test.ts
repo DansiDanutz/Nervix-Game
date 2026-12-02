@@ -9,7 +9,7 @@ const css = () => read("ui/TownMapPanel.css").replace(/\/\*[\s\S]*?\*\//g, "");
 
 test("the map is mounted from the shell only in the square, and is closed whenever it may not show", () => {
   const app = read("App.tsx");
-  assert.match(app, /<TownMap show=\{entered && place\.kind === "plaza"\} plaza=\{plaza\} markers=\{markers\} quest=\{quest\} doors=\{directory\.plazaDoors\} \/>/);
+  assert.match(app, /<TownMap show=\{entered && place\.kind === "plaza" && !photo\.on\} plaza=\{plaza\} markers=\{markers\} quest=\{quest\} doors=\{directory\.plazaDoors\} \/>/);
   const panel = read("ui/TownMapPanel.tsx");
   assert.match(panel, /useSyncExternalStore\(townMapOpen\.subscribe, townMapOpen\.get\)/);
   assert.match(panel, /if \(!show\) townMapOpen\.set\(false\);/, "a key pressed behind the gate or a door walked through leaves nothing open");

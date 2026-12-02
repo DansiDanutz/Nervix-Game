@@ -26,6 +26,9 @@ export interface ShellKeys {
   /** At a casino poker table: only Esc (leave the table) reaches the shell. */
   seated: boolean;
   leaveTable: () => void;
+  /** A landmark's plaque is on offer (shell/usePlaque): F opens it, and closes it again. */
+  canReadPlaque: boolean;
+  readPlaque: () => void;
 }
 
 function run(action: ShellAction, k: ShellKeys) {
@@ -39,25 +42,26 @@ function run(action: ShellAction, k: ShellKeys) {
   else if (action === "collect-seal") k.recoverSeal();
   // The map's open state is a store of its own (world/townMap.ts): M needs nothing passed in from the shell.
   else if (action === "toggle-map") townMapOpen.toggle();
+  else if (action === "read-plaque") k.readPlaque();
 }
 
 /**
- * Shell keys (drop-in for shell/useWorldKeys): G guide, P postcard, Esc closes open side
+ * Shell keys (drop-in for shell/useWorldKeys): G guide, P postcard, F plaque, Esc closes open side
  * panels first and only then leaves, E/Enter doors (never Enter on a focused
  * button, never auto-repeat), E collects seals. Only visible registered layers
  * count as open panels, in every place (a hidden side column never holds Esc back).
  */
 export function useShellKeys(k: ShellKeys) {
-  const { session, nearby, quest, place, target, goPlaza, activate, toggleGuide, closeGuide, togglePostcard, canRecoverSeal, recoverSeal, seated, leaveTable } = k;
+  const { session, nearby, quest, place, target, goPlaza, activate, toggleGuide, closeGuide, togglePostcard, canRecoverSeal, recoverSeal, seated, leaveTable, canReadPlaque, readPlaque } = k;
   useEffect(() => {
-    const keys: ShellKeys = { session, nearby, quest, place, target, goPlaza, activate, toggleGuide, closeGuide, togglePostcard, canRecoverSeal, recoverSeal, seated, leaveTable };
+    const keys: ShellKeys = { session, nearby, quest, place, target, goPlaza, activate, toggleGuide, closeGuide, togglePostcard, canRecoverSeal, recoverSeal, seated, leaveTable, canReadPlaque, readPlaque };
     const onKey = (e: KeyboardEvent) => {
-      const state = { placeKind: place.kind, hasTarget: target !== null, canCollectSeal: canRecoverSeal, seated };
+      const state = { placeKind: place.kind, hasTarget: target !== null, canCollectSeal: canRecoverSeal, seated, canReadPlaque };
       const actions = shellKeyActions(shellInput(e, state, escapeLayers));
       if (consumesKey(actions)) e.preventDefault();
       actions.forEach((a) => run(a, keys));
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [session, nearby, quest, place, target, goPlaza, activate, toggleGuide, closeGuide, togglePostcard, canRecoverSeal, recoverSeal, seated, leaveTable]);
+  }, [session, nearby, quest, place, target, goPlaza, activate, toggleGuide, closeGuide, togglePostcard, canRecoverSeal, recoverSeal, seated, leaveTable, canReadPlaque, readPlaque]);
 }
