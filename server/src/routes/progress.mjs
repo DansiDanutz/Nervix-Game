@@ -31,7 +31,7 @@ export function createProgressRoutes(ctx) {
       if (result.error) return { error: result.error, progress: result.progress };
       if (db.store) {
         const p = result.progress;
-        await db.store.saveProgress({ userId: user.id, questId: QUEST.id, stepIndex: p.stepIndex, seals: p.seals, completed: p.completed });
+        await db.store.saveProgress({ userId: user.id, questId: QUEST.id, stepIndex: p.stepIndex, seals: p.seals, completed: p.completed, quest: QUEST });
       }
       return { progress: result.progress };
     },
