@@ -1,0 +1,170 @@
+/*
+ * The walking tour's card (ui/TourCard.tsx). A paper card just under the compass strip, whose slot
+ * it follows at every width (CompassStrip.css): the strip marks the next stop and the card says
+ * what to read and where to walk. It sets no stacking order: the HUD and the menu's panels (later
+ * in the DOM) draw over it. Only its buttons take the pointer, so a drag that starts on the words
+ * still looks around.
+ */
+.tour-card {
+  --tour-top: 236px;
+  position: absolute;
+  top: var(--tour-top);
+  left: 16px;
+  box-sizing: border-box;
+  width: min(360px, calc(100vw - 32px));
+  max-height: calc(100vh - var(--tour-top) - 16px);
+  max-height: calc(100dvh - var(--tour-top) - 16px);
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 14px 12px;
+  border: 1px solid rgba(47, 111, 106, 0.45);
+  border-radius: 12px;
+  background: rgba(255, 253, 248, 0.95);
+  color: var(--ink, #2b2118);
+  box-shadow: 0 2px 14px rgba(43, 33, 24, 0.22);
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}
+
+@media (min-width: 400px) and (max-width: 999px) {
+  .app:not(:has(.name-chip)) .tour-card {
+    --tour-top: 178px;
+  }
+}
+
+/* From 641px the open quest card lists its steps down the left: the card keeps to its right, as the strip does. */
+@media (min-width: 641px) {
+  .tour-card {
+    left: 348px;
+    width: min(360px, calc(100vw - 348px - 16px));
+  }
+}
+
+/* From 1000px the side column (300px) is beside it. */
+@media (min-width: 1000px) {
+  .tour-card {
+    --tour-top: 172px;
+    width: min(360px, calc(100vw - 348px - 332px));
+  }
+}
+
+@media (min-width: 1100px) {
+  .tour-card {
+    --tour-top: 154px;
+  }
+}
+
+.tour-card p,
+.tour-card h2 {
+  margin: 0;
+}
+
+.tour-card__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.tour-card__count {
+  color: var(--teal, #2f6f6a);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.tour-card__stop {
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.tour-card__closing {
+  font-style: italic;
+}
+
+.tour-card__way {
+  padding-top: 6px;
+  border-top: 1px solid rgba(43, 33, 24, 0.14);
+  font-size: 12px;
+}
+
+.tour-card__where {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 0 7px;
+  border-radius: 999px;
+  background: #e3efec;
+  color: #1f4f4b;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.tour-card__end,
+.tour-card__next {
+  font: inherit;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.tour-card__end {
+  flex: none;
+  min-height: 28px;
+  padding: 2px 4px;
+  border: 0;
+  background: transparent;
+  color: var(--teal, #2f6f6a);
+  font-size: 12px;
+  text-decoration: underline;
+}
+
+.tour-card__next {
+  align-self: flex-end;
+  min-height: 36px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--ink, #2b2118);
+  color: var(--sand, #e8dcc0);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.tour-card__end:focus-visible,
+.tour-card__next:focus-visible {
+  outline: 3px solid var(--teal, #2f6f6a);
+  outline-offset: 3px;
+}
+
+@media (pointer: coarse) {
+  .tour-card__end,
+  .tour-card__next {
+    min-height: 44px;
+  }
+}
+
+/* A window too short for the whole card (a phone on its side): there it takes the pointer, so it can be scrolled. */
+@media (max-height: 520px) {
+  .tour-card {
+    pointer-events: auto;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .tour-card {
+    animation: tour-card-in 0.25s ease-out;
+  }
+}
+
+@keyframes tour-card-in {
+  from {
+    opacity: 0;
+  }
+}
