@@ -75,6 +75,19 @@ export function rawBodyRefusal(req, allowedOrigins, rawBody) {
   return rawBody.hmacVerified ? null : crossSiteRefusal(req, allowedOrigins);
 }
 
+/**
+ * Every JSON write hands its handler a plain object or is refused by the
+ * dispatcher (400 invalid_json): handlers read fields off their body, and
+ * `null`, which is valid JSON, made the unguarded ones throw (a 500 and a
+ * logged stack per request). The routes listed here judge the shape of their
+ * own body and answer with their own code, so they are handed whatever
+ * parsed: POST /me/journal answers `invalid_journal` for a list, a string or
+ * null. Add a route only with a test that it refuses each shape itself. A
+ * route's own marker (like rawBodyRoute) would be the better home; this is a
+ * list because the journal's files were not this change's to edit.
+ */
+export const OWN_BODY_SHAPE_ROUTES = Object.freeze(["POST /me/journal"]);
+
 const MISDIRECTED = 421;
 
 /** The refusal for a request whose Host is not trusted, or null (also null when no list is set). */

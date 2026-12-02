@@ -16,6 +16,7 @@ import { DISTRICTS } from "../scene/districts.ts";
 import { LANDMARKS } from "../world/landmarks.ts";
 import { QUEST_STEPS, QUEST_TITLE } from "../world/questFlow.ts";
 import { whereFrom } from "../world/bearing.ts";
+import { TOWN_GUIDE } from "../scene/plazaWalkers.ts";
 
 /**
  * The Traveller's Handbook (W3) is content, so it is tested as content: shape
@@ -269,7 +270,7 @@ test("a display name is 2 to 40 characters, as the server's policy says", async 
 
 // --- Facts: places ---------------------------------------------------------
 
-test("place names are the contract's and the fixture names are the game's own", async () => {
+test("place names are the contract's, and no fixture merchant is named: identity loads at runtime", async () => {
   const contract = JSON.parse(read("shared", "contracts", "place-ids.json")) as { places: { id: string; label: string }[] };
   const label = (id: string) => contract.places.find((p) => p.id === id)?.label;
   assert.equal(label("plaza"), "Fountain Square");
@@ -279,10 +280,12 @@ test("place names are the contract's and the fixture names are the game's own", 
   assert.match(readFileSync(join(SRC, "shell", "HintStack.tsx"), "utf8"), /`Enter \$\{target\.label\}`/);
   const { MERCHANTS } = (await import(new URL("../../../server/seed/fixtures/merchants.mjs", import.meta.url).href)) as { MERCHANTS: readonly (readonly [string, string, string, boolean])[] };
   const fixtureNames = MERCHANTS.map(([, , name]) => name);
-  for (const name of ["Test Builder", "OpenPlayers"]) {
-    assert.ok(fixtureNames.includes(name), `${name} is a fixture`);
-    assert.ok(ALL_PLAIN.includes(name), `${name} is in the handbook`);
-  }
+  // A merchant's name is data the server sends (AGENTS.md); e2e/world-houses.spec.ts forbids baking
+  // one into app/src. The venue's own label is the platform's, not a merchant's, and is removed
+  // before looking, as that spec does.
+  assert.ok(fixtureNames.length > 0);
+  const withoutVenue = ALL_PLAIN.split(VENUE_LABEL).join("");
+  for (const name of fixtureNames) assert.ok(!withoutVenue.includes(name), `${name} is a fixture merchant and must not be in the handbook`);
 });
 
 test("District 01 is the only district the client can load", () => {
@@ -343,6 +346,18 @@ test("a merchant's assistant answers in captions, privately, and the conversatio
   assert.match(talk, /captions/);
   assert.match(talk, /private/);
   assert.match(talk, /stores/);
+});
+
+test("the town guide stands where the handbook says, and is not the quest's city guide", () => {
+  const manifest = JSON.parse(read("app", "public", "slice", "manifest.json")) as { runtime_layout: { plaza: { spawn: { x: number; z: number } } } };
+  const { spawn } = manifest.runtime_layout.plaza;
+  const [x, z] = TOWN_GUIDE.path[0];
+  assert.match(whereFrom(Math.hypot(x - spawn.x, z - spawn.z), x - spawn.x, z - spawn.z), /^\d m east$/, "a few steps east of the spawn");
+  assert.equal(LANDMARKS.find((l) => l.source.kind === "spawn")?.name, "The Compass Rose");
+  const guide = entry("quest", "quest-guide").body;
+  assert.match(guide, /The town guide east of The Compass Rose only gives tips/);
+  // Walking up to the figure reports nothing to the quest: only the guide panel does (shell/useQuestFlow.ts).
+  assert.doesNotMatch(readFileSync(join(SRC, "scene", "TownGuide.tsx"), "utf8") + readFileSync(join(SRC, "world", "tellTownGuide.ts"), "utf8"), /guide-opened|api\.|advance\(/);
 });
 
 // --- Facts: business -------------------------------------------------------
@@ -455,7 +470,7 @@ test("the quest is played as the handbook says: the fountain, the guide panel, t
   assert.match(flow, /if \(guideOpen\) report\(\{ kind: "guide-opened" \}\)/);
   assert.match(readFileSync(join(SRC, "App.tsx"), "utf8"), /guideOpen: showGuide && place\.kind === "plaza"/);
   const guide = entry("quest", "quest-guide").body;
-  assert.match(guide, /no guide character/);
+  assert.match(guide, /town guide .* only gives tips/);
   assert.match(guide, /district guide is the city guide/);
   assert.match(guide, /on the square/);
   // A seal that can be recovered turns the prompt into a button; E or the button recovers it; its line shows for 9 s.

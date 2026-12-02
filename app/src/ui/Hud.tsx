@@ -1,5 +1,7 @@
 import type { Marker } from "../scene/marker";
 import { landmarkById } from "../world/landmarks";
+import type { PlaqueState } from "../shell/usePlaque";
+import { PlaqueCard, PlaquePrompt } from "./LandmarkPlaque";
 import { QUEST_DONE_LINE, QUEST_STEPS, QUEST_TITLE, questRows, sealAt, type QuestState } from "../world/questFlow";
 
 const SEAL_COUNT = QUEST_STEPS.filter((s) => s.id.startsWith("seal-")).length;
@@ -39,9 +41,10 @@ function QuestCard({ open, quest, onToggle }: { open: boolean; quest: QuestState
 
 /**
  * What the player is standing at: the landmark's name and what can be done there. A seal that can
- * be recovered makes the prompt a button, so a tap works where there is no E key.
+ * be recovered makes the prompt a button, so a tap works where there is no E key. Otherwise the
+ * prompt offers the landmark's plaque (F, or its button).
  */
-function LandmarkPrompt({ nearby, quest, onRecoverSeal }: { nearby: Marker; quest: QuestState | null; onRecoverSeal: () => void }) {
+function LandmarkPrompt({ nearby, quest, onRecoverSeal, plaque }: { nearby: Marker; quest: QuestState | null; onRecoverSeal: () => void; plaque: PlaqueState }) {
   const landmark = landmarkById(nearby.id);
   const name = landmark?.name ?? nearby.kind ?? "interaction";
   if (sealAt(quest, nearby.seal)) {
@@ -57,6 +60,7 @@ function LandmarkPrompt({ nearby, quest, onRecoverSeal }: { nearby: Marker; ques
     <div className="hud__prompt" data-testid="landmark-prompt" data-landmark={nearby.id}>
       <span>{name}</span>
       <small>{held ? `${held}: recovered` : landmark ? "Press G for its story" : nearby.slot}</small>
+      {plaque.offer?.id === nearby.id && <PlaquePrompt open={plaque.open !== null} onToggle={plaque.toggle} />}
     </div>
   );
 }
@@ -69,6 +73,7 @@ export function Hud({
   onToggleQuest,
   onRecoverSeal,
   notice,
+  plaque,
 }: {
   session: { displayName: string; role: string; demo: boolean };
   nearby: Marker | null;
@@ -78,6 +83,8 @@ export function Hud({
   onRecoverSeal: () => void;
   /** A line the quest just earned (a seal's story); shown for a few seconds. */
   notice: string | null;
+  /** The landmark plaque in reach and the one being read (shell/usePlaque). */
+  plaque: PlaqueState;
 }) {
   const seals = quest?.seals.length ?? 0;
   return (
@@ -95,7 +102,8 @@ export function Hud({
       </header>
 
       {notice && <p className="hud__notice" role="status" data-testid="seal-notice">{notice}</p>}
-      {nearby && <LandmarkPrompt nearby={nearby} quest={quest} onRecoverSeal={onRecoverSeal} />}
+      {plaque.open && <PlaqueCard plaque={plaque.open} onClose={plaque.close} />}
+      {nearby && <LandmarkPrompt nearby={nearby} quest={quest} onRecoverSeal={onRecoverSeal} plaque={plaque} />}
     </div>
   );
 }

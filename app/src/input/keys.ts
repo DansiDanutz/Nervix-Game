@@ -83,7 +83,7 @@ export function isZoomResetKey(e: KeyEventLike): boolean {
   return keyName(e) === "z";
 }
 
-export type ShellAction = "toggle-guide" | "close-panels" | "close-guide" | "leave-place" | "activate-target" | "collect-seal" | "leave-table" | "toggle-postcard" | "emote";
+export type ShellAction = "toggle-guide" | "close-panels" | "close-guide" | "leave-place" | "activate-target" | "collect-seal" | "leave-table" | "toggle-postcard" | "emote" | "read-plaque" | "toggle-map" | "next-tip";
 
 /** The emote keys, in the order of world/emotes.ts EMOTES (1 wave, 2 bow, 3 cheer, 4 thank you); keys.test.ts holds the two lists together. */
 export const EMOTE_KEYS: readonly string[] = Object.freeze(["1", "2", "3", "4"]);
@@ -97,6 +97,10 @@ export interface ShellKeyInput extends KeyEventLike {
   readonly canCollectSeal: boolean;
   /** Sitting at a poker table (table app seat flow): Esc leaves the table, world keys are off. */
   readonly seated?: boolean;
+  /** Standing at the town guide, who is giving a tip (world/townGuide.ts). */
+  readonly guideTalking?: boolean;
+  /** A landmark's plaque is on offer where the player stands (world/plaques.ts). */
+  readonly canReadPlaque?: boolean;
 }
 
 const NONE: readonly ShellAction[] = Object.freeze([]);
@@ -117,7 +121,13 @@ function useActions(key: string, input: ShellKeyInput): readonly ShellAction[] {
   return key === "e" && input.canCollectSeal ? only("collect-seal") : NONE;
 }
 
-/** What one shell keydown does: G guide, P postcard, 1 to 4 emotes, Esc panels → guide → leave, E/Enter doors, E seals. */
+/** E with no door and no seal to take asks the town guide, when the player stands there, for the next tip. */
+function useOrAsk(key: string, input: ShellKeyInput): readonly ShellAction[] {
+  const used = useActions(key, input);
+  return used.length === 0 && key === "e" && !input.repeat && input.guideTalking ? only("next-tip") : used;
+}
+
+/** What one shell keydown does: G guide, P postcard, 1 to 4 emotes, F plaque, M map, Esc panels → guide → leave, E/Enter doors, E seals, E the guide's next tip. */
 export function shellKeyActions(input: ShellKeyInput): readonly ShellAction[] {
   if (isTypingTarget(input.target)) return NONE;
   if (input.metaKey || input.ctrlKey || input.altKey) return NONE;
@@ -129,7 +139,11 @@ export function shellKeyActions(input: ShellKeyInput): readonly ShellAction[] {
   if (key === "p") return input.repeat ? NONE : only("toggle-postcard");
   // Emotes: the handler reads which of the four from the same key (world/emotes.ts emoteByKey).
   if (EMOTE_KEYS.includes(key)) return input.repeat ? NONE : only("emote");
-  if (key === "e" || key === "enter") return useActions(key, input);
+  // The town map: M opens and closes it, in the square it draws only (ui/TownMapPanel.tsx).
+  if (key === "m") return input.repeat || !input.atPlaza ? NONE : only("toggle-map");
+  // F reads the plaque of the landmark in reach, and puts it away again; Esc closes it as a panel.
+  if (key === "f") return !input.repeat && input.canReadPlaque ? only("read-plaque") : NONE;
+  if (key === "e" || key === "enter") return useOrAsk(key, input);
   return NONE;
 }
 

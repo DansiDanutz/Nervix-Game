@@ -7,6 +7,7 @@
  */
 
 import { TOOLS } from "./agent.mjs";
+import { isInt4Amount, MAX_INT4 } from "./int4.mjs";
 
 export const TEMPLATES = Object.freeze(["merchant_house", "cafe_shop", "casino_venue"]);
 export const FULFILLMENT = Object.freeze(["digital", "appointment", "delivery", "pickup"]);
@@ -26,8 +27,8 @@ export function validateProduct(input) {
   const name = String(input.name ?? "").trim();
   if (!/^[a-z0-9-]{1,40}$/.test(sku)) throw new MerchantError("sku must be lowercase letters, digits or dashes");
   if (!name || name.length > 80) throw new MerchantError("name is required (max 80)");
-  const unitAmountMinor = Number(input.unitAmountMinor);
-  if (!Number.isSafeInteger(unitAmountMinor) || unitAmountMinor < 0) throw new MerchantError("unitAmountMinor must be a non-negative integer");
+  const { unitAmountMinor } = input;
+  if (!isInt4Amount(unitAmountMinor)) throw new MerchantError(`unitAmountMinor must be an integer from 0 to ${MAX_INT4}`);
   const currency = String(input.currency ?? "EUR").toUpperCase();
   if (!/^[A-Z]{3}$/.test(currency)) throw new MerchantError("currency must be ISO-4217");
   const fulfillment = String(input.fulfillment ?? "pickup");
@@ -45,7 +46,7 @@ export function validateAgentConfig(input) {
   const allowed_actions = input.allowed_actions ?? [TOOLS.SEARCH_CATALOG, TOOLS.READ_PRODUCT];
   if (!Array.isArray(allowed_actions) || allowed_actions.some((a) => !ALL_TOOLS.includes(a))) throw new MerchantError("unknown tool");
   const cap = input.monthlyRequestCap ?? null;
-  if (cap !== null && (!Number.isSafeInteger(cap) || cap < 0)) throw new MerchantError("monthlyRequestCap must be a non-negative integer");
+  if (cap !== null && !isInt4Amount(cap)) throw new MerchantError(`monthlyRequestCap must be an integer from 0 to ${MAX_INT4}`);
   return { name, tone, languages: [...new Set(languages)], allowed_actions: [...new Set(allowed_actions)], monthlyRequestCap: cap };
 }
 

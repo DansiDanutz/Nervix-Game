@@ -39,3 +39,10 @@ test("edit controls render only when the server says canEdit", () => {
   assert.match(listings, /CATEGORY_OPTIONS/);
   assert.match(listings, /active: false/);
 });
+
+test("the merchant workspace words a product's price the way the product card does, never raw minor units", () => {
+  // It printed `{i.unitAmountMinor} {i.currency}`: a 3.50 EUR coffee read "350 EUR" to its own merchant.
+  const panel = readFileSync(new URL("./MerchantPanel.tsx", import.meta.url), "utf8");
+  assert.match(panel, /formatPrice\(i\.unitAmountMinor, i\.currency\)/);
+  assert.doesNotMatch(panel, /\{i\.unitAmountMinor\} \{i\.currency\}/);
+});

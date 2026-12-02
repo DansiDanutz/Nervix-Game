@@ -36,6 +36,14 @@ export interface WorldHighlight {
   readonly label: string;
 }
 
+export interface SquareActivity {
+  readonly id: "quest" | "guide" | "townsfolk" | "compass" | "journal" | "postcards" | "handbook";
+  readonly title: string;
+  readonly body: string;
+  /** The source file (relative to app/src) that makes it real; the tests fail when it is gone. */
+  readonly builtIn: string;
+}
+
 export const SHOWCASE_SCENES: readonly ShowcaseScene[] = Object.freeze([
   Object.freeze({
     id: "plaza",
@@ -130,4 +138,53 @@ export const WORLD_HIGHLIGHTS: readonly WorldHighlight[] = Object.freeze([
   Object.freeze({ value: "4 Heroes", label: "Sculpted 3D AV2 cast" }),
   Object.freeze({ value: "WebGPU 3D", label: "Runs live in browser" }),
   Object.freeze({ value: "Verified", label: "Server-enforced houses" }),
+]);
+
+/**
+ * What there is to do in the square today, for the landing page. Every entry is built and merged;
+ * accessGateContent.test.ts pins each one to its code, so the page cannot promise what is not there.
+ */
+export const SQUARE_ACTIVITIES: readonly SquareActivity[] = Object.freeze([
+  Object.freeze({
+    id: "quest",
+    title: "Recover the Lost Seals",
+    body: "Find the fountain, consult the city guide, then recover three ceremonial seals around the square. A golden seal hovers where the next one waits, and nothing has to be bought to finish.",
+    builtIn: "world/questFlow.ts",
+  }),
+  Object.freeze({
+    id: "guide",
+    title: "A guide who knows every stone",
+    body: "Press G for the District guide: seven landmarks, each with a bearing from where you stand and a story to open. Finish the quest and every place has a second story to tell.",
+    builtIn: "ui/GuidePanel.tsx",
+  }),
+  Object.freeze({
+    id: "townsfolk",
+    title: "Townsfolk with something to say",
+    body: "Walk up to the people in the square and they speak, in captions: a greeting, a remark about the district, and a pointer towards wherever your quest leads next.",
+    builtIn: "world/townsfolkLines.ts",
+  }),
+  Object.freeze({
+    id: "compass",
+    title: "A compass for the square",
+    body: "A slim band at the top of the screen slides as you turn. It marks the landmarks around you and your quest's next stop, with the distance in metres.",
+    builtIn: "ui/CompassStrip.tsx",
+  }),
+  Object.freeze({
+    id: "journal",
+    title: "A journal that remembers",
+    body: "Every landmark you walk up to is added to your journal, with its story and the day you found it. It is kept with your account, so it is still there next time.",
+    builtIn: "ui/JournalPanel.tsx",
+  }),
+  Object.freeze({
+    id: "postcards",
+    title: "Postcards from the square",
+    body: "Press P for photo mode. The interface steps aside, you frame the view, and a captioned picture is saved to your own device. Nothing is uploaded anywhere.",
+    builtIn: "ui/PostcardMode.tsx",
+  }),
+  Object.freeze({
+    id: "handbook",
+    title: "A handbook for travellers",
+    body: "Controls, access levels, places, people, business houses and the quest, in one searchable panel in the side menu. Every statement in it is checked against the game itself.",
+    builtIn: "ui/HandbookPanel.tsx",
+  }),
 ]);

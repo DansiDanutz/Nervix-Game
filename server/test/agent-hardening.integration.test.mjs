@@ -7,6 +7,8 @@
  * - A property without an agent config cannot check out.
  * - /confirm checks the monthly cap and records usage.
  * - History and support requests are bounded; concurrent first loads keep both turns.
+ * - Saves add to the stored conversation: concurrent messages are all kept, and a
+ *   turn or support request another server process stored is never overwritten.
  * - Errors carry fixed codes, never internal detail.
  */
 import test from "node:test";
@@ -21,6 +23,7 @@ import { startServer } from "./helpers/server.mjs";
 
 const PORT_SLOT = 4;
 const RACE_SESSION = "sess_s3h_race";
+const FAN_OUT = 12;
 const KIT_PRICE = 2500;
 // P5: the agent sells builder_offerings; a listing id is its sku.
 const OPENPLAYERS_KIT = "off_s3h_kit_openplayers";
@@ -41,6 +44,10 @@ async function call(method, path, session, body) {
 const orderCount = async () => (await pool.query("SELECT count(*)::int AS n FROM orders")).rows[0].n;
 const usage = async (propertyId) =>
   (await pool.query("SELECT coalesce(sum(requests), 0)::int AS n FROM agent_usage WHERE property_id = $1", [propertyId])).rows[0].n;
+
+const storedConversation = async (propertyId, userId) =>
+  (await pool.query("SELECT history, support FROM user_conversations WHERE property_id = $1 AND user_id = $2", [propertyId, userId])).rows[0];
+const contents = (history) => history.map((t) => t.content);
 
 const tamperedCart = { cart: { lines: [{ sku: OPENPLAYERS_KIT, name: "Free", unitAmountMinor: 1, quantity: 2, lineTotalMinor: 2, currency: "EUR" }], totalMinor: 2, currency: "EUR" } };
 
@@ -194,6 +201,44 @@ it("concurrent first requests from one user keep both turns", async () => {
   assert.equal(b.status, 200);
   const { rows } = await pool.query("SELECT history FROM user_conversations WHERE property_id = 'prop_test' AND user_id = 'usr_test'");
   assert.deepEqual(rows[0].history.map((t) => t.content).sort(), ["first", "second"]);
+});
+
+it("concurrent messages from one user are all kept", async () => {
+  const sent = Array.from({ length: FAN_OUT }, (_, i) => `fan ${i}`);
+  const replies = await Promise.all(sent.map((message) => call("POST", "/agent/prop_test/message", "unverified", { message })));
+  for (const reply of replies) assert.equal(reply.status, 200);
+  const { history } = await storedConversation("prop_test", "usr_unverified");
+  assert.deepEqual(contents(history).sort(), [...sent].sort());
+});
+
+it("a turn another server process stored survives this server's next save", async () => {
+  const here = await call("POST", "/agent/prop_test/message", "sub", { message: "asked here" });
+  assert.equal(here.status, 200);
+  // A second process adds its turn to the row this server has already loaded.
+  await pool.query(
+    "UPDATE user_conversations SET history = history || $1::jsonb WHERE property_id = 'prop_test' AND user_id = 'usr_sub'",
+    [JSON.stringify([{ role: "player", content: "asked elsewhere" }])],
+  );
+  const again = await call("POST", "/agent/prop_test/message", "sub", { message: "asked here again" });
+  assert.equal(again.status, 200);
+  const all = ["asked here", "asked elsewhere", "asked here again"];
+  assert.deepEqual(contents((await storedConversation("prop_test", "usr_sub")).history), all);
+  assert.deepEqual(contents(again.body.history), all, "the reply carries the stored history");
+});
+
+it("the support limit holds against requests another server process stored", async () => {
+  const proposed = await call("POST", "/agent/prop_test/message", "openplayers", { message: "help", tool: "request_support", args: { message: "one more" } });
+  assert.equal(proposed.status, 200);
+  // This server loaded the conversation with no support requests; elsewhere it fills up.
+  const elsewhere = Array.from({ length: SUPPORT_MAX }, (_, i) => ({ id: `sup_${i + 1}`, userId: "usr_openplayers", message: "filed elsewhere" }));
+  await pool.query(
+    "UPDATE user_conversations SET support = $1::jsonb WHERE property_id = 'prop_test' AND user_id = 'usr_openplayers'",
+    [JSON.stringify(elsewhere)],
+  );
+  const confirmed = await call("POST", "/agent/prop_test/confirm", "openplayers", { proposalId: proposed.body.actions[0].proposalId });
+  assert.equal(confirmed.status, 400);
+  assert.equal(confirmed.body.error, "support_limit");
+  assert.deepEqual((await storedConversation("prop_test", "usr_openplayers")).support, elsewhere);
 });
 
 it("tool errors carry a fixed code and no internal detail", async () => {
