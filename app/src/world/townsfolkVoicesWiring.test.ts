@@ -15,3 +15,11 @@ test("player chat and townsfolk captions share one bubble", () => {
   assert.match(chat, /<SpeechBubble name=\{anchor\.name\} text=\{anchor\.text\} data-testid=\{`chat-bubble-\$\{anchor\.key\}`\} data-self=\{anchor\.self\} \/>/);
   assert.doesNotMatch(chat, /className="chat-bubble"/, "the look lives in SpeechBubble only");
 });
+
+test("a bubble is as wide as its words up to a cap, never a column of single letters", () => {
+  // WorldLabel positions the bubble absolutely inside a wrapper with no width, so without an
+  // intrinsic width it shrinks to its narrowest wrap, which `overflow-wrap: anywhere` makes one letter.
+  const rule = source("../world3d/ChatBubbles.css").match(/\.chat-bubble \{[^}]*\}/)?.[0] ?? "";
+  assert.match(rule, /\bwidth: max-content;/);
+  assert.match(rule, /\bmax-width: \d+px;/);
+});

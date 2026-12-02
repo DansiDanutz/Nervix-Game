@@ -1,5 +1,8 @@
-/* CT3 speech bubbles over players (world3d/ChatBubbles.tsx). */
+/* The world's speech bubble (world3d/SpeechBubble.tsx): CT3 player chat and W2 townsfolk captions. */
 .chat-bubble {
+  /* As wide as its words, up to the cap. WorldLabel positions the bubble absolutely inside a wrapper
+     with no width, so without this it shrinks to its narrowest wrap: one letter per line. */
+  width: max-content;
   max-width: 220px;
   padding: 6px 10px;
   border-radius: 12px;
