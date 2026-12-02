@@ -1,9 +1,10 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import type { Marker } from "../scene/marker";
 import type { QuestProgress, Session } from "../net/api";
 import type { Place } from "../world/place";
 import type { Target } from "../world/targets";
 import { escapeLayers } from "./escapeLayers";
+import { listenLatest } from "./latestListener";
 import { consumesKey, keyName, shellKeyActions, type ShellAction } from "./keys";
 import { shellInput } from "./shellInput";
 
@@ -41,23 +42,26 @@ function run(action: ShellAction, k: ShellKeys, key: string) {
   else if (action === "collect-seal") k.recoverSeal();
 }
 
+/** One shell keydown, with what the shell knew at its last render. */
+function onShellKey(e: KeyboardEvent, k: ShellKeys) {
+  const state = { placeKind: k.place.kind, hasTarget: k.target !== null, canCollectSeal: k.canRecoverSeal, seated: k.seated };
+  const actions = shellKeyActions(shellInput(e, state, escapeLayers));
+  if (consumesKey(actions)) e.preventDefault();
+  actions.forEach((a) => run(a, k, keyName(e)));
+}
+
 /**
  * Shell keys (drop-in for shell/useWorldKeys): G guide, P postcard, 1 to 4 emotes, Esc closes open side
  * panels first and only then leaves, E/Enter doors (never Enter on a focused
  * button, never auto-repeat), E collects seals. Only visible registered layers
  * count as open panels, in every place (a hidden side column never holds Esc back).
+ * The listener is added once and reads the keys of the last render, so a key pressed
+ * while the shell re-renders is never dropped (latestListener.ts).
  */
 export function useShellKeys(k: ShellKeys) {
-  const { session, nearby, quest, place, target, goPlaza, activate, toggleGuide, closeGuide, togglePostcard, emote, canRecoverSeal, recoverSeal, seated, leaveTable } = k;
+  const latest = useRef(k);
   useEffect(() => {
-    const keys: ShellKeys = { session, nearby, quest, place, target, goPlaza, activate, toggleGuide, closeGuide, togglePostcard, emote, canRecoverSeal, recoverSeal, seated, leaveTable };
-    const onKey = (e: KeyboardEvent) => {
-      const state = { placeKind: place.kind, hasTarget: target !== null, canCollectSeal: canRecoverSeal, seated };
-      const actions = shellKeyActions(shellInput(e, state, escapeLayers));
-      if (consumesKey(actions)) e.preventDefault();
-      actions.forEach((a) => run(a, keys, keyName(e)));
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [session, nearby, quest, place, target, goPlaza, activate, toggleGuide, closeGuide, togglePostcard, emote, canRecoverSeal, recoverSeal, seated, leaveTable]);
+    latest.current = k;
+  });
+  useEffect(() => listenLatest<KeyboardEvent>(window, "keydown", () => (e) => onShellKey(e, latest.current)), []);
 }
