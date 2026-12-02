@@ -114,6 +114,12 @@
   stroke-width: 2.4;
 }
 
+/* The walking tour's next stop: a dashed teal ring, unlike the quest's solid gold; outside it when both are one place. */
+.townmap__ring--tour {
+  stroke: var(--teal, #2f6f6a);
+  stroke-dasharray: 3.2 2.4;
+}
+
 .townmap__guide {
   cursor: pointer;
 }
@@ -209,6 +215,11 @@
   box-shadow: inset 0 0 0 2px #c98a12;
 }
 
+.panel .townmap__place.is-tour-stop {
+  outline: 2px dashed var(--teal, #2f6f6a);
+  outline-offset: 1px;
+}
+
 .townmap__number {
   display: inline-grid;
   place-items: center;
@@ -248,4 +259,93 @@
 .panel .townmap__place:focus-visible {
   outline: 2px solid var(--ink, #2b2118);
   outline-offset: 2px;
+}
+
+/* Walks: the walking tours, under the legend (ui/TownMapWalks.tsx). */
+.townmap__walks {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(43, 33, 24, 0.14);
+}
+
+.townmap__walks-title {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.townmap .townmap__walk-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  list-style: none;
+}
+
+.townmap__walk {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 2px 10px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: #f3ede2;
+}
+
+.townmap__walk.is-active {
+  box-shadow: inset 3px 0 0 var(--teal, #2f6f6a);
+}
+
+.townmap__walk-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+}
+
+.townmap__walk-stops {
+  font-size: 12px;
+  color: var(--ink-soft, #5a4a3a);
+  white-space: nowrap;
+}
+
+.townmap__walk-done {
+  padding: 0 7px;
+  border-radius: 999px;
+  background: #dfece9;
+  color: #1f4f4b;
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.townmap__walk-blurb {
+  grid-column: 1;
+  font-size: 12px;
+}
+
+.panel .townmap__walk-start {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  min-height: 36px;
+  padding: 0 14px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.panel .townmap__walk-start[aria-disabled="true"] {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.panel .townmap__walk-start:focus-visible {
+  outline: 2px solid var(--plum, #5b3a5e);
+  outline-offset: 2px;
+}
+
+@media (pointer: coarse) {
+  .panel .townmap__walk-start {
+    min-height: 44px;
+  }
 }

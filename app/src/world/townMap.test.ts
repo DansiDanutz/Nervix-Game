@@ -209,3 +209,22 @@ test("the guide changes nothing else on the map, and the description says how th
   assert.deepEqual(seen.destination, without.destination);
   assert.equal(seen.description, `${without.description} The town guide is the square marked G.`);
 });
+
+// Walking tours (world/walkingTours.ts): the next stop is marked too, apart from the quest's place.
+test("with no tour under way no landmark on the map is a tour stop", () => {
+  const v = view({ destination: "cafe" })!;
+  assert.equal(v.tourStop, null);
+  assert.ok(v.landmarks.every((l) => l.tourStop === false));
+});
+
+test("a tour's next stop is marked on the map apart from the quest's place, and one landmark can be both", () => {
+  const v = view({ destination: "cafe", tourStop: "arcade" })!;
+  assert.deepEqual(v.landmarks.filter((l) => l.tourStop).map((l) => l.id), ["arcade"]);
+  assert.deepEqual(v.landmarks.filter((l) => l.destination).map((l) => l.id), ["cafe"], "the quest keeps its own mark");
+  assert.equal(v.tourStop?.name, "The Merchants' Arcade");
+  assert.equal(v.destination?.name, "The Café");
+  const both = view({ destination: "cafe", tourStop: "cafe" })!;
+  assert.equal(both.tourStop, both.destination);
+  assert.equal(view({ tourStop: "the-moon" })!.tourStop, null);
+  assert.equal(view({ tourStop: "cafe", markers: landmarkMarkers(LAYOUT, {}) })!.tourStop, null, "not on the map until it is measured");
+});

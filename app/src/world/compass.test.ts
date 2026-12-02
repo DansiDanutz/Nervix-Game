@@ -349,3 +349,57 @@ test("the guide's label keeps clear of the others, and the destination's label c
     }
   }
 });
+
+// Walking tours (world/walkingTours.ts): the next stop is marked too, apart from the quest's destination.
+const touring = (pose: { x: number; z: number; yaw: number }, destination: string | null, tourStop: string | null, charDeg?: number) =>
+  compassView({ pose, landmarks: LANDMARKS, markers, destination, tourStop, charDeg }, tools);
+
+test("with no tour under way nothing on the strip is a tour stop, and the spoken line is as before", () => {
+  const v = view({ ...OFF_SPAWN, yaw: WEST }, "fountain");
+  assert.equal(v.tourStop, null);
+  assert.ok(v.pips.every((p) => p.tourStop === false));
+  assert.equal(v.spoken, "Facing west. The Fountain is 15 m west.");
+  assert.equal(touring({ ...OFF_SPAWN, yaw: WEST }, "fountain", null).spoken, v.spoken);
+  assert.equal(touring({ ...OFF_SPAWN, yaw: WEST }, null, "the-moon").tourStop, null, "an unknown stop marks nothing");
+});
+
+test("a tour's next stop is marked out apart from the quest's destination, and both show", () => {
+  const pose = { ...OFF_SPAWN, yaw: WEST };
+  const v = touring(pose, "fountain", "cafe");
+  assert.deepEqual(v.pips.filter((p) => p.destination).map((p) => p.id), ["fountain"], "the quest keeps its own mark");
+  assert.deepEqual(v.pips.filter((p) => p.tourStop).map((p) => p.id), ["cafe"]);
+  assert.equal(v.destination!.id, "fountain");
+  const stop = v.tourStop!;
+  assert.equal(stop.id, "cafe");
+  assert.equal(stop.name, "The Café");
+  assert.equal(stop.where, view(pose, "cafe").destination!.where, "measured as the destination is");
+  assert.equal(stop.arrow, null);
+  assert.equal(v.spoken, `Facing west. The Fountain is 15 m west. Next stop on your walk: The Café, ${stop.where}.`);
+  assert.equal(touring(pose, null, "cafe").spoken, `Facing west. Next stop on your walk: The Café, ${stop.where}.`);
+});
+
+test("one landmark can be the quest's destination and the tour's next stop at once", () => {
+  const v = touring({ ...OFF_SPAWN, yaw: WEST }, "fountain", "fountain");
+  const pip = v.pips.find((p) => p.id === "fountain")!;
+  assert.deepEqual([pip.destination, pip.tourStop], [true, true]);
+  assert.equal(v.destination!.id, v.tourStop!.id);
+});
+
+test("a next stop behind the player gets an arrow at the nearer edge, and none when it is here", () => {
+  const behind = touring({ ...OFF_SPAWN, yaw: yawFacing(90) }, null, "fountain").tourStop!;
+  assert.equal(behind.x, null);
+  assert.ok(behind.arrow === "left" || behind.arrow === "right");
+  const here = touring({ x: 3, z: 0, yaw: WEST }, null, "fountain").tourStop!;
+  assert.deepEqual([here.where, here.here, here.x, here.arrow], ["here", true, null, null]);
+});
+
+test("the next stop keeps its label after the quest's destination and before whatever is nearest the centre", () => {
+  const pose = { ...OFF_SPAWN, yaw: WEST };
+  const plain = view(pose, "fountain", 12).pips.filter((p) => p.labelled).map((p) => p.id);
+  assert.ok(!plain.includes("casino"), "crowded out on a narrow strip");
+  const withStop = touring(pose, "fountain", "casino", 12).pips.filter((p) => p.labelled).map((p) => p.id);
+  assert.ok(withStop.includes("fountain"), "the destination first");
+  const stopOnly = touring(pose, null, "casino", 12).pips.filter((p) => p.labelled).map((p) => p.id);
+  assert.ok(stopOnly.includes("casino"), "then the tour's stop");
+  assert.ok(withStop.length >= 1);
+});

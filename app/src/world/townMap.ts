@@ -102,6 +102,8 @@ export type MapLandmark = Readonly<{
   y: number;
   /** The quest's next place. */
   destination: boolean;
+  /** The next stop of the walking tour under way. */
+  tourStop: boolean;
 }>;
 
 export type MapDoor = Readonly<{ id: string; label: string; x: number; y: number }>;
@@ -117,6 +119,8 @@ export interface TownMapInput {
   readonly destination: string | null;
   /** Where the town guide stands while the figure is in the scene (guideFinder.ts guideSpot), or null. */
   readonly guide?: Readonly<{ x: number; z: number }> | null;
+  /** The next stop of the walking tour under way (walkingTours.nextStopOf), or null. */
+  readonly tourStop?: string | null;
   readonly width?: number;
   readonly pad?: number;
 }
@@ -134,6 +138,8 @@ export type TownMapView = Readonly<{
   destination: MapLandmark | null;
   /** Where the town guide's mark goes, or null when the guide is not in the scene. */
   guide: MapPoint | null;
+  /** The walking tour's next stop when it is on the map, or null. */
+  tourStop: MapLandmark | null;
   /** The drawing in words, for its <desc>. */
   description: string;
 }>;
@@ -145,7 +151,7 @@ function landmarksOn(p: Projection, input: TownMapInput): readonly MapLandmark[]
   });
   return Object.freeze(placed.map(({ landmark, marker }, i) => {
     const at = projectInside(p, marker.position[0], marker.position[2]);
-    return Object.freeze({ id: landmark.id, number: i + 1, name: landmark.name, hint: landmark.hint, x: at.x, y: at.y, destination: input.destination === landmark.id });
+    return Object.freeze({ id: landmark.id, number: i + 1, name: landmark.name, hint: landmark.hint, x: at.x, y: at.y, destination: input.destination === landmark.id, tourStop: input.tourStop === landmark.id });
   }));
 }
 
@@ -193,6 +199,7 @@ export function townMapView(input: TownMapInput): TownMapView | null {
     doors,
     destination: landmarks.find((l) => l.destination) ?? null,
     guide,
+    tourStop: landmarks.find((l) => l.tourStop) ?? null,
     description: describe(landmarks.length, doors.length, guide !== null),
   });
 }

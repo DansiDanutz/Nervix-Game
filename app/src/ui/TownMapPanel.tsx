@@ -8,6 +8,8 @@ import { LANDMARKS } from "../world/landmarks";
 import { questDestination, type QuestState } from "../world/questFlow";
 import { GUIDE_NAME } from "../world/townGuide";
 import { playerMark, townMapOpen, townMapView, type MapDoorInput, type MapLandmark, type MapPlaza, type MapPoint, type Projection, type TownMapView } from "../world/townMap";
+import { tourStopNow, walksStore } from "../world/walkingTourStore";
+import { TownMapWalks } from "./TownMapWalks";
 import "./TownMapPanel.css";
 
 /** The menu entry (features/townMapPanel.tsx); focus goes back to it when the map closes. */
@@ -56,12 +58,13 @@ function NorthArrow({ x }: { x: number }) {
 }
 
 function LandmarkMark({ landmark, selected, onSelect }: { landmark: MapLandmark; selected: boolean; onSelect: (id: string) => void }) {
-  const state = [landmark.destination ? "is-destination" : "", selected ? "is-selected" : ""].filter(Boolean).join(" ");
+  const state = [landmark.destination ? "is-destination" : "", landmark.tourStop ? "is-tour-stop" : "", selected ? "is-selected" : ""].filter(Boolean).join(" ");
   return (
     <g className={`townmap__marker ${state}`.trim()} data-testid="town-map-marker" data-landmark={landmark.id}
-      data-destination={landmark.destination || undefined} transform={`translate(${landmark.x.toFixed(2)} ${landmark.y.toFixed(2)})`}
+      data-destination={landmark.destination || undefined} data-tour-stop={landmark.tourStop || undefined} transform={`translate(${landmark.x.toFixed(2)} ${landmark.y.toFixed(2)})`}
       onClick={() => onSelect(landmark.id)}>
       {landmark.destination && <circle className="townmap__ring" r={MARKER_R + 3.5} />}
+      {landmark.tourStop && <circle className="townmap__ring townmap__ring--tour" r={MARKER_R + (landmark.destination ? 7 : 3.5)} />}
       <circle className="townmap__pin" r={MARKER_R} />
       <text y={3.3} textAnchor="middle">{landmark.number}</text>
     </g>
@@ -111,7 +114,7 @@ function Places({ view, selected, onSelect }: { view: TownMapView; selected: str
         {view.landmarks.map((l) => (
           <li key={l.id}>
             <button
-              type="button" className={l.destination ? "townmap__place is-destination" : "townmap__place"} aria-pressed={selected === l.id}
+              type="button" className={["townmap__place", l.destination ? "is-destination" : "", l.tourStop ? "is-tour-stop" : ""].filter(Boolean).join(" ")} aria-pressed={selected === l.id}
               data-landmark={l.id} onClick={() => onSelect(l.id)}>
               <span className="townmap__number">{l.number}</span>{shortName(l.name)}
             </button>
@@ -145,6 +148,9 @@ function Legend({ view, selected }: { view: TownMapView; selected: Detail | null
         <p className="townmap__quest" data-testid="town-map-quest">The quest leads to {view.destination.name}, ringed in gold.</p>
       )}
       {view.guide && <p className="townmap__guide-key" data-testid="town-map-guide-key">{GUIDE_NAME}: the square marked G.</p>}
+      {view.tourStop && (
+        <p className="townmap__quest" data-testid="town-map-tour-stop">Your walk goes on to {view.tourStop.name}, ringed in dashed teal.</p>
+      )}
       {view.doors.length > 0 && (
         <p className="townmap__doors" data-testid="town-map-doors">
           Open doors (diamonds):{" "}
@@ -166,9 +172,10 @@ function TownMapPanel({ plaza, markers, quest, doors, onClose }: PanelProps) {
   const destination = questDestination(quest);
   // The town guide, only while the figure is in the scene (scene/TownGuide.tsx reports the spot).
   const guide = useSyncExternalStore(guideSpot.subscribe, guideSpot.get);
+  const tourStop = useSyncExternalStore(walksStore.subscribe, tourStopNow);
   const view = useMemo(
-    () => townMapView({ plaza, landmarks: LANDMARKS, markers, doors, destination, guide }),
-    [plaza, markers, doors, destination, guide],
+    () => townMapView({ plaza, landmarks: LANDMARKS, markers, doors, destination, guide, tourStop }),
+    [plaza, markers, doors, destination, guide, tourStop],
   );
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const titleId = useId();
@@ -193,6 +200,7 @@ function TownMapPanel({ plaza, markers, quest, doors, onClose }: PanelProps) {
           <Drawing view={view} selected={chosenId} onSelect={select} />
           <Places view={view} selected={chosenId} onSelect={select} />
           <Legend view={view} selected={guideChosen ? GUIDE_DETAIL : selected} />
+          <TownMapWalks markers={markers} />
         </>
       )}
       <p className="townmap__hint">Press M to toggle · Esc to close · walking stays active</p>

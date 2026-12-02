@@ -16,6 +16,7 @@
 .compass {
   --compass-ink: #fff4dc;
   --compass-gold: #f2c14e;
+  --compass-tour: #9fe8dc;
   --compass-band: rgba(32, 22, 30, 0.78);
   --compass-shade: rgba(32, 22, 30, 0.9);
   /* The band's padding at each end: the destination arrows sit in it. */
@@ -204,6 +205,34 @@
   transform: none;
 }
 
+/* The walking tour's next stop: a round, teal-white pip, unlike the quest's gold diamond. On the
+   destination's own pip the diamond stays and gains the ring. */
+.compass__pip--tour {
+  z-index: 2;
+  color: var(--compass-tour);
+  font-weight: 700;
+}
+
+.compass__pip--tour .compass__dot {
+  width: 7px;
+  height: 7px;
+  border: 2px solid var(--compass-tour);
+  border-radius: 50%;
+  background: transparent;
+  box-shadow: 0 0 0 2px rgba(159, 232, 220, 0.3);
+}
+
+.compass__pip--destination.compass__pip--tour {
+  color: var(--compass-gold);
+}
+
+.compass__pip--destination.compass__pip--tour .compass__dot {
+  border-color: var(--compass-gold);
+  border-radius: 0;
+  background: var(--compass-gold);
+  box-shadow: 0 0 0 2px var(--compass-shade), 0 0 0 4px var(--compass-tour);
+}
+
 .compass__label {
   font-size: 10px;
   line-height: 10px;
@@ -230,6 +259,17 @@
   right: 4px;
   border-right: 0;
   border-left: 8px solid var(--compass-gold);
+}
+
+/* The tour's arrow sits inside the quest's, so both can be pinned at one end. */
+.compass__arrow--tour.compass__arrow--left {
+  left: 15px;
+  border-right-color: var(--compass-tour);
+}
+
+.compass__arrow--tour.compass__arrow--right {
+  right: 15px;
+  border-left-color: var(--compass-tour);
 }
 
 .compass__caption {

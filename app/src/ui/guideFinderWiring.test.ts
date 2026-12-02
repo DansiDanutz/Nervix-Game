@@ -28,7 +28,7 @@ test("the scene says where the guide stands only while the figure is mounted", (
 test("the map marks the guide from that spot, as a mark and as a real button", () => {
   const panel = read("ui/TownMapPanel.tsx");
   assert.match(panel, /const guide = useSyncExternalStore\(guideSpot\.subscribe, guideSpot\.get\);/);
-  assert.match(panel, /townMapView\(\{ plaza, landmarks: LANDMARKS, markers, doors, destination, guide \}\)/);
+  assert.match(panel, /townMapView\(\{ plaza, landmarks: LANDMARKS, markers, doors, destination, guide, tourStop \}\)/);
   assert.match(panel, /\{view\.guide && <GuideMark /);
   assert.match(panel, /data-testid="town-map-guide"/);
   assert.match(panel, /<rect className="townmap__guide-pin"/, "a square: not a landmark's circle, and not rotated like a door's diamond");
@@ -48,7 +48,7 @@ test("the map marks the guide from that spot, as a mark and as a real button", (
 test("the strip marks the guide from the same spot, with a mark of its own, and stays one image", () => {
   const stripSrc = read("ui/CompassStrip.tsx");
   assert.match(stripSrc, /const guide = useSyncExternalStore\(guideSpot\.subscribe, guideSpot\.get\);/);
-  assert.match(stripSrc, /compassView\(\{ pose, landmarks: LANDMARKS, markers, destination, guide, charDeg: labelCharDeg\(trackPx\) \}, TOOLS\)/);
+  assert.match(stripSrc, /compassView\(\{ pose, landmarks: LANDMARKS, markers, destination, guide, tourStop, charDeg: labelCharDeg\(trackPx\) \}, TOOLS\)/);
   assert.match(stripSrc, /\{view\.guide && \(\s*<span className="compass__pip compass__pip--guide" data-testid="compass-guide"/);
   assert.match(stripSrc, /\{view\.guide\.labelled && <span className="compass__label">\{view\.guide\.label\}<\/span>\}/);
   // The strip's own rule is untouched: mounted only while exploring the plaza (compassStripWiring.test.ts).
