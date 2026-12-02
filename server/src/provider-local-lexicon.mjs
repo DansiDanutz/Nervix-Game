@@ -1,0 +1,47 @@
+/**
+ * The words the offline assistant recognises in a question about the
+ * catalogue, in English and Romanian, as wordsOf reads them (lower case, no
+ * diacritics). They decide what is being asked; none is ever put in a reply.
+ *
+ * A phrase is a list of word groups and is said when the message has a word
+ * from every group: [["how"], ["much"]] is "how much", in any order.
+ */
+
+/** Asking what the shop offers, whether it has something, or what something costs. */
+export const CATALOGUE_QUESTIONS = Object.freeze([
+  [["sell", "selling", "buy", "purchase", "available"]],
+  [["offer", "offers", "product", "products", "item", "items", "menu", "catalogue", "catalog", "range"]],
+  [["price", "prices", "priced", "pricing", "cost", "costs"]],
+  [["how"], ["much"]],
+  [["have", "got", "stock", "carry"], ["you", "what", "which", "do", "does", "any", "anything"]],
+  [["vindeti", "vinzi", "aveti", "cumpar", "cumpara"]],
+  [["produs", "produse", "produsele", "oferta", "oferte", "meniu", "meniul", "catalogul"]],
+  [["pret", "pretul", "preturi", "preturile", "costa"]],
+]);
+
+/** Small talk and grammar: never the name of what the visitor is asking about. */
+const FILLER_WORDS = Object.freeze([
+  "please", "pls", "thanks", "thank", "thx", "hi", "hello", "hey", "ok", "okay", "yes", "yeah",
+  "me", "we", "us", "our", "can", "could", "would", "will", "may", "might", "should", "does", "did", "am", "be", "been", "was", "were",
+  "has", "had", "having", "get", "getting", "there", "here", "this", "that", "these", "those", "which",
+  "any", "some", "all", "anything", "something", "everything", "thing", "things", "stuff", "one", "ones", "other", "else", "more",
+  "kind", "kinds", "type", "types", "sort", "sorts", "option", "options",
+  "today", "now", "currently", "right", "just", "also", "too", "so", "very", "really", "many",
+  "about", "at", "by", "from", "if", "as", "than", "then", "out", "up",
+  "like", "want", "wanted", "wants", "need", "needs", "looking", "look", "find", "know", "wondering", "tell", "show", "give", "see", "list", "take", "let",
+  "shop", "store", "sale", "whats", "im", "ive", "ll", "ve", "re", "its", "don", "doesn", "isn", "aren",
+  "va", "rog", "te", "ma", "mi", "imi", "ne", "la", "de", "din", "pe", "cu", "si", "sau", "un", "una", "niste", "ce", "care", "este", "sunt",
+  "aici", "acum", "azi", "astazi", "buna", "salut", "ziua", "multumesc", "mersi", "ceva", "tot", "toate", "puteti", "poti",
+  "vrea", "vreau", "doresc", "dori", "arata", "arati", "aratati", "spune", "spuneti", "despre", "pentru", "lucruri",
+  "magazin", "magazinul", "fel", "feluri", "da", "bine",
+]);
+
+/** Words that frame a question without naming a product: filler and every word of a phrase above. */
+export const FRAME_WORDS = new Set([...FILLER_WORDS, ...CATALOGUE_QUESTIONS.flat(2)]);
+
+const saysPhrase = (tokens, phrase) => phrase.every((group) => group.some((word) => tokens.has(word)));
+
+/** Whether the message says one of the phrases: a word from each group of it. */
+export function saysAny(tokens, phrases) {
+  return phrases.some((phrase) => saysPhrase(tokens, phrase));
+}
