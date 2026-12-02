@@ -114,15 +114,40 @@ test("the styles keep focus visible, text wrapping and the panel in the side col
   assert.match(css, /max-height:\s*min\(72dvh, calc\(100dvh - \d+px\)\)/);
   assert.doesNotMatch(css, /position:\s*(fixed|absolute)/);
   assert.match(read("styles.css"), /\.panel\.guide \{\s*max-height: min\(72dvh, calc\(100dvh - 200px\)\);\s*overflow-y: auto;/, "the guide's rule this one follows");
-  // Where the side column hangs from the bottom, the panel is ordered last so its title stays on screen.
-  const phone = css.slice(css.indexOf("@media (max-width: 900px)"));
-  assert.match(read("styles.css"), /@media \(max-width: 900px\) \{\s*\.app__side \{[^}]*bottom: 16px;/);
-  assert.match(phone, /order:\s*1;/);
-  assert.match(phone, /margin-bottom:\s*\d+px;/);
-  assert.match(phone, /max-height:\s*max\(\d+px, calc\(100dvh - \d+px\)\)/);
-  // In-world labels sit in the page's own stacking order with a huge z-index; the panel must be above them.
+  // On a phone the side column is a sheet between the Menu button and the chat field, which scrolls inside itself.
+  const styles = read("styles.css");
+  const sheet = /@media \(max-width: 900px\), \(pointer: coarse\) \{[\s\S]*?\n\}\n/.exec(styles)?.[0] ?? "";
+  const side = /\n  \.app__side \{([^}]*)\}/.exec(sheet)?.[1] ?? "";
+  assert.match(side, /top: calc\(env\(safe-area-inset-top, 0px\) \+ 152px\);/, "from under the Menu button");
+  assert.match(side, /bottom: calc\(max\(16px, env\(safe-area-inset-bottom\)\) \+ 3 \* 48px \+ 2 \* 6px \+ 8px \+ 34px\);/, "to above the pad and the chat field");
+  assert.match(side, /max-height: none;/, "top and bottom set its height");
+  // The column scrolls at every width (on a desktop it stops above the badge in the corner), and its rows keep their size.
+  const column = /^\.app__side \{([^}]*)\}/m.exec(styles)?.[1] ?? "";
+  assert.match(column, /max-height: calc\(100dvh - 64px - var\(--side-foot\)\);/);
+  assert.match(column, /overflow-y: auto;\s*overscroll-behavior: contain;/);
+  assert.match(styles, /^\.app__side > \* \{\s*flex-shrink: 0;/m);
+  assert.doesNotMatch(styles, /\.app__side \{[^}]*bottom: 16px;/, "the column no longer hangs from the bottom");
+  // The panel is no taller than the sheet. Its own height rule has two classes and loads later, so the sheet names it by three.
+  assert.match(sheet, /\.app__side > \.panel\.handbook,?[^{]*\{\s*max-height: 100%;/);
+  assert.match(css, /^\.handbook\.panel \{/m);
+  // It is the sheet's first row and takes the sheet's width: nothing reorders it, lifts it or sizes it under a width of its own.
+  assert.doesNotMatch(css, /\border:|align-self|margin-bottom|max-height:\s*max\(/);
+  assert.doesNotMatch(css, /@media \(max-width/);
+  // A short screen leaves the sheet less height than the pinned rows take: there they scroll with the text, and a jump allows for it.
+  assert.match(css, /\.handbook__top \{[^}]*position: sticky;/);
+  assert.match(css, /@media \(max-height: 600px\) \{\s*\.handbook__top \{\s*position: static;\s*\}\s*\}/);
+  assert.match(read("ui", "HandbookPanel.tsx"), /getComputedStyle\(top\.current\)\.position === "sticky" \? top\.current\.offsetHeight : JUMP_GAP_PX/);
+  // In-world labels cannot lie over the panel: they all sit in one layer, a stacking context at z-index 0 that takes
+  // no pointer and comes before the HUD in the page. So the panel needs no z-index above theirs, and sets none.
   const labelTop = Number(/DEFAULT_Z_RANGE[^=]*= Object\.freeze\(\[(\d+), 0\]\)/.exec(read("scene", "WorldLabel.tsx"))?.[1]);
   assert.ok(labelTop > 1000, `WorldLabel's top z-index was read: ${labelTop}`);
-  assert.equal(Number(/z-index:\s*(\d+);/.exec(css)?.[1]), labelTop + 1);
+  const label = read("scene", "WorldLabel.tsx");
+  assert.match(label, /layer\.style\.cssText = LABEL_LAYER_CSS;/);
+  assert.match(label, /const layer = labelLayerOf\(target\);\s+layer\.appendChild\(el\);/);
+  const layerCss = /LABEL_LAYER_CSS = "([^"]+)"/.exec(read("scene", "labelPlacement.ts"))?.[1] ?? "";
+  for (const declaration of ["position:absolute", "z-index:0", "pointer-events:none"]) assert.ok(layerCss.split(";").includes(declaration), `the label layer has ${declaration}`);
+  const zIndexes = [...css.matchAll(/z-index:\s*(\d+);/g)].map((m) => Number(m[1]));
+  assert.deepEqual(zIndexes, [1], "only the pinned top row is raised, inside the panel");
+  assert.match(css, /^\.handbook\.panel \{[^}]*isolation: isolate;/m, "and that z-index stays inside the panel");
   assert.doesNotMatch(css, /animation|transition/, "nothing moves, so reduced motion needs no rule");
 });

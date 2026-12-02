@@ -249,18 +249,37 @@ body,
     display: none;
   }
 }
+/*
+ * The side column: the Menu button, the open menu's entries and their panels, then the name chip.
+ * On a desktop it hangs from the top right and stops 8px above the open-source badge in the bottom
+ * corner (ui/RepoBadge.css: 12px inset, 32px tall); an open menu taller than that scrolls inside
+ * the column, so no row lands on the badge or below the window. The 8px of padding keeps shadows
+ * and focus rings unclipped. Phones and touch screens place it further down this file.
+ */
 .app__side {
+  --side-foot: 52px;
   position: absolute;
-  top: 72px;
-  right: 16px;
-  width: 300px;
+  top: 64px;
+  right: 0;
+  width: 324px;
+  max-height: calc(100dvh - 64px - var(--side-foot));
+  padding: 8px 16px 8px 8px;
   display: flex;
   flex-direction: column;
   gap: 10px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   pointer-events: none;
 }
 
+/* At a door the badge is lifted above the pad's right-hand rows (ui/RepoBadge.css, 110px higher): the column stops above it there too. */
+.app:has(.repo-badge--corner.is-lifted) .app__side {
+  --side-foot: 166px;
+}
+
+/* The column scrolls; its rows keep their size. */
 .app__side > * {
+  flex-shrink: 0;
   pointer-events: auto;
 }
 
@@ -619,16 +638,11 @@ body,
     left: auto;
     width: 332px;
     max-width: 100%;
+    /* Top and bottom set the height here. */
+    max-height: none;
     padding: 8px max(16px, env(safe-area-inset-right)) 8px max(16px, env(safe-area-inset-left));
-    overflow-y: auto;
-    overscroll-behavior: contain;
     /* Over the chat log, which grows upward from the field. */
     z-index: 21;
-  }
-
-  /* The sheet scrolls; its rows keep their size. */
-  .app__side > * {
-    flex-shrink: 0;
   }
 
   .app__side .app__account {
@@ -643,11 +657,17 @@ body,
     min-width: 96px;
   }
 
-  /* Panels that scroll inside themselves are never taller than the sheet. */
+  /*
+   * Panels that scroll inside themselves are never taller than the sheet. The Handbook and the
+   * Journal set their desktop height on two classes in their own files, loaded after this one, so
+   * they are named by three here.
+   */
   .app__side > .guide,
   .app__side > .membership,
   .app__side > .passport,
-  .app__side > .deed {
+  .app__side > .deed,
+  .app__side > .panel.handbook,
+  .app__side > .panel.journal {
     max-height: 100%;
   }
 

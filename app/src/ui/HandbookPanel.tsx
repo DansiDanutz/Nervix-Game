@@ -8,6 +8,8 @@ import "./HandbookPanel.css";
 const TERMS_SECTION_ID = "glossary";
 /** Element ids are prefixed, so a section called "places" can never clash with another panel's id. */
 const domId = (id: string) => `handbook-${id}`;
+/** Space left above a heading that a jump brings to the top of the panel when no pinned row covers it. */
+const JUMP_GAP_PX = 8;
 
 /** A text with its key names (`W`) as <kbd>. */
 function Marked({ text }: { text: string }) {
@@ -110,12 +112,14 @@ export function HandbookPanel({ onClose }: { onClose: () => void }) {
   // A new search starts at the top, where its first result is.
   useEffect(() => { if (panel.current) panel.current.scrollTop = 0; }, [view.query]);
 
-  /** Scrolls the panel itself (never the page) so the heading sits under the pinned search, then focuses it. */
+  /** Scrolls the panel itself (never the page) so the heading sits at its top, under the search when that is pinned, then focuses it. */
   const jumpTo = (id: string) => {
     const scroller = panel.current;
     const heading = document.getElementById(domId(id));
     if (!scroller || !heading) return;
-    scroller.scrollTop += heading.getBoundingClientRect().top - scroller.getBoundingClientRect().top - (top.current?.offsetHeight ?? 0);
+    // The top rows cover the text only while they are pinned (HandbookPanel.css unpins them on a short screen).
+    const pinned = top.current && getComputedStyle(top.current).position === "sticky" ? top.current.offsetHeight : JUMP_GAP_PX;
+    scroller.scrollTop += heading.getBoundingClientRect().top - scroller.getBoundingClientRect().top - pinned;
     heading.focus({ preventScroll: true });
   };
   const clear = () => {
