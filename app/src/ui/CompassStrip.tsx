@@ -4,6 +4,7 @@ import { distanceToMarker } from "../scene/marker";
 import { playerPose, type PlayerPose } from "../player/poseStore";
 import { HERE_M, whereFrom, wind } from "../world/bearing";
 import { compassView, labelCharDeg, spokenWaitMs, type CompassTools, type StripPip } from "../world/compass";
+import { guideSpot } from "../world/guideFinder";
 import { LANDMARKS } from "../world/landmarks";
 import { questDestination, type QuestState } from "../world/questFlow";
 import { tourStopNow, walksStore } from "../world/walkingTourStore";
@@ -63,9 +64,11 @@ const pipTestId = (p: StripPip) => (p.destination ? "compass-destination" : p.to
 /** The band and its caption for one pose. */
 function Band({ pose, markers, destination }: StripProps & { pose: PlayerPose }) {
   const [trackRef, trackPx] = useWidth();
+  // The town guide, only while the figure is in the scene (scene/TownGuide.tsx reports the spot).
+  const guide = useSyncExternalStore(guideSpot.subscribe, guideSpot.get);
   // The walking tour's next stop (world/walkingTours.ts): marked apart from the quest's destination.
   const tourStop = useSyncExternalStore(walksStore.subscribe, tourStopNow);
-  const view = compassView({ pose, landmarks: LANDMARKS, markers, destination, tourStop, charDeg: labelCharDeg(trackPx) }, TOOLS);
+  const view = compassView({ pose, landmarks: LANDMARKS, markers, destination, guide, tourStop, charDeg: labelCharDeg(trackPx) }, TOOLS);
   const spoken = useSpoken(view.spoken);
   const wanted = view.destination;
   const stop = view.tourStop;
@@ -85,6 +88,12 @@ function Band({ pose, markers, destination }: StripProps & { pose: PlayerPose })
               {p.labelled && <span className="compass__label">{p.label}</span>}
             </span>
           ))}
+          {view.guide && (
+            <span className="compass__pip compass__pip--guide" data-testid="compass-guide" style={left(view.guide.x)}>
+              <span className="compass__dot" />
+              {view.guide.labelled && <span className="compass__label">{view.guide.label}</span>}
+            </span>
+          )}
         </div>
         {wanted?.arrow && <span className={`compass__arrow compass__arrow--${wanted.arrow}`} data-testid="compass-arrow" data-side={wanted.arrow} />}
         {stop?.arrow && <span className={`compass__arrow compass__arrow--tour compass__arrow--${stop.arrow}`} data-testid="compass-tour-arrow" data-side={stop.arrow} />}
@@ -107,9 +116,9 @@ function Strip(props: StripProps) {
 
 /**
  * The compass strip (W6): a slim band at the top of the plaza that slides as the player turns.
- * Cardinal letters and ticks, a pip for each landmark in view, and the quest's destination marked
- * out, named and measured, with an arrow at the band's edge when it lies behind. One image to
- * assistive technology, described in words; nothing in it takes focus.
+ * Cardinal letters and ticks, a pip for each landmark in view, a round one for the town guide, and
+ * the quest's destination marked out, named and measured, with an arrow at the band's edge when it
+ * lies behind. One image to assistive technology, described in words; nothing in it takes focus.
  */
 export function CompassStrip({ markers, quest, show }: CompassStripProps) {
   return show ? <Strip markers={markers} destination={questDestination(quest)} /> : null;

@@ -43,6 +43,9 @@ export const SPOKEN_INTERVAL_MS = 1000;
 
 const ARTICLE = /^The /;
 
+/** The town guide's mark on the strip: one more thing to walk to, drawn with a mark of its own (world/guideFinder.ts). */
+export const GUIDE_PIP = Object.freeze({ id: "town-guide", label: "Guide" });
+
 export type ArrowSide = "left" | "right";
 export type Point = Readonly<{ x: number; z: number }>;
 
@@ -109,6 +112,8 @@ export interface CompassInput {
   markers: readonly Marker[];
   /** The landmark the quest wants next (questFlow.questDestination), or null. */
   destination: string | null;
+  /** Where the town guide stands while the figure is in the scene (guideFinder.ts guideSpot), or null. */
+  guide?: Point | null;
   /** The next stop of the walking tour under way (walkingTours.nextStopOf), or null. */
   tourStop?: string | null;
   fov?: number;
@@ -131,6 +136,9 @@ export type StripPip = Readonly<{
   tourStop: boolean;
 }>;
 
+/** The town guide in view: placed like a pip, and labelled by the same rules. */
+export type StripGuide = Readonly<{ x: number; label: string; labelled: boolean }>;
+
 export type StripDestination = Readonly<{
   id: string;
   name: string;
@@ -150,6 +158,8 @@ export type CompassView = Readonly<{
   marks: readonly StripMark[];
   pips: readonly StripPip[];
   destination: StripDestination | null;
+  /** The town guide when in view; null when not in the scene, behind the player or right here. */
+  guide: StripGuide | null;
   /** The walking tour's next stop, placed and measured as the destination is; null with no tour. */
   tourStop: StripDestination | null;
   /** The strip in words: "Facing north-west. The Café is 25 m south-west." */
@@ -183,6 +193,20 @@ function sightings(input: CompassInput, heading: number, fov: number, tools: Com
       x: stripX(heading, bearing, fov), wanted: input.destination === l.id, stop: input.tourStop === l.id,
     }];
   });
+}
+
+/** The guide as seen from the pose: sighted like a landmark, never the quest's destination. */
+function guideSighting(input: CompassInput, heading: number, fov: number, tools: CompassTools): Sighting | null {
+  const spot = input.guide;
+  if (!spot || !Number.isFinite(spot.x) || !Number.isFinite(spot.z)) return null;
+  const [dx, dz] = [spot.x - input.pose.x, spot.z - input.pose.z];
+  const distance = Math.hypot(dx, dz);
+  const bearing = bearingTo(input.pose, spot);
+  return {
+    id: GUIDE_PIP.id, name: GUIDE_PIP.label, label: GUIDE_PIP.label, bearing,
+    where: tools.whereFrom(distance, dx, dz), here: distance < tools.hereM,
+    x: stripX(heading, bearing, fov), wanted: false, stop: false,
+  };
 }
 
 /**
@@ -219,7 +243,10 @@ export function compassView(input: CompassInput, tools: CompassTools): CompassVi
   const facing = tools.wind(Math.sin(rad), -Math.cos(rad));
   const seen = sightings(input, heading, fov, tools);
   const inView = seen.filter((s) => !s.here && onStrip(s.x));
-  const labelled = labelledIds(inView, input.charDeg ?? DEFAULT_CHAR_DEG, fov);
+  const guideSeen = guideSighting(input, heading, fov, tools);
+  const guide = guideSeen && !guideSeen.here && onStrip(guideSeen.x) ? guideSeen : null;
+  // The guide's label takes its turn with the landmarks': the destination first, then what is faced.
+  const labelled = labelledIds(guide ? [...inView, guide] : inView, input.charDeg ?? DEFAULT_CHAR_DEG, fov);
   const destination = destinationOf(seen.find((s) => s.wanted), heading, fov);
   const tourStop = destinationOf(seen.find((s) => s.stop), heading, fov);
   const spoken = [`Facing ${facing}.`, ...(destination ? [`${destination.name} is ${destination.where}.`] : []), ...(tourStop ? [`Next stop on your walk: ${tourStop.name}, ${tourStop.where}.`] : [])];
@@ -229,6 +256,7 @@ export function compassView(input: CompassInput, tools: CompassTools): CompassVi
     marks: marksOn(heading, fov),
     pips: Object.freeze(inView.map((s) => Object.freeze({ id: s.id, x: s.x, label: s.label, labelled: labelled.has(s.id), destination: s.wanted, tourStop: s.stop }))),
     destination,
+    guide: guide ? Object.freeze({ x: guide.x, label: guide.label, labelled: labelled.has(guide.id) }) : null,
     tourStop,
     spoken: spoken.join(" "),
   });

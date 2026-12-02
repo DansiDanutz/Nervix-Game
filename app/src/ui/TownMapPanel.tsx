@@ -2,11 +2,13 @@ import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } fro
 import { useEscapeLayer } from "../input/useEscapeLayer";
 import { playerPose } from "../player/poseStore";
 import type { Marker } from "../scene/marker";
-import { shortName } from "../world/compass";
+import { GUIDE_PIP, shortName } from "../world/compass";
+import { GUIDE_MAP_HINT, guideSpot } from "../world/guideFinder";
 import { LANDMARKS } from "../world/landmarks";
 import { questDestination, type QuestState } from "../world/questFlow";
+import { GUIDE_NAME } from "../world/townGuide";
+import { playerMark, townMapOpen, townMapView, type MapDoorInput, type MapLandmark, type MapPlaza, type MapPoint, type Projection, type TownMapView } from "../world/townMap";
 import { tourStopNow, walksStore } from "../world/walkingTourStore";
-import { playerMark, townMapOpen, townMapView, type MapDoorInput, type MapLandmark, type MapPlaza, type Projection, type TownMapView } from "../world/townMap";
 import { TownMapWalks } from "./TownMapWalks";
 import "./TownMapPanel.css";
 
@@ -15,6 +17,8 @@ export const TOWN_MAP_OPENER_ID = "town-map-open";
 
 const MARKER_R = 8;
 const DOOR_R = 3.2;
+/** Half the side of the town guide's square. */
+const GUIDE_HALF = 6.5;
 /** The north arrow sits in the top right corner of the drawing, this far in from its edges. */
 const NORTH_INSET = 17;
 
@@ -67,6 +71,17 @@ function LandmarkMark({ landmark, selected, onSelect }: { landmark: MapLandmark;
   );
 }
 
+/** The town guide: a square marked G, so it reads apart from a landmark's numbered circle and a door's diamond. */
+function GuideMark({ at, selected, onSelect }: { at: MapPoint; selected: boolean; onSelect: (id: string) => void }) {
+  return (
+    <g className={selected ? "townmap__guide is-selected" : "townmap__guide"} data-testid="town-map-guide"
+      transform={`translate(${at.x.toFixed(2)} ${at.y.toFixed(2)})`} onClick={() => onSelect(GUIDE_PIP.id)}>
+      <rect className="townmap__guide-pin" x={-GUIDE_HALF} y={-GUIDE_HALF} width={GUIDE_HALF * 2} height={GUIDE_HALF * 2} rx={2.5} />
+      <text y={3.3} textAnchor="middle">G</text>
+    </g>
+  );
+}
+
 function Drawing({ view, selected, onSelect }: { view: TownMapView; selected: string | null; onSelect: (id: string) => void }) {
   const svgTitleId = useId();
   const svgDescId = useId();
@@ -84,30 +99,46 @@ function Drawing({ view, selected, onSelect }: { view: TownMapView; selected: st
           transform={`translate(${d.x.toFixed(2)} ${d.y.toFixed(2)}) rotate(45)`} />
       ))}
       {view.landmarks.map((l) => <LandmarkMark key={l.id} landmark={l} selected={selected === l.id} onSelect={onSelect} />)}
+      {view.guide && <GuideMark at={view.guide} selected={selected === GUIDE_PIP.id} onSelect={onSelect} />}
       <NorthArrow x={view.width - NORTH_INSET} />
       <PlayerDot projection={view.projection} />
     </svg>
   );
 }
 
-/** The landmarks as buttons: what the drawing shows, for a keyboard and a screen reader. */
+/** The landmarks, and the town guide when in the scene, as buttons: what the drawing shows, for a keyboard and a screen reader. */
 function Places({ view, selected, onSelect }: { view: TownMapView; selected: string | null; onSelect: (id: string) => void }) {
   return (
-    <ol className="townmap__places" aria-label="Landmarks">
-      {view.landmarks.map((l) => (
-        <li key={l.id}>
+    <>
+      <ol className="townmap__places" aria-label="Landmarks">
+        {view.landmarks.map((l) => (
+          <li key={l.id}>
+            <button
+              type="button" className={["townmap__place", l.destination ? "is-destination" : "", l.tourStop ? "is-tour-stop" : ""].filter(Boolean).join(" ")} aria-pressed={selected === l.id}
+              data-landmark={l.id} onClick={() => onSelect(l.id)}>
+              <span className="townmap__number">{l.number}</span>{shortName(l.name)}
+            </button>
+          </li>
+        ))}
+      </ol>
+      {view.guide && (
+        <p className="townmap__people">
           <button
-            type="button" className={["townmap__place", l.destination ? "is-destination" : "", l.tourStop ? "is-tour-stop" : ""].filter(Boolean).join(" ")} aria-pressed={selected === l.id}
-            data-landmark={l.id} onClick={() => onSelect(l.id)}>
-            <span className="townmap__number">{l.number}</span>{shortName(l.name)}
+            type="button" className="townmap__place townmap__place--guide" aria-pressed={selected === GUIDE_PIP.id}
+            data-guide onClick={() => onSelect(GUIDE_PIP.id)}>
+            <span className="townmap__number townmap__number--guide" aria-hidden="true">G</span>{GUIDE_NAME}
           </button>
-        </li>
-      ))}
-    </ol>
+        </p>
+      )}
+    </>
   );
 }
 
-function Legend({ view, selected }: { view: TownMapView; selected: MapLandmark | null }) {
+/** What the chosen mark's line says: a landmark's, or the town guide's. */
+type Detail = Pick<MapLandmark, "name" | "hint">;
+const GUIDE_DETAIL: Detail = Object.freeze({ name: GUIDE_NAME, hint: GUIDE_MAP_HINT });
+
+function Legend({ view, selected }: { view: TownMapView; selected: Detail | null }) {
   return (
     <>
       <p className="townmap__detail" role="status" data-testid="town-map-detail">
@@ -116,6 +147,7 @@ function Legend({ view, selected }: { view: TownMapView; selected: MapLandmark |
       {view.destination && (
         <p className="townmap__quest" data-testid="town-map-quest">The quest leads to {view.destination.name}, ringed in gold.</p>
       )}
+      {view.guide && <p className="townmap__guide-key" data-testid="town-map-guide-key">{GUIDE_NAME}: the square marked G.</p>}
       {view.tourStop && (
         <p className="townmap__quest" data-testid="town-map-tour-stop">Your walk goes on to {view.tourStop.name}, ringed in dashed teal.</p>
       )}
@@ -138,10 +170,12 @@ type PanelProps = Omit<TownMapProps, "show"> & { onClose: () => void };
  */
 function TownMapPanel({ plaza, markers, quest, doors, onClose }: PanelProps) {
   const destination = questDestination(quest);
+  // The town guide, only while the figure is in the scene (scene/TownGuide.tsx reports the spot).
+  const guide = useSyncExternalStore(guideSpot.subscribe, guideSpot.get);
   const tourStop = useSyncExternalStore(walksStore.subscribe, tourStopNow);
   const view = useMemo(
-    () => townMapView({ plaza, landmarks: LANDMARKS, markers, doors, destination, tourStop }),
-    [plaza, markers, doors, destination, tourStop],
+    () => townMapView({ plaza, landmarks: LANDMARKS, markers, doors, destination, guide, tourStop }),
+    [plaza, markers, doors, destination, guide, tourStop],
   );
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const titleId = useId();
@@ -154,6 +188,8 @@ function TownMapPanel({ plaza, markers, quest, doors, onClose }: PanelProps) {
   }, []);
   const select = (id: string) => setSelectedId((prev) => (prev === id ? null : id));
   const selected = view?.landmarks.find((l) => l.id === selectedId) ?? null;
+  const guideChosen = selectedId === GUIDE_PIP.id && !!view?.guide;
+  const chosenId = guideChosen ? GUIDE_PIP.id : selected?.id ?? null;
 
   return (
     <section className="panel townmap" aria-labelledby={titleId} data-testid="town-map">
@@ -165,9 +201,9 @@ function TownMapPanel({ plaza, markers, quest, doors, onClose }: PanelProps) {
         <p className="townmap__detail" role="status">The map is still being drawn. It appears once the square has loaded.</p>
       ) : (
         <>
-          <Drawing view={view} selected={selected?.id ?? null} onSelect={select} />
-          <Places view={view} selected={selected?.id ?? null} onSelect={select} />
-          <Legend view={view} selected={selected} />
+          <Drawing view={view} selected={chosenId} onSelect={select} />
+          <Places view={view} selected={chosenId} onSelect={select} />
+          <Legend view={view} selected={guideChosen ? GUIDE_DETAIL : selected} />
           <TownMapWalks markers={markers} />
         </>
       )}

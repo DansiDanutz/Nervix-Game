@@ -214,6 +214,17 @@
   box-shadow: 0 0 0 2px rgba(242, 193, 78, 0.3);
 }
 
+/* The town guide: a round rose mark among the landmarks' diamonds. */
+.compass__pip--guide {
+  color: #f4a9b8;
+}
+
+.compass__pip--guide .compass__dot {
+  border-radius: 50%;
+  background: currentColor;
+  transform: none;
+}
+
 /* The walking tour's next stop: a round, teal-white pip, unlike the quest's gold diamond. On the
    destination's own pip the diamond stays and gains the ring. */
 .compass__pip--tour {

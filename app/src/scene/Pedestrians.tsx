@@ -45,7 +45,7 @@ const CROSSFADE_S = 0.3;
 /** Scene name of the group that holds the cast. */
 const CAST_NODE = "arrival_pedestrians";
 /** Scene name of one walker's root, a direct child of the cast group. */
-const walkerNode = (id: string) => `pedestrian_${id}`;
+export const walkerNode = (id: string) => `pedestrian_${id}`;
 /** Scene name of the local player's group (PlayerController). */
 export const PLAYER_NODE = "player";
 /** The voices run at 10 Hz: distances change slowly, and every step makes a new state. */

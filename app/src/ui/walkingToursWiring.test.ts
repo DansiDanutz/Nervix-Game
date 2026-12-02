@@ -70,7 +70,7 @@ test("the map lists the walks and starts one without closing; the compass and th
   const panel = read("ui/TownMapPanel.tsx");
   assert.match(panel, /<TownMapWalks markers=\{markers\} \/>/);
   assert.match(panel, /useSyncExternalStore\(walksStore\.subscribe, tourStopNow\)/);
-  assert.match(panel, /townMapView\(\{ plaza, landmarks: LANDMARKS, markers, doors, destination, tourStop \}\)/);
+  assert.match(panel, /townMapView\(\{ plaza, landmarks: LANDMARKS, markers, doors, destination, guide, tourStop \}\)/);
   assert.match(panel, /className="townmap__ring townmap__ring--tour"/);
   const walks = read("ui/TownMapWalks.tsx");
   assert.match(walks, /<h3 id=\{headingId\} className="townmap__walks-title">Walks<\/h3>/);

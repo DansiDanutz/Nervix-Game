@@ -112,6 +112,23 @@
   stroke-dasharray: 3.2 2.4;
 }
 
+.townmap__guide {
+  cursor: pointer;
+}
+
+/* The town guide: a burgundy square, the colour of the guide's coat. */
+.townmap__guide-pin {
+  fill: #8c2f39;
+  stroke: #fff;
+  stroke-width: 1.2;
+}
+
+.townmap__guide.is-selected .townmap__guide-pin {
+  stroke: var(--ink, #2b2118);
+  stroke-width: 2;
+}
+
+.townmap__guide text,
 .townmap__marker text {
   fill: #fff;
   font-size: 9.5px;
@@ -208,6 +225,11 @@
   font-weight: 700;
 }
 
+.townmap__number--guide {
+  border-radius: 4px;
+  background: #8c2f39;
+}
+
 /* Two classes: the reset on `.townmap p` above must not take its padding. */
 .townmap .townmap__detail {
   min-height: 2.9em;
@@ -217,6 +239,7 @@
 }
 
 .townmap__quest,
+.townmap__guide-key,
 .townmap__doors,
 .townmap__hint {
   font-size: 12px;
