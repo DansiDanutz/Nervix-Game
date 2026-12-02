@@ -1,71 +1,18 @@
 /**
  * Replaceable model provider.
  *
- * `localProvider` is deterministic and offline: it answers only from the
- * merchant's approved knowledge and returns null when nothing matches, so the
- * agent says it does not know instead of inventing an answer.
+ * `localProvider` (provider-local.mjs) is deterministic and offline: it answers
+ * only from the merchant's approved knowledge and own catalogue, and returns
+ * null when neither has the answer, so the agent says it does not know instead
+ * of inventing one.
  *
  * `remoteProvider` talks to an OpenAI-compatible endpoint when configured.
  * Credentials stay server-side and are never logged.
  */
 
-const STOPWORDS = new Set(["the", "a", "an", "and", "or", "of", "to", "in", "is", "are", "do", "i", "my", "you", "your", "it", "for", "on", "with", "how", "what", "when", "where"]);
+import { localProvider } from "./provider-local.mjs";
 
-function tokens(text) {
-  return new Set(
-    String(text)
-      .toLowerCase()
-      .split(/[^a-z0-9ăâîșț]+/i)
-      .filter((t) => t.length > 1 && !STOPWORDS.has(t)),
-  );
-}
-
-export const localProvider = {
-  name: "local",
-  complete({ context, message }) {
-    const wanted = tokens(message);
-    if (wanted.size === 0) return null;
-    let best = null;
-    let bestScore = 0;
-    for (const entry of context.knowledge) {
-      const have = tokens(entry.text);
-      let overlap = 0;
-      for (const t of wanted) {
-        let hit = have.has(t);
-        if (!hit) {
-          for (const h of have) {
-            if (h.startsWith(t) || t.startsWith(h)) {
-              hit = true;
-              break;
-            }
-          }
-        }
-        if (hit) overlap += 1;
-      }
-      const score = overlap / wanted.size;
-      if (score > bestScore) {
-        bestScore = score;
-        best = entry;
-      }
-    }
-    if (bestScore >= 0.34) return best.text;
-
-    // Fall back to the merchant's own catalog, priced from the database.
-    const product = (context.catalog ?? []).find((p) => {
-      const have = tokens(`${p.name} ${p.sku}`);
-      for (const t of wanted) {
-        if (have.has(t)) return true;
-        for (const h of have) if (h.startsWith(t) || t.startsWith(h)) return true;
-      }
-      return false;
-    });
-    if (product) {
-      const price = `${product.unitAmountMinor} ${product.currency}`;
-      return `${product.name} is ${price}, ${product.fulfillment}.`;
-    }
-    return null;
-  },
-};
+export { localProvider };
 
 export function remoteProvider({ baseUrl, apiKey, model = "gpt-4o-mini" }) {
   if (!baseUrl || !apiKey) throw new Error("remote provider needs baseUrl and apiKey");

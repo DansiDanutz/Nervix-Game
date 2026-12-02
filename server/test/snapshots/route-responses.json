@@ -1359,7 +1359,7 @@
     "status": 200,
     "setCookie": null,
     "body": {
-      "text": "I don't have that information. I can take a support request for the merchant.",
+      "text": "The catalogue lists OpenPlayers Starter Bundle (39.99 EUR), OpenPlayers Table Seat (17.50 EUR) and Snap Pass (6.50 EUR).",
       "citations": [
         {
           "id": "<KNOWLEDGE>",
