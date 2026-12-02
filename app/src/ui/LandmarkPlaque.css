@@ -1,0 +1,137 @@
+/* Landmark plaques: the offer inside the landmark prompt and the card it opens. Both live in .hud,
+   so photo mode hides them with it (ui/PostcardMode.css). Tokens come from styles.css. */
+
+.plaque-prompt {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 12px;
+  border: 1px solid rgba(232, 220, 192, 0.55);
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 12px;
+  text-transform: none;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.plaque-prompt:hover {
+  background: rgba(232, 220, 192, 0.14);
+}
+
+.plaque-prompt:focus-visible,
+.plaque__close:focus-visible {
+  outline: 3px solid var(--teal);
+  outline-offset: 3px;
+}
+
+.plaque-prompt__key {
+  min-width: 18px;
+  padding: 0 4px;
+  border-radius: 4px;
+  background: var(--sand);
+  color: var(--ink);
+  font: inherit;
+  font-weight: 700;
+  text-align: center;
+}
+
+/* The offer sits beside the prompt's two lines: the prompt keeps its height, and the journal
+   notice docked just above it (ui/JournalPanel.css) stays clear. */
+.hud__prompt:has(.plaque-prompt) {
+  display: grid;
+  grid-template-columns: auto auto;
+  justify-items: center;
+  column-gap: 12px;
+  row-gap: 2px;
+  padding-right: 12px;
+  max-width: calc(100vw - 32px);
+}
+
+.hud__prompt:has(.plaque-prompt) > span,
+.hud__prompt:has(.plaque-prompt) > small {
+  grid-column: 1;
+}
+
+.hud__prompt > .plaque-prompt {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  align-self: center;
+  white-space: nowrap;
+}
+
+@media (max-width: 480px) {
+  .plaque-prompt__rest {
+    display: none;
+  }
+}
+
+.plaque {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: min(360px, calc(100vw - 32px));
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px 16px;
+  border: 1px solid rgba(120, 92, 52, 0.45);
+  border-radius: 12px;
+  background: rgba(250, 244, 230, 0.96);
+  box-shadow: 0 4px 22px rgba(43, 33, 24, 0.28);
+  color: var(--ink);
+  overflow-wrap: anywhere;
+  /* It sits over the middle of the view: drags and clicks on it still reach the world. */
+  pointer-events: none;
+}
+
+/* A window too short for the whole card (a phone on its side): there it takes the pointer, so it can be scrolled. */
+@media (max-height: 520px) {
+  .plaque {
+    pointer-events: auto;
+  }
+}
+
+.plaque__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.plaque__name {
+  margin: 0;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.plaque__name:focus-visible {
+  outline: 2px solid var(--plum);
+  outline-offset: 2px;
+}
+
+.plaque__close {
+  flex: none;
+  padding: 2px 4px;
+  border: 0;
+  background: transparent;
+  color: var(--teal);
+  font: inherit;
+  font-size: 12px;
+  text-decoration: underline;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.plaque__text {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.55;
+}

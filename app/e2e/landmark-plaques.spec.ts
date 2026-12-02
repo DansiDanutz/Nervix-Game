@@ -30,6 +30,8 @@ const FOUNTAIN = LANDMARKS.find((l) => l.id === "fountain")!;
 
 const prompt = (page: Page) => page.getByTestId("plaque-prompt");
 const card = (page: Page) => page.getByTestId("plaque-card");
+/** The bottom edge of the journal notice's slot, docked just above the landmark prompt (ui/JournalPanel.css). */
+const noticeBottom = (page: Page) => page.getByTestId("journal-notice").evaluate((el) => el.getBoundingClientRect().bottom);
 const box = async (target: Locator) => {
   const r = await target.boundingBox();
   if (!r) throw new Error(`no box for ${target}`);
@@ -64,6 +66,8 @@ test("a new visitor walks to the fountain and reads its plaque; Esc, Close and w
     await expect(button).toBeVisible();
     await expect(prompt(page)).toHaveAttribute("aria-expanded", "false");
     await expect(prompt(page)).toContainText("F");
+    await expect(prompt(page)).toContainText("Read the plaque");
+    expect((await box(page.getByTestId("landmark-prompt"))).y, "the prompt is no taller: clear of the journal notice").toBeGreaterThanOrEqual(await noticeBottom(page));
 
     await page.keyboard.press("f");
     const dialog = page.getByRole("dialog", { name: "The Fountain" });
@@ -110,11 +114,15 @@ test("a new visitor walks to the fountain and reads its plaque; Esc, Close and w
       expect(r.y, `${name}: inside the top edge`).toBeGreaterThanOrEqual(0);
       expect(r.y + r.height, `${name}: inside the bottom edge`).toBeLessThanOrEqual(PHONE.height);
     }
+    expect((await box(page.getByTestId("landmark-prompt"))).y, "the prompt stays clear of the journal notice").toBeGreaterThanOrEqual(await noticeBottom(page));
+    await expect(prompt(page)).toHaveAccessibleName("Close the plaque");
     const overflow = await card(page).evaluate((el) => ({
       card: el.scrollWidth - el.clientWidth,
       page: document.documentElement.scrollWidth - window.innerWidth,
     }));
     expect(overflow.card, "the card's text wraps").toBeLessThanOrEqual(0);
+    const cut = await card(page).evaluate((el) => el.scrollHeight - el.clientHeight);
+    expect(cut, "the whole plaque shows without scrolling").toBeLessThanOrEqual(0);
     expect(overflow.page, "the page does not scroll sideways").toBeLessThanOrEqual(0);
     await page.setViewportSize(DESKTOP);
     await nextFrame(page);
@@ -122,6 +130,7 @@ test("a new visitor walks to the fountain and reads its plaque; Esc, Close and w
 
   await test.step("walking away closes the card", async () => {
     await expect(card(page)).toBeVisible();
+    // The walk turns by dragging on the middle of the view, where the card is: the drag reaches the world through it.
     await walkRoute(page, OPEN_STREET.x, OPEN_STREET.z, REACH_M, L);
     await expect(card(page)).toHaveCount(0);
     await expect(prompt(page)).toHaveCount(0);

@@ -8,6 +8,7 @@ import { landmarkMarkers } from "./world/landmarks";
 import { sealAt } from "./world/questFlow";
 import { useQuestFlow } from "./shell/useQuestFlow";
 import { useJournal } from "./shell/useJournal";
+import { usePlaque } from "./shell/usePlaque";
 import { JournalNotice } from "./ui/JournalNotice";
 import { AccessGate } from "./ui/AccessGate";
 import { InteriorCatalog } from "./ui/InteriorCatalog";
@@ -205,6 +206,8 @@ export function App() {
   const questFlow = useQuestFlow({ session, quest, nearby: landmark, guideOpen: showGuide && place.kind === "plaza", onQuest: setQuest });
   // W4: the journal keeps the landmark in reach. `landmark`, not `nearby`: the spawn is a landmark, and nothing may be recorded or announced on arrival.
   useJournal({ session, entered, landmark });
+  // Landmark plaques: read with F or the prompt's button. Fed `landmark` too, so nothing is offered on arrival.
+  const plaque = usePlaque({ landmark, exploring, placeKind: place.kind, seated: table.locked, sealWaiting: questFlow.canRecover });
 
   // W5: photo mode (P or the menu entry). Its HUD pieces are hidden in CSS (ui/PostcardMode.css), not unmounted.
   const photo = usePostcardMode(entered);
@@ -213,6 +216,7 @@ export function App() {
     canRecoverSeal: questFlow.canRecover, recoverSeal: questFlow.recoverSeal,
     seated: table.locked, leaveTable: table.leave,
     togglePostcard: photo.toggle,
+    canReadPlaque: plaque.offer !== null, readPlaque: plaque.toggle,
   });
 
   const shellCtx = useMemo<ShellContext>(() => ({
@@ -293,6 +297,7 @@ export function App() {
           onToggleQuest={() => setQuestPinned(!questOpen)}
           onRecoverSeal={questFlow.recoverSeal}
           notice={questFlow.notice}
+          plaque={plaque}
         />}
       {photo.on && <PostcardMode place={place} nearby={nearby} />}
       {entered && place.kind === "plaza" && <JournalNotice />}

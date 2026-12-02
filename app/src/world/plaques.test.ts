@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { LANDMARKS } from "./landmarks.ts";
 import {
-  PLAQUE_KEY, PLAQUE_LORE, PLAQUE_LORE_WORDS, nextOpenPlaque, plaqueOf, plaqueOffer, plaquePromptLabel, togglePlaque, type PlaqueInput,
+  PLAQUE_KEY, PLAQUE_LORE, PLAQUE_LORE_WORDS, nextOpenPlaque, plaqueOf, plaqueOffer, plaquePromptLabel, plaquePromptVerb, togglePlaque, type PlaqueInput,
 } from "./plaques.ts";
 
 const words = (text: string) => text.trim().split(/\s+/).length;
@@ -93,6 +93,9 @@ test("the prompt names its key and says what it will do", () => {
   assert.equal(PLAQUE_KEY, "F");
   assert.equal(plaquePromptLabel(false), "Read the plaque");
   assert.equal(plaquePromptLabel(true), "Close the plaque");
+  // A narrow screen shows the first word only; the button's name still begins with what is shown.
+  for (const open of [false, true]) assert.ok(plaquePromptLabel(open).startsWith(`${plaquePromptVerb(open)} `));
+  assert.deepEqual([plaquePromptVerb(false), plaquePromptVerb(true)], ["Read", "Close"]);
 });
 
 test("the model stays node-testable: it imports types only", () => {

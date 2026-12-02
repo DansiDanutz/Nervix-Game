@@ -37,8 +37,9 @@ test("F and the prompt's button do the same thing", () => {
 
 test("the prompt is a real button that says whether the plaque is open", () => {
   const ui = read("ui/LandmarkPlaque.tsx");
-  assert.match(ui, /<button type="button" className="plaque-prompt" data-testid="plaque-prompt" aria-expanded=\{open\} aria-keyshortcuts=\{PLAQUE_KEY\} onClick=\{onToggle\}>/);
-  assert.match(ui, /\{plaquePromptLabel\(open\)\}/);
+  assert.match(ui, /<button type="button" className="plaque-prompt" data-testid="plaque-prompt" aria-label=\{label\} aria-expanded=\{open\} aria-keyshortcuts=\{PLAQUE_KEY\} onClick=\{onToggle\}>/);
+  assert.match(ui, /const label = plaquePromptLabel\(open\);/);
+  assert.match(ui, /<span>\{verb\}<span className="plaque-prompt__rest">\{label\.slice\(verb\.length\)\}<\/span><\/span>/);
   assert.match(ui, /<kbd className="plaque-prompt__key" aria-hidden="true">\{PLAQUE_KEY\}<\/kbd>/);
 });
 
@@ -53,15 +54,20 @@ test("the card is a labelled dialog: focus goes to its heading, Esc closes it be
   assert.doesNotMatch(ui, /aria-modal/, "walking stays active: it is not modal");
 });
 
-test("the card fits a 390 px phone and scrolls inside itself", () => {
+test("the card fits a 390 px phone, and looking around still works through it", () => {
   const css = read("ui/LandmarkPlaque.css");
   const card = rule(css, ".plaque");
   assert.match(card, /width: min\(360px, calc\(100vw - 32px\)\);/);
-  assert.match(card, /max-height: min\(60dvh, 420px\);/);
+  assert.match(card, /max-height: calc\(100dvh - 32px\);/);
   assert.match(card, /overflow-y: auto;/);
-  assert.match(card, /pointer-events: auto;/, "the HUD passes clicks through; the card takes its own");
   assert.match(card, /overflow-wrap: anywhere;/);
+  assert.match(card, /pointer-events: none;/, "it covers the middle of the view: a drag on it still turns the camera");
+  assert.match(rule(css, ".plaque__close"), /pointer-events: auto;/);
+  assert.match(css, /@media \(max-height: 520px\) \{\n  \.plaque \{\n    pointer-events: auto;/, "too short for the whole card: it scrolls");
   assert.match(rule(css, ".plaque-prompt"), /pointer-events: auto;/);
+  // The offer sits beside the prompt's lines, so the prompt is no taller and the journal notice above it stays clear.
+  assert.match(rule(css, ".hud__prompt > .plaque-prompt"), /grid-column: 2;\n  grid-row: 1 \/ span 2;/);
+  assert.match(css, /@media \(max-width: 480px\) \{\n  \.plaque-prompt__rest \{\n    display: none;/, "a phone shows the verb; the name stays whole");
 });
 
 test("photo mode hides the plaque with the rest of the HUD", () => {
