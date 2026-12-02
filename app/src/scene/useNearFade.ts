@@ -6,7 +6,7 @@ import { createElementSlot } from "./elementSlot";
 /**
  * Callback ref for a WorldLabel's element: its opacity follows the camera's ground distance to
  * (x, z). Written straight to the element style each frame (no React re-render). Fully faded, the
- * label is visibility: hidden (nearFade.ts), so it takes no pointer events and is not announced.
+ * label is visibility: hidden (nearFade.ts), so it is not announced either.
  * The slot survives a label remount (elementSlot.ts), and the cache is per element: a remounted
  * label is a new element with no style yet, so it is written even when the opacity is unchanged.
  */

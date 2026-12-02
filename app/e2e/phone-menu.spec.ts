@@ -1,5 +1,5 @@
 import { test, expect, devices, type Locator, type Page } from "@playwright/test";
-import { signUpThroughGate } from "./helpers/newVisitor";
+import { signUpThroughGate, walkOffSpawn } from "./helpers/newVisitor";
 import { worldReady } from "./helpers/frames";
 import { holdPad, padButton } from "./helpers/touchWalk";
 import { player } from "./helpers/walk";
@@ -131,29 +131,52 @@ const layoutReport = (page: Page) =>
   }, CONTROLS);
 
 /**
- * In-world labels (scene/WorldLabel) that are faded out yet would still take a press: for each
- * hidden label on screen, whether the element at the middle of its visible part belongs to it.
+ * In-world labels (scene/WorldLabel: door names, speech bubbles). None may take a press, shown or
+ * faded: for each label on screen, whether the element at the middle of its visible part belongs to
+ * it. Also how their layer is stacked: its own stacking context at z-index 0 inside the canvas
+ * wrapper, which is before the HUD in the document, so the HUD and the side menu draw over it.
  */
-const fadedLabelsTakingPresses = (page: Page) =>
+const worldLabels = (page: Page) =>
   page.evaluate(() => {
-    const canvas = document.querySelector("canvas");
-    const layer = canvas?.parentElement?.parentElement;
-    if (!canvas || !layer) return { onScreen: 0, taking: ["no canvas layer"] };
+    const layer = document.querySelector<HTMLElement>("[data-world-labels]");
+    const contents = [...document.querySelectorAll<HTMLElement>(".door-label, .chat-bubble")];
     const taking: string[] = [];
     let onScreen = 0;
-    for (const wrapper of layer.children) {
-      if (wrapper.contains(canvas)) continue;
-      const content = wrapper.firstElementChild?.firstElementChild;
-      if (!content || getComputedStyle(content).visibility !== "hidden") continue;
+    let faded = 0;
+    for (const content of contents) {
       const r = content.getBoundingClientRect();
-      const left = Math.max(r.x, 0), right = Math.min(r.right, window.innerWidth), top = Math.max(r.y, 0), bottom = Math.min(r.bottom, window.innerHeight);
+      const left = Math.max(r.left, 0), right = Math.min(r.right, window.innerWidth), top = Math.max(r.top, 0), bottom = Math.min(r.bottom, window.innerHeight);
       if (right - left < 2 || bottom - top < 2) continue;
       onScreen++;
+      if (getComputedStyle(content).visibility === "hidden") faded++;
       const hit = document.elementFromPoint((left + right) / 2, (top + bottom) / 2);
-      if (hit && wrapper.contains(hit)) taking.push(content.getAttribute("data-testid") ?? "label");
+      const wrapper = content.parentElement?.parentElement;
+      if (hit && wrapper?.contains(hit)) taking.push(`${content.getAttribute("data-testid") ?? "label"} (${getComputedStyle(content).visibility})`);
     }
-    return { onScreen, taking };
+    const style = layer ? getComputedStyle(layer) : null;
+    return {
+      onScreen, faded, taking,
+      outsideLayer: contents.filter((c) => !layer?.contains(c)).length,
+      layer: style ? { position: style.position, zIndex: style.zIndex, pointerEvents: style.pointerEvents } : null,
+      // The layer hangs off the canvas wrapper, which comes before every HUD element in the document.
+      beforeHud: !!layer && [".hud", ".app__side", ".player-chat"].every((sel) => {
+        const hud = document.querySelector(sel);
+        return !!hud && (layer.compareDocumentPosition(hud) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+      }),
+    };
   });
+
+/** The label layer as WorldLabel builds it (scene/labelPlacement.ts LABEL_LAYER_CSS). */
+const LABEL_LAYER = Object.freeze({ position: "absolute", zIndex: "0", pointerEvents: "none" });
+
+const expectLabelsInert = async (page: Page, state: string) => {
+  const labels = await worldLabels(page);
+  expect.soft(labels.taking, `${state}: in-world labels that would take a press`).toEqual([]);
+  expect.soft(labels.outsideLayer, `${state}: labels outside the label layer`).toBe(0);
+  expect.soft(labels.layer, `${state}: the label layer is its own stacking context and takes no pointer`).toEqual(LABEL_LAYER);
+  expect.soft(labels.beforeHud, `${state}: the label layer comes before the HUD, so the HUD draws over it`).toBe(true);
+  return labels;
+};
 
 /** True when a real press on `target` lands on it (nothing else takes it) within TAP_MS. */
 const pressLands = (target: Locator, press: "tap" | "click") => target[press]({ timeout: TAP_MS }).then(() => true, () => false);
@@ -258,10 +281,9 @@ for (const [width, height] of PHONES) {
       const quest = page.getByTestId("quest");
 
       await test.step("on arrival nothing covers a control, and a faded label takes no tap", async () => {
-        const labels = await fadedLabelsTakingPresses(page);
-        expect.soft(labels.taking, `${size}: faded labels that would take a tap`).toEqual([]);
+        const labels = await expectLabelsInert(page, `${size}, arrival`);
         // From the arrival camera a landscape phone has the casino and house labels in frame, all faded.
-        if (width > height) expect.soft(labels.onScreen, `${size}: faded labels in frame`).toBeGreaterThan(0);
+        if (width > height) expect.soft(labels.faded, `${size}: faded labels in frame`).toBeGreaterThan(0);
         await expectSweepClean(page, `${size}, arrival`);
         await shot(page, `${size}-arrival`);
         expect.soft(await pressLands(quest.getByRole("button"), "tap"), `${size}: a tap on the quest chip lands`).toBe(true);
@@ -274,7 +296,7 @@ for (const [width, height] of PHONES) {
         await expect(quest).toHaveAttribute("data-open", "true");
         await expectNoOverlap(page, `${size}, quest open`, ["menu", "chat", "pad", "name chip", "quest", "seals", "badge"]);
         await expectSweepClean(page, `${size}, quest open`);
-        expect.soft((await fadedLabelsTakingPresses(page)).taking, `${size}: faded labels that would take a tap after walking`).toEqual([]);
+        await expectLabelsInert(page, `${size}, after walking`);
         await shot(page, `${size}-controls`);
         expect.soft(await pressLands(quest.getByRole("button"), "tap"), `${size}: a tap collapses the quest card`).toBe(true);
         await expect.soft(quest).toHaveAttribute("data-open", "false");
@@ -335,3 +357,36 @@ for (const [width, height] of [[390, 844], [320, 640]] as const) {
     });
   });
 }
+
+/**
+ * A desktop: the side column is on the right, where door labels of the far side of the street are
+ * projected. A shown label (the casino's east door, a few steps from the spawn) used to be drawn
+ * over the open menu and take the click meant for the entry under it.
+ */
+test.describe("on a desktop", () => {
+  test("no in-world label covers the side menu: every entry is on top at its own centre and Appearance opens with a click", async ({ page }) => {
+    test.setTimeout(240_000);
+    await arrive(page, "desktopmenu");
+    await walkOffSpawn(page);
+    await expect(page.getByTestId("name-chip")).toBeVisible({ timeout: 10_000 });
+    const menu = page.getByTestId("side-menu");
+    expect(await pressLands(menu, "click"), "a click on the Menu button lands").toBe(true);
+    await expect(menu).toHaveAttribute("aria-expanded", "true");
+    const labels = await expectLabelsInert(page, "1280x720, menu open");
+    expect.soft(labels.onScreen, "in-world labels in frame").toBeGreaterThan(0);
+    await expectSweepClean(page, "1280x720, menu open");
+    await shot(page, "1280x720-menu-open");
+    const side = page.locator(".app__side");
+    for (const entry of await side.getByRole("button").all()) {
+      const name = (await entry.textContent())?.trim() ?? "";
+      const covered = await entry.evaluate((el) => {
+        const r = el.getBoundingClientRect();
+        const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+        return hit === el || el.contains(hit) ? "" : (hit?.textContent ?? "").trim().slice(0, 40) || "something else";
+      });
+      expect.soft(covered, `on top at the centre of "${name}"`).toBe("");
+    }
+    expect(await pressLands(side.getByRole("button", { name: "Appearance", exact: true }), "click"), "a click on Appearance lands").toBe(true);
+    await expect(page.getByTestId("avatar-picker")).toBeVisible();
+  });
+});

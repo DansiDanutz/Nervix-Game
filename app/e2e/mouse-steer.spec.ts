@@ -177,17 +177,10 @@ test("drag-look still orbits the camera, and walking after the drag goes straigh
 test("steering keeps working with the cursor over a merchant door label", async ({ page }) => {
   await signInAs(page, "sess_fixture_visitor");
   await page.waitForTimeout(3000);
-  // Door labels are faded out at the spawn, and a faded label is hidden and takes no pointer
-  // events (scene/WorldLabel): walk up the street until the nearest one shows.
-  await page.keyboard.down("w");
-  await page.waitForFunction(() => [...document.querySelectorAll(".door-label")].some((l) => getComputedStyle(l).visibility === "visible"), undefined, { polling: "raf" });
-  await page.keyboard.up("w");
-  await standStill(page);
   const canvas = (await page.locator("canvas").boundingBox())!;
   const labels = page.locator(".door-label");
   const centreOf = async (i: number) => {
-    // Only a label that is shown: a hidden one has a box but is not under the cursor.
-    const bb = (await labels.nth(i).isVisible()) ? await labels.nth(i).boundingBox() : null;
+    const bb = await labels.nth(i).boundingBox();
     if (!bb) return null;
     const x = bb.x + bb.width / 2, y = bb.y + bb.height / 2;
     return { x, y, offset: (x - (canvas.x + canvas.width / 2)) / (canvas.width / 2) };
@@ -197,29 +190,30 @@ test("steering keeps working with the cursor over a merchant door label", async 
     const c = await centreOf(i);
     if (c && c.y > canvas.y + 60 && c.y < canvas.y + canvas.height - 60 && Math.abs(c.offset) > 0.25 && Math.abs(c.offset) < 0.9) index = i;
   }
-  expect(index, "a shown door label in view up the street from the spawn").toBeGreaterThanOrEqual(0);
+  expect(index, "a door label in view from the spawn").toBeGreaterThanOrEqual(0);
   await page.mouse.move(canvas.x + canvas.width / 2, (await centreOf(index))!.y, { steps: 2 });
   await page.waitForTimeout(200);
   const before = await yaw(page);
-  await page.evaluate(() => {
+  await page.evaluate((label) => {
     window.addEventListener("pointermove", (e) => {
-      // On an in-world overlay (WorldLabel, portalled into R3F's canvas wrapper), not the canvas itself.
-      const canvasEl = document.querySelector("canvas")!;
-      const onLabel = e.target !== canvasEl && !!canvasEl.parentElement?.parentElement?.contains(e.target as Node);
-      (window as unknown as { __steerOnLabel?: boolean }).__steerOnLabel = onLabel;
+      // An in-world label (WorldLabel) is drawn over the canvas but takes no pointer events
+      // (scene/labelPlacement.ts): with the cursor inside its box, the move still reaches the canvas.
+      const box = document.querySelectorAll(".door-label")[label].getBoundingClientRect();
+      const overLabel = e.clientX > box.left && e.clientX < box.right && e.clientY > box.top && e.clientY < box.bottom;
+      (window as unknown as { __steerOverLabel?: boolean }).__steerOverLabel = overLabel && e.target === document.querySelector("canvas");
     });
-  });
+  }, index);
   await page.keyboard.down("w");
   await page.waitForTimeout(50);
   // The label drifts a little as the player walks: aim at where it is now, in one quick move.
   const t = (await centreOf(index))!;
   await page.mouse.move(t.x, t.y, { steps: 2 });
-  // Whether the move ended on the label (read from the move itself: the view starts turning straight away).
-  const hovered = await page.evaluate(() => (window as unknown as { __steerOnLabel?: boolean }).__steerOnLabel === true);
+  // Whether the move ended over the label (read from the move itself: the view starts turning straight away).
+  const hovered = await page.evaluate(() => (window as unknown as { __steerOverLabel?: boolean }).__steerOverLabel === true);
   await page.waitForTimeout(1500);
   await page.keyboard.up("w");
   await page.waitForTimeout(300);
-  expect(hovered, "the cursor ended on the door label, over the canvas").toBe(true);
+  expect(hovered, "the cursor ended over the door label, and the label let the move through to the canvas").toBe(true);
   const want = await expectedTurn(page, t.offset);
   const turn = wrap((await yaw(page)) - before);
   expect(Math.abs(turn - want), `turned ${turn.toFixed(3)} rad toward the label at ${t.offset.toFixed(2)} (${want.toFixed(3)} rad)`).toBeLessThan(0.05);

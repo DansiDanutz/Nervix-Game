@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as THREE from "three";
-import { LABEL_WRAPPER_CSS, labelInnerStyle, labelPlacement, labelTransform } from "./labelPlacement.ts";
+import { LABEL_LAYER_ATTRIBUTE, LABEL_LAYER_CSS, labelPlacement, labelTransform } from "./labelPlacement.ts";
 
 const camera = () => {
   const c = new THREE.PerspectiveCamera(55, 1280 / 720, 0.1, 100);
@@ -39,12 +39,14 @@ test("labelTransform is the CSS drei wrote", () => {
   assert.equal(labelTransform({ x: 10.5, y: 20, scale: 0.5, behind: false, zIndex: 3 }), "translate3d(10.5px,20px,0) scale(0.5)");
 });
 
-test("the two placement wrappers never take a pointer event: only a label's own content can", () => {
-  assert.match(LABEL_WRAPPER_CSS, /(^|;)pointer-events:none;/);
-  assert.equal(labelInnerStyle(true).pointerEvents, "none");
-  assert.equal(labelInnerStyle(false).pointerEvents, "none");
-  // Placement is unchanged: the outer wrapper starts hidden at the origin, the inner one centres the label.
-  assert.match(LABEL_WRAPPER_CSS, /^position:absolute;top:0;left:0;transform-origin:0 0;display:none;/);
-  assert.deepEqual({ ...labelInnerStyle(true) }, { position: "absolute", transform: "translate3d(-50%,-50%,0)", pointerEvents: "none" });
-  assert.equal(labelInnerStyle(false).transform, "none");
+test("the label layer is its own stacking context under the HUD and takes no pointer events", () => {
+  const rules = Object.fromEntries(LABEL_LAYER_CSS.split(";").filter(Boolean).map((rule) => rule.split(":")));
+  // Positioned with a z-index: a stacking context, so no label's z-index (up to 16777271) reaches past the layer.
+  assert.equal(rules.position, "absolute");
+  assert.equal(rules["z-index"], "0");
+  // Inherited by every label in the layer: none of them is a pointer target.
+  assert.equal(rules["pointer-events"], "none");
+  // At the wrapper's origin and of no size, so labels are placed exactly as before and the layer covers nothing.
+  assert.deepEqual([rules.top, rules.left, rules.width, rules.height], ["0", "0", "0", "0"]);
+  assert.equal(LABEL_LAYER_ATTRIBUTE, "data-world-labels");
 });

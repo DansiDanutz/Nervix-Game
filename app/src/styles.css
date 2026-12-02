@@ -707,8 +707,6 @@ body,
   line-height: 1.2;
   text-align: center;
   white-space: nowrap;
-  /* WorldLabel's wrappers take no pointer events; a shown door label does, a faded one is hidden. */
-  pointer-events: auto;
 }
 
 .door-label strong {

@@ -19,8 +19,8 @@ test("opacity falls linearly between near and far", () => {
   assert.ok(Math.abs(nearFadeOpacity(15, { near: 10, far: 20 }) - 0.5) < 1e-9);
 });
 
-test("a fully faded label is hidden, so it takes no pointer events and leaves the accessibility tree", () => {
-  // visibility: hidden (unlike opacity: 0 alone) removes the element from hit testing and from assistive technology.
+test("a fully faded label is hidden, so it leaves the accessibility tree and hit testing", () => {
+  // visibility: hidden (unlike opacity: 0 alone) removes the element from assistive technology and from hit testing.
   assert.deepEqual(nearFadeStyle(0), { opacity: "0", visibility: "hidden" });
   assert.deepEqual(nearFadeStyle(nearFadeOpacity(Math.hypot(21.98, 9.0))), { opacity: "0", visibility: "hidden" });
 });
