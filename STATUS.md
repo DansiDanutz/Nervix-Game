@@ -68,7 +68,7 @@ The 16 failures recorded on `35f267f` are down to 3 on the Studio. Neither host 
 | Controls | Keyboard, mouse, touch (CT1, CT4, CT5) | working | no movement spec failed on the Studio on 2026-12-01; `controls.spec.ts:33` failed once on the mini and passed alone; see above ([docs/CONTROLS.md](docs/CONTROLS.md)) |
 | Controls | Player chat (CT3) | working | moderated, rate-limited |
 | Controls | Camera | working | collision-aware zoom, bound per place (CT6, PR #9) |
-| 3D world | Renderer (Q1) | working | WebGPU on hardware adapters, WebGL fallback, `?renderer=` override; the first-draw compile stall (about 5 s) is hidden, not removed |
+| 3D world | Renderer (Q1) | working | WebGPU on hardware adapters, WebGL fallback, `?renderer=` override; the square's pipelines are compiled before its first draw with the page left responsive (`scene/arrivalCompile.ts`, `e2e/first-draw-stall.spec.ts`, numbers in [docs/PERF.md](docs/PERF.md)). Not precompiled: the shadow pass, so the first drawn frame still takes 650-850 ms at a 4x slower CPU |
 | 3D world | Blender district | working | district, OpenPoker facade and salon, A01 arrival square, Rodin fountain (PR #32) |
 | 3D world | Performance | measured earlier | 60 FPS on GPU, 22–27 FPS in software ([docs/PERF.md](docs/PERF.md)); not re-measured |
 
