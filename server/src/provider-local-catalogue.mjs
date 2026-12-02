@@ -12,7 +12,7 @@
 import { FULFILLMENT_MODES } from "./ledger.mjs";
 import { currencyCode, formatPrice } from "./money-format.mjs";
 import { wordsOf } from "./provider-local-text.mjs";
-import { CATALOGUE_QUESTIONS, CHEAPEST_QUESTIONS, PRICIEST_QUESTIONS, FRAME_WORDS, saysAny } from "./provider-local-lexicon.mjs";
+import { CATALOGUE_QUESTIONS, CHEAPEST_QUESTIONS, PRICIEST_QUESTIONS, CONJUNCTIONS, framingWords, saysAny } from "./provider-local-lexicon.mjs";
 
 /** Products named when the visitor asks about the range. */
 export const LIST_NAMED_MAX = 5;
@@ -42,7 +42,7 @@ function readProduct(entry) {
   if (!name) return null;
   return Object.freeze({
     name,
-    words: wordsOf(name),
+    words: Object.freeze([...wordsOf(name)]),
     price: formatPrice(entry.unitAmountMinor, entry.currency),
     amountMinor: entry.unitAmountMinor,
     currency: currencyCode(entry.currency),
@@ -58,31 +58,48 @@ export function readProducts(catalog) {
 const isInflection = (stem, word) =>
   stem.length >= STEM_LENGTH_MIN && word.length - stem.length <= ENDING_LENGTH_MAX && word.startsWith(stem);
 const sameWord = (asked, named) => asked === named || isInflection(asked, named) || isInflection(named, asked);
-const countHits = (product, subject) => subject.filter((asked) => [...product.words].some((named) => sameWord(asked, named))).length;
+/** A product is what was asked for only when its name carries every word of it: "Latte" is not an "oat latte". */
+const carries = (product, wanted) => wanted.every((asked) => product.words.some((named) => sameWord(asked, named)));
 
 /**
- * The products whose names share the most words with what was asked, the
- * plainest name first ("Latte" before "Oat latte"); catalogue order breaks ties.
+ * The things asked about, as lists of the words that could name a product:
+ * "a croissant and an oat latte" is [["croissant"], ["oat", "latte"]].
  */
-function matchProducts(products, subject) {
-  const scored = products.map((product) => ({ product, hits: countHits(product, subject) })).filter((match) => match.hits > 0);
-  const most = scored.reduce((max, match) => Math.max(max, match.hits), 0);
-  return scored.filter((match) => match.hits === most).map((match) => match.product).sort((a, b) => a.words.size - b.words.size);
+function thingsAsked({ sequence, tokens, asked }) {
+  const frames = framingWords(tokens);
+  const things = sequence.reduce(
+    (found, token) => (CONJUNCTIONS.has(token) ? [...found, []] : [...found.slice(0, -1), [...found.at(-1), token]]),
+    [[]],
+  );
+  return things.map((thing) => [...new Set(thing.filter((token) => asked.has(token) && !frames(token)))]).filter((thing) => thing.length > 0);
+}
+
+/**
+ * The products that are the things asked about, the plainest name first
+ * ("Latte" before "Oat latte"); catalogue order breaks ties. Empty as soon as
+ * one thing asked about is not listed: the honest answer is then not knowing.
+ */
+function matchProducts(products, things) {
+  const found = things.map((wanted) => products.filter((product) => carries(product, wanted)));
+  if (found.some((listed) => listed.length === 0)) return [];
+  const matched = new Set(found.flat());
+  return products.filter((product) => matched.has(product)).sort((a, b) => a.words.length - b.words.length);
 }
 
 /**
  * A message read as a question about the catalogue: `subject` is the words
  * that could name a product, `matches` the products they name.
  */
-export function readQuestion({ tokens, asked }, products) {
-  const subject = [...asked].filter((word) => !FRAME_WORDS.has(word));
-  const extremes = EXTREMES.filter((extreme) => saysAny(tokens, extreme.questions));
+export function readQuestion(said, products) {
+  const things = thingsAsked(said);
+  const subject = [...new Set(things.flat())];
+  const extremes = EXTREMES.filter((extreme) => saysAny(said.tokens, extreme.questions));
   return Object.freeze({
     products,
     subject,
-    matches: matchProducts(products, subject),
+    matches: matchProducts(products, things),
     extremes,
-    isCatalogueQuestion: extremes.length > 0 || saysAny(tokens, CATALOGUE_QUESTIONS),
+    isCatalogueQuestion: extremes.length > 0 || saysAny(said.tokens, CATALOGUE_QUESTIONS),
   });
 }
 

@@ -4,7 +4,9 @@
  * diacritics). They decide what is being asked; none is ever put in a reply.
  *
  * A phrase is a list of word groups and is said when the message has a word
- * from every group: [["how"], ["much"]] is "how much", in any order.
+ * from every group: [["how"], ["much"]] is "how much", in any order. A word of
+ * a phrase frames the question only when the whole phrase is said: "cat" is a
+ * question word in "cât costă", and a product word in "cat toys".
  */
 
 /** Asking what the shop offers, whether it has something, or what something costs. */
@@ -17,7 +19,11 @@ export const CATALOGUE_QUESTIONS = Object.freeze([
   [["vindeti", "vinzi", "aveti", "cumpar", "cumpara"]],
   [["produs", "produse", "produsele", "oferta", "oferte", "meniu", "meniul", "catalogul"]],
   [["pret", "pretul", "preturi", "preturile", "costa"]],
+  [["cat"], ["costa", "e", "este", "face", "fac"]],
 ]);
+
+/** Words that join two things asked about: "coffee or croissant". */
+export const CONJUNCTIONS = new Set(["and", "or", "plus", "si", "sau", "ori"]);
 
 /** Asking for the lowest-priced item. "Least expensive" is not "most expensive": each phrase needs all its groups. */
 export const CHEAPEST_QUESTIONS = Object.freeze([
@@ -50,13 +56,22 @@ const FILLER_WORDS = Object.freeze([
   "va", "rog", "te", "ma", "mi", "imi", "ne", "la", "de", "din", "pe", "cu", "si", "sau", "un", "una", "niste", "ce", "care", "este", "sunt",
   "aici", "acum", "azi", "astazi", "buna", "salut", "ziua", "multumesc", "mersi", "ceva", "tot", "toate", "puteti", "poti",
   "vrea", "vreau", "doresc", "dori", "arata", "arati", "aratati", "spune", "spuneti", "despre", "pentru", "lucruri",
-  "magazin", "magazinul", "fel", "feluri", "da", "bine", "cel", "cea", "cele",
+  "magazin", "magazinul", "fel", "feluri", "da", "bine", "cel", "cea", "cele", "mai",
 ]);
 
-/** Words that frame a question without naming a product: filler and every word of a phrase above. */
-export const FRAME_WORDS = new Set([...FILLER_WORDS, ...[CATALOGUE_QUESTIONS, CHEAPEST_QUESTIONS, PRICIEST_QUESTIONS].flat(3)]);
+const FILLER = new Set(FILLER_WORDS);
+const PHRASES = Object.freeze([...CATALOGUE_QUESTIONS, ...CHEAPEST_QUESTIONS, ...PRICIEST_QUESTIONS]);
 
 const saysPhrase = (tokens, phrase) => phrase.every((group) => group.some((word) => tokens.has(word)));
+
+/**
+ * A test for the words of this message that frame its question without naming
+ * a product: filler, and the words of every phrase the message says.
+ */
+export function framingWords(tokens) {
+  const said = new Set(PHRASES.filter((phrase) => saysPhrase(tokens, phrase)).flat(2));
+  return (word) => FILLER.has(word) || said.has(word);
+}
 
 /** Whether the message says one of the phrases: a word from each group of it. */
 export function saysAny(tokens, phrases) {

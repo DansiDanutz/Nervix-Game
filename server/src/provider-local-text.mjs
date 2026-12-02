@@ -28,11 +28,19 @@ export function wordsOf(text) {
   return new Set(tokensOf(text).filter(isWord));
 }
 
+/** The tokens of the analysed start of a message. A cut message loses its last token: it may be half a word. */
+function analysedTokens(message) {
+  if (typeof message !== "string") return [];
+  const tokens = tokensOf(message.slice(0, ANALYSED_MESSAGE_MAX));
+  return message.length > ANALYSED_MESSAGE_MAX ? tokens.slice(0, -1) : tokens;
+}
+
 /**
- * A visitor's message as the assistant reads it: `tokens` is everything said
- * (to recognise phrases such as "how much"), `asked` the words that carry meaning.
+ * A visitor's message as the assistant reads it: `sequence` is everything
+ * said, in order; `tokens` the same as a set (to recognise phrases such as
+ * "how much"); `asked` the words that carry meaning.
  */
 export function readMessage(message) {
-  const tokens = tokensOf(typeof message === "string" ? message.slice(0, ANALYSED_MESSAGE_MAX) : "");
-  return Object.freeze({ tokens: new Set(tokens), asked: new Set(tokens.filter(isWord)) });
+  const sequence = Object.freeze(analysedTokens(message));
+  return Object.freeze({ sequence, tokens: new Set(sequence), asked: new Set(sequence.filter(isWord)) });
 }
