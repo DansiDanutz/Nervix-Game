@@ -1,5 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import { mkdirSync, writeFileSync } from "node:fs";
+import { PNG } from "pngjs";
 import { FRAME_GAP_FLOOR_MS, longestGap, type FrameGap } from "../src/quality/frameGaps.ts";
 
 /**
@@ -23,14 +24,14 @@ const EVIDENCE = new URL("../../docs/evidence/q1/", import.meta.url);
 /**
  * Longest frozen frame allowed while entering, on the GPU at CPU_SLOWDOWN. Measured on the Studio
  * (M-series, PW_GL=metal, 4x):
- *   WebGPU  2683 ms before the precompile, 950-1150 ms after (four runs);
- *   WebGL   1100 ms before, 900-1070 ms after.
- * What is left on WebGPU is the first real frame: the shadow pass, which three does not precompile
- * (ShadowNode skips it), and the per-object setup of that frame. On WebGL most of it is GL calls,
- * not JavaScript. Both limits sit about a third above the measured range and well under the old
- * WebGPU stall; tighten them when the shadow pass is staged.
+ *   WebGPU  2683 ms before the precompile, 650-850 ms after (five runs);
+ *   WebGL   1100 ms before, 570-730 ms after (five runs).
+ * Each limit sits about 40% above the measured range and below the old stall, so a return to the
+ * old behaviour fails on both backends. What is left on WebGPU is the first real frame: the shadow
+ * pass, which three does not precompile (ShadowNode skips it), and the per-object setup of that
+ * frame. Tighten the limits when the shadow pass is staged.
  */
-const MAX_ENTRY_GAP_MS: Record<BackendName, number> = { webgpu: 1500, webgl: 1500 };
+const MAX_ENTRY_GAP_MS: Record<BackendName, number> = { webgpu: 1200, webgl: 1000 };
 /** Main-thread slowdown (DevTools CPU throttling): the Studio's CPU is several times a laptop's or a phone's. */
 const CPU_SLOWDOWN = Number(process.env.NERVIX_STALL_CPU) || 4;
 /**
@@ -39,6 +40,18 @@ const CPU_SLOWDOWN = Number(process.env.NERVIX_STALL_CPU) || 4;
  * slowdown the governor then steps the tier down, and that hitch is a different one (not gated here).
  */
 const AFTER_DRAWN_MS = 1000;
+
+/** A drawn square has thousands of colours; a canvas that was never drawn has one. */
+const MIN_DRAWN_COLOURS = 200;
+const COLOUR_SAMPLE_STEP = 7;
+
+/** Distinct RGB values among every COLOUR_SAMPLE_STEP-th pixel of a PNG. */
+function distinctColours(png: Buffer): number {
+  const { data } = PNG.sync.read(png);
+  const seen = new Set<number>();
+  for (let i = 0; i < data.length; i += 4 * COLOUR_SAMPLE_STEP) seen.add((data[i] << 16) | (data[i + 1] << 8) | data[i + 2]);
+  return seen.size;
+}
 
 type Recorder = { gaps: FrameGap[]; canvasAt: number | null };
 
@@ -90,6 +103,13 @@ for (const wanted of BACKENDS) {
       .toBe(true);
     await expect.poll(() => page.evaluate(() => !!(window as unknown as { __nervixPlayer?: unknown }).__nervixPlayer), { timeout: 30_000 }).toBe(true);
     await page.waitForTimeout(AFTER_DRAWN_MS);
+
+    // The hold let go and the world is really drawn: the frame loop advances and the canvas holds
+    // a picture, not one flat colour. Without this a hold that never ends would pass the gap gate.
+    const tick = () => page.evaluate(() => (window as unknown as { __nervixPlayer?: { t: number } }).__nervixPlayer?.t ?? 0);
+    const before = await tick();
+    await expect.poll(tick, { timeout: 5_000, message: "the frame loop stopped after the precompile" }).toBeGreaterThan(before);
+    expect(distinctColours(await page.locator("canvas").screenshot()), "the canvas shows the square, not a blank frame").toBeGreaterThan(MIN_DRAWN_COLOURS);
 
     const rec = await recorder(page);
     expect(rec.canvasAt, "the recorder saw the canvas appear").not.toBeNull();

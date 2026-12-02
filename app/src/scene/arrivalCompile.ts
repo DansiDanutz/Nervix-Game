@@ -134,14 +134,33 @@ export function createCompileQueue(timeoutMs: number = COMPILE_TIMEOUT_MS, timer
   };
 }
 
-/** Holds the canvas for exactly as long as the queued compile takes, whatever its outcome. */
-export async function compileHeld(hold: CompileHold, queue: CompileQueue, compile: SceneCompiler, wanted?: () => boolean): Promise<CompileOutcome> {
+/** A queued compile and the hold it keeps: `release` lets go early (the owner unmounted), and is safe to call twice. */
+export type HeldCompile = Readonly<{ outcome: Promise<CompileOutcome>; release: () => void }>;
+
+/**
+ * Holds the canvas for as long as the queued compile takes, whatever its outcome. The owner calls
+ * `release` from its cleanup, so a compile still running for a canvas that is gone (a place change)
+ * cannot keep the next canvas blank.
+ */
+export function compileHeld(hold: CompileHold, queue: CompileQueue, compile: SceneCompiler, wanted?: () => boolean): HeldCompile {
   const release = hold.begin();
-  try {
-    return await queue(compile, wanted);
-  } finally {
-    release();
-  }
+  const outcome = queue(compile, wanted).finally(release);
+  return Object.freeze({ outcome, release });
+}
+
+/**
+ * One queue per renderer: three's precompile state is per renderer, and a compile stuck on a
+ * renderer whose canvas was torn down must not block the queue of the canvas that replaced it.
+ */
+export function createCompileQueues(timeoutMs: number = COMPILE_TIMEOUT_MS, timers: Timers = REAL_TIMERS): (renderer: object) => CompileQueue {
+  const queues = new WeakMap<object, CompileQueue>();
+  return (renderer) => {
+    const known = queues.get(renderer);
+    if (known) return known;
+    const queue = createCompileQueue(timeoutMs, timers);
+    queues.set(renderer, queue);
+    return queue;
+  };
 }
 
 /** The part of a three Object3D the culling lift needs (duck-typed: this module imports no three). */
@@ -174,7 +193,7 @@ export function withoutFrustumCulling<T>(root: CullableNode, project: () => T): 
 /** The running client's hold, compiler and queue: set by the scene, read by SceneView and ArrivalLoader. */
 export const arrivalCompile = createCompileHold();
 export const sceneCompiler = createCompilerSlot();
-export const compileQueue = createCompileQueue();
+export const compileQueueFor = createCompileQueues();
 
 /** `endedAt` is on the page clock (performance.now), so a test can place the compile among its frames. */
 export type CompileRecord = Readonly<{ source: string; outcome: CompileOutcome; ms: number; endedAt: number }>;

@@ -8,7 +8,7 @@ import { useFrame, useThree } from "@react-three/fiber";
 import type { WebGPURenderer } from "three/webgpu";
 import { arrivalView, webgpuBloom } from "../scene/postFx";
 import { AO_BLEND, BAKE_POLL_S, arrivalBake, publishFx } from "../scene/arrivalFx";
-import { arrivalCompile, compileHeld, compileQueue, compileRecord, recordCompile, sceneCompiler } from "../scene/arrivalCompile";
+import { arrivalCompile, compileHeld, compileQueueFor, compileRecord, recordCompile, sceneCompiler } from "../scene/arrivalCompile";
 import type { PlazaLighting } from "../scene/slice";
 import { nodeKit, type NodeKit } from "./nodeKit";
 import type { PostSettings } from "./qualityTier";
@@ -35,7 +35,8 @@ export function WebGpuPost({ lighting, threshold, post }: { lighting: PlazaLight
     // A chain has its own scene pass (target, samples, MRT), so every pipeline is new to it: the
     // canvas holds its frames while they compile, on the first build and on every tier change.
     const unregister = sceneCompiler.set(() => built.compile());
-    void compileHeld(arrivalCompile, compileQueue, () => built.compile(), () => live).then((outcome) => {
+    const held = compileHeld(arrivalCompile, compileQueueFor(gl), () => built.compile(), () => live);
+    void held.outcome.then((outcome) => {
       if (!live) return;
       recordCompile(compileRecord("webgpu-chain", outcome, startedAt));
       setChain(built);
@@ -43,8 +44,10 @@ export function WebGpuPost({ lighting, threshold, post }: { lighting: PlazaLight
     return () => {
       live = false;
       unregister();
+      held.release();
       setChain(null);
-      built.dispose();
+      // Disposed only once its own compile has settled: a compile must never run on a disposed pass.
+      void held.outcome.then(() => built.dispose());
     };
   }, [gl, scene, camera, post, look, threshold]);
 

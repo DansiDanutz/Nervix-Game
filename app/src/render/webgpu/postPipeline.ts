@@ -30,6 +30,15 @@ const AO = Object.freeze({ radius: 0.6, distanceExponent: 1.5, thickness: 1, sca
 /** SSR: half resolution, short rays (the square, not the street), soft edges. */
 const SSR = Object.freeze({ resolutionScale: 0.5, maxDistance: 12, thickness: 0.12, quality: 0.5, intensity: 0.85 });
 
+/** The renderer state a scene-pass compile changes (three's PassNode.compileAsync). */
+interface RendererState {
+  getRenderTarget(): unknown;
+  setRenderTarget(target: unknown): void;
+  getMRT(): unknown;
+  setMRT(mrt: unknown): void;
+  contextNode: unknown;
+}
+
 export interface PipelineView {
   exposure: number;
   /** AgX look for the custom output; null keeps the renderer's own tone mapping. */
@@ -121,7 +130,20 @@ export function buildArrivalPipeline(
 
   return {
     render: () => pipeline.render(),
-    compile: () => withoutFrustumCulling(scene, () => scenePass.compileAsync(renderer)),
+    compile: async () => {
+      // PassNode.compileAsync points the renderer at the pass (target, MRT, context) and puts it back
+      // only when the compile resolves. A rejected compile would leave the renderer drawing into the
+      // pass for good, so the state is restored here whatever happens.
+      const state = renderer as unknown as RendererState;
+      const before = { target: state.getRenderTarget(), mrt: state.getMRT(), context: state.contextNode };
+      try {
+        await withoutFrustumCulling(scene, () => scenePass.compileAsync(renderer));
+      } finally {
+        state.setRenderTarget(before.target);
+        state.setMRT(before.mrt);
+        state.contextNode = before.context;
+      }
+    },
     setAoBlend: (blend) => {
       aoBlend.value = blend;
     },

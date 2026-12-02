@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef } from "react";
 import { useThree } from "@react-three/fiber";
 import type { Camera, Object3D } from "three";
-import { arrivalCompile, compileHeld, compileQueue, compileRecord, recordCompile, sceneCompiler, withoutFrustumCulling } from "./arrivalCompile";
+import { arrivalCompile, compileHeld, compileQueueFor, compileRecord, recordCompile, sceneCompiler, withoutFrustumCulling } from "./arrivalCompile";
 
 /** Both renderers (WebGLRenderer, WebGPURenderer) compile a scene without drawing it. */
 interface CompileCapable {
@@ -32,14 +32,17 @@ export function useArrivalPrecompile(root: Object3D): void {
   useEffect(() => {
     let wanted = true;
     const startedAt = performance.now();
-    const compile = sceneCompiler.get() ?? (() => withoutFrustumCulling(scene, () => (gl as unknown as CompileCapable).compileAsync(scene, camera)));
-    void compileHeld(arrivalCompile, compileQueue, compile, () => wanted).then((outcome) =>
-      recordCompile(compileRecord("square", outcome, startedAt)),
-    );
+    const forCanvas = () => withoutFrustumCulling(scene, () => (gl as unknown as CompileCapable).compileAsync(scene, camera));
+    // The chain's compiler is looked up when this job's turn comes, not now: a chain rebuilt while
+    // the job waited has been disposed, and compiling for it would build pipelines nobody draws.
+    const compile = () => (sceneCompiler.get() ?? forCanvas)();
+    const held = compileHeld(arrivalCompile, compileQueueFor(gl), compile, () => wanted);
+    void held.outcome.then((outcome) => recordCompile(compileRecord("square", outcome, startedAt)));
     // compileHeld holds the draw from here on.
     untilCompileStarts.current();
     return () => {
       wanted = false;
+      held.release();
     };
   }, [root, gl, scene, camera]);
 }

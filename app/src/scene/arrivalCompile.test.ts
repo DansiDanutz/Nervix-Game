@@ -5,7 +5,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { canvasFrameloop, compileHeld, compileRecord, createCompileHold, createCompileQueue, createCompilerSlot, settleCompile, withoutFrustumCulling, type CullableNode } from "./arrivalCompile.ts";
+import { canvasFrameloop, compileHeld, compileRecord, createCompileHold, createCompileQueue, createCompileQueues, createCompilerSlot, settleCompile, withoutFrustumCulling, type CullableNode } from "./arrivalCompile.ts";
 
 const read = (rel: string) => readFileSync(new URL(`../${rel}`, import.meta.url), "utf8");
 
@@ -150,12 +150,39 @@ test("compileHeld holds the canvas for the whole compile and frees it on every o
   const running = compileHeld(hold, queue, () => job.promise);
   assert.equal(hold.active(), true, "held before the compile starts, so no frame slips in");
   job.resolve();
-  assert.equal(await running, "compiled");
+  assert.equal(await running.outcome, "compiled");
   assert.equal(hold.active(), false);
-  assert.equal(await compileHeld(hold, queue, () => Promise.reject(new Error("x"))), "failed");
+  assert.equal(await compileHeld(hold, queue, () => Promise.reject(new Error("x"))).outcome, "failed");
   assert.equal(hold.active(), false, "a failed compile still lets the world draw");
-  assert.equal(await compileHeld(hold, queue, () => Promise.resolve(), () => false), "cancelled");
+  assert.equal(await compileHeld(hold, queue, () => Promise.resolve(), () => false).outcome, "cancelled");
   assert.equal(hold.active(), false);
+});
+
+test("an owner that unmounts releases its hold at once, even while its compile is still running", async () => {
+  // A place change tears the canvas down mid-compile: the next canvas must not stay blank behind it.
+  const hold = createCompileHold();
+  const queue = createCompileQueue(10, fakeTimers());
+  const stuck = deferred();
+  const held = compileHeld(hold, queue, () => stuck.promise);
+  held.release();
+  assert.equal(hold.active(), false);
+  const next = hold.begin();
+  stuck.resolve();
+  await held.outcome;
+  assert.equal(hold.active(), true, "the late compile's own release does not free the next owner's hold");
+  next();
+  assert.ok(Object.isFrozen(held));
+});
+
+test("each renderer has its own queue, and a renderer keeps the same one", async () => {
+  const queueFor = createCompileQueues(10, fakeTimers());
+  const oldCanvas = {};
+  const newCanvas = {};
+  assert.equal(queueFor(oldCanvas), queueFor(oldCanvas));
+  assert.notEqual(queueFor(oldCanvas), queueFor(newCanvas));
+  const stuck = queueFor(oldCanvas)(() => new Promise(() => {}));
+  assert.equal(await queueFor(newCanvas)(() => Promise.resolve()), "compiled", "a compile stuck on a dead renderer does not block the live one");
+  void stuck;
 });
 
 test("a compile record carries its length and when it ended, on the page clock", () => {
@@ -201,7 +228,8 @@ test("the square holds the canvas before its first frame and compiles for the ch
   assert.match(read("scene/ArrivalSquare.tsx"), /useArrivalPrecompile\(root\)/);
   const hook = read("scene/useArrivalPrecompile.ts");
   assert.match(hook, /useLayoutEffect\(\(\) => \{\s+const release = arrivalCompile\.begin\(\)/, "held in a layout effect: before the frame that would stall");
-  assert.match(hook, /sceneCompiler\.get\(\) \?\?/, "the post chain's compiler wins over the plain canvas one");
+  assert.match(hook, /const compile = \(\) => \(sceneCompiler\.get\(\) \?\? forCanvas\)\(\);/, "the chain's compiler wins, and is looked up when the job runs: never a disposed chain's");
+  assert.match(hook, /wanted = false;\s+held\.release\(\);/, "unmounting lets go of the hold");
   assert.match(read("scene/SceneView.tsx"), /frameloop=\{canvasFrameloop\(!!props\.paused, compiling\)\}/);
   assert.match(read("render/WebGpuPost.tsx"), /sceneCompiler\.set\(/);
   assert.match(read("scene/ArrivalAmbientOcclusion.tsx"), /sceneCompiler\.set\(/);
@@ -224,6 +252,15 @@ test("the DEV arrival probe survives the fiber restarting its clock when the loo
 test("held frames count neither as drawn frames nor as frame-rate samples", () => {
   assert.match(read("scene/ArrivalSquare.tsx"), /if \(arrivalCompile\.active\(\)\) return;\s+framesSeen\.current \+= 1;/, "walking still waits for a drawn square");
   assert.match(read("render/QualityGovernor.tsx"), /if \(arrivalCompile\.active\(\)\) \{\s+if \(!probe\.current\.done\) probe\.current = \{ done: false, elapsed: 0, frames: \[\] \};\s+return;/, "undrawn frames are fast: they must not pass the start-up probe");
+});
+
+test("the WebGPU chain restores the renderer after a compile and is never disposed mid-compile", () => {
+  const pipeline = read("render/webgpu/postPipeline.ts");
+  assert.match(pipeline, /try \{\s+await withoutFrustumCulling\(scene, \(\) => scenePass\.compileAsync\(renderer\)\);\s+\} finally \{\s+state\.setRenderTarget\(before\.target\);\s+state\.setMRT\(before\.mrt\);\s+state\.contextNode = before\.context;/, "a rejected compile must not leave the renderer drawing into the pass");
+  const post = read("render/WebGpuPost.tsx");
+  assert.match(post, /held\.release\(\);/);
+  assert.match(post, /void held\.outcome\.then\(\(\) => built\.dispose\(\)\);/);
+  assert.doesNotMatch(post, /setChain\(null\);\s+built\.dispose\(\);/);
 });
 
 test("no frame is drawn straight to the canvas while a post chain is still being built", () => {
