@@ -10,7 +10,7 @@ import { WALKING_TOURS } from "./walkingTourLeaflets.ts";
 import {
   INITIAL_WALKS, TOUR_LEAVE_M, TOUR_REACH_M,
   createWalksStore, legOffset, mergeWalks, nearestFirstOrder, nextStopOf, serialiseWalks, spotsOf, stopDistance, tourAnnouncement, tourById,
-  tourCardView, tourLengthM, tourProblems, tourRows, walkOnLine, walksFrom, walksKey, walksLine, walksReducer,
+  tourCardShown, tourCardView, tourLengthM, tourProblems, tourRows, walkOnLine, walksFrom, walksKey, walksLine, walksReducer,
   type TourWorld, type WalkingTour, type WalksEvent, type WalksState,
 } from "./walkingTours.ts";
 
@@ -292,6 +292,13 @@ test("the card: stop n of N, the tour's name, and where to walk", () => {
   assert.equal(tourCardView({ tourId: "gone", index: 0, phase: "walking" }, WORLD, null), null);
   const blind = tourCardView({ tourId: SHORT, index: 0, phase: "walking" }, UNMEASURED, null)!;
   assert.equal(blind.where, null, "no pose or no marker: no distance, and nothing invented");
+});
+
+test("the card is not drawn in photo mode, and the walk carries on behind it", () => {
+  const walking = { tourId: SHORT, index: 0, phase: "walking" } as const;
+  assert.equal(tourCardShown(walking, false), true);
+  assert.equal(tourCardShown(walking, true), false);
+  assert.equal(tourCardShown(null, false), false);
 });
 
 test("a stop is announced in words: where on the tour, the landmark, the passage and the way on", () => {
