@@ -16,6 +16,7 @@ import { cameraReach, skyDomeRadius, type Footprint } from "./skyDome";
 import { arrivalDrawn } from "./arrivalReady";
 import { arrivalCompile } from "./arrivalCompile";
 import { useArrivalPrecompile } from "./useArrivalPrecompile";
+import { useLandmarkFootprints } from "./useLandmarkFootprints";
 import { arrivalFailedMessage } from "./arrivalMissing";
 import { anisotropyLevel, anisotropyStats, rendererMaxAnisotropy, type AnisotropyRenderer, type AnisotropyStats, type TextureHost } from "../render/textureAnisotropy";
 
@@ -116,6 +117,8 @@ export function ArrivalSquare({ plaza, base }: { plaza: PlazaLayout; base: strin
     sunColor: sun.color,
     detail,
   });
+  // The guide's landmarks are placed from the objects in this export (world/landmarks.ts).
+  useLandmarkFootprints(root);
   // Nothing is drawn until the square's pipelines are compiled (arrivalCompile.ts).
   useArrivalPrecompile(root);
   // Walking waits until the square has been drawn once (arrivalReady.ts): the first drawn frame's

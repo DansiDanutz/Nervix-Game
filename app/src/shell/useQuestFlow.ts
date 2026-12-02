@@ -1,0 +1,78 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { api, type QuestProgress, type Session } from "../net/api";
+import type { Marker } from "../scene/marker";
+import { LANDMARKS } from "../world/landmarks";
+import { sealAt, stepAfterSeal, stepFor, type StepId, type WorldEvent } from "../world/questFlow";
+
+/** How long a recovered seal's line stays on the HUD. */
+const NOTICE_MS = 9000;
+
+interface QuestFlow {
+  session: Session | null;
+  quest: QuestProgress | null;
+  /** The landmark the player stands at, on the plaza. */
+  nearby: Marker | null;
+  guideOpen: boolean;
+  onQuest: (q: QuestProgress) => void;
+}
+
+/**
+ * Moves the Lost Seals quest on as things happen in the world (world/questFlow.ts decides what to
+ * report; the server decides whether it counts): reaching the fountain, opening the guide, and
+ * recovering a seal, which also reports that seal's step so the next one unlocks.
+ */
+export function useQuestFlow({ session, quest, nearby, guideOpen, onQuest }: QuestFlow) {
+  const [notice, setNotice] = useState<string | null>(null);
+  /** One report in flight at a time: a second effect run must not send the same step again. */
+  const reporting = useRef<StepId | null>(null);
+  const userId = session?.userId ?? null;
+
+  const report = useCallback(
+    (event: WorldEvent) => {
+      const step = stepFor(quest, event);
+      if (!userId || !step || reporting.current === step) return;
+      reporting.current = step;
+      void api
+        .advance(userId, step)
+        .then((r) => onQuest(r.progress))
+        .catch(() => undefined)
+        .finally(() => {
+          reporting.current = null;
+        });
+    },
+    [quest, userId, onQuest],
+  );
+
+  const nearbyId = nearby?.id ?? null;
+  useEffect(() => {
+    if (nearbyId) report({ kind: "near", landmark: nearbyId });
+  }, [nearbyId, report]);
+
+  useEffect(() => {
+    if (guideOpen) report({ kind: "guide-opened" });
+  }, [guideOpen, report]);
+
+  useEffect(() => {
+    if (!notice) return;
+    const timer = window.setTimeout(() => setNotice(null), NOTICE_MS);
+    return () => window.clearTimeout(timer);
+  }, [notice]);
+
+  /** E or a tap on the prompt: recover the seal at the landmark in reach, if the quest allows it. */
+  const recoverSeal = useCallback(() => {
+    const seal = sealAt(quest, nearby?.seal);
+    if (!userId || !seal) return;
+    void api
+      .collectSeal(userId, seal)
+      .then(async (r) => {
+        onQuest(r.progress);
+        if (!r.progress.seals.includes(seal)) return;
+        setNotice(LANDMARKS.find((l) => l.seal?.id === seal)?.seal?.recovered ?? null);
+        const next = stepAfterSeal(r.progress, seal);
+        if (next) onQuest((await api.advance(userId, next)).progress);
+      })
+      .catch(() => undefined);
+  }, [quest, nearby, userId, onQuest]);
+
+  return { notice, recoverSeal, canRecover: sealAt(quest, nearby?.seal) !== null };
+}
