@@ -1,0 +1,95 @@
+{
+  "note": "Poly Haven CC0 models, 1k textures, optimised in this repo (decimated, variants renamed ph_<kind>_<letter>).",
+  "sources": {
+    "olive": {
+      "id": "shrub_04",
+      "name": "Shrub 04",
+      "authors": [
+        "Rico Cilliers"
+      ],
+      "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/shrub_04/shrub_04_1k.gltf",
+      "source_md5": "eba22f7e018dd3d9ed951150c2092f17",
+      "licence": "CC0"
+    },
+    "periwinkle": {
+      "id": "periwinkle_plant",
+      "name": "Periwinkle Plant",
+      "authors": [
+        "Amal Kumar"
+      ],
+      "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/periwinkle_plant/periwinkle_plant_1k.gltf",
+      "source_md5": "7a736c4dc3906ea9dbed2baacf6c0b7d",
+      "licence": "CC0"
+    },
+    "gazania": {
+      "id": "flower_gazania",
+      "name": "Flower Gazania",
+      "authors": [
+        "James Ray Cock",
+        "Jenelle van Heerden"
+      ],
+      "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/flower_gazania/flower_gazania_1k.gltf",
+      "source_md5": "78053547581103a0630049ab073e93bd",
+      "licence": "CC0"
+    }
+  },
+  "files": {
+    "olive.glb": {
+      "sha256": "3fa9fb06035fd4aa7cec30c1846c46eb2c273d958d95b483181802c47979e323",
+      "bytes": 29812,
+      "tris": {
+        "ph_olive_a": 1035
+      }
+    },
+    "olive_albedo.jpg": {
+      "sha256": "9fb15336f1748ab3d5b85791b08e34f772c7e915f10fa6fc938a8be091292797",
+      "bytes": 40997
+    },
+    "olive_normal.jpg": {
+      "sha256": "c5783d4faeda06254569f2220b107efc9b27d03cfa7c4d0af07e5b27de5f8f76",
+      "bytes": 47189
+    },
+    "periwinkle.glb": {
+      "sha256": "b397f08e332d5b391530e1a89d3f7c6ece6210690f10832f963b98d36b1313c3",
+      "bytes": 248980,
+      "tris": {
+        "ph_periwinkle_a": 599,
+        "ph_periwinkle_b": 600,
+        "ph_periwinkle_c": 600,
+        "ph_periwinkle_d": 600,
+        "ph_periwinkle_e": 600,
+        "ph_periwinkle_f": 599
+      }
+    },
+    "periwinkle_albedo.jpg": {
+      "sha256": "9a9361550cad4c357d58dd4e007e1a3f7227f146e52d46b668bb9d1af3f5e5ab",
+      "bytes": 46868
+    },
+    "periwinkle_normal.jpg": {
+      "sha256": "230b81a748d7862e6292396bca6151b361486aae1fceb42ce41119de7ae40675",
+      "bytes": 41093
+    },
+    "gazania.glb": {
+      "sha256": "7de318fc8ccb491266853d508247d9fd8f23d9daddd048df5c82824858097f45",
+      "bytes": 135508,
+      "tris": {
+        "ph_gazania_a": 300,
+        "ph_gazania_b": 299,
+        "ph_gazania_c": 300,
+        "ph_gazania_d": 300,
+        "ph_gazania_e": 299,
+        "ph_gazania_f": 299,
+        "ph_gazania_g": 300,
+        "ph_gazania_h": 300
+      }
+    },
+    "gazania_albedo.jpg": {
+      "sha256": "4df8dac60fc36dac56e2bb9b64a3e8e60bd4c2e64f85c2ee6abf2d7fc8f777fe",
+      "bytes": 60786
+    },
+    "gazania_normal.jpg": {
+      "sha256": "f881af447e82653bf822b0bfdf435489c6fc651916fad2f598ed094b984340f5",
+      "bytes": 86613
+    }
+  }
+}

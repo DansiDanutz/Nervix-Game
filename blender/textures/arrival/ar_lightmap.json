@@ -1,12 +1,12 @@
 {
   "image": "ar_lightmap.jpg",
-  "image_sha256": "9664f69dedb5ebaf2061b12dcd667230f24c1d83df35a064d921e1004a259859",
+  "image_sha256": "2ae452f1b0966efaaf0034090603638ada1646337647b67ff42e75291e8795fe",
   "size": 2048,
   "samples": 48,
-  "parts": 8,
-  "scale": 2.17454,
+  "parts": 1,
+  "scale": 1.92689,
   "encoding": "srgb",
-  "coverage": 0.537,
+  "coverage": 0.19,
   "objects": [
     "arcade_arches",
     "arcade_banners",
@@ -178,6 +178,7 @@
     "house_lantern",
     "house_pot_clay",
     "house_pot_olive",
+    "house_pot_olive_crown",
     "house_pot_urn",
     "house_rafters",
     "house_roof",
@@ -259,6 +260,7 @@
     "street_planter_left",
     "street_planter_right",
     "street_props_01",
+    "street_props_01_crown",
     "street_props_02",
     "street_props_03",
     "street_props_06",
@@ -319,5 +321,5 @@
     "terrace_right_plants",
     "town_cypress"
   ],
-  "uv_sha256": "f1b4d91cf34741124a3d9d7038a07f797f8cf6c2c25859c1ab36ad98a728e998"
+  "uv_sha256": "3f1127806df3610430034f6a6887b3f66844e5d678a3d25a98d394909bf59eb1"
 }

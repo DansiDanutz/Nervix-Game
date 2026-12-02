@@ -3,7 +3,7 @@
   "version": 1,
   "district": "nervix_city_district_01",
   "blender_version": "5.3.0",
-  "input_sha256": "e9e9428666503af474459d3063f48313d50ed246e2300e27b75aff025785fe44",
+  "input_sha256": "2c9a74eeb7c379181c92e586b60fc5a1800ef0238bfe2adbfcd124bae9d744ea",
   "inputs": [
     {
       "path": "app/public/kits/k1/k1_pedestrian.glb",
@@ -31,7 +31,7 @@
     },
     {
       "path": "blender/scripts/arrival_bake.py",
-      "sha256": "ec69c1c3087dc1aee84120425afd0b7d7f1d6572825ef1fd737f5bd1ffee3121"
+      "sha256": "9a1da7bd647b11dc16119faa72b39d964cdba8cbc19d3f4b771c1c0d1d814ae9"
     },
     {
       "path": "blender/scripts/arrival_casino.py",
@@ -39,19 +39,19 @@
     },
     {
       "path": "blender/scripts/arrival_casino_portal.py",
-      "sha256": "4020b924a7b95a438b38eeaec963422a34f09560001301547e9004a01abaac2f"
+      "sha256": "8c9b4a6b4d3280e6cdcbff69b65fb609598e14f9d44bc165ad04e8fd24f95794"
     },
     {
       "path": "blender/scripts/arrival_density.py",
-      "sha256": "095fa60b90f207e992e75f458ff4d372aba35dcc78852bb5a93a7ca3346231e7"
+      "sha256": "30b72e7647019653fdb071be3ce3978cc808c95e71d84b7ed2eb13d20339bff7"
     },
     {
       "path": "blender/scripts/arrival_dressing.py",
-      "sha256": "83403db90b316de2f69a3f06f0ff359af6c0a39929b2001f9d713e4bad0c1e76"
+      "sha256": "7d4ff1748b0b2f0fb0c17166e56e3a2555d37100d92710c1b21bae95fd8cb1aa"
     },
     {
       "path": "blender/scripts/arrival_fountain.py",
-      "sha256": "d5d89dfeb919d3ba48a7a89b6bf213238ddd163edac4409505ede00fe3d138bd"
+      "sha256": "9240e38bfe070296b0b0bc9df06cea98c0f8013e32677e3626a1d8d89048f5b9"
     },
     {
       "path": "blender/scripts/arrival_fountain_fit.py",
@@ -63,7 +63,7 @@
     },
     {
       "path": "blender/scripts/arrival_frontage.py",
-      "sha256": "946af9b3c6f563db5265763209acb3194927cf13c96ba5f90f00b5325c6c5b2d"
+      "sha256": "fd8c14476c1882ae422c560ed630e215ae6a85f52bbddfee243d90d992d3105f"
     },
     {
       "path": "blender/scripts/arrival_glb_lightmap.py",
@@ -71,7 +71,7 @@
     },
     {
       "path": "blender/scripts/arrival_kit.py",
-      "sha256": "930b5c7470eaa95f5db1bc4dd842dbaa6239053428486089c45204d230ab349f"
+      "sha256": "8c372c744671d90c92bcb36882ac6e56ce6863dafb16cf672a6f27b6441b413c"
     },
     {
       "path": "blender/scripts/arrival_materials.py",
@@ -79,7 +79,7 @@
     },
     {
       "path": "blender/scripts/arrival_matlib.py",
-      "sha256": "848445bd24a51259076611595c34664fa8052e9b5f8beba1653d5ebeb5f07286"
+      "sha256": "45c9bd2929c6b03eccd0a39414d5210f40b0612db920f43570a51a4adc6d4541"
     },
     {
       "path": "blender/scripts/arrival_obstacle_top.py",
@@ -94,12 +94,20 @@
       "sha256": "548052aed1c0a9c607058e1aabe9202f63e76ac70051bbc14f722149eae03108"
     },
     {
+      "path": "blender/scripts/arrival_planter_spec.py",
+      "sha256": "eae9dd06be2ffd1c6dca05c838e1eabdcff88a12ffcb1202957de495368e5cab"
+    },
+    {
+      "path": "blender/scripts/arrival_planters.py",
+      "sha256": "694d2efb80a8f1e36ceff245de9f7c063682dbdc416f668721473585460175d1"
+    },
+    {
       "path": "blender/scripts/arrival_plots.py",
       "sha256": "6f90ae4653a7d9f4457b29657449617b09e19b75d8f10a2e8d04f62c6fa537b4"
     },
     {
       "path": "blender/scripts/arrival_props.py",
-      "sha256": "535c0ec79f67c844da839b9b66b6addbacd76a42e6ed5308f71b1218481ddf6a"
+      "sha256": "fba05201a7a5862b1c05305312614e66d07b833643624aadeb06cc134ba3564c"
     },
     {
       "path": "blender/scripts/arrival_skyline.py",
@@ -131,7 +139,7 @@
     },
     {
       "path": "blender/scripts/build_arrival_slice.py",
-      "sha256": "4a0ade984cfa9288b34dcf6d6571e325b16c4fb1fb88364095bf5c5e156a8333"
+      "sha256": "e11ddcdaba99844ce9070c84cc78b31555587023bc7ac1c88bacdb288c245962"
     },
     {
       "path": "blender/scripts/build_openpoker_slice.py",
@@ -139,7 +147,7 @@
     },
     {
       "path": "blender/scripts/export_arrival_slice.py",
-      "sha256": "008b2b057b0071371110c3a37d6ecf9a29dc01d54244d780689742f1a9d51f47"
+      "sha256": "6310d667b5fc3795e3673e353ca73ec5552a9e6133989223a93913c6a93e5ce9"
     },
     {
       "path": "blender/scripts/export_openpoker_slice.py",
@@ -327,11 +335,11 @@
     },
     {
       "path": "blender/textures/arrival/ar_lightmap.jpg",
-      "sha256": "9664f69dedb5ebaf2061b12dcd667230f24c1d83df35a064d921e1004a259859"
+      "sha256": "2ae452f1b0966efaaf0034090603638ada1646337647b67ff42e75291e8795fe"
     },
     {
       "path": "blender/textures/arrival/ar_lightmap.json",
-      "sha256": "292826a856fe18aec6545295201a3e34eb5a4e7a76c8e501348431675ea988fc"
+      "sha256": "b81b8a244fcd30e6ea795be888166eebca772e9101ddf185b8bd77b1ea659391"
     },
     {
       "path": "blender/textures/arrival/ar_pale_pavers.png",
@@ -497,13 +505,13 @@
   "outputs": [
     {
       "path": "app/public/slice/manifest.json",
-      "sha256": "3c0a62d716d3823b88166d34419b5a1c7a3127f4f1d932d2a7a71c12dd1e4f21",
-      "bytes": 69056
+      "sha256": "8459b82c0842958110ebbf7a36b90d2b221e739044d2a2f4d70e44e8066cd346",
+      "bytes": 69067
     },
     {
       "path": "app/public/slice/nervix_arrival_square.glb",
-      "sha256": "af936bd146bc75fdd3150857445f430234a871fa0d32b50e6f0a3e52c1aa5603",
-      "bytes": 19652844
+      "sha256": "b25da0b67ed17232edea86258c16e399a0b598ae0d18389a0296fc236b5d08fb",
+      "bytes": 20149392
     },
     {
       "path": "app/public/slice/nervix_openpoker_facade.glb",

@@ -105,16 +105,26 @@ def _house(kit, m):
 
 
 def _house_door(kit, m, dx, fy):
-    """Generic arched teal door, stone surround, lantern and a blank hanging board (no identity)."""
-    kit.box("house_door_surround", m["limestone_pale"], (2.1, 0.22, 2.6), (dx, fy + 0.09, 1.55))
-    kit.cyl("house_door_surround", m["limestone_pale"], 1.05, 0.22, (dx, fy + 0.09, 2.85), verts=24,
-            rot=(math.pi / 2, 0, 0))
-    kit.box("house_door", m["teal"], (1.5, 0.1, 2.35), (dx, fy + 0.2, 1.43))
-    kit.cyl("house_door", m["teal"], 0.75, 0.1, (dx, fy + 0.2, 2.6), verts=20, rot=(math.pi / 2, 0, 0))
+    """Arched teal merchant door with carved sandstone voussoirs, planks, brass ring knocker & lantern (A04)."""
+    stone = m["limestone_pale"]
+    for sx in (-1.0, 1.0):
+        kit.box("house_door_surround", stone, (0.34, 0.26, 2.6), (dx + sx * 0.92, fy + 0.12, 1.52))
+    for k in range(11):   # radiating carved sandstone voussoirs around the arch head
+        a = math.pi * k / 10
+        kit.box("house_door_surround", stone, (0.36, 0.28, 0.24),
+                (dx - 0.92 * math.cos(a), fy + 0.13, 2.6 + 0.92 * math.sin(a)), rot=(0, math.pi / 2 - a, 0))
+    kit.box("house_door", m["teal"], (1.5, 0.1, 2.35), (dx, fy + 0.18, 1.43))
+    kit.cyl("house_door", m["teal"], 0.75, 0.1, (dx, fy + 0.18, 2.6), verts=20, rot=(math.pi / 2, 0, 0))
+    for k in range(5):    # recessed vertical door planks
+        kit.box("house_door", m["teal_dark"], (0.025, 0.11, 2.45), (dx - 0.52 + k * 0.26, fy + 0.19, 1.5))
     for z in (0.7, 2.2):
-        kit.box("house_door_iron", m["iron"], (1.4, 0.04, 0.06), (dx, fy + 0.26, z))
-    kit.blob("house_door_iron", m["gold"], 0.09, (dx + 0.45, fy + 0.28, 1.3))
-    kit.box("house_step", m["limestone_pale"], (2.2, 0.6, 0.18), (dx, fy + 0.3, 0.09))
+        kit.box("house_door_iron", m["iron"], (1.42, 0.04, 0.07), (dx, fy + 0.24, z))
+    # Ornate brass escutcheon + ring knocker (replaces single floating sphere)
+    kit.cyl("house_door_iron", m["brass"], 0.09, 0.03, (dx + 0.36, fy + 0.25, 1.38), verts=14, rot=(math.pi / 2, 0, 0))
+    kit.tube("house_door_iron", m["gold"], [(dx + 0.36 + 0.12 * math.cos(t * math.pi / 6), fy + 0.27,
+                                             1.26 + 0.12 * math.sin(t * math.pi / 6)) for t in range(13)],
+             0.022, sides=6)
+    kit.box("house_step", stone, (2.2, 0.6, 0.18), (dx, fy + 0.3, 0.09))
     wall_lantern(kit, "house_lantern", m, dx + 1.35, fy, 2.7)
     kit.box("house_sign_arm", m["iron"], (0.06, 1.3, 0.06), (dx - 1.3, fy + 0.65, 4.3))
     kit.box("house_sign_board", m["blank_sign"], (0.1, 1.0, 0.62), (dx - 1.3, fy + 0.8, 3.85))
@@ -166,11 +176,11 @@ def _house_planting(kit, m, fy):
                                             (0.0, 0.9)], (16.15, fy + 0.4, 0.0), segs=14)
     for g in ("house_pot_olive", "house_pot_urn", "house_pot_clay"):
         kit.tag(g, arrival_obstacle=True)
-    for k in range(9):  # climbing vine on the square corner, bougainvillea over the door
-        kit.blob("house_vines", m["olive"] if k % 2 else m["leaf_dark"], 0.45, (13.95, fy + 0.25, 0.8 + k * 0.75),
-                 scale=(0.8, 0.5, 1.1))
+    # Climbing bougainvillea & ivy cards up the square corner and draping over the arched door (replaces stacked blobs).
+    _vine(kit, "house_vines", m, 13.95, fy, 0.5, 6.8, face=1.0, sway=0.22, seed=7)
     for k in range(6):
-        flower_bush(kit, "house_vines", m, 14.0 + k * 0.5, fy + 0.25, 3.3 + 0.12 * math.sin(k), r=0.3)
+        kit.card("house_vines", m["card_bloom"] if k % 2 == 0 else m["card_vine"],
+                 (14.0 + k * 0.5, fy + 0.26, 3.45 + 0.14 * math.sin(k)), 0.95, 0.85, 0.15 * (k % 3 - 1), cell=k)
 
 
 # ---- A05 cafe -------------------------------------------------------------------
@@ -195,21 +205,22 @@ def _cafe(kit, m):
         window(kit, "cafe_upper_window", m, x0 + 1.5 + k * 2.95, f + 0.3, 5.4, w=0.9, h=1.7, glow=k == 1)
     gable_roof_x(kit, "cafe_roof", m, x0, x1, -17.0, f + 0.3, 8.4, 2.2)
     kit.box_mm("cafe_cornice", m["limestone_pale"], x0 - 0.1, x1 + 0.1, f + 0.2, f + 0.5, 4.35, 4.6)
-    # Teal scalloped awning (A05): sloped canvas, scallop valance with cream edge, iron rods.
+    # Teal scalloped awning (A05): sunlit woven canvas, cream stripes, deep scallop valance with gold tassels.
     ax0, ax1, y_wall, y_out, z_wall, z_out = x0 + 0.2, x1 - 0.2, f + 0.3, f + 2.7, 4.15, 3.35
-    kit.poly("cafe_awning", m["teal_light"], [(ax0, y_wall, z_wall), (ax0, y_out, z_out), (ax1, y_out, z_out),
-                                               (ax1, y_wall, z_wall)])
-    kit.poly("cafe_awning", m["teal_light"], [(ax1, y_wall, z_wall - 0.03), (ax1, y_out, z_out - 0.03),
-                                               (ax0, y_out, z_out - 0.03), (ax0, y_wall, z_wall - 0.03)])
-    n = int((ax1 - ax0) / 0.62)   # r2: deeper scallops with a cream edge and gold tassels (A01)
+    cloth = m["awning_cloth"]
+    kit.poly("cafe_awning", cloth, [(ax0, y_wall, z_wall), (ax0, y_out, z_out), (ax1, y_out, z_out),
+                                    (ax1, y_wall, z_wall)])
+    kit.poly("cafe_awning", cloth, [(ax1, y_wall, z_wall - 0.03), (ax1, y_out, z_out - 0.03),
+                                    (ax0, y_out, z_out - 0.03), (ax0, y_wall, z_wall - 0.03)])
+    n = int((ax1 - ax0) / 0.62)   # deeper scallops with a cream edge and gold tassels (A01)
     for k in range(n):
         x = ax0 + 0.31 + k * (ax1 - ax0 - 0.62) / max(n - 1, 1)
         kit.cyl("cafe_awning_valance", m["cloth_cream"], 0.34, 0.03, (x, y_out + 0.01, z_out - 0.2), verts=14,
                 rot=(math.pi / 2, 0, 0), smooth=False)
-        kit.cyl("cafe_awning_valance", m["teal_light"], 0.3, 0.04, (x, y_out + 0.02, z_out - 0.18), verts=14,
+        kit.cyl("cafe_awning_valance", cloth, 0.3, 0.04, (x, y_out + 0.02, z_out - 0.18), verts=14,
                 rot=(math.pi / 2, 0, 0), smooth=False)
-        kit.sphere("cafe_awning_valance", m["gold"], 0.05, (x, y_out + 0.04, z_out - 0.56), segs=6, rings=4)
-    kit.box_mm("cafe_awning_valance", m["teal_light"], ax0, ax1, y_out - 0.01, y_out + 0.03, z_out - 0.2, z_out + 0.05)
+        kit.sphere("cafe_awning_valance", m["gold"], 0.055, (x, y_out + 0.04, z_out - 0.56), segs=6, rings=4)
+    kit.box_mm("cafe_awning_valance", cloth, ax0, ax1, y_out - 0.01, y_out + 0.03, z_out - 0.2, z_out + 0.05)
     for k in range(int((ax1 - ax0) / 0.9)):   # cream stripes on the canvas
         x = ax0 + 0.45 + k * 0.9
         kit.poly("cafe_awning_valance", m["cloth_cream"], [(x - 0.12, y_wall + 0.05, z_wall + 0.012),

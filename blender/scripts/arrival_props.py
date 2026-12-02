@@ -6,6 +6,14 @@ walls facing -y use face=-1 (Blender frame, Z up).
 
 import math
 
+from arrival_planter_spec import (
+    STREET_CROWN_BLOB,
+    STREET_CROWN_RING,
+    bush_clumps,
+    dense_crown,
+    olive_clumps,
+)
+
 
 def gable_roof_x(kit, name, m, x0, x1, y0, y1, eave_z, rise, over=0.6, thick=0.28):
     """Terracotta gable roof with its ridge along x, plus the stone gable infill."""
@@ -42,48 +50,62 @@ def potted_olive(kit, name, m, x, y, s=1.0):
 
 
 def olive_crown(kit, name, m, x, y, z, s=1.0, seed=0):
-    """Gnarled two-stem trunk from z and a layered crown of olive cards (shared by ground olives)."""
-    for k, (dx, dy) in enumerate(((0.35, 0.15), (-0.3, -0.2))):
+    """Gnarled two-stem trunk from z under a crown of Poly Haven CC0 olive clumps (shared by ground olives).
+    Beside the street walk the crown stays main's shipped compact crown (sparse branches flicker the sky band),
+    built in its own untagged group so the leaves never widen the pot's obstacle box into the walk."""
+    for dx, dy in ((0.35, 0.15), (-0.3, -0.2)):
         kit.tube(name, m["wood_dark"], [(x, y, z), (x + dx * 0.3 * s, y + dy * 0.3 * s, z + 0.7 * s),
                                         (x + dx * s, y + dy * s, z + 1.35 * s)], 0.09 * s, 0.05 * s, sides=6)
+    if dense_crown(y):
+        _card_crown(kit, f"{name}_crown", m, x, y, z, s, seed)
+    else:
+        kit.plant(name, olive_clumps(x, y, z, s, seed))
+
+
+def _card_crown(kit, name, m, x, y, z, s, seed):
+    """Street-side compact olive crown inside main's shipped footprint (never widens pot obstacle)."""
     for k in range(5):
         a = 2.4 * k + seed
-        cx, cy, cz = x + 0.5 * s * math.cos(a), y + 0.5 * s * math.sin(a), z + (1.35 + 0.18 * (k % 3)) * s
-        kit.blob(name, m["leaf_dark"], 0.26 * s, (cx, cy, cz), scale=(1.2, 1.2, 0.7))
-    for k in range(8):   # crossed leaf cards: a soft, broken silhouette
-        a = k * math.pi / 8 + seed
-        kit.card(name, m["card_olive"], (x + 0.15 * math.cos(3 * a) * s, y + 0.15 * math.sin(3 * a) * s,
-                                         z + (0.95 + 0.12 * (k % 3)) * s),
-                 2.1 * s, 1.35 * s, a, cell=k + int(seed))
-    for k in range(4):   # a flat-ish canopy layer seen from above (the A01 camera is 6 m up)
-        a = k * math.pi / 2 + 0.4 + seed
-        kit.card(name, m["card_olive"], (x + 0.35 * s * math.cos(a), y + 0.35 * s * math.sin(a), z + 1.75 * s),
-                 1.6 * s, 1.4 * s, a, cell=k + 1, tilt=1.2)
+        cx, cy = x + STREET_CROWN_RING * s * math.cos(a), y + STREET_CROWN_RING * s * math.sin(a)
+        cz = z + (1.15 + 0.15 * (k % 3)) * s
+        kit.blob(name, m["leaf_dark"], STREET_CROWN_BLOB * s, (cx, cy, cz), scale=(1.2, 1.2, 0.7))
+
+
+def planter_bush(kit, name, m, x, y, z, r=0.5, colour="flower_magenta"):
+    """Real Poly Haven CC0 periwinkle + gazania bed accented with bougainvillea bloom sprays."""
+    kit.plant(name, bush_clumps(x, y, z, r, colour))
+    card = m["card_bloom"] if colour != "olive" else m["card_vine"]
+    for k in range(3):
+        kit.card(name, card, (x, y, z + r * 0.1), r * 2.2, r * 1.8, k * math.pi / 3, cell=k)
 
 
 def flower_bush(kit, name, m, x, y, z, r=0.5, colour="flower_magenta"):
-    kit.blob(name, m["leaf_dark"], r * 0.8, (x, y, z + r * 0.5), scale=(1.2, 1.0, 0.8))
+    """Layered foliage cards (no chunky geometric icosphere blob) for window boxes and wall blooms."""
     card = m["card_bloom"] if colour != "olive" else m["card_vine"]
-    for k in range(3):
-        kit.card(name, card, (x, y, z), r * 2.6, r * 2.1, k * math.pi / 3, cell=k)
+    for k in range(4):
+        a = k * math.pi / 4
+        kit.card(name, card, (x, y, z), r * 2.6, r * 2.1, a, cell=k)
 
 
 def urn_with_flowers(kit, name, m, base, r, mat="gold"):
-    """Urn spilling magenta bougainvillea: the bloom cards dominate, little green shows (A01)."""
+    """Fluted urn spilling vibrant bougainvillea sprays over Poly Haven CC0 periwinkle/gazania (A01)."""
     x, y, z = base
-    kit.lathe(name, m[mat], [(0.0, 0.0), (r * 0.55, 0.0), (r * 0.6, 0.08), (r * 0.45, 0.2), (r, r * 0.9),
-                             (r * 0.85, r * 1.45), (r * 1.05, r * 1.6), (r * 0.9, r * 1.62),
-                             (0.0, r * 1.5)], (x, y, z), segs=20)
-    for a in (0.0, math.pi):   # side handles
-        kit.tube(name, m[mat], [(x + r * 0.7 * math.cos(a), y + r * 0.7 * math.sin(a), z + r * 1.3),
-                                (x + r * 1.15 * math.cos(a), y + r * 1.15 * math.sin(a), z + r * 1.2),
-                                (x + r * 0.95 * math.cos(a), y + r * 0.95 * math.sin(a), z + r * 0.8)],
-                 r * 0.06, sides=5)
-    top = z + r * 1.55
-    kit.blob(name, m["leaf_dark"], r * 0.7, (x, y, top + r * 0.2), scale=(1.1, 1.1, 0.6))
-    kit.blob(name, m["flower_magenta"], r * 0.75, (x, y, top + r * 0.55), scale=(1.2, 1.2, 0.7))
-    for k in range(6):   # bougainvillea spilling over the rim
-        kit.card(name, m["card_bloom"], (x, y, top - r * 0.35), r * 3.6, r * 2.8, k * math.pi / 6, cell=k)
+    kit.lathe(name, m[mat], [(0.0, 0.0), (r * 0.58, 0.0), (r * 0.62, 0.09), (r * 0.44, 0.22),
+                             (r * 0.98, r * 0.88), (r * 0.84, r * 1.4), (r * 1.08, r * 1.56),
+                             (r * 1.04, r * 1.66), (r * 0.88, r * 1.66), (r * 0.82, r * 1.48),
+                             (0.0, r * 1.46)], (x, y, z), segs=24)
+    for a in (0.0, math.pi):   # curved side handles
+        kit.tube(name, m[mat], [(x + r * 0.72 * math.cos(a), y + r * 0.72 * math.sin(a), z + r * 1.32),
+                                (x + r * 1.16 * math.cos(a), y + r * 1.16 * math.sin(a), z + r * 1.22),
+                                (x + r * 0.94 * math.cos(a), y + r * 0.94 * math.sin(a), z + r * 0.82)],
+                 r * 0.055, sides=6)
+    top = z + r * 1.52
+    # Poly Haven CC0 botanical crown + rich bougainvillea bloom cards (no solid pink/green polyhedron blobs)
+    kit.plant(name, bush_clumps(x, y, top - r * 0.08, r * 0.95, "flower_magenta"))
+    for k in range(8):   # bougainvillea spilling over the rim
+        a = k * math.pi / 8
+        kit.card(name, m["card_bloom"], (x + 0.08 * r * math.cos(2 * a), y + 0.08 * r * math.sin(2 * a),
+                                         top - r * 0.28), r * 3.4, r * 2.6, a, cell=k % 4)
 
 
 def window(kit, name, m, x, y, z, w=1.0, h=1.5, face=1.0, glow=False):
@@ -131,8 +153,8 @@ def stone_planter(kit, name, m, x0, x1, y0, y1, colour="flower_magenta"):
     n = max(1, int((x1 - x0) / 0.8))
     for k in range(n):
         x = x0 + (k + 0.5) * (x1 - x0) / n
-        flower_bush(kit, name, m, x, (y0 + y1) / 2, 0.62, r=0.42,
-                    colour=colour if k % 3 else "flower_violet")
+        planter_bush(kit, name, m, x, (y0 + y1) / 2, 0.62, r=0.42,
+                     colour=colour if k % 3 else "flower_violet")
 
 
 def crates(kit, name, m, x, y):

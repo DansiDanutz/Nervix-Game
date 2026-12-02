@@ -48,12 +48,12 @@ NEAR_X, NEAR_Y, MAX_SPAN = (-48.0, 36.0), 30.0, 150.0
 DYNAMIC_MATS = {"ar_water", "ar_water_fall", "ar_water_foam", "ar_lantern_glow", "ar_lamp_glass",
                 "ar_window_glow", "ar_interior_warm", "ar_cloud", "ar_cloud_shade", "ar_pool_floor"}
 SKIP_PREFIX = ("sky_", "mountains", "hillside", "far_ridge", "hill_", "ground_far", "landmark_",
-               "aqueduct", "people_", "fountain_falls", "fountain_splash", "fountain_water")
+               "aqueduct", "people_", "fountain_falls", "fountain_splash", "fountain_water",
+               "ph_")   # ph_: instanced Poly Haven plants share one mesh, so they cannot hold lightmap UVs
 PERCENTILE = 99.5
 # The bake lights with the scene sun as built (the shipped A01 sun, build_arrival_slice.SUN_*), no gain.
 WELD = 0.0005             # metres
-ISLAND_MARGIN = 0.0003     # smart_project's margin is not scale-free: 0.002 cut the fill from 69% to 8.5%;
-                           # 0.0003 keeps 52% fill (measured), with the 6 px bake margin for bleed
+ISLAND_MARGIN = 0.0008     # 1.64 px gap at 2048 so margin=1 bleed never crosses onto neighbouring islands
 
 
 def parse_args():
@@ -183,7 +183,7 @@ def bake(objs, size, samples, subset=None, fresh=True):
     bpy.context.view_layer.objects.active = objs[0]
     mark_dynamic(objs)
     print("BAKE_START", size, samples, scene.cycles.device, len(objs), file=sys.stderr, flush=True)
-    bpy.ops.object.bake(type="DIFFUSE", pass_filter={"DIRECT", "INDIRECT"}, uv_layer=LM_UV, margin=6,
+    bpy.ops.object.bake(type="DIFFUSE", pass_filter={"DIRECT", "INDIRECT"}, uv_layer=LM_UV, margin=1,
                         margin_type="EXTEND", use_clear=fresh, target="IMAGE_TEXTURES")
     del objs_all
     return img

@@ -45,9 +45,23 @@ def _foreground_left(kit, m):
     kit.tube("terrace_left_olive", m["wood_dark"], [(9.5, -9.6, BED_TOP), (9.3, -9.4, 2.0), (9.0, -9.0, 3.6)],
              0.2, 0.13, sides=7)
     olive_crown(kit, "terrace_left_olive", m, 9.0, -9.0, 3.4, s=2.6, seed=1.3)
+    _olive_canopy_cards(kit, "terrace_left_olive", m, 9.0, -9.0, 3.4, s=2.6, seed=1.3)
     for j in range(9):       # bougainvillea spilling over the balustrade coping
         px = x0 + 0.6 + j * 1.05
         kit.card("terrace_left_cascade", m["card_bloom"], (px, y1 + 0.06, 1.5), 1.0, 1.1, 0.0, cell=j, lift=1.0)
+
+
+def _olive_canopy_cards(kit, name, m, x, y, z, s=1.0, seed=0.0):
+    """Lush silver-green olive canopy cards crowning the 3D Poly Haven olive boughs."""
+    for k in range(8):
+        a = k * math.pi / 8 + seed
+        kit.card(name, m["card_olive"],
+                 (x + 0.16 * math.cos(3 * a) * s, y + 0.16 * math.sin(3 * a) * s, z + (1.05 + 0.12 * (k % 3)) * s),
+                 2.0 * s, 1.3 * s, a, cell=(k + int(seed)) % 4)
+    for k in range(4):
+        a = k * math.pi / 2 + 0.4 + seed
+        kit.card(name, m["card_olive"], (x + 0.32 * s * math.cos(a), y + 0.32 * s * math.sin(a), z + 1.78 * s),
+                 1.55 * s, 1.35 * s, a, cell=(k + 1) % 4, tilt=1.2)
 
 
 def _foreground_right(kit, m):
@@ -59,6 +73,7 @@ def _foreground_right(kit, m):
         a = 2 * math.pi * k / 5
         lavender_clump(kit, g + "_plants", m, x + 0.5 * math.cos(a), y + 0.5 * math.sin(a), 0.55, 0.9, seed=k)
     olive_crown(kit, g + "_plants", m, x, y, 0.55, s=1.1, seed=0.7)
+    _olive_canopy_cards(kit, g + "_plants", m, x, y, 0.55, s=1.1, seed=0.7)
     kit.tag(g, arrival_obstacle=True)
 
 
