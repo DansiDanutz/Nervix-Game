@@ -25,6 +25,7 @@ import { ArrivalBoundary, ArrivalLighting, ArrivalProbe, ArrivalSquare } from ".
 import { ArrivalAmbientOcclusion } from "./ArrivalAmbientOcclusion";
 import { arrivalCompile, canvasFrameloop } from "./arrivalCompile";
 import { Pedestrians } from "./Pedestrians";
+import { SealBeacons } from "./SealBeacons";
 import { ContactShadowSun } from "./ContactShadow";
 import { arrivalRig } from "./arrivalLighting";
 import { sunDirection } from "./fountainWater";
@@ -138,6 +139,7 @@ function PlazaWorld({ props, plaza, far, onArrivalFailed }: { props: SceneProps;
         </Suspense>
       </ArrivalBoundary>
       <Pedestrians plaza={plaza} />
+      <SealBeacons markers={props.markers} toward={plaza.fountain} />
       {layout && openPoker && (
         <Suspense fallback={null}>
           <FacadeModel door={layout.facadeDoor} onClickDoor={props.onEnterVenue} />
