@@ -133,10 +133,14 @@ export function authorizeCatalogueEdit({ user, level, merchant, house = null, pa
  * caller's own house bound to that merchant. Never a live house (T7): an
  * open house is edited through authorizeHouseEdit, which needs verification.
  */
-export function authorizeDraftEdit({ user, level, merchant, house }) {
+export function authorizeDraftEdit({ user, level, merchant, house, guestDraft = false }) {
   if (!user?.id) deny("sign in to edit", "unauthorized");
   if (!house) deny("unknown house", "unknown_house");
-  authorizePlotHold({ user, level, merchant });
+  if (guestDraft) {
+    if (!merchant || merchant.ownerId !== user.id || merchant.suspended) deny("not an eligible guest house", "forbidden");
+  } else {
+    authorizePlotHold({ user, level, merchant });
+  }
   if (house.ownerId !== user.id || house.merchantId !== merchant.id) deny("not your house", "cross_owner");
   if (house.stage === "open") deny("an open house is edited live, not as a draft", "house_open");
   return true;

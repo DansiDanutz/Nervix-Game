@@ -39,6 +39,7 @@ export interface DeedProfile {
 
 export interface Deed {
   readonly member: boolean;
+  readonly guestPlots?: readonly string[];
   readonly merchant: { readonly id: string; readonly name: string; readonly status: MerchantStatus } | null;
   readonly house: DeedHouse | null;
   readonly hold: DeedHold | null;
@@ -133,9 +134,11 @@ export function parseDeed(body: unknown): Deed {
   if (typeof b.member !== "boolean") throw new DeedShapeError("member");
   if (!Number.isSafeInteger(b.holdTtlMinutes) || (b.holdTtlMinutes as number) <= 0) throw new DeedShapeError("holdTtlMinutes");
   if (b.nameLocked !== undefined && typeof b.nameLocked !== "boolean") throw new DeedShapeError("nameLocked");
+  if (b.guestPlots !== undefined && !Array.isArray(b.guestPlots)) throw new DeedShapeError("guestPlots");
   const passport = nullable(b.passport, (v) => text(rec(v, "passport").status, "passport.status"));
   return Object.freeze({
     member: b.member,
+    ...(Array.isArray(b.guestPlots) ? { guestPlots: Object.freeze(b.guestPlots.map((p) => id(p, "guestPlots entry"))) } : {}),
     merchant: nullable(b.merchant, parseMerchant),
     house: nullable(b.house, parseHouse),
     hold: nullable(b.hold, parseHold),

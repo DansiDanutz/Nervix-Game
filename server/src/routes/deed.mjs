@@ -6,6 +6,8 @@
  * public demo (public-demo-policy.mjs).
  */
 
+import { guestPlotsFor } from "../guest-houses.mjs";
+import { memberMerchantId } from "../provision.mjs";
 import { AccessError, LEVELS, atLeast } from "../entitlement.mjs";
 import { authorizePublish, checkFeaturedListings } from "../house-authority.mjs";
 import { validateDraft, checkDraftIdentity } from "../deed.mjs";
@@ -47,12 +49,14 @@ async function readDeed(ctx, params) {
   const { user, level, merchant } = await plotHoldContext(ctx, params);
   if (!user?.id) throw new AccessError("sign in first", "unauthorized");
   const store = ctx.db.store;
+  const hold = await holdOfUser(store, user.id);
   const own = await houseOfOwner(store, user.id);
   const deed = own ? await houseDeed(store, own.id) : null;
-  const hold = await holdOfUser(store, user.id);
   const profile = own ? await store.getHouseProfile(own.id) : null;
   const publish = own ? await publishContext(ctx, params, own.id) : null;
+  const guestPlots = guestPlotsFor(ctx, { user, level });
   return {
+    ...(guestPlots.length > 0 ? { guestPlots } : {}),
     member: atLeast(level, LEVELS.BUILD),
     merchant: merchant && { id: merchant.id, name: merchant.name, status: merchant.suspended ? "suspended" : merchant.verified ? "verified" : "pending" },
     // The shop's name and address are locked once the passport approval verified the merchant (B4).
@@ -83,16 +87,18 @@ export function createDeedRoutes(ctx) {
       return { plots: store() ? await listAvailablePlots(store()) : [], holdTtlMinutes: config().holdTtlMinutes };
     },
 
-    "POST /plots/:plotId/hold": guardedBy(ctx, "authorizePlotHold", async (_b, params, { user, merchant }) => {
+    "POST /plots/:plotId/hold": guardedBy(ctx, "authorizeStreetHold", async (_b, params, { user, merchant, guestPlots }) => {
       limitHolds(params);
       const { hold, created } = await holdPlot(store(), {
-        userId: user.id, merchantId: merchant.id, merchantName: merchant.name, plotId: params.plotId,
-        ttlMs: config().holdTtlMs, cooldownMs: config().holdCooldownMs,
+        userId: user.id, merchantId: merchant?.id ?? memberMerchantId(user.id),
+        merchantName: merchant?.name ?? user.displayName ?? "New shop", plotId: params.plotId,
+        ttlMs: config().holdTtlMs, cooldownMs: guestPlots.length ? Math.max(config().holdCooldownMs, 24 * 60 * 60 * 1000) : config().holdCooldownMs,
+        createGuestMerchant: guestPlots.length > 0 && !merchant,
       });
       return { hold: holdView(hold), created, house: await houseDeed(store(), hold.propertyId) };
     }),
 
-    "DELETE /plots/:plotId/hold": guardedBy(ctx, "authorizePlotHold", async (_b, params, { user }) => {
+    "DELETE /plots/:plotId/hold": guardedBy(ctx, "authorizeStreetHold", async (_b, params, { user }) => {
       limitHolds(params);
       return releasePlot(store(), { userId: user.id, plotId: params.plotId });
     }),

@@ -173,7 +173,7 @@ async function placeHouse(q, { userId, merchantId, plot, slugName }) {
   return { propertyId: planned.id, slug, created: true };
 }
 
-async function holdOnce(q, { userId, merchantId, plotId, ttlMs, cooldownMs, slugName }) {
+async function holdOnce(q, { userId, merchantId, plotId, ttlMs, cooldownMs, slugName, createGuestMerchant }) {
   await lockUser(q, userId);
   const plot = await lockStreetPlot(q, plotId);
   await sweep(q, "plot_id = $1 OR user_id = $2", [plotId, userId], { wait: true });
@@ -188,6 +188,12 @@ async function holdOnce(q, { userId, merchantId, plotId, ttlMs, cooldownMs, slug
   if (built.rows.length) refuse(built.rows[0].owner_id === userId ? "already_housed" : "plot_taken", 409, "this plot is built on");
   const mine = await q.query("SELECT plot_id FROM plot_holds WHERE user_id = $1", [userId]);
   if (mine.rows.length) refuse("already_holding", 409, "release your other plot first");
+  if (createGuestMerchant) {
+    // Shares the account row lock with membership grants and uses the same stable merchant ID.
+    const { rowCount } = await q.query("SELECT id FROM users WHERE id = $1 AND email_verified AND profile_completed FOR UPDATE", [userId]);
+    if (rowCount !== 1) throw new AccessError("verify and complete your profile first", "forbidden");
+    await ensureMemberMerchant(q, userId, merchantId);
+  }
   const placed = await placeHouse(q, { userId, merchantId, plot, slugName });
   const { rows } = await q.query(
     `INSERT INTO plot_holds (plot_id, user_id, merchant_id, property_id, expires_at, cooldown_ms)
@@ -204,10 +210,10 @@ async function holdOnce(q, { userId, merchantId, plotId, ttlMs, cooldownMs, slug
  * extended). Throws DeedError: unknown_plot 404, plot_held / plot_taken /
  * already_holding / already_housed / hold_cooldown / slug_taken 409.
  */
-export async function holdPlot(store, { userId, merchantId, merchantName, plotId, ttlMs, cooldownMs = 0 }) {
+export async function holdPlot(store, { userId, merchantId, merchantName, plotId, ttlMs, cooldownMs = 0, createGuestMerchant = false }) {
   // Expired holds are released in their own transaction first, so a refusal below never undoes the release or its cooldown.
   await inTransaction(store.pool, (q) => sweep(q, "plot_id = $1 OR user_id = $2", [plotId, userId], { wait: true }));
-  return withSlugRetry(store.pool, (q) => holdOnce(q, { userId, merchantId, plotId, ttlMs, cooldownMs, slugName: merchantName }));
+  return withSlugRetry(store.pool, (q) => holdOnce(q, { userId, merchantId, plotId, ttlMs, cooldownMs, slugName: merchantName, createGuestMerchant }));
 }
 
 /** Releases the caller's own hold on `plotId` (its house is detached, its draft kept). Throws no_hold 404. */

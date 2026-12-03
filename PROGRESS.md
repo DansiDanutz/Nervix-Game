@@ -257,3 +257,8 @@ Superseded by B2–B4 and P3–P5. Each house's listings now render as product o
 - Money is integer minor units; authoritative order state is server-side.
 - No secrets or customer records in `.blend` files, exports or git.
 - Live checkout now persists the provider link ID against the game order before returning its URL; see SETUP.md.
+
+## M4-pilot: visible locked guest house previews
+
+Reuse the bounded Deed hold for a free verified guest. Drafts remain
+owner-only; no subscription, review, product, or payment guard is relaxed.

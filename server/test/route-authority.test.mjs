@@ -17,8 +17,8 @@ import { isWriteRoute, PUBLIC_DEMO_DISABLED } from "../src/routes/public-demo-po
 const routes = createRoutes(createContext({ env: {} }));
 
 export const ROUTE_AUTHORITY = Object.freeze({
-  "POST /plots/:plotId/hold": "authorizePlotHold",
-  "DELETE /plots/:plotId/hold": "authorizePlotHold",
+  "POST /plots/:plotId/hold": "authorizeStreetHold",
+  "DELETE /plots/:plotId/hold": "authorizeStreetHold",
   "PATCH /houses/:propertyId/draft": "authorizeDraftEdit",
   "PATCH /houses/:propertyId/profile": "authorizeHouseEdit",
   "POST /houses/:propertyId/listings": "authorizeHouseEdit",

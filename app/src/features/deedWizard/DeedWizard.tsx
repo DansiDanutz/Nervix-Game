@@ -212,6 +212,12 @@ export function DeedWizard({ district, onClose, onOpenPassport, onOpenMembership
           <button type="button" onClick={() => setLoad({ state: "loading" })}>Retry</button>
         </>
       )}
+      {!!deed?.guestPlots?.length && (
+        <p className="panel__hint" data-testid="guest-house-preview">
+          Place a free house preview. Other players can see it, but the doors stay locked
+          until you start a Merchant membership, set up NervixPay, and add an approved product.
+        </p>
+      )}
       {deed && needsMembership(deed) && (
         <>
           <p className="panel__hint" data-testid="deed-needs-membership">A merchant membership lets you build a shop on the street.</p>
@@ -223,7 +229,7 @@ export function DeedWizard({ district, onClose, onOpenPassport, onOpenMembership
           {STEPS.map((step, index) => (
             <StepItem key={step} deed={deed} step={step} index={index}>
               {step === "plot" && (
-                <PlotStep deed={deed} plots={load.plots} district={district} busy={busy}
+                <PlotStep deed={deed} plots={deed.guestPlots ? load.plots.filter((plot) => deed.guestPlots?.includes(plot.plotId)) : load.plots} district={district} busy={busy}
                   onHold={(id) => void run(() => deeds.holdPlot(id), true)} onRelease={(id) => void run(() => deeds.releasePlot(id), true)} />
               )}
               {step === "name" && (

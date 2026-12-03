@@ -12,6 +12,7 @@ import { createProvider, createSpeechProvider } from "../provider.mjs";
 import { PostgresStore } from "../store.mjs";
 import { publicDemoEnabled } from "../public-demo.mjs";
 import { loadMembershipConfig } from "../membership-config.mjs";
+import { loadGuestHousePlots } from "../guest-houses.mjs";
 import { testZoneWebsiteDeps } from "../passport-test-zone.mjs";
 
 /** Public demo: paid providers, email and payments are built from an empty env, so they always fall back. */
@@ -50,6 +51,7 @@ export function createContext({ env = process.env } = {}) {
   const testWebsite = testZoneWebsiteDeps(env);
   return Object.freeze({
     publicDemo,
+    guestHousePlots: loadGuestHousePlots(env, { publicDemo }),
     // Test runs may name their demo session user (POST /session); nothing else may.
     testMode: env.NODE_ENV === "test",
     db: createDb(env, publicDemo),
