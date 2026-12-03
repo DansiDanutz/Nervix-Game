@@ -623,6 +623,7 @@ This section is the single plan of record. Since 2026-11-30 it also replaces `do
 | Q1-rest | WebGPU leftovers | partial (the precompile is in: `scene/arrivalCompile.ts`, gated by `e2e/first-draw-stall.spec.ts`; longest entry freeze at a 4x slower CPU 2683 ms to 650-850 ms on WebGPU, `docs/PERF.md`) | S | Q1 | Stage the shadow pass over the first frames (three's `ShadowNode` skips it during `compileAsync`), then tighten the limits in `first-draw-stall.spec.ts`; precompile the tier-change rebuild's shadow map; a per-tier fps gate (can land with Q3's fps gates) |
 | M4-rest | Passport re-check scheduler | open | S | M4 | Install launchd or cron for `server/scripts/passport-recheck.mjs` before any deploy that relies on passports |
 | M4-pilot | Visible guest house previews and gated storefronts | planned | M | M4 | Give free verified World accounts a visible locked house preview on designated plots; public entry needs an active subscription, verified NervixPay setup, and an eligible product. |
+| M4-pilot-connect | Read-only NervixPay test connection | planned | S | M4-pilot | Verify one consenting test merchant against NervixPay’s scoped merchant endpoint without enabling checkout. |
 | Q3 | Asset quality and delivery | open | M | B, C | KTX2/Basis, meshopt and LOD via gltf-transform, HDR environment; budgets from the district spec |
 | W1 | World content: landmarks, guide stories, a playable Lost Seals | done (PRs #60, #61): seven landmarks placed from the Blender export, the guide lists them with bearings and stories, and `e2e/lost-seals.spec.ts` plays the quest to three seals | M | E1 | Follow-ups: a guide character to walk up to; a visible seal object at each landmark; landmark anchors in the district spec once C lands, instead of object names |
 | W2 | World content: townsfolk voices | done (PRs #63, #65): 64 caption lines across four roles, one bubble at a time, nothing in the first frame; every second line points the way to the quest's next step | S | C8 | Follow-ups: a size cap for a bubble at close range; voices on the software tier, where there are no pedestrians |
@@ -750,6 +751,15 @@ Goal: A free, email-verified World account with a completed profile can put one 
 Done when: Guest previews are restricted to a configurable subset of street plots and use the existing time-limited, non-renewable hold, one-house limit, and cooldown. Visitors see the existing closed construction exterior but get no public entry, checkout, private metadata, or unreviewed merchant branding. Owners can configure their own draft; normal paid builders and the public demo are unchanged. Existing publication, owner, moderation, plot, approved Business Passport, and current offer gates continue to apply. The signup experience explains which conditions open the doors.  
 Out of scope: Production launch, auto-approval, billing changes, enabling live World payments, replacing the existing NervixPay review with an account-linking integration, and external outreach.  
 Handoff to: Dan, for review and pilot rollout approval.
+
+### M4-pilot-connect - Read-only NervixPay test connection
+
+Work order: M4-pilot-connect  
+Lane: server  
+Goal: In isolated World staging, the owner of the pilot shop can use the existing Business Passport flow to confirm their own NervixPay test merchant account via the scoped merchant profile endpoint.  
+Done when: The read-only request uses `GET /api/v1/merchant` and a test credential limited to `merchant:read`. The server binds the result to one World owner and one NervixPay merchant, rejects other owners, mismatched IDs, live mode, suspended or incomplete accounts, and never exposes the credential. The feature fails closed outside explicit isolated staging and does not change checkout or payment mode. Cover the full Passport flow against the provider contract in tests.  
+Out of scope: Production account linking, live payment or checkout changes, credentials from chat, changing the live World site, and production rollout.  
+Handoff to: Dan, for the staging rehearsal with one merchant.
 
 ### M5 - HouseDesign v1 and honest houses (M)
 **State: open.** Only migration 027 is reserved.
