@@ -28,7 +28,7 @@ export function passportDepsOf(ctx) {
       store: ctx.db.store,
       config,
       now,
-      accounts: overrides.accounts ?? nervixpayAccountsFor(env, config),
+      accounts: ctx.stagingMerchantRead ?? overrides.accounts ?? nervixpayAccountsFor(env, config),
       website: overrides.website ?? defaultWebsiteDeps(config.limits),
       // Checks that reach the network (NervixPay lookup, website, re-check) are budgeted per merchant.
       limitNetwork: createClientLimiter(rate, now, "too many passport checks for this merchant, retry shortly"),

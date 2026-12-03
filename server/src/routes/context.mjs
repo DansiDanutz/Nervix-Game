@@ -12,6 +12,7 @@ import { createProvider, createSpeechProvider } from "../provider.mjs";
 import { PostgresStore } from "../store.mjs";
 import { publicDemoEnabled } from "../public-demo.mjs";
 import { loadMembershipConfig } from "../membership-config.mjs";
+import { createStagingMerchantRead } from "../nervixpay.staging.mjs";
 import { loadGuestHousePlots } from "../guest-houses.mjs";
 import { testZoneWebsiteDeps } from "../passport-test-zone.mjs";
 
@@ -45,12 +46,13 @@ function createDb(env, publicDemo) {
 }
 
 /** The route context. `db` is mutable server state by design (demo, in-memory). */
-export function createContext({ env = process.env } = {}) {
+export function createContext({ env = process.env, stagingMerchantFetch } = {}) {
   const publicDemo = publicDemoEnabled(env);
   // Test runs only (E2E): the passport website check reads a zone file and never reaches the network.
   const testWebsite = testZoneWebsiteDeps(env);
   return Object.freeze({
     publicDemo,
+    stagingMerchantRead: createStagingMerchantRead(env, { fetch: stagingMerchantFetch }),
     guestHousePlots: loadGuestHousePlots(env, { publicDemo }),
     // Test runs may name their demo session user (POST /session); nothing else may.
     testMode: env.NODE_ENV === "test",
