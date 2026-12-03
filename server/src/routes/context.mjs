@@ -11,7 +11,9 @@ import { DEFAULT_AGENT_CONFIG } from "../agent.mjs";
 import { createProvider, createSpeechProvider } from "../provider.mjs";
 import { PostgresStore } from "../store.mjs";
 import { publicDemoEnabled } from "../public-demo.mjs";
+import { loadPassportConfig } from "../passport-config.mjs";
 import { loadMembershipConfig } from "../membership-config.mjs";
+import { foundingMerchants } from "../founding-merchants.mjs";
 import { testZoneWebsiteDeps } from "../passport-test-zone.mjs";
 
 /** Public demo: paid providers, email and payments are built from an empty env, so they always fall back. */
@@ -46,10 +48,18 @@ function createDb(env, publicDemo) {
 /** The route context. `db` is mutable server state by design (demo, in-memory). */
 export function createContext({ env = process.env } = {}) {
   const publicDemo = publicDemoEnabled(env);
+  const pilot = foundingMerchants(env);
+  if (pilot.size > 0) {
+    if (!env.DATABASE_URL || (env.NODE_ENV !== "test" && !env.RESEND_API_KEY?.trim())) {
+      throw new Error("founding merchant pilot needs a database and real email verification outside tests");
+    }
+    if (loadPassportConfig(env).autoApprove) throw new Error("founding merchant pilot requires manual Business Passport approval");
+  }
   // Test runs only (E2E): the passport website check reads a zone file and never reaches the network.
   const testWebsite = testZoneWebsiteDeps(env);
   return Object.freeze({
     publicDemo,
+    foundingMerchants: pilot,
     // Test runs may name their demo session user (POST /session); nothing else may.
     testMode: env.NODE_ENV === "test",
     db: createDb(env, publicDemo),

@@ -37,7 +37,7 @@ const inputsOf = (p) => Object.freeze({
 /** Runs the three checks for `passport` (no writes). */
 export async function runPassportChecks(passport, { store, accounts, website, config }) {
   const [nervixpay, site, offer] = await Promise.all([
-    passport.nervixpayMerchantId ? accounts.lookup(passport.nervixpayMerchantId) : null,
+    passport.nervixpayMerchantId ? accounts.lookup(passport.nervixpayMerchantId, passport.ownerId) : null,
     passport.websiteOrigin ? verifyWebsite({ origin: passport.websiteOrigin, token: passport.websiteToken }, website) : null,
     passport.offerListingId ? store.getMerchantOffer(passport.merchantId, passport.offerListingId).then((l) => offerQualifies(l, config)) : null,
   ]);

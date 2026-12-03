@@ -76,20 +76,32 @@ export function authorizePassportEdit({ user, level, merchant }) {
   return true;
 }
 
+export function authorizeFoundingClaim({ user, level }) {
+  if (!user?.id) deny("sign in first", "unauthorized");
+  if (user.foundingMerchant !== true || user.emailVerified !== true || !atLeast(level, LEVELS.BUILD)) {
+    deny("founding merchant access requires an approved pilot account", "forbidden");
+  }
+}
+
 /**
  * Opening a house (plan 2.2, T7, T22): everything authorizeHouseEdit needs,
- * plus an active merchant membership (`membership` is resolveMembership's
- * result for the session user; grace never counts) plus this merchant's
+ * plus either an active merchant membership (grace never counts) or a
+ * founding grant matched to this owner's NervixPay account, plus the merchant's
  * approved Business Passport whose offer still qualifies now (`offer` is
  * offerQualifies' verdict on the listing row read for this call, not the
  * stored part) plus the house's plot (`placement`, M4: placementOf's verdict
  * on the house and its plot hold). Nothing here comes from the request body.
  */
-export function authorizePublish({ user, level, merchant, house, membership, passport, offer, placement }) {
+export function authorizePublish({ user, level, merchant, house, membership, pilotBuild, passport, offer, placement }) {
   authorizeHouseEdit({ user, level, merchant, house });
   if (placement?.ok !== true) deny("hold a plot for this house first", placement?.code ?? "plot_required");
-  if (membership?.build !== true) deny("an active merchant membership is required", "membership_required");
+  if (membership?.build !== true && pilotBuild !== true && !user.foundingMerchant) {
+    deny("an active merchant membership is required", "membership_required");
+  }
   if (passport?.status !== "approved" || passport.merchantId !== merchant.id) deny("an approved Business Passport is required", "passport_required");
+  if (membership?.build !== true && pilotBuild !== true) {
+    deny("your Business Passport must use the NervixPay account approved for the pilot", "pilot_account_mismatch");
+  }
   if (offer?.ok !== true) deny("the approved Business Passport's offer no longer qualifies", "passport_required");
   return true;
 }

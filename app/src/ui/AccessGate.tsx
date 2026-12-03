@@ -323,7 +323,7 @@ export function AccessGate({ onEnter }: { onEnter: () => void }) {
             <p className="gate__section-eyebrow">Transparent Progression</p>
             <h2 id="gate-access-title" className="gate__section-title">Start free, grow into your own house</h2>
             <p className="gate__section-desc">
-              Access comes from your verified account and subscription, never from client-side tricks.
+              Build access requires a verified account and either a merchant membership or an approved founding merchant invite.
             </p>
           </div>
           <ul className="gate__levels">

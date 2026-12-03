@@ -40,6 +40,7 @@ export const draftLocked = (deed: Deed) => deed.house?.stage === "open";
 const BLOCKERS: Readonly<Record<string, string>> = Object.freeze({
   unverified_merchant: "Your Business passport must be approved first.",
   passport_required: "Your Business passport must be approved first.",
+  pilot_account_mismatch: "Use the NervixPay merchant account approved for your founding invite.",
   membership_required: "An active merchant membership is needed to open.",
   insufficient_level: "An active merchant membership is needed to open.",
   plot_required: "Hold a plot first.",
@@ -55,7 +56,7 @@ export function blockerText(code: string | null): string | null {
 }
 
 /** Whether a blocker is solved in the Business passport panel. */
-export const blockerNeedsPassport = (code: string | null) => code === "unverified_merchant" || code === "passport_required";
+export const blockerNeedsPassport = (code: string | null) => code === "unverified_merchant" || code === "passport_required" || code === "pilot_account_mismatch";
 export const blockerNeedsMembership = (code: string | null) => code === "membership_required" || code === "insufficient_level";
 
 /** The hold line: how long the plot stays the member's (from the server's expiry). */

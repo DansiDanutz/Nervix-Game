@@ -1,5 +1,7 @@
 /** Merchant records, verification, suspension and knowledge sources. Methods run with `this` bound to a PostgresStore. */
 
+import { ensureMemberMerchant } from "./deed.mjs";
+
 export function mapMerchant(r) {
   return {
     id: r.id, ownerId: r.owner_id, name: r.name, businessType: r.business_type,
@@ -16,6 +18,28 @@ export const merchantMethods = Object.freeze({
        ON CONFLICT (id) DO NOTHING`,
       [id, ownerId, name],
     );
+  },
+
+  /** Share the membership grant's user-row lock and stable merchant ID, without writing any billing row. */
+  async ensureFoundingMerchant(userId, merchantId) {
+    const client = await this.pool.connect();
+    try {
+      await client.query("BEGIN");
+      const { rowCount } = await client.query(
+        "SELECT id FROM users WHERE id = $1 AND email_verified AND profile_completed FOR UPDATE", [userId]);
+      if (rowCount === 1 && await ensureMemberMerchant(client, userId, merchantId)) {
+        await client.query(
+          "INSERT INTO audit_events (actor_id, action, subject, detail) VALUES ($1, 'merchant.founding_claim', $2, '{}')",
+          [userId, merchantId]);
+      }
+      await client.query("COMMIT");
+      return rowCount === 1;
+    } catch (error) {
+      await client.query("ROLLBACK");
+      throw error;
+    } finally {
+      client.release();
+    }
   },
 
   async getMerchant(id) {

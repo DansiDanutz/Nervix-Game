@@ -212,7 +212,17 @@ export function DeedWizard({ district, onClose, onOpenPassport, onOpenMembership
           <button type="button" onClick={() => setLoad({ state: "loading" })}>Retry</button>
         </>
       )}
-      {deed && needsMembership(deed) && (
+      {deed?.foundingMerchant && (
+        <p className="panel__hint" data-testid="founding-merchant-offer">
+          Your founding merchant invite covers one storefront. No World subscription is needed.
+        </p>
+      )}
+      {deed?.foundingMerchant && !deed.merchant && (
+        <button type="button" disabled={busy} onClick={() => void run(deeds.claimFoundingHouse)}>
+          Claim my free storefront
+        </button>
+      )}
+      {deed && needsMembership(deed) && !deed.foundingMerchant && (
         <>
           <p className="panel__hint" data-testid="deed-needs-membership">A merchant membership lets you build a shop on the street.</p>
           <button type="button" onClick={onOpenMembership}>Open Membership</button>

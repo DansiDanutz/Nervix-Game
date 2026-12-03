@@ -257,3 +257,9 @@ Superseded by B2–B4 and P3–P5. Each house's listings now render as product o
 - Money is integer minor units; authoritative order state is server-side.
 - No secrets or customer records in `.blend` files, exports or git.
 - Live checkout now persists the provider link ID against the game order before returning its URL; see SETUP.md.
+
+## M4-pilot: founding merchant storefronts
+
+Added the closed-cohort Deed claim, an operator-verified NervixPay binding,
+and publication/standing checks that retain the normal Business Passport.
+No migration, billing change, or production rollout.
