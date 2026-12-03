@@ -4,7 +4,7 @@ import { LEVELS, requireLevel, safeAppUrl, AccessError } from "../entitlement.mj
 import { authorizeCatalogueEdit, authorizePlotHold } from "../house-authority.mjs";
 import { houseOfBuilder, houseOfOwner, bindBuilderMerchant, builderMerchantId, listVisibleBuilders } from "../store/houses.mjs";
 import { caller, requireStore } from "./guards.mjs";
-import { newOffering, offeringPatch } from "./offering-input.mjs";
+import { newOffering, offeringPatch, refuseListing } from "./offering-input.mjs";
 import { readMe } from "./me.mjs";
 import { recheckOfferListing } from "../passport-checks.mjs";
 import { passportDepsOf } from "./passport-context.mjs";
@@ -82,7 +82,7 @@ export function createBuilderRoutes(ctx) {
       const merchant = catalogueMerchant(merchants, house);
       await catalogueAuthority(ctx, { user, level, merchant, house });
       const appUrl = body.appUrl ? safeAppUrl(body.appUrl) : null;
-      if (body.appUrl && !appUrl) return { error: "unsafe_app_url" };
+      if (body.appUrl && !appUrl) refuseListing("unsafe_app_url");
       const id = `bld_${me.userId.slice(-BUILDER_ID_SUFFIX)}`;
       await db.store.createBuilder({ id, ownerId: me.userId, name: String(body.name ?? "My studio").slice(0, NAME_MAX), appUrl });
       await bindBuilderMerchant(db.store, id, merchant.id);
@@ -92,7 +92,7 @@ export function createBuilderRoutes(ctx) {
     "POST /builders/:id/offerings": async (body, params) => {
       const { builder } = await requireBuilderOwner(ctx, params, params.id);
       const made = newOffering(body, builder.id);
-      if (made.error) return made;
+      if (made.error) refuseListing(made.error);
       await db.store.addOffering(made.offering);
       return { offering: made.offering };
     },
@@ -100,7 +100,7 @@ export function createBuilderRoutes(ctx) {
     "PATCH /builders/:id/offerings/:offeringId": async (body, params) => {
       const { user } = await requireBuilderOwner(ctx, params, params.id);
       const { patch, error } = offeringPatch(body);
-      if (error) return { error };
+      if (error) refuseListing(error);
       // Bind to BOTH the listing and the builder: the offering must live in :id.
       const updated = await db.store.updateOffering({ offeringId: params.offeringId, builderId: params.id, patch });
       if (!updated) throw new AccessError("not your listing", "cross_owner");
