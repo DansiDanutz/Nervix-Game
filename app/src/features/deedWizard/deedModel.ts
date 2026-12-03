@@ -124,7 +124,7 @@ export function loadErrorView(error: unknown): LoadView {
 }
 
 /** No merchant record yet, or no build level: the wizard sends the player to Membership. */
-export const needsMembership = (deed: Deed) => !deed.member || deed.merchant === null;
+export const needsMembership = (deed: Deed) => !deed.guestPlots?.length && (!deed.member || deed.merchant === null);
 
 interface MapPlot {
   readonly id: string;

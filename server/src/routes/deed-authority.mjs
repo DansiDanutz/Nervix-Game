@@ -10,6 +10,8 @@
  */
 
 import { authorizeDraftEdit, authorizeHouseClose, authorizeHouseEdit, authorizePlotHold, authorizePublish } from "../house-authority.mjs";
+import { guestPlotsFor } from "../guest-houses.mjs";
+import { AccessError } from "../entitlement.mjs";
 import { DeedError } from "../store/deed.mjs";
 import { houseOfOwner } from "../store/houses.mjs";
 import { caller, requireStore, houseEditContext, deedHouseContext, publishContext } from "./guards.mjs";
@@ -26,9 +28,30 @@ export async function plotHoldContext(ctx, params) {
   return { user, level, merchant };
 }
 
+function authorizeStreetHold(ctx) {
+  if (ctx.guestPlots.length === 0) return authorizePlotHold(ctx);
+  if (!ctx.guestPlots.includes(ctx.plotId)) throw new AccessError("choose a designated guest preview plot", "guest_plot_required");
+  if (ctx.merchant && (ctx.merchant.ownerId !== ctx.user.id || ctx.merchant.suspended)) {
+    throw new AccessError("this merchant cannot place a preview", "forbidden");
+  }
+}
+
+async function guestHoldContext(ctx, params) {
+  const view = await plotHoldContext(ctx, params);
+  return { ...view, plotId: params.plotId, guestPlots: guestPlotsFor(ctx, view) };
+}
+
+async function guestDraftContext(ctx, params) {
+  const view = await deedHouseContext(ctx, params, params.propertyId);
+  const guestDraft = guestPlotsFor(ctx, view).length > 0 && view.house?.stage === "construction" && !view.house.publishedAt;
+  // Only this authorizer receives the preview flag; the account level stays BROWSE.
+  return { ...view, guestDraft };
+}
+
 export const AUTHORITIES = Object.freeze({
   authorizePlotHold: Object.freeze({ check: authorizePlotHold, context: plotHoldContext }),
-  authorizeDraftEdit: Object.freeze({ check: authorizeDraftEdit, context: (ctx, params) => deedHouseContext(ctx, params, params.propertyId) }),
+  authorizeStreetHold: Object.freeze({ check: authorizeStreetHold, context: guestHoldContext }),
+  authorizeDraftEdit: Object.freeze({ check: authorizeDraftEdit, context: guestDraftContext }),
   authorizeHouseEdit: Object.freeze({ check: authorizeHouseEdit, context: (ctx, params) => houseEditContext(ctx, params, params.propertyId) }),
   authorizePublish: Object.freeze({ check: authorizePublish, context: (ctx, params) => publishContext(ctx, params, params.propertyId) }),
   authorizeHouseClose: Object.freeze({ check: authorizeHouseClose, context: (ctx, params) => deedHouseContext(ctx, params, params.propertyId) }),
