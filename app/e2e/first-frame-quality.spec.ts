@@ -1,6 +1,8 @@
 import { test, expect, type Page } from "@playwright/test";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { PNG } from "pngjs";
+import { createHash } from "node:crypto";
+import { execFileSync } from "node:child_process";
 import { a01Score, downsample2x, medianFps, type Rgba } from "../src/quality/a01Score.ts";
 import { boxBlur, clarityFailures, clarityMetrics, contrastNormalized, type ClarityBaseline } from "../src/quality/clarityMetrics.ts";
 import { TEXTURE_ANISOTROPY, type AnisotropyStats } from "../src/render/textureAnisotropy.ts";
@@ -44,6 +46,22 @@ const SETTLE_EPSILON_M = 0.001;
 const REFERENCE = new URL("../../assets/references/A01-plaza.png", import.meta.url);
 const BASELINE = new URL("./baselines/first-frame.json", import.meta.url);
 const EVIDENCE = new URL("../../docs/evidence/q1/", import.meta.url);
+const ARRIVAL_GLB = new URL("../public/slice/nervix_arrival_square.glb", import.meta.url);
+
+function revision(): string | null {
+  try { return execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim(); }
+  catch { return null; }
+}
+
+/** Diagnostic only: a missing/invalid baseline still fails through the original gate below. */
+function reportedClarityFailures(clarity: ReturnType<typeof clarityMetrics>, backend: BackendName): string[] | null {
+  try {
+    const baseline: Baselines = JSON.parse(readFileSync(BASELINE, "utf8"));
+    const b = baseline.clarity?.backends[backend];
+    if (!b || !baseline.clarity || baseline.gl !== GL_MODE || RECORDING) return null;
+    return clarityFailures(clarity, { margin: baseline.clarity.margin, ...b });
+  } catch { return null; }
+}
 const RECORDING = process.env.NERVIX_RECORD_FIRST_FRAME === "1";
 const BACKENDS = ["webgpu", "webgl"] as const;
 type BackendName = (typeof BACKENDS)[number];
@@ -142,6 +160,15 @@ for (const wanted of FORCED ? [FORCED] : BACKENDS) for (let run = 1; run <= RUNS
     test.skip(wanted === "webgpu" && backend !== "webgpu", `no hardware WebGPU adapter in this browser (drew ${backend})`);
     expect(backend, "the forced renderer backend is the one drawing").toBe(wanted);
     const shot = await canvas.screenshot();
+    // Read-only, immediately after the capture; never change the normal arrival frame.
+    const capture = await page.evaluate(() => {
+      const w = window as unknown as { __nervixFx?: unknown; __nervixPlayer?: unknown; __nervixArrival?: { anisotropy?: unknown } };
+      const canvas = document.querySelector("canvas");
+      return { player: w.__nervixPlayer ?? null, fx: w.__nervixFx ?? null,
+        anisotropy: w.__nervixArrival?.anisotropy ?? null,
+        drawingBuffer: canvas ? [canvas.width, canvas.height] : null,
+        devicePixelRatio: window.devicePixelRatio };
+    });
     const frame = decode(shot);
     expect([frame.width, frame.height], "canvas must fill the fixed viewport").toEqual([WIDTH, HEIGHT]);
     const reference = decode(readFileSync(REFERENCE));
@@ -155,6 +182,10 @@ for (const wanted of FORCED ? [FORCED] : BACKENDS) for (let run = 1; run <= RUNS
     writeFileSync(new URL(`first-frame-${backend}${suffix}.png`, EVIDENCE), shot);
     const report = {
       generated: new Date().toISOString(),
+      commit: revision(),
+      arrivalGlbSha256: createHash("sha256").update(readFileSync(ARRIVAL_GLB)).digest("hex"),
+      capture,
+      clarityFailures: reportedClarityFailures(clarity, wanted),
       gl: GL_MODE,
       backend,
       tier,
