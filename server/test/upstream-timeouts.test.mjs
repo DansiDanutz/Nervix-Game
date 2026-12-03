@@ -95,24 +95,30 @@ const speech = (fetch) => createSpeechProvider({ SPEECH_BASE_URL: SPEECH_URL, SP
 const emailer = (fetch) => createEmailer({ RESEND_API_KEY: SECRET }, { fetch, timeoutMs: TINY_TIMEOUT_MS });
 const payments = (fetch) => createLiveAdapter({ baseUrl: PAY_URL, agentToken: SECRET, fetch, timeoutMs: TINY_TIMEOUT_MS });
 
-/** [label, call made with an injected fetch, expected timeout error]. */
+/** [label, call made with an injected fetch, expected timeout error, whether a success reads the body]. */
 const SITES = Object.freeze([
-  ["chat completion", (fetch) => chat(fetch).complete(CHAT_INPUT), UPSTREAM_TIMEOUT],
-  ["speech", (fetch) => speech(fetch).speak("hello"), UPSTREAM_TIMEOUT],
-  ["email", (fetch) => emailer(fetch).send(EMAIL), UPSTREAM_TIMEOUT],
-  ["nervixpay checkout", (fetch) => payments(fetch).createCheckout(ORDER), NERVIXPAY_TIMEOUT],
-  ["nervixpay payment lookup", (fetch) => payments(fetch).getPayment("pay_1"), NERVIXPAY_TIMEOUT],
+  ["chat completion", (fetch) => chat(fetch).complete(CHAT_INPUT), UPSTREAM_TIMEOUT, true],
+  ["speech", (fetch) => speech(fetch).speak("hello"), UPSTREAM_TIMEOUT, true],
+  ["email", (fetch) => emailer(fetch).send(EMAIL), UPSTREAM_TIMEOUT, false],
+  ["nervixpay checkout", (fetch) => payments(fetch).createCheckout(ORDER), NERVIXPAY_TIMEOUT, true],
+  ["nervixpay payment lookup", (fetch) => payments(fetch).getPayment("pay_1"), NERVIXPAY_TIMEOUT, true],
 ]);
 
-for (const [label, run, expected] of SITES) {
+for (const [label, run, expected, readsBody] of SITES) {
   test(`${label}: a fetch that never answers rejects with a typed timeout after timeoutMs`, async () => {
     await assertTimesOut(run(hungFetch), expected);
   });
 
-  test(`${label}: a body that never arrives is inside the same deadline`, async () => {
-    await assertTimesOut(run(stalledBodyFetch), expected);
-  });
+  if (readsBody) {
+    test(`${label}: a body that never arrives is inside the same deadline`, async () => {
+      await assertTimesOut(run(stalledBodyFetch), expected);
+    });
+  }
 }
+
+test("email: a send succeeds on the status alone, so a body that never arrives cannot hang it", async () => {
+  assert.equal(await settled(emailer(stalledBodyFetch).send(EMAIL)), true);
+});
 
 test("the timeout errors are the existing typed errors", async () => {
   const pay = await settled(payments(hungFetch).getPayment("pay_1")).catch((e) => e);
