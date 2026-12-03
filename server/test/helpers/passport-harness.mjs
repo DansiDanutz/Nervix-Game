@@ -51,7 +51,7 @@ function fakeWebsite(sites, fetched) {
  * Registers before/after hooks for one test file and returns its helpers.
  * `env` and `config` extend the test server's environment and passport config.
  */
-export function passportHarness({ prefix = "nervix_world_m14", config = {}, env: extraEnv = {} } = {}) {
+export function passportHarness({ prefix = "nervix_world_m14", config = {}, env: extraEnv = {}, stagingMerchantFetch } = {}) {
   const available = pgAvailable();
   const sites = new Map();
   const fetched = [];
@@ -66,7 +66,7 @@ export function passportHarness({ prefix = "nervix_world_m14", config = {}, env:
     h.pool = new pg.Pool({ connectionString: db.url });
     const env = { ...extraEnv, DATABASE_URL: db.url, NODE_ENV: "test" };
     const passport = { website: fakeWebsite(sites, fetched), now: () => clock.now, config: { ...loadPassportConfig({}), ...config } };
-    h.ctx = { ...createContext({ env }), env, passport };
+    h.ctx = { ...createContext({ env, stagingMerchantFetch }), env, passport };
     server = http.createServer(createRequestHandler(createRoutes(h.ctx)));
     await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
     h.base = `http://127.0.0.1:${server.address().port}`;
