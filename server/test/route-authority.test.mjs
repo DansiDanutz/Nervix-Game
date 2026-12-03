@@ -17,6 +17,7 @@ import { isWriteRoute, PUBLIC_DEMO_DISABLED } from "../src/routes/public-demo-po
 const routes = createRoutes(createContext({ env: {} }));
 
 export const ROUTE_AUTHORITY = Object.freeze({
+  "POST /me/deed/founding-merchant": "authorizeFoundingClaim",
   "POST /plots/:plotId/hold": "authorizePlotHold",
   "DELETE /plots/:plotId/hold": "authorizePlotHold",
   "PATCH /houses/:propertyId/draft": "authorizeDraftEdit",
@@ -33,7 +34,7 @@ const LIVE = Object.freeze([
   "POST /houses/:propertyId/publish", "POST /houses/:propertyId/unpublish",
 ]);
 
-const houseOrPlotWrites = () => Object.keys(routes).filter((k) => isWriteRoute(k) && /^\w+ \/(houses|plots)\//.test(k));
+const houseOrPlotWrites = () => Object.keys(routes).filter((k) => isWriteRoute(k) && (/^\w+ \/(houses|plots)\//.test(k) || k === "POST /me/deed/founding-merchant"));
 
 test("every house and plot write route is in the map, and the map names only real routes", () => {
   assert.deepEqual(houseOrPlotWrites().sort(), Object.keys(ROUTE_AUTHORITY).sort());
@@ -64,7 +65,7 @@ test("the mark is the authorizer that runs: a denying authorizer stops the handl
 });
 
 test("every Deed flow write is disabled in the public demo", () => {
-  for (const key of ["POST /plots/:plotId/hold", "DELETE /plots/:plotId/hold", "PATCH /houses/:propertyId/draft", "POST /houses/:propertyId/publish", "POST /houses/:propertyId/unpublish"]) {
+  for (const key of ["POST /me/deed/founding-merchant", "POST /plots/:plotId/hold", "DELETE /plots/:plotId/hold", "PATCH /houses/:propertyId/draft", "POST /houses/:propertyId/publish", "POST /houses/:propertyId/unpublish"]) {
     assert.ok(PUBLIC_DEMO_DISABLED.includes(key), key);
   }
 });

@@ -39,6 +39,7 @@ export interface DeedProfile {
 
 export interface Deed {
   readonly member: boolean;
+  readonly foundingMerchant?: boolean;
   readonly merchant: { readonly id: string; readonly name: string; readonly status: MerchantStatus } | null;
   readonly house: DeedHouse | null;
   readonly hold: DeedHold | null;
@@ -133,9 +134,11 @@ export function parseDeed(body: unknown): Deed {
   if (typeof b.member !== "boolean") throw new DeedShapeError("member");
   if (!Number.isSafeInteger(b.holdTtlMinutes) || (b.holdTtlMinutes as number) <= 0) throw new DeedShapeError("holdTtlMinutes");
   if (b.nameLocked !== undefined && typeof b.nameLocked !== "boolean") throw new DeedShapeError("nameLocked");
+  if (b.foundingMerchant !== undefined && typeof b.foundingMerchant !== "boolean") throw new DeedShapeError("foundingMerchant");
   const passport = nullable(b.passport, (v) => text(rec(v, "passport").status, "passport.status"));
   return Object.freeze({
     member: b.member,
+    ...(b.foundingMerchant === true ? { foundingMerchant: true } : {}),
     merchant: nullable(b.merchant, parseMerchant),
     house: nullable(b.house, parseHouse),
     hold: nullable(b.hold, parseHold),
@@ -162,6 +165,7 @@ const plotPath = (plotId: string) => `/plots/${encodeURIComponent(plotId)}/hold`
 
 export const deedEndpoints = (call: Call) => ({
   myDeed: async () => parseDeed(await call<unknown>("/me/deed")),
+  claimFoundingHouse: async () => { await call<unknown>("/me/deed/founding-merchant", {}); },
   availablePlots: async () => parsePlots(await call<unknown>("/plots/available")),
   holdPlot: async (plotId: string) => parseHouse(rec(await call<unknown>(plotPath(plotId), {}), "body").house),
   releasePlot: async (plotId: string) => { await call<unknown>(plotPath(plotId), {}, "DELETE"); },

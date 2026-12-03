@@ -6,6 +6,7 @@
  * public demo (public-demo-policy.mjs).
  */
 
+import { memberMerchantId } from "../provision.mjs";
 import { AccessError, LEVELS, atLeast } from "../entitlement.mjs";
 import { authorizePublish, checkFeaturedListings } from "../house-authority.mjs";
 import { validateDraft, checkDraftIdentity } from "../deed.mjs";
@@ -54,6 +55,7 @@ async function readDeed(ctx, params) {
   const publish = own ? await publishContext(ctx, params, own.id) : null;
   return {
     member: atLeast(level, LEVELS.BUILD),
+    ...(user.foundingMerchant && user.emailVerified && atLeast(level, LEVELS.BUILD) ? { foundingMerchant: true } : {}),
     merchant: merchant && { id: merchant.id, name: merchant.name, status: merchant.suspended ? "suspended" : merchant.verified ? "verified" : "pending" },
     // The shop's name and address are locked once the passport approval verified the merchant (B4).
     nameLocked: merchant?.verified === true,
@@ -95,6 +97,14 @@ export function createDeedRoutes(ctx) {
     "DELETE /plots/:plotId/hold": guardedBy(ctx, "authorizePlotHold", async (_b, params, { user }) => {
       limitHolds(params);
       return releasePlot(store(), { userId: user.id, plotId: params.plotId });
+    }),
+
+    // A verified, invited World owner can initialise the Deed flow, with no membership or payment.
+    "POST /me/deed/founding-merchant": guardedBy(ctx, "authorizeFoundingClaim", async (_body, _params, { user }) => {
+      if (!await store().ensureFoundingMerchant(user.id, memberMerchantId(user.id))) {
+        throw new AccessError("founding merchant access requires a verified profile", "forbidden");
+      }
+      return { ok: true };
     }),
 
     "GET /me/deed": async (_b, params) => readDeed(ctx, params),

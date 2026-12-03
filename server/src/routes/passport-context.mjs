@@ -10,6 +10,7 @@
  * route is disabled there before its handler runs.
  */
 
+import { pilotFor, pilotProof } from "../founding-merchants.mjs";
 import { loadPassportConfig } from "../passport-config.mjs";
 import { nervixpayAccountsFor } from "../passport-nervixpay.mjs";
 import { defaultWebsiteDeps } from "../passport-fetch.mjs";
@@ -24,11 +25,13 @@ export function passportDepsOf(ctx) {
     const config = overrides.config ?? loadPassportConfig(env);
     const now = overrides.now ?? ctx.clock?.now ?? Date.now;
     const rate = { burst: config.checkBurst, perSecond: 1 / config.checkIntervalSeconds };
+    const accounts = overrides.accounts ?? nervixpayAccountsFor(env, config);
+    const pilot = pilotFor(ctx);
     built.set(ctx, Object.freeze({
       store: ctx.db.store,
       config,
       now,
-      accounts: overrides.accounts ?? nervixpayAccountsFor(env, config),
+      accounts: Object.freeze({ ...accounts, lookup: async (id, ownerId) => pilotProof(pilot, ownerId, id) ?? accounts.lookup(id) }),
       website: overrides.website ?? defaultWebsiteDeps(config.limits),
       // Checks that reach the network (NervixPay lookup, website, re-check) are budgeted per merchant.
       limitNetwork: createClientLimiter(rate, now, "too many passport checks for this merchant, retry shortly"),

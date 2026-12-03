@@ -129,7 +129,7 @@ export const ACCESS_TIERS: readonly AccessTier[] = Object.freeze([
   Object.freeze({
     id: "build",
     step: "03",
-    title: "Active monthly subscriber",
+    title: "Merchant membership or founding invite",
     body: "Claim a plot, build your own Mediterranean merchant house, and publish what you actually sell.",
   }),
 ]);

@@ -66,6 +66,7 @@
   "POST /houses/:propertyId/listings",
   "POST /houses/:propertyId/publish",
   "POST /houses/:propertyId/unpublish",
+  "POST /me/deed/founding-merchant",
   "POST /me/journal",
   "POST /me/profile",
   "POST /memberships/cancel",

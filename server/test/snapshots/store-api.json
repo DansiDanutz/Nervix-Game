@@ -19,6 +19,7 @@
   "createUser",
   "deleteSession",
   "disconnectApp",
+  "ensureFoundingMerchant",
   "ensureMerchant",
   "ensureUser",
   "expireMembershipOrder",
