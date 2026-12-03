@@ -11,8 +11,11 @@
  */
 
 import { verifySignature, SIGNATURE_HEADER } from "./nervixpay-signature.mjs";
+import { withDeadline } from "./upstream-deadline.mjs";
 
 export const LIVE_MODE = true;
+/** One payment API round trip (create a link, read a payment); a checkout waits on it. */
+export const NERVIXPAY_CALL_TIMEOUT_MS = 10_000;
 const SIGNATURE_MESSAGES = Object.freeze({
   missing_signature: "missing signature",
   malformed_signature: "malformed signature",
@@ -28,24 +31,29 @@ export class NervixPayError extends Error {
   }
 }
 
-export function createLiveAdapter({ baseUrl, agentToken, webhookSecret }) {
+export function createLiveAdapter({ baseUrl, agentToken, webhookSecret, fetch = globalThis.fetch, timeoutMs = NERVIXPAY_CALL_TIMEOUT_MS }) {
   if (!baseUrl || !agentToken) throw new NervixPayError("baseUrl and agentToken are required", "not_configured");
   const base = baseUrl.replace(/\/$/, "");
 
+  /** One API call; the deadline covers the body read. A timeout names the path only, never the host or token. */
   async function call(path, { method = "GET", body, scope } = {}) {
-    const res = await fetch(`${base}${path}`, {
-      method,
-      headers: {
-        authorization: `Bearer ${agentToken}`,
-        ...(body ? { "content-type": "application/json" } : {}),
-      },
-      body: body ? JSON.stringify(body) : undefined,
+    const timedOut = () => new NervixPayError(`${method} ${path} timed out`, "timeout");
+    return withDeadline(timeoutMs, timedOut, async (signal) => {
+      const res = await fetch(`${base}${path}`, {
+        method,
+        headers: {
+          authorization: `Bearer ${agentToken}`,
+          ...(body ? { "content-type": "application/json" } : {}),
+        },
+        body: body ? JSON.stringify(body) : undefined,
+        signal,
+      });
+      if (!res.ok) {
+        const detail = await res.text().catch(() => "");
+        throw new NervixPayError(`${method} ${path} failed: ${res.status} ${detail.slice(0, 200)}`, scope ?? "http_error");
+      }
+      return res.json();
     });
-    if (!res.ok) {
-      const detail = await res.text().catch(() => "");
-      throw new NervixPayError(`${method} ${path} failed: ${res.status} ${detail.slice(0, 200)}`, scope ?? "http_error");
-    }
-    return res.json();
   }
 
   return {
