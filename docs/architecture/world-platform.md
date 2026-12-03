@@ -622,6 +622,7 @@ This section is the single plan of record. Since 2026-11-30 it also replaces `do
 | V5 | Final judged A01 scorecard | open | M | V4, B5 | Run the 3-judge protocol (D11) with the city populated in the judged frame (crowd, NPCs, houses, signboards) and the strip reference \| Blender `CAM_A01` \| game; commit the scorecard and `compare-A01-final.png`; replace the provisional 42.7 pre-score in `a01-rubric.md`; Dan gives final approval. Target: 95-99% A01, 60 fps desktop, 30 fps phones |
 | Q1-rest | WebGPU leftovers | partial (the precompile is in: `scene/arrivalCompile.ts`, gated by `e2e/first-draw-stall.spec.ts`; longest entry freeze at a 4x slower CPU 2683 ms to 650-850 ms on WebGPU, `docs/PERF.md`) | S | Q1 | Stage the shadow pass over the first frames (three's `ShadowNode` skips it during `compileAsync`), then tighten the limits in `first-draw-stall.spec.ts`; precompile the tier-change rebuild's shadow map; a per-tier fps gate (can land with Q3's fps gates) |
 | M4-rest | Passport re-check scheduler | open | S | M4 | Install launchd or cron for `server/scripts/passport-recheck.mjs` before any deploy that relies on passports |
+| M4-pilot | Free founding merchant houses | planned | S | M4 | Give a manually verified NervixPay merchant one World storefront without a World subscription; leave public demo and payment rails unchanged. |
 | Q3 | Asset quality and delivery | open | M | B, C | KTX2/Basis, meshopt and LOD via gltf-transform, HDR environment; budgets from the district spec |
 | W1 | World content: landmarks, guide stories, a playable Lost Seals | done (PRs #60, #61): seven landmarks placed from the Blender export, the guide lists them with bearings and stories, and `e2e/lost-seals.spec.ts` plays the quest to three seals | M | E1 | Follow-ups: a guide character to walk up to; a visible seal object at each landmark; landmark anchors in the district spec once C lands, instead of object names |
 | W2 | World content: townsfolk voices | done (PRs #63, #65): 64 caption lines across four roles, one bubble at a time, nothing in the first frame; every second line points the way to the quest's next step | S | C8 | Follow-ups: a size cap for a bubble at close range; voices on the software tier, where there are no pedestrians |
@@ -740,6 +741,15 @@ Acceptance: unit one test per row of the 4.1 table; one trial per kind; Both gra
 
 Scope: rest of 025 and 026; `routes/plots.mjs`; `authorizeDraftEdit` / `authorizePublish`; publish/unpublish; scaffold and "Coming soon" sign; `features/deedWizard`; passport checks and admin queue (7A); `/world/houses` adds slug and stage; `/h/:slug`.
 Acceptance: unit concurrent holds yield one winner; expired hold frees plot; pending merchant can draft but not publish; no passport, no publish; route-to-authorizer map test; 7A tests. E2E: member holds a plot, completes the passport, admin approves, owner publishes, second context enters the open shop.
+
+### M4-pilot - Free founding merchant houses
+
+Work order: M4-pilot  
+Lane: server, client  
+Goal: A founding NervixPay merchant can complete their verified World profile, open the existing Deed flow, and claim one free storefront without a World subscription.  
+Done when: The operator privately verifies the merchant controls the NervixPay account and binds its ID to one verified World owner. The beta is off by default and unavailable in public demo. Normal ownership, moderation, plot, approved Business Passport, and valid-offer checks still apply; the passport's NervixPay ID must match the pilot binding to publish without a subscription. Cover ineligible accounts, duplicate bindings, ordinary subscriptions, existing houses, and revocation behaviour.  
+Out of scope: Production launch, auto-approval, billing changes, live payments, and external outreach.  
+Handoff to: Dan, for review and pilot rollout approval.
 
 ### M5 - HouseDesign v1 and honest houses (M)
 **State: open.** Only migration 027 is reserved.
