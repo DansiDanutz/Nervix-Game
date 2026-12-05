@@ -26,15 +26,15 @@ import {
 // Content: what the townsfolk say.
 // ---------------------------------------------------------------------------------------------
 
-const MIN_LINES = 96;
+const MIN_LINES = 128;
 const MIN_WORDS = 4;
 const MAX_WORDS = 16;
-const MIN_LINES_PER_ROLE = 24;
-const MIN_LINES_PER_TOPIC = 3;
+const MIN_LINES_PER_ROLE = 32;
+const MIN_LINES_PER_TOPIC = 4;
 const words = (text: string) => text.trim().split(/\s+/);
 const linesOf = (role: TownsfolkRole) => TOWNSFOLK_LINES.filter((l) => l.role === role);
 
-test("there are at least 96 lines, every one distinct", () => {
+test("there are at least 128 lines, every one distinct", () => {
   assert.ok(TOWNSFOLK_LINES.length >= MIN_LINES, `only ${TOWNSFOLK_LINES.length} lines`);
   const texts = TOWNSFOLK_LINES.map((l) => l.text.toLowerCase());
   assert.equal(new Set(texts).size, texts.length, "a line is repeated");
@@ -70,7 +70,7 @@ test("the lines are grouped by speaker role and by topic, with no gap in the gri
   assert.ok(Object.isFrozen(TOWNSFOLK_LINES));
 });
 
-test("every role has at least three lines on every topic, so a walker's rounds do not sound alike", () => {
+test("every role has at least four lines on every topic, so a walker's rounds do not sound alike", () => {
   for (const role of TOWNSFOLK_ROLES) {
     for (const topic of LINE_TOPICS) {
       const count = linesOf(role).filter((l) => l.topic === topic).length;
