@@ -19,6 +19,15 @@ Omit secrets. Record evidence, not intentions.
 | Email | Resend, from nervix.space | sends when `RESEND_API_KEY` is set, otherwise a labelled `devCode` |
 | Public demo | live | https://world.nervixpay.live, launchd + Tailscale Funnel, deployed from `12aaa77`; see `DEPLOY.md` |
 
+## The casino salon: ceiling, table lamps and a view of the city (2026-12-05)
+
+On `feat/casino-salon-design-2`. Three client-side additions on top of the Blender salon (no GLB change), laid out in `app/src/scene/salonDressing.ts` and drawn by `SalonDecor.tsx`:
+
+- **Coffered ceiling.** Gold ribs and recessed panels on the flat plaster. The grid follows the chandeliers, so each one hangs in the middle of a coffer, and a test checks this against the manifest. Ribs are one instanced mesh and panels one merged mesh.
+- **Table lamps.** A brass pendant with a burgundy shade hangs over each poker table at 2.55 m, above standing players. The warm pool on the felt and floor is additive and painted on, so it uses none of the interior light budget.
+- **A view of the city.** The west windows and the three gallery arches showed flat glow panels. They now show one painted golden-hour panorama: sky, hills, rooftops, domes, bell towers and cypresses, drawn once on a canvas from a fixed seed. Each opening shows its own stretch of the panorama. The skyline lines up from window to window, and the arches use a higher horizon because they look out from the gallery.
+- Evidence: `docs/evidence/casino-salon-2/before-*.png` and `after-*.png`.
+
 ## The casino hostess checks OpenPlayers chips (2026-12-05)
 
 On `feat/casino-hostess-chip-check`, on top of the interior redesign. The hostess at the reception desk now checks the player's OpenPlayers chips before the poker tables open:
