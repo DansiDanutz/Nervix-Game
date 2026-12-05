@@ -186,3 +186,18 @@
   font-size: 13px;
   line-height: 1.55;
 }
+
+/* One fact about the landmark, under the plaque's own words (world/landmarkTrivia.ts). */
+.plaque__trivia {
+  margin: 0;
+  padding: 8px 10px;
+  border-left: 3px solid rgba(120, 92, 52, 0.45);
+  border-radius: 4px;
+  background: rgba(232, 220, 192, 0.4);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.plaque__trivia-label {
+  font-weight: 700;
+}
