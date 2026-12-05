@@ -15,6 +15,7 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { PublicOriginError, parseHttpsOrigin } from "./public-origin.mjs";
 
 export const API_ORIGIN_ENV = "NERVIX_API_ORIGIN";
 export const API_ORIGIN_PLACEHOLDER = "https://nervix-api-origin.invalid";
@@ -31,17 +32,15 @@ export class VercelConfigError extends Error {
 
 /** A bare https origin (scheme, host, optional port); anything else is refused without echoing it. */
 export function parseApiOrigin(value) {
-  const invalid = () => new VercelConfigError(`${API_ORIGIN_ENV} must be a bare https origin such as https://host:10000`);
-  if (typeof value !== "string" || value.trim() === "") throw invalid();
-  let url;
+  let origin;
   try {
-    url = new URL(value.trim());
-  } catch {
-    throw invalid();
+    origin = parseHttpsOrigin(value, API_ORIGIN_ENV);
+  } catch (err) {
+    if (err instanceof PublicOriginError) throw new VercelConfigError(err.message);
+    throw err;
   }
-  const bare = url.pathname === "/" && !url.search && !url.hash && !url.username && !url.password;
-  if (url.protocol !== "https:" || !bare || url.origin === API_ORIGIN_PLACEHOLDER) throw invalid();
-  return url.origin;
+  if (origin === API_ORIGIN_PLACEHOLDER) throw new VercelConfigError(`${API_ORIGIN_ENV} is still the placeholder origin`);
+  return origin;
 }
 
 /** A new config with the real API origin; the input is not changed. */

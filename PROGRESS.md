@@ -17,7 +17,7 @@ Omit secrets. Record evidence, not intentions.
 | Postgres | 16.15 at /tmp:5432 | dev `nervix_world`, demo `nervix_world_demo`; migrations 001–019 |
 | NervixPay | live adapter verified; demo by default | `09ef5b9`: live link created, signed `payment.paid` verified end to end; credentials live in `~/.config/nervixpay/`, not git |
 | Email | Resend, from nervix.space | sends when `RESEND_API_KEY` is set, otherwise a labelled `devCode` |
-| Public demo | live | https://dans-mac-studio.tailc56ca0.ts.net:10000, launchd + Tailscale Funnel, deployed from `12aaa77`; see `DEPLOY.md` |
+| Public demo | live | https://world.nervixpay.live, launchd + Tailscale Funnel, deployed from `12aaa77`; see `DEPLOY.md` |
 
 ## The casino hostess checks OpenPlayers chips (2026-12-05)
 

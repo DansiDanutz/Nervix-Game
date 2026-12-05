@@ -175,7 +175,7 @@ better that they do not happen halfway.
    sudo pfctl -a com.apple/nervix-world-demo -s rules     # four "block drop in quick on ! lo0" rules
    sudo "$D/scripts/deploy/isolated/pf-anchor.sh" check
    curl -fsS http://127.0.0.1:28811/api/health
-   curl -fsS https://dans-mac-studio.tailc56ca0.ts.net:10000/api/health
+   curl -fsS "$(node "$D/scripts/deploy/public-origin.mjs" 10000)/api/health"
    sudo tail -n 20 /usr/local/nervix-demo/state/logs/api.err.log
    ```
    From another machine on the LAN or tailnet, `curl -m 5 http://<this Mac's LAN or 100.x IP>:28811/`
