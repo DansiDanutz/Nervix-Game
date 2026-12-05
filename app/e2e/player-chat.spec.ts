@@ -62,7 +62,8 @@ test("typing w into the chat does not move the avatar, and Esc gives the keys ba
   const page = await ctx.newPage();
   try {
     await signInAs(page, "sess_fixture_visitor");
-    await page.locator("canvas").click();
+    // No click on the world first: since click-to-move (#106) a left-click there orders a walk, which
+    // would move the avatar before the chat opens. A walk the chat stops is click-to-move.spec.ts's case.
     const before = (await player(page))!;
     await page.keyboard.press("t");
     await expect(input(page)).toBeFocused();
