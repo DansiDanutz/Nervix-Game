@@ -3,7 +3,7 @@ import type { Marker } from "../scene/marker";
 import { distanceToMarker } from "../scene/marker";
 import { playerPose, type PlayerPose } from "../player/poseStore";
 import { HERE_M, whereFrom, wind } from "../world/bearing";
-import { compassView, labelCharDeg, spokenWaitMs, type CompassTools, type StripPip } from "../world/compass";
+import { compassCaption, compassView, labelCharDeg, spokenWaitMs, type CompassTools, type StripPip } from "../world/compass";
 import { guideSpot } from "../world/guideFinder";
 import { LANDMARKS } from "../world/landmarks";
 import { questDestination, type QuestState } from "../world/questFlow";
@@ -55,6 +55,14 @@ function useWidth(): [(el: HTMLElement | null) => void, number] {
   return [setEl, width];
 }
 
+/** The window's width in CSS pixels, as a width media query reads it (0 outside a browser). */
+const subscribeToResize = (onChange: () => void) => {
+  window.addEventListener("resize", onChange);
+  return () => window.removeEventListener("resize", onChange);
+};
+const windowWidth = () => window.innerWidth;
+const noWindowWidth = () => 0;
+
 type StripProps = { markers: readonly Marker[]; destination: string | null };
 
 /** The quest's destination keeps its own pip; the tour's next stop adds its ring to whichever pip it is. */
@@ -72,6 +80,9 @@ function Band({ pose, markers, destination }: StripProps & { pose: PlayerPose })
   const spoken = useSpoken(view.spoken);
   const wanted = view.destination;
   const stop = view.tourStop;
+  // The narrowest phones set the caption beside the band, in short words (world/compass.ts, CompassStrip.css).
+  const viewportPx = useSyncExternalStore(subscribeToResize, windowWidth, noWindowWidth);
+  const caption = wanted ? compassCaption(wanted.name, wanted.where, viewportPx) : null;
   return (
     <div className="compass" role="img" aria-label={spoken} data-testid="compass-strip"
       data-facing={view.facing} data-destination={wanted?.id} data-arrow={wanted?.arrow ?? undefined} data-tour-stop={stop?.id}>
@@ -98,10 +109,14 @@ function Band({ pose, markers, destination }: StripProps & { pose: PlayerPose })
         {wanted?.arrow && <span className={`compass__arrow compass__arrow--${wanted.arrow}`} data-testid="compass-arrow" data-side={wanted.arrow} />}
         {stop?.arrow && <span className={`compass__arrow compass__arrow--tour compass__arrow--${stop.arrow}`} data-testid="compass-tour-arrow" data-side={stop.arrow} />}
       </div>
-      {wanted && (
+      {caption && (
         <p className="compass__caption" aria-hidden="true" data-testid="compass-caption">
           <span className="compass__dot compass__dot--destination" />
-          {wanted.name} · {wanted.where}
+          <span className="compass__words">
+            <span className="compass__name">{caption.name}</span>
+            <span className="compass__between"> · </span>
+            <span className="compass__where">{caption.where}</span>
+          </span>
         </p>
       )}
     </div>
