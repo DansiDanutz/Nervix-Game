@@ -1,0 +1,40 @@
+/*
+ * Explorer firsts: "A first: <title>" for a few seconds. The region is always in the page and
+ * draws nothing; only the line inside it does, and nothing in it takes a click.
+ */
+.explorer-first-toast {
+  position: absolute;
+  left: 50%;
+  top: 45%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: min(320px, calc(100vw - 32px));
+  pointer-events: none;
+}
+
+.explorer-first-toast__text {
+  margin: 0;
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: rgba(32, 22, 30, 0.82);
+  color: #fff4dc;
+  box-shadow: 0 2px 14px rgba(43, 33, 24, 0.22);
+  font-size: 13px;
+  line-height: 1.4;
+  text-align: center;
+  overflow-wrap: anywhere;
+  animation: explorer-first-in 0.3s ease-out;
+}
+
+@keyframes explorer-first-in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .explorer-first-toast__text {
+    animation: none;
+  }
+}

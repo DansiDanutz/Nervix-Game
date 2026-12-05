@@ -1,0 +1,97 @@
+/* Explorer firsts: the side panel. Shared panel tokens (.panel, .panel__head, .panel__close) come from styles.css. */
+
+/* Eleven rows are taller than a window, so the list scrolls inside the panel. */
+.panel.explorer-firsts {
+  /* Four menu entries sit above it (Handbook, the account, Journal, Notices): leave them their room. */
+  max-height: min(72vh, calc(100vh - 370px));
+  max-height: min(72dvh, calc(100dvh - 370px));
+  min-width: 0;
+}
+
+/* On a phone the side column is a sheet that scrolls inside itself (styles.css): the panel is never taller than it. */
+@media (max-width: 900px), (pointer: coarse) {
+  .app__side > .panel.explorer-firsts {
+    max-height: 100%;
+  }
+}
+
+.explorer-firsts__title {
+  margin: 0;
+  font-size: inherit;
+  font-weight: 700;
+}
+
+.explorer-firsts__title:focus-visible {
+  outline: 2px solid var(--plum, #5b3a5e);
+  outline-offset: 2px;
+}
+
+.explorer-firsts__count,
+.explorer-firsts__when {
+  margin: 0;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  opacity: 0.75;
+}
+
+.explorer-firsts__note {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+/* The panel is a flex column (styles.css .panel): the list takes what the window leaves and scrolls. */
+.explorer-firsts__scroll {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-radius: 10px;
+}
+
+.explorer-firsts__scroll:focus-visible {
+  outline: 2px solid var(--teal, #2f6f6a);
+  outline-offset: 2px;
+}
+
+.explorer-firsts__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.explorer-firsts__row {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: #f6efe2;
+  overflow-wrap: anywhere;
+}
+
+.explorer-firsts__row.is-found {
+  box-shadow: inset 3px 0 0 var(--teal, #2f6f6a);
+}
+
+.explorer-firsts__name {
+  margin: 0;
+  font-size: inherit;
+  font-weight: 600;
+}
+
+.explorer-firsts__hint {
+  margin: 0;
+  font-size: 12px;
+  font-style: italic;
+}
+
+.explorer-firsts__line {
+  margin: 4px 0 2px;
+  font-size: 13px;
+  line-height: 1.55;
+}
