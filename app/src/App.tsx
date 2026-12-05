@@ -12,8 +12,10 @@ import { useQuestFlow } from "./shell/useQuestFlow";
 import { useJournal } from "./shell/useJournal";
 import { usePlaque } from "./shell/usePlaque";
 import { useTally } from "./shell/useTally";
+import { useExplorerFirstWatch } from "./shell/useExplorerFirstWatch";
 import { useWalkingTour } from "./shell/useWalkingTour";
 import { JournalNotice } from "./ui/JournalNotice";
+import { ExplorerFirstToast } from "./ui/ExplorerFirstToast";
 import { GuidePointer } from "./ui/GuidePointer";
 import { useGuidePointer } from "./shell/useGuidePointer";
 import { TownGuideCard } from "./ui/TownGuideCard";
@@ -243,6 +245,8 @@ export function App() {
   useJournal({ session, entered, landmark });
   // The traveller's tally, kept in this browser. Fed `exploring`: nothing is walked or announced in the arrival shot.
   useTally({ session, entered, exploring, placeKind: place.kind });
+  // Explorer firsts, kept in this browser. Fed `exploring`: a link that lands in a house on arrival is not a door walked through.
+  useExplorerFirstWatch({ entered, exploring });
   // Walking tours, started from the town map. Fed `exploring`: no tour starts or speaks in the arrival shot, and none outlasts the square.
   useWalkingTour({ exploring: entered && exploring, placeKind: place.kind, markers });
 
@@ -375,6 +379,8 @@ export function App() {
         />}
       {photo.on && <PostcardMode place={place} nearby={nearby} />}
       {entered && place.kind === "plaza" && <JournalNotice />}
+      {/* Explorer firsts: an empty live region until the player does something for the first time; in a house too (the door first). */}
+      {entered && <ExplorerFirstToast />}
       {entered && place.kind === "plaza" && <GuidePointer />}
       {/* The town guide's tip: drawn only while the player stands at the guide, never on the first untouched frame. */}
       {entered && place.kind === "plaza" && <TownGuideCard />}

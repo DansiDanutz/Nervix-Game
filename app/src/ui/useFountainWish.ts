@@ -5,6 +5,7 @@
  * remembered past the open card: the wish is still answered.
  */
 import { useCallback, useState } from "react";
+import { recordExplorerFirst } from "../shell/explorerFirstsStore";
 import { announcer } from "../world/announce";
 import {
   WISH_SEED_MAX, WISH_STORAGE_KEY, makeWish, parseWishRecord, serializeWishRecord, todaysWish, wishAnnouncement, wishReply, type WishRecord,
@@ -56,6 +57,7 @@ export function useFountainWish(): FountainWishState {
     storeRecord(next);
     setRecord(next);
     announcer.announce(wishAnnouncement(wishReply(next)));
+    recordExplorerFirst("wish");
   }, [record]);
   return { reply: todaysWish(record, new Date()), makeWish: wish };
 }
