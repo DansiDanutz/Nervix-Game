@@ -44,7 +44,7 @@ E0 is not met: the suite is red, and it has not been run on an idle machine.
 | Area | Capability | State | Evidence |
 |---|---|---|---|
 | Platform | Repo + licence | working | `LICENSE` AGPL-3.0-only |
-| Platform | Public demo | **live** | https://dans-mac-studio.tailc56ca0.ts.net:10000, launchd + Tailscale Funnel; payments and paid providers off ([DEPLOY.md](DEPLOY.md)). The deployed commit was not re-checked |
+| Platform | Public demo | **live** | https://world.nervixpay.live, launchd + Tailscale Funnel; payments and paid providers off ([DEPLOY.md](DEPLOY.md)). The deployed commit was not re-checked |
 | Platform | Persistence | working | Postgres 16; migrations 001–019 and 021–026 on `main`; 020, 023 and 027–033 reserved ([ledger](server/db/migrations/README.md)) |
 | Platform | Safety baseline (M1) | working | `startup-guard.mjs`, `local-only.mjs`, `routes/write-guard.mjs`, 021, 022; PR #16 |
 | Platform | World check (A1, A2) | working | district spec and schema, `scripts/check-world.mjs` in CI; PR #33 |

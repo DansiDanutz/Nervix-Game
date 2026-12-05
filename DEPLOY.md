@@ -11,6 +11,14 @@ Placeholders: `<public-host>` is the machine's Funnel hostname
 tracks `origin`, and `<deploy-checkout>` is the stable deploy worktree (for
 example a sibling directory `nervix-world-demo-deploy`).
 
+No hostname is kept in this public repository. `install.sh` and
+`isolated/install-isolated.sh` get the Funnel origin from
+`scripts/deploy/public-origin.mjs`, which asks the machine's own Tailscale
+(`tailscale status --json`, `Self.DNSName`) and adds the Funnel port. Set
+`NERVIX_PUBLIC_ORIGIN=https://<host>:<port>` to override it (through sudo for the
+isolated install: `sudo NERVIX_PUBLIC_ORIGIN=... install-isolated.sh ...`).
+`node scripts/deploy/public-origin.mjs 10000` prints what an install would use.
+
 The architecture and threat model are in
 [`docs/architecture/world-platform.md`](docs/architecture/world-platform.md);
 contributor rules are in [`AGENTS.md`](AGENTS.md). The one rule for both: the
