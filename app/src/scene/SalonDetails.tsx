@@ -12,6 +12,7 @@ import {
   communityCards,
   dealerButton,
   signText,
+  type Chip,
   type TableSpot,
 } from "./salonDetailsModel";
 import { cardTexture, crestTexture, dealerFaceTexture, signTexture } from "./salonPaint";
@@ -64,9 +65,8 @@ function useCardTextures() {
 }
 
 /** Every chip of every stack as one instanced mesh, each chip its own colour. */
-function useChips() {
+export function useChipMesh(chips: readonly Chip[], name: string) {
   const mesh = useMemo(() => {
-    const chips = POKER_TABLES.flatMap((t) => chipStacks(t));
     const m = new THREE.InstancedMesh(
       new THREE.CylinderGeometry(CHIPS.radius, CHIPS.radius, CHIPS.thickness, 18),
       new THREE.MeshStandardMaterial({ roughness: 0.45 }),
@@ -80,9 +80,9 @@ function useChips() {
     });
     m.instanceMatrix.needsUpdate = true;
     if (m.instanceColor) m.instanceColor.needsUpdate = true;
-    m.name = "salon_chip_stacks";
+    m.name = name;
     return m;
-  }, []);
+  }, [chips, name]);
   useEffect(() => () => {
     mesh.geometry.dispose();
     (mesh.material as THREE.Material).dispose();
@@ -94,7 +94,8 @@ function useChips() {
 /** A hand in progress at each poker table: the five community cards, the dealer button and the players' chips. */
 export function TableHands() {
   const cards = useCardTextures();
-  const chips = useChips();
+  const stacks = useMemo(() => POKER_TABLES.flatMap((t) => chipStacks(t)), []);
+  const chips = useChipMesh(stacks, "salon_chip_stacks");
   const face = useMemo(dealerFaceTexture, []);
   useEffect(() => () => face.dispose(), [face]);
   const cardTables = [...POKER_TABLES, ALCOVE_TABLE];
