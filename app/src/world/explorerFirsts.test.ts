@@ -21,8 +21,8 @@ const words = (text: string) => text.trim().split(/\s+/).length;
 
 // --- the catalogue ----------------------------------------------------------------------------
 
-test("the catalogue is a dozen firsts, frozen, with unique ids", () => {
-  assert.equal(EXPLORER_FIRSTS.length, 12);
+test("the catalogue is eleven firsts, frozen, with unique ids", () => {
+  assert.equal(EXPLORER_FIRSTS.length, 11);
   assert.equal(new Set(IDS).size, IDS.length);
   assert.ok(Object.isFrozen(EXPLORER_FIRSTS));
   for (const first of EXPLORER_FIRSTS) assert.ok(Object.isFrozen(first), first.id);
@@ -30,7 +30,9 @@ test("the catalogue is a dozen firsts, frozen, with unique ids", () => {
 });
 
 test("the catalogue names the firsts the town can actually notice, in a fixed order", () => {
-  assert.deepEqual(IDS, ["wave", "bow", "cheer", "thanks", "wish", "map", "walk", "notices", "photo", "postcard", "door", "chat"]);
+  assert.deepEqual(IDS, ["wave", "bow", "cheer", "thanks", "map", "walk", "notices", "photo", "postcard", "door", "chat"]);
+  // Landmarks belong to the journal; plaques (the fountain's wish among them), townsfolk and the guide are left to their own features.
+  for (const id of ["landmark", "plaque", "wish", "guide", "townsfolk", "handbook"]) assert.ok(!IDS.includes(id), id);
 });
 
 test("every first has a short warm title, a line or two, and a hint", () => {
@@ -75,7 +77,7 @@ test("only the catalogue's ids are firsts", () => {
 test("nothing is found at the start", () => {
   assert.deepEqual(EMPTY_FIRSTS, { found: [] });
   assert.ok(Object.isFrozen(EMPTY_FIRSTS) && Object.isFrozen(EMPTY_FIRSTS.found));
-  assert.deepEqual(firstsCount(EMPTY_FIRSTS), { found: 0, total: 12 });
+  assert.deepEqual(firstsCount(EMPTY_FIRSTS), { found: 0, total: 11 });
 });
 
 test("recording a first returns a new frozen state and leaves the old one as it was", () => {
@@ -90,8 +92,8 @@ test("recording a first returns a new frozen state and leaves the old one as it 
 });
 
 test("a repeat keeps the first time and returns the same state", () => {
-  const once = recordFirst(EMPTY_FIRSTS, "wish", T1);
-  const twice = recordFirst(once, "wish", T2);
+  const once = recordFirst(EMPTY_FIRSTS, "walk", T1);
+  const twice = recordFirst(once, "walk", T2);
   assert.equal(twice, once);
   assert.equal(twice.found[0].at, T1);
 });
@@ -126,11 +128,11 @@ test("the rows follow the catalogue: found ones carry title, line and time; lock
   assert.ok(Object.isFrozen(entries) && entries.every((e) => Object.isFrozen(e)));
 });
 
-test("the count and its label say how many of the dozen are found", () => {
-  const state = record([["wave", T1], ["map", T1], ["wish", T2], ["chat", T3]]);
-  assert.deepEqual(firstsCount(state), { found: 4, total: 12 });
-  assert.equal(firstsCountLabel(firstsCount(state)), "4 of 12 found");
-  assert.equal(firstsCountLabel(firstsCount(EMPTY_FIRSTS)), "0 of 12 found");
+test("the count and its label say how many of the eleven are found", () => {
+  const state = record([["wave", T1], ["map", T1], ["photo", T2], ["chat", T3]]);
+  assert.deepEqual(firstsCount(state), { found: 4, total: 11 });
+  assert.equal(firstsCountLabel(firstsCount(state)), "4 of 11 found");
+  assert.equal(firstsCountLabel(firstsCount(EMPTY_FIRSTS)), "0 of 11 found");
 });
 
 test("the toast names the first by its title, and nothing for an unknown id", () => {
@@ -279,8 +281,8 @@ test("a new first keeps what another tab wrote meanwhile", () => {
   const store = createFirstsStore({ read: kept.read, write: kept.write, now: clock(T3) });
   store.get();
   kept.put(serialiseFirsts(record([["chat", T1]])));
-  assert.equal(store.record("wish"), true);
-  assert.deepEqual(firstsFrom(kept.log.writes.at(-1) ?? null).found, [{ id: "wish", at: T3 }, { id: "chat", at: T1 }]);
+  assert.equal(store.record("walk"), true);
+  assert.deepEqual(firstsFrom(kept.log.writes.at(-1) ?? null).found, [{ id: "walk", at: T3 }, { id: "chat", at: T1 }]);
 });
 
 test("a write heard from another tab is merged in, with no news and no write back", () => {
