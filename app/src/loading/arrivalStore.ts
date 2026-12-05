@@ -1,12 +1,13 @@
 /**
- * The page's one arrival load: started as soon as the slice layout names the
- * arrival GLB (even while the sign-in gate is open), so the square is often
- * ready before the player enters.
+ * The page's one arrival load: started once the player enters and the slice
+ * layout names the arrival GLB, storing the downloaded bytes so GLTFLoader
+ * parses them directly without fetching the file a second time.
  */
 import { useSyncExternalStore } from "react";
 import { districtAssetUrl, type PlazaLayout } from "../scene/slice";
 import { createArrivalStore, downloaded, failed, prepared, received, skipWait, started, type ArrivalLoad } from "./arrivalLoad";
 import { prefetchWithProgress } from "./prefetch";
+import { storePrefetchedBuffer } from "./prefetchedCache";
 
 export const arrivalStore = createArrivalStore();
 
@@ -21,6 +22,7 @@ export function startArrivalLoad(url: string): void {
   startedUrl = url;
   arrivalStore.update(started);
   prefetchWithProgress(url, (loaded, total) => arrivalStore.update((s) => received(s, loaded, total)))
+    .then((buffer) => storePrefetchedBuffer(url, buffer))
     .catch(() => undefined)
     .finally(() => arrivalStore.update(downloaded));
 }

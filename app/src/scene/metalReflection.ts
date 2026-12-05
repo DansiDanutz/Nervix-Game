@@ -6,6 +6,8 @@ import { BLENDER_WORLD, rampSegment } from "./skyRamp";
 import { isNodeRenderer, nodeKit } from "../render/nodeKit";
 import { useAnisotropy } from "../render/useTextureAnisotropy";
 import { sharpenTextures } from "../render/textureAnisotropy";
+import { fillMissingUvs } from "./missingUv";
+import { withoutMrt } from "../render/withoutMrt";
 
 type MaterialGrades = Readonly<Record<string, ColorGrade>>;
 
@@ -67,7 +69,8 @@ function skyReflection(gl: THREE.WebGLRenderer, sky: string, ground: string, sun
   }
   // WebGPU has its own PMREM generator (node based); the result is used the same way.
   const pmrem = isNodeRenderer(gl) ? new (nodeKit().PMREMGenerator)(gl as never) : new THREE.PMREMGenerator(gl);
-  const target = pmrem.fromScene(envScene, REFLECTION_BLUR) as THREE.WebGLRenderTarget;
+  // A pass compiling in the background can leave its MRT on the renderer; the cube render must not inherit it.
+  const target = withoutMrt(gl as never, () => pmrem.fromScene(envScene, REFLECTION_BLUR)) as THREE.WebGLRenderTarget;
   pmrem.dispose();
   geometry.dispose();
   material.dispose();
@@ -125,6 +128,7 @@ export function useLitClone(scene: THREE.Object3D, sky: string, ground: string, 
   return useMemo(() => {
     const clone = scene.clone(true);
     sharpenTextures(clone, anisotropy);
+    fillMissingUvs(clone);
     const copies = new Map<THREE.Material, THREE.Material>();
     const env = reflection?.texture ?? null;
     clone.traverse((o) => {

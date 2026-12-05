@@ -21,7 +21,6 @@ readonly FUNNEL_PORT=10000
 readonly DB_NAME=nervix_world_demo
 readonly PG_HOST=/tmp
 readonly DATABASE_URL="postgres:///${DB_NAME}?host=%2Ftmp"
-readonly PUBLIC_ORIGIN="https://dans-mac-studio.tailc56ca0.ts.net:${FUNNEL_PORT}"
 readonly LABELS=(com.nervix.world.demo-api com.nervix.world.demo-web)
 readonly LOG_DIR="${HOME}/Library/Logs/nervix-world-demo"
 readonly AGENTS_DIR="${HOME}/Library/LaunchAgents"
@@ -60,6 +59,7 @@ CHECKOUT="$(cd "$CHECKOUT_ARG" && pwd -P)"
 readonly CHECKOUT
 [[ "$CHECKOUT" != *[\|\&\<\>\"\']* ]] || die "checkout path has characters that cannot go into a plist: $CHECKOUT"
 for f in server/src/index.mjs server/src/public-demo.mjs server/seed/public-demo.mjs scripts/deploy/serve.mjs scripts/deploy/proxy-limits.mjs scripts/deploy/precompress.mjs \
+  scripts/deploy/public-origin.mjs \
   scripts/deploy/launchd/com.nervix.world.demo-api.plist.template scripts/deploy/launchd/com.nervix.world.demo-web.plist.template; do
   [[ -f "$CHECKOUT/$f" ]] || die "checkout lacks $f (is it a public-demo-capable revision?)"
 done
@@ -83,6 +83,12 @@ FREE_KB="$(df -Pk "$CHECKOUT" | awk 'NR==2 {print $4}')"
 (( FREE_KB >= MIN_FREE_KB )) || die "less than 2 GiB free on the checkout volume"
 psql -h "$PG_HOST" -d postgres -X -Atqc 'SELECT 1' >/dev/null || die "Postgres is not reachable on $PG_HOST"
 log "node $NODE_BIN ($("$NODE_BIN" --version))"
+TS="$(command -v tailscale || echo /Applications/Tailscale.app/Contents/MacOS/Tailscale)"
+# The Funnel origin comes from this machine's Tailscale (or NERVIX_PUBLIC_ORIGIN), never from the repository.
+PUBLIC_ORIGIN="$(TAILSCALE_BIN="$TS" "$NODE_BIN" "$CHECKOUT/scripts/deploy/public-origin.mjs" "$FUNNEL_PORT")" \
+  || die "cannot work out the public origin (see the public-origin message above)"
+readonly PUBLIC_ORIGIN
+log "public origin $PUBLIC_ORIGIN"
 
 # ---------- build ----------
 deploy_build "$CHECKOUT"
@@ -144,7 +150,6 @@ fail_health() { remove_agents; die "$1 (agents stopped and their plists removed;
 deploy_health_check "$API_PORT" "$WEB_PORT" "$HEALTH_TRIES" || fail_health "health check failed"
 
 # ---------- funnel ----------
-TS="$(command -v tailscale || echo /Applications/Tailscale.app/Contents/MacOS/Tailscale)"
 FUNNEL_CMD=("$TS" funnel --bg "--https=${FUNNEL_PORT}" "http://127.0.0.1:${WEB_PORT}")
 if (( FUNNEL == 1 )); then
   "${FUNNEL_CMD[@]}"

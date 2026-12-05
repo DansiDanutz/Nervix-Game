@@ -92,6 +92,7 @@ Copy `.env.example` to `.env` and fill in. **No key is committed.** The NervixPa
 | `NERVIX_PASSPORT_NERVIXPAY_LOOKUP` | `off` (default) or `live`: confirm passport NervixPay ids through the NervixPay API (live payments only; the endpoint must be confirmed first). Demo and test runs use the deterministic demo adapter |
 | `NERVIX_PASSPORT_TEST_ZONE` | Test runs only (`NODE_ENV=test`, never the public demo): a JSON file of DNS TXT records the passport website check reads instead of DNS; the homepage is then never fetched. The Playwright config sets it per API port |
 | `NERVIX_PUBLIC_DEMO_MEMBERSHIPS`, `NERVIX_PUBLIC_DEMO_MEMBERSHIP_DAYS` | public demo only: `1` lets each player take one demo membership (default off; 7 days) |
+| `OPENPLAYERS_ENTRY_MIN_CHIPS`, `OPENPLAYERS_DEMO_CHIPS` | casino reception: chips needed to take a poker seat (default 1000) and the simulated chip stack of every signed-in player (default 5000). Demo only: OpenPlayers has no balance endpoint yet. An invalid value stops startup |
 | `AGENT_MODEL_BASE_URL`, `AGENT_MODEL_KEY` | merchant AI employee provider |
 | `SPEECH_BASE_URL`, `SPEECH_KEY` | optional voice |
 | `RESEND_API_KEY`, `EMAIL_FROM` | optional email delivery |

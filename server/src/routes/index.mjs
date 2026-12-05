@@ -23,6 +23,7 @@ import { createMembershipRoutes } from "./memberships.mjs";
 import { createWebhookRoutes } from "./webhooks.mjs";
 import { createPassportRoutes } from "./passport.mjs";
 import { createDeedRoutes } from "./deed.mjs";
+import { createCasinoRoutes } from "./casino.mjs";
 import { applyPublicDemoPolicy } from "./public-demo-policy.mjs";
 
 export const ROUTE_MODULES = Object.freeze({
@@ -45,6 +46,7 @@ export const ROUTE_MODULES = Object.freeze({
   passport: createPassportRoutes,
   deed: createDeedRoutes,
   presence: createPresenceRoutes,
+  casino: createCasinoRoutes,
 });
 
 export function createRoutes(ctx) {

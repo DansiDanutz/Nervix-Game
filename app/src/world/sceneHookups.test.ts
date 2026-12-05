@@ -66,10 +66,12 @@ test("remote players and street NPCs lay contact shadows on the baked square (th
   assert.match(read("world3d", "MerchantNpcs.tsx"), /<ContactShadow height=\{AVATAR_HEIGHT\} \/>/);
 });
 
-test("on the plaza only wall-scale boxes stop the camera boom; the house keeps its room walls", () => {
+test("on the plaza only wall-scale boxes stop the camera boom; the house and the salon keep their room walls", () => {
   const scene = read("scene", "SceneView.tsx");
   assert.match(scene, /plazaCameraBlockers\(plazaLayout\.obstacles, plazaLayout\.fountain\)/);
-  assert.match(scene, /place\.kind === "house" \? ROOM_WALLS/);
+  assert.match(scene, /place\.kind === "house"\) return ROOM_WALLS/);
+  // The salon's walls stop the boom too, so the camera never sits back in the entrance arch.
+  assert.match(scene, /salonCameraBlockers\(obstacles, roomWalls\(layout\.salon\.bounds\)\)/);
   assert.match(scene, /cameraBlockers=\{cameraBlockers\}/);
 });
 

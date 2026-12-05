@@ -26,8 +26,12 @@ import { k3NodeName, parseK3, productInstances, type K3Kit, type ProductInstance
 
 export const K3_DIR = "/kits/k3";
 const LABEL_LIFT = 0.12;
-/** Invisible click target: drawn into neither colour nor depth, but still raycast. */
-const HIT_MATERIAL = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false, colorWrite: false });
+/**
+ * Invisible click target: the renderer skips a material with `visible: false`, but Mesh.raycast does not,
+ * so clicks still land. (`colorWrite: false` must not be used: the WebGPU renderer compiles it to a
+ * fragment shader with no outputs, which fails validation and invalidates the whole render pass.)
+ */
+const HIT_MATERIAL = new THREE.MeshBasicMaterial({ visible: false });
 
 /** Loads and validates the K3 manifest once; null until loaded or after a failure (logged). */
 export function useK3Kit(): K3Kit | null {

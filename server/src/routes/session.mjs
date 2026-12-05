@@ -85,6 +85,24 @@ const storableName = (raw) => {
 };
 
 const emailHash = (email) => createHash("sha256").update(email).digest("hex");
+const FORWARDED_HTTPS = /(?:^|[;,\s])proto\s*=\s*"?https"?(?:[;,\s]|$)/i;
+
+/** True when nervix_session must carry `; Secure`: public demo, production, direct TLS, or HTTPS proxy headers. */
+export function useSecureCookie({ publicDemo = false, secureCookies = false } = {}, req) {
+  if (publicDemo || secureCookies) return true;
+  if (req?.socket?.encrypted) return true;
+  const xfp = String(req?.headers?.["x-forwarded-proto"] ?? "").split(",")[0].trim().toLowerCase();
+  if (xfp === "https") return true;
+  return FORWARDED_HTTPS.test(String(req?.headers?.forwarded ?? ""));
+}
+
+/** Formats the Set-Cookie header for nervix_session (active session when `value` is non-empty, else logout clear). */
+export function sessionCookieHeader(value, { maxAge = SESSION_MAX_AGE_S, secure = false } = {}) {
+  const base = value
+    ? `nervix_session=${value}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}`
+    : "nervix_session=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax";
+  return secure ? `${base}; Secure` : base;
+}
 
 function createAuthLimits(rates, now) {
   const message = "too many sign-in attempts, retry shortly";
@@ -214,16 +232,16 @@ export function createSessionRoutes(ctx) {
       if (!user) return { error: "no_such_user" };
       await db.store.markVerified(user.id);
       const sid = await db.store.createSession(user.id, new Date(Date.now() + SESSION_DAYS * DAY_MS).toISOString());
-      // The public demo is served over HTTPS only (Tailscale Funnel), so its cookie is Secure.
-      const secure = publicDemo ? "; Secure" : "";
-      params.res.setHeader("set-cookie", `nervix_session=${sid}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${SESSION_MAX_AGE_S}${secure}`);
+      const secure = useSecureCookie(ctx, params.req);
+      params.res.setHeader("set-cookie", sessionCookieHeader(sid, { maxAge: SESSION_MAX_AGE_S, secure }));
       return { userId: user.id, displayName: user.displayName, role: user.role, verified: true, demo: true };
     },
 
     "POST /auth/logout": async (_b, params) => {
       const token = cookie(params.req, "nervix_session");
-      if (token) await db.store.deleteSession(token);
-      params.res.setHeader("set-cookie", "nervix_session=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax");
+      if (token) await db.store?.deleteSession(token);
+      const secure = useSecureCookie(ctx, params.req);
+      params.res.setHeader("set-cookie", sessionCookieHeader("", { secure }));
       return { ok: true };
     },
   };

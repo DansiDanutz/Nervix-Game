@@ -20,6 +20,8 @@ interface PresenceOptions {
   userId?: string;
   /** Ignored. The server sets the display name from the session. */
   name?: string;
+  /** Defer connecting (e.g. while on the signed-out landing gate). Defaults to true. */
+  enabled?: boolean;
 }
 
 interface ServerFrame {
@@ -56,16 +58,21 @@ function usePresencePlace(): PresencePlace {
  * Reconnects with a small backoff; the city keeps working while offline.
  */
 export function usePresence(options: PresenceOptions) {
-  const { district, userId } = options;
+  const { district, userId, enabled = true } = options;
   const place = usePresencePlace();
   const [players, setPlayers] = useState<RemotePlayer[]>([]);
-  const [status, setStatus] = useState<"connecting" | "live" | "offline">("connecting");
+  const [status, setStatus] = useState<"connecting" | "live" | "offline">(enabled ? "connecting" : "offline");
   const socket = useRef<WebSocket | null>(null);
   const placeRef = useRef(place);
   const nextSeq = useRef(createSequence());
   const joined = useRef(false); // the server holds a record for this socket (welcome seen)
 
   useEffect(() => {
+    if (!enabled) {
+      setStatus("offline");
+      setPlayers([]);
+      return;
+    }
     let closed = false;
     let attempts = 0;
     let selfHandle: string | null = null;
@@ -155,7 +162,7 @@ export function usePresence(options: PresenceOptions) {
       retireSocket(socket.current);
       socket.current = null;
     };
-  }, [district, userId]);
+  }, [district, userId, enabled]);
 
   // A place change keeps the socket: the old room's players, chat and emotes go at once, the server sends the new room.
   // A refused join is retried as a join; no room (malformed id) parks the player server-side.

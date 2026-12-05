@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { layout } from "./helpers/walk";
 
 /**
  * Regression E2E for:
@@ -107,7 +108,12 @@ test("east red-carpet casino stairs climb smoothly and enter the salon; salon gr
   await expect(page.getByTestId("place-hint")).toContainText("Enter OpenPlayers Casino");
   await page.keyboard.press("e");
   await expect.poll(() => placeOf(page), { timeout: 15_000 }).toBe("venue");
-  await expect.poll(async () => (await player(page))?.z ?? 99, { timeout: 15_000 }).toBeGreaterThan(3);
+  // Landed on the salon spawn (beside the reception desk), not still on the plaza steps.
+  const spawn = (await layout(page)).salon.spawn;
+  await expect.poll(async () => {
+    const p = await player(page);
+    return p ? Math.hypot(p.x - spawn.x, p.z - spawn.z) : 99;
+  }, { timeout: 15_000 }).toBeLessThan(0.5);
 
   // Inside the salon, walk left around the reception desk (x 0.25..3.75, z 1.55..3.35), then climb
   // the imperial grand staircase onto the half landing (y = 2.1 m).

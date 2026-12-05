@@ -26,6 +26,7 @@ export function useProfilePrompt() {
   const checkAfterSignIn = useCallback(async () => {
     const me = await api.me().catch(() => null);
     setNeedsName(needsProfile(me?.level));
+    return me;
   }, []);
 
   /** The chip: the explorer asked for the welcome card. */

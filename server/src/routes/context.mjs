@@ -12,6 +12,7 @@ import { createProvider, createSpeechProvider } from "../provider.mjs";
 import { PostgresStore } from "../store.mjs";
 import { publicDemoEnabled } from "../public-demo.mjs";
 import { loadMembershipConfig } from "../membership-config.mjs";
+import { loadCasinoEntryConfig } from "../casino-entry.mjs";
 import { testZoneWebsiteDeps } from "../passport-test-zone.mjs";
 
 /** Public demo: paid providers, email and payments are built from an empty env, so they always fall back. */
@@ -52,9 +53,12 @@ export function createContext({ env = process.env } = {}) {
     publicDemo,
     // Test runs may name their demo session user (POST /session); nothing else may.
     testMode: env.NODE_ENV === "test",
+    // Production and public-demo deployments always mark session cookies Secure.
+    secureCookies: publicDemo || env.NODE_ENV === "production",
     db: createDb(env, publicDemo),
     // Validated once here; an invalid override stops startup (index.mjs).
     membershipConfig: loadMembershipConfig(env),
+    casinoEntryConfig: loadCasinoEntryConfig(env),
     registry: linkRegistry(env.WORLD_REGISTRY_URL),
     ...(testWebsite ? { passport: Object.freeze({ website: testWebsite }) } : {}),
   });

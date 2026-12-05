@@ -5,6 +5,7 @@
  * text, display only: no interaction.
  */
 import { WorldLabel } from "../scene/WorldLabel";
+import { SPEECH_Z_RANGE } from "../scene/labelPlacement";
 import "./ChatBubbles.css";
 
 /** Bubble height above the ground (m): just over a 1.8 m figure. */
@@ -13,8 +14,8 @@ const BUBBLE_Y = 2.35;
 const BUBBLE_DISTANCE_FACTOR = 10;
 /** Closer than this (m) the bubble stops growing: a speaker one step away stays readable, not huge. */
 export const BUBBLE_NEAR_DISTANCE = 6;
-/** [nearest, farthest] z-index: a nearer bubble sits above a farther one. */
-const BUBBLE_Z_RANGE: readonly [number, number] = Object.freeze([20, 0]) as readonly [number, number];
+/** [nearest, farthest] z-index: above every place label, and a nearer bubble above a farther one. */
+const BUBBLE_Z_RANGE = SPEECH_Z_RANGE;
 const BUBBLE_OFFSET: readonly [number, number, number] = Object.freeze([0, BUBBLE_Y, 0]) as readonly [number, number, number];
 
 /** Extra attributes for the bubble element: test ids and state for CSS (data-self). */

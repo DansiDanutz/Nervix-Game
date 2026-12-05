@@ -27,7 +27,8 @@ readonly ISO_RESTORE_ROLE=nervix_demo_restore
 
 readonly ISO_API_PORT=28810
 readonly ISO_WEB_PORT=28811
-readonly ISO_PUBLIC_ORIGIN="https://dans-mac-studio.tailc56ca0.ts.net:10000"
+# The public origin is not kept here: install-isolated.sh asks Tailscale (scripts/deploy/public-origin.mjs).
+readonly ISO_FUNNEL_PORT=10000
 
 readonly ISO_DAEMON_DIR=/Library/LaunchDaemons
 readonly ISO_PG_LABEL=com.nervix.world.demo-pg

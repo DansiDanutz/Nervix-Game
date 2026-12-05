@@ -118,6 +118,11 @@ NODE_MAJOR="$("$NODE_BIN" -p 'process.versions.node.split(".")[0]')"
 FREE_KB="$(df -Pk /usr/local | awk 'NR==2 {print $4}')"
 (( FREE_KB >= MIN_FREE_KB )) || iso_die "less than 2 GiB free on /usr/local"
 iso_log "checkout $CHECKOUT, build user $OWNER, node $NODE_BIN, postgres $PG_BIN"
+# The Funnel origin comes from this machine's Tailscale (or NERVIX_PUBLIC_ORIGIN, passed as sudo NERVIX_PUBLIC_ORIGIN=...).
+ISO_PUBLIC_ORIGIN="$(NERVIX_PUBLIC_ORIGIN="${NERVIX_PUBLIC_ORIGIN:-}" "$NODE_BIN" "$SCRIPT_DIR/../public-origin.mjs" "$ISO_FUNNEL_PORT")" \
+  || iso_die "cannot work out the public origin (see the public-origin message above)"
+readonly ISO_PUBLIC_ORIGIN
+iso_log "public origin $ISO_PUBLIC_ORIGIN"
 
 RENDERED="$(mktemp -d)"
 STAMP="$(date +%Y%m%d%H%M%S)"

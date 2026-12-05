@@ -20,7 +20,7 @@ import { TownGuideCard } from "./ui/TownGuideCard";
 import { AccessGate } from "./ui/AccessGate";
 import { InteriorCatalog } from "./ui/InteriorCatalog";
 import { TouchControls } from "./ui/TouchControls";
-import { PanelHost } from "./ui/PanelHost";
+import { PanelHost, type SideMenuCommand } from "./ui/PanelHost";
 import { InteriorPanelHost } from "./ui/InteriorPanelHost";
 import { PlayerChat } from "./ui/PlayerChat";
 import { EmoteBar } from "./ui/EmoteBar";
@@ -36,6 +36,7 @@ import { destinationOf, targetAt, type Target } from "./world/targets";
 import { occupiedSeats, SEAT_SPEC, type Seat } from "./world/seats";
 import { useTableSession } from "./world/useTableSession";
 import { actionLabelOf, activationOf, sitDown } from "./world/seatActivation";
+import { casinoAdmission, SEAT_REFUSAL, seatAllowed } from "./scene/receptionDesk";
 import { TableOverlay } from "./ui/TableOverlay";
 import { sidePanels } from "./features/sidePanels";
 import type { ShellContext } from "./features/panelContext";
@@ -49,7 +50,7 @@ import { useDeepLink } from "./features/discovery/useDeepLink";
 import { houseSnapshot } from "./world/useHouseSnapshot";
 import { ProfileCard } from "./ui/ProfileCard";
 import { useProfilePrompt } from "./profile/useProfilePrompt";
-import { canEnterBusinesses, needsProfile, showsNameChip } from "./profile/access";
+import { canEnterBusinesses, needsProfile, resolvePostSignInDoor, showsNameChip } from "./profile/access";
 import { NameChip } from "./ui/NameChip";
 import { RepoBadge } from "./ui/RepoBadge";
 import { PostcardMode } from "./ui/PostcardMode";
@@ -72,7 +73,7 @@ const NO_MARKERS: Marker[] = [];
 export function App() {
   const [entered, setEntered] = useState(false);
   const profile = useProfilePrompt();
-  const { session, setSession, propertyId, status, quest, setQuest } = useWorldSession(() => {
+  const { session, setSession, propertyId, status, quest, setQuest } = useWorldSession(entered, () => {
     setEntered(true);
     void profile.checkAfterSignIn();
   });
@@ -102,13 +103,20 @@ export function App() {
   const [nearTarget, setTarget] = useState<Target | null>(null);
   const [teleport, setTeleport] = useState<{ x: number; z: number; key: number; yaw?: number } | null>(null);
   const [authError, setAuthError] = useState<string | null>(null);
+  const [deskNotice, setDeskNotice] = useState<string | null>(null);
+  const [menuCommand, setMenuCommand] = useState<SideMenuCommand | null>(null);
+  const pendingDoorRef = useRef<Place | null>(null);
+  const openAccountPanel = useCallback(() => {
+    setMenuCommand((prev) => ({ open: true, panelId: "account", key: (prev?.key ?? 0) + 1 }));
+  }, []);
   const [arrivalError, setArrivalError] = useState<string | null>(null);
   const interior = place.kind === "house" ? place.door : null;
-  const directory = useWorldDirectory(layout);
+  const directory = useWorldDirectory(layout, entered);
   const { players, status: presence, sendMove } = usePresence({
     userId: session?.userId ?? "guest",
     name: session?.displayName ?? "Traveler",
     district: district.presence,
+    enabled: entered,
   });
   // sendMove is a new function each render; the ref keeps sitAt (and the key handlers) stable.
   const sendMoveRef = useRef(sendMove);
@@ -117,19 +125,22 @@ export function App() {
   const occupied = useMemo(() => occupiedSeats(SEAT_SPEC, players), [players]);
 
   useEffect(() => {
-    // Lets the arrival overlay wait until every scene asset is in (loading/sceneAssets.ts).
-    void import("./loading/watchLoadingManager").then((m) => m.watchLoadingManager()).catch(() => undefined);
     loadSliceLayout({ base: district.base, district: district.id })
       .then((l) => {
         setLayout(l);
-        // Fetch the arrival square and the 3D code while the gate is still open (ArrivalLoader shows the rest).
-        if (l.plaza) startArrivalLoad(arrivalGlbUrl(district.base, l.plaza));
-        void loadSceneView();
         // Arrive where the Blender camera study put the street spawn, when exported.
         setSpawn(streetSpawn(l, district.spawn));
       })
       .catch((e: Error) => setLayoutError(e.message));
   }, [district]);
+
+  useEffect(() => {
+    if (!entered) return;
+    // Defer 3D code, Three.js loading manager, and GLB downloads until the player enters.
+    void import("./loading/watchLoadingManager").then((m) => m.watchLoadingManager()).catch(() => undefined);
+    void loadSceneView();
+    if (layout?.plaza) startArrivalLoad(arrivalGlbUrl(district.base, layout.plaza));
+  }, [entered, district.base, layout]);
 
   /** What the player can interact with from where they stand. */
   const onPosition = useCallback(
@@ -144,7 +155,9 @@ export function App() {
   /** Changes place with no business check: a door that already passed it, or the return from a poker table. */
   const moveTo = useCallback((next: Place, at?: Anchor) => {
     if (!layout) return;
+    pendingDoorRef.current = null;
     setAuthError(null);
+    setDeskNotice(null);
     setSpawn(at ?? arrival(next, place, layout));
     setTeleport(null);
     setTarget(null);
@@ -156,11 +169,19 @@ export function App() {
   const table = useTableSession(useCallback((exit: Anchor) => moveTo(PLAZA, exit), [moveTo]));
   const seatedAt = useMemo(() => SEAT_SPEC.seats.find((s) => s.id === table.seatId) ?? null, [table.seatId]);
   // Presence hears the chair position at once: the controller sends nothing while seated.
-  const sitAt = useCallback((seat: Seat) => sitDown(seat, {
-    sit: table.sit,
-    teleport: (s) => setTeleport((tp) => ({ x: s.x, z: s.z, yaw: s.yaw, key: (tp?.key ?? 0) + 1 })),
-    sendMove: (x, z) => sendMoveRef.current(x, z),
-  }), [table.sit]);
+  // The tables open only once the hostess's chip check (server-decided) has admitted this player.
+  const sitAt = useCallback((seat: Seat) => {
+    if (!seatAllowed(casinoAdmission.get())) {
+      setDeskNotice(SEAT_REFUSAL);
+      return;
+    }
+    setDeskNotice(null);
+    sitDown(seat, {
+      sit: table.sit,
+      teleport: (s) => setTeleport((tp) => ({ x: s.x, z: s.z, yaw: s.yaw, key: (tp?.key ?? 0) + 1 })),
+      sendMove: (x, z) => sendMoveRef.current(x, z),
+    });
+  }, [table.sit]);
 
   const go = useCallback(
     async (next: Place) => {
@@ -169,14 +190,19 @@ export function App() {
         const me = await api.me().catch(() => null);
         if (!canEnterBusinesses(me?.level)) {
           // An explorer finishes the profile on the spot; the card then continues through this door.
+          pendingDoorRef.current = null;
           if (needsProfile(me?.level)) profile.askForDoor(next);
-          else setAuthError(SIGN_IN_REQUIRED);
+          else {
+            pendingDoorRef.current = next;
+            setAuthError(SIGN_IN_REQUIRED);
+            openAccountPanel();
+          }
           return;
         }
       }
       moveTo(next);
     },
-    [moveTo, profile.askForDoor],
+    [moveTo, openAccountPanel, profile.askForDoor],
   );
   const { prompt: profilePrompt, named: profileNamed } = profile;
   const onProfileDone = useCallback((displayName: string) => {
@@ -243,10 +269,25 @@ export function App() {
     openGuide: () => setShowGuide(true),
     onSignedIn: (s) => {
       setSession(s);
-      void profile.checkAfterSignIn();
+      setAuthError(null);
       void api.progress(s.userId).then((r) => setQuest(r.progress));
+      const pendingDoor = pendingDoorRef.current;
+      pendingDoorRef.current = null;
+      void profile.checkAfterSignIn().then((me) => {
+        const nextStep = resolvePostSignInDoor(me?.level, pendingDoor);
+        if (nextStep.action === "stay") return;
+        setMenuCommand((prev) => ({ open: false, key: (prev?.key ?? 0) + 1 }));
+        if (nextStep.action === "enter") {
+          moveTo(nextStep.door);
+        } else if (nextStep.action === "profile") {
+          profile.askForDoor(nextStep.door);
+        } else {
+          pendingDoorRef.current = nextStep.door;
+          setAuthError(SIGN_IN_REQUIRED);
+        }
+      });
     },
-  }), [session, propertyId, entered, showGuide, district, directory, place.kind, getPosition, quest, setSession, setQuest, profile.checkAfterSignIn]);
+  }), [session, propertyId, entered, showGuide, district, directory, place.kind, getPosition, quest, setSession, setQuest, profile.checkAfterSignIn, profile.askForDoor, moveTo]);
   const arrivalExpected = !!layout?.plaza;
   const missingArrival = missingArrivalMessage(layout, district.base);
   // The district notice shares the layout error banner; both are null for the default district.
@@ -257,8 +298,8 @@ export function App() {
       {/* CT5: always mounted, so the live region exists before the first announcement ("Enter <venue>"). */}
       <A11yLayer place={place} target={target} />
       {!entered && <AccessGate onEnter={() => { setEntered(true); void profile.checkAfterSignIn(); }} />}
-      {/* Parses the downloaded square into the loader cache the scene reads, even behind the gate. */}
-      {layout?.plaza && arrivalLoad.phase === "preparing" && <Suspense fallback={null}>
+      {/* Parses the downloaded square into the loader cache the scene reads, only after entering. */}
+      {entered && layout?.plaza && arrivalLoad.phase === "preparing" && <Suspense fallback={null}>
         <ArrivalPreload url={arrivalGlbUrl(district.base, layout.plaza)} onReady={markArrivalPrepared} onError={markArrivalFailed} />
       </Suspense>}
       {/* The scene mounts once the layout is known and the square downloaded, so the first frame is the real arrival. */}
@@ -305,6 +346,15 @@ export function App() {
       {entered && missingArrival && place.kind === "plaza" && (
         <div className="app__notice" role="alert" data-testid="arrival-missing">{missingArrival}</div>
       )}
+      {entered && deskNotice && <div className="app__notice" role="status" data-testid="reception-required-notice">{deskNotice}</div>}
+      {entered && authError && (
+        <div className="app__notice app__notice--action" role="alert" data-testid="auth-required-notice">
+          <span>{authError}</span>
+          <button type="button" className="app__notice-btn" onClick={openAccountPanel}>
+            Sign in
+          </button>
+        </div>
+      )}
       {/* CT4: always mounted; on a desktop mouse the pad shows only near a door (TouchControls.css). */}
       {entered && <TouchControls interior={target?.kind === "exit"} canEnter={!!target && target.kind !== "exit"}
         actionLabel={actionLabelOf(target)}
@@ -330,7 +380,7 @@ export function App() {
       {entered && place.kind === "plaza" && <TownGuideCard />}
 
       {/* Open-source link: before the side column, so the menu's panels draw over it; hidden inside a house. */}
-      {entered && !interior && <RepoBadge variant="corner" liftForPad={!!target && target.kind !== "exit"} />}
+      {entered && !interior && <RepoBadge variant="corner" liftForPad={!!target} />}
 
       <div className="app__side" style={!entered || interior ? { display: "none" } : undefined}>
         {debug ? (
@@ -343,8 +393,7 @@ export function App() {
           // Players only hear about the connection when something is wrong.
           status === "offline" && <div className="app__status" role="status">API offline — blockout only</div>
         )}
-        {authError && <div className="app__notice">{authError}</div>}
-        <PanelHost registry={sidePanels} ctx={shellCtx} />
+        <PanelHost registry={sidePanels} ctx={shellCtx} menuCommand={menuCommand} />
         {entered && nameChip && place.kind === "plaza" && <NameChip onOpen={profile.askForName} />}
         {/* G toggles the guide even while the menu is closed. */}
         {entered && showGuide && <GuidePanel markers={markers} quest={quest} getPosition={getPosition} onClose={() => setShowGuide(false)} />}

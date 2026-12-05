@@ -41,6 +41,8 @@ export const TRANSPORT_LIMITS = Object.freeze({
   maxConnections: Object.freeze({ min: 1, max: 20000 }),
   tickMs: Object.freeze({ min: 10, max: 1000 }),
   heartbeatMs: Object.freeze({ min: 1000, max: 120 * MS_PER_SECOND }),
+  maxPerAddress: Object.freeze({ min: 1, max: 500 }),
+  joinDeadlineMs: Object.freeze({ min: 1000, max: 120 * MS_PER_SECOND }),
 });
 
 const ENV_KEYS = Object.freeze({
@@ -48,6 +50,8 @@ const ENV_KEYS = Object.freeze({
   maxConnections: "PRESENCE_MAX_CONNECTIONS",
   tickMs: "PRESENCE_TICK_MS",
   heartbeatMs: "PRESENCE_HEARTBEAT_MS",
+  maxPerAddress: "PRESENCE_MAX_PER_ADDRESS",
+  joinDeadlineMs: "PRESENCE_JOIN_DEADLINE_MS",
 });
 
 /** A token bucket: `take()` is true while the caller is inside its rate. */

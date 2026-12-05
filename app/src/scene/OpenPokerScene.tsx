@@ -1,4 +1,6 @@
+import { useEffect, useMemo } from "react";
 import { useGLTF } from "@react-three/drei";
+import type * as THREE from "three";
 import { WorldLabel } from "./WorldLabel";
 import type { Anchor, SalonLightPoint } from "./slice";
 import { VENUE_LABEL } from "../world/place";
@@ -7,6 +9,14 @@ import { ARRIVAL_MATERIAL_GRADE } from "./materialGrade";
 import { useNearFade } from "./useNearFade";
 import { isDeliberateClick } from "./clickGuard";
 import { CASINO_EAST_PORTAL_DOOR } from "../player/groundHeight";
+import { Receptionist } from "./Receptionist";
+import { ExitDaylight, SunPatches } from "./SunPatches";
+import { CityVista, CofferedCeiling, TableLamps } from "./SalonDecor";
+import { SunMotes, TableChampagne } from "./SalonAir";
+import { SalonGlow } from "./SalonGlow";
+import { RouletteDressing, SalonPaintings } from "./SalonArt";
+import { OpenPlayersSign, TableHands } from "./SalonDetails";
+import { SALON_EXIT_LABEL, SALON_FILL, SALON_SUN, SALON_WINDOW_GLOW, SALON_WINDOW_MATERIAL, salonCastsShadow } from "./salonLook";
 
 export const SALON_GLB = "/slice/nervix_openpoker_salon.glb";
 export const FACADE_GLB = "/slice/nervix_openpoker_facade.glb";
@@ -31,29 +41,83 @@ function useShadowed(url: string, grade?: typeof ARRIVAL_MATERIAL_GRADE) {
   return useLitClone(scene, REFLECT_SKY, REFLECT_GROUND, grade);
 }
 
+const materialsOf = (mesh: THREE.Mesh): THREE.Material[] => (Array.isArray(mesh.material) ? mesh.material : [mesh.material]);
+
+/**
+ * The salon clone, lit for the game: glass, window panes and light fittings stop casting shadow maps
+ * (salonLook.ts), so the sun reaches the floor through the west windows, and the window panes glow
+ * at the salon's strength instead of blowing out to flat white. The window material is cloned per
+ * salon instance, so the shared GLTF cache (and the facade and plaza that reuse it) is untouched.
+ */
+function useSalonModel() {
+  const root = useShadowed(SALON_GLB);
+  const model = useMemo(() => {
+    const dimmed = new Map<THREE.Material, THREE.Material>();
+    root.traverse((o) => {
+      const mesh = o as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      const materials = materialsOf(mesh);
+      mesh.castShadow = materials.every((m) => salonCastsShadow(m.name));
+      if (!materials.some((m) => m.name === SALON_WINDOW_MATERIAL)) return;
+      const swap = (m: THREE.Material) => {
+        if (m.name !== SALON_WINDOW_MATERIAL) return m;
+        const known = dimmed.get(m);
+        if (known) return known;
+        const copy = (m as THREE.MeshStandardMaterial).clone();
+        copy.emissiveIntensity = SALON_WINDOW_GLOW;
+        dimmed.set(m, copy);
+        return copy;
+      };
+      mesh.material = Array.isArray(mesh.material) ? mesh.material.map(swap) : swap(mesh.material);
+    });
+    return { root, owned: [...dimmed.values()] };
+  }, [root]);
+  // The dimmed window copies belong to this salon instance: free them when it leaves.
+  useEffect(() => () => model.owned.forEach((m) => m.dispose()), [model]);
+  return model.root;
+}
+
 /**
  * A17 salon from Blender. Lighting approximates the Blender render: warm sun from the left windows.
- * The salon's merchant door is labelled once, by HouseDoors (blockout) from SceneView. `openplayersDoor` and
- * `houseLabel` are still passed by SceneView and are unused here (follow-up: drop them there).
+ * The salon's merchant door is labelled once, by HouseDoors (blockout) from SceneView; `houseLabel` is
+ * painted on the sign board over that door. `openplayersDoor` is still passed by SceneView and unused here.
  */
 export function SalonScene({
   exit,
   chandeliers = [],
   innerDoors,
+  reception,
+  houseLabel,
 }: {
   exit: Anchor;
   openplayersDoor: Anchor;
   houseLabel: string | null;
   chandeliers?: readonly SalonLightPoint[];
   innerDoors?: Anchor;
+  reception?: Anchor;
 }) {
-  const root = useShadowed(SALON_GLB);
+  const root = useSalonModel();
   const lights = chandeliers.length > 0 ? chandeliers : FALLBACK_LIGHTS;
   return (
     <group name="openpoker_salon">
       <primitive object={root} />
-      <ambientLight intensity={0.35} color="#ffdcb0" />
-      <directionalLight position={[-12, 9, 2]} intensity={2.4} color="#ffc98a" castShadow shadow-mapSize-width={1024} shadow-mapSize-height={1024} />
+      <ambientLight intensity={SALON_FILL.ambient} color="#ffdcb0" />
+      <directionalLight
+        position={[...SALON_SUN.position]}
+        intensity={SALON_SUN.intensity}
+        color={SALON_SUN.colour}
+        castShadow
+        shadow-mapSize-width={SALON_SUN.shadowMapSize}
+        shadow-mapSize-height={SALON_SUN.shadowMapSize}
+        shadow-bias={SALON_SUN.shadowBias}
+        shadow-normalBias={SALON_SUN.shadowNormalBias}
+        shadow-camera-left={-SALON_SUN.shadowExtent}
+        shadow-camera-right={SALON_SUN.shadowExtent}
+        shadow-camera-top={SALON_SUN.shadowExtent}
+        shadow-camera-bottom={-SALON_SUN.shadowExtent}
+        shadow-camera-near={1}
+        shadow-camera-far={40}
+      />
       {lights.map((p) => (
         <pointLight
           key={`${p.x},${p.y},${p.z}`}
@@ -72,7 +136,20 @@ export function SalonScene({
           </div>
         </WorldLabel>
       )}
-      <WorldLabel position={[exit.x, 2.6, exit.z]} center distanceFactor={9}>
+      <SunPatches />
+      <ExitDaylight x={exit.x} />
+      <CofferedCeiling />
+      <TableLamps />
+      <CityVista />
+      <OpenPlayersSign houseLabel={houseLabel} />
+      <TableHands />
+      <SalonPaintings />
+      <RouletteDressing />
+      <SunMotes />
+      <TableChampagne />
+      <SalonGlow />
+      {reception && <Receptionist spot={reception} />}
+      <WorldLabel position={[exit.x, SALON_EXIT_LABEL.height, exit.z]} center distanceFactor={SALON_EXIT_LABEL.distanceFactor} nearDistance={SALON_EXIT_LABEL.nearDistance}>
         <div className="door-label">
           <strong>Plaza</strong>
           <small>exit</small>
@@ -128,5 +205,3 @@ export function FacadeModel({ door, onClickDoor }: { door: Anchor; onClickDoor: 
   );
 }
 
-useGLTF.preload(SALON_GLB);
-useGLTF.preload(FACADE_GLB);

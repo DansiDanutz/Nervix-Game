@@ -4,27 +4,11 @@ import { LEVELS, requireLevel, AccessError } from "../entitlement.mjs";
 import { canEditHouse, validateHouseProfile, checkFeaturedListings } from "../house-authority.mjs";
 import { visibleListings } from "../listing-display.mjs";
 import { houseEditContext } from "./guards.mjs";
-import { newOffering, offeringPatch } from "./offering-input.mjs";
+import { newOffering, offeringPatch, refuseListing } from "./offering-input.mjs";
 import { readMe } from "./me.mjs";
 import { guardedBy } from "./deed-authority.mjs";
 
-/**
- * An owner's listing input the server refuses (invalid_category, invalid_slot,
- * invalid_active, invalid_price, name_required, unsafe_app_url, no_catalogue).
- * The dispatcher sends a named non-access error as HTTP 400 `{ error: name }`,
- * so the code becomes the error's name.
- */
-export class ListingInputError extends Error {
-  constructor(code) {
-    super(`listing refused: ${code}`);
-    this.name = code;
-    this.code = code;
-  }
-}
-
-function refuseListing(code) {
-  throw new ListingInputError(code);
-}
+export { ListingInputError } from "./offering-input.mjs";
 
 /**
  * `display` with featured ids narrowed to `allowedIds` (a new object; input untouched).

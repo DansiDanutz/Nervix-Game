@@ -44,7 +44,10 @@ test("the arrival marks itself drawn after a rendered frame and the plaza player
   assert.match(read("player/PlayerController.tsx"), /holdsWalking\(waitForWorld, arrivalDrawn\.get\(\), locked\)/);
 });
 
-test("the arrival GLB starts downloading as soon as the layout is known, before entering", () => {
+test("the arrival GLB and 3D scene stay deferred until entered, with no module-level GLB preload", () => {
   const app = read("App.tsx");
-  assert.match(app, /startArrivalLoad\(arrivalGlbUrl\(district\.base, l\.plaza\)\)/);
+  const openPoker = read("scene/OpenPokerScene.tsx");
+  assert.match(app, /if \(!entered\) return;[\s\S]*?startArrivalLoad\(arrivalGlbUrl\(district\.base, layout\.plaza\)\)/);
+  assert.match(app, /entered && layout\?\.plaza && arrivalLoad\.phase === "preparing"[\s\S]*?<ArrivalPreload/);
+  assert.doesNotMatch(openPoker, /useGLTF\.preload\(/);
 });

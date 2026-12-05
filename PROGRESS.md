@@ -17,7 +17,75 @@ Omit secrets. Record evidence, not intentions.
 | Postgres | 16.15 at /tmp:5432 | dev `nervix_world`, demo `nervix_world_demo`; migrations 001–019 |
 | NervixPay | live adapter verified; demo by default | `09ef5b9`: live link created, signed `payment.paid` verified end to end; credentials live in `~/.config/nervixpay/`, not git |
 | Email | Resend, from nervix.space | sends when `RESEND_API_KEY` is set, otherwise a labelled `devCode` |
-| Public demo | live | https://dans-mac-studio.tailc56ca0.ts.net:10000, launchd + Tailscale Funnel, deployed from `12aaa77`; see `DEPLOY.md` |
+| Public demo | live | https://world.nervixpay.live, launchd + Tailscale Funnel, deployed from `12aaa77`; see `DEPLOY.md` |
+
+## The casino salon: candlelight (2026-12-05)
+
+On `feat/casino-salon-design-6`. Client-side only (no GLB change). The layout is in `app/src/scene/salonGlowModel.ts`, which is pure and unit-tested, and `SalonGlow.tsx` renders it:
+
+- **Flame halos.** Each of the 42 chandelier candles and 5 hall lanterns gets a soft glow that flickers. Each flame mixes three sines with its own phases, so no two pulse together. A test reads the salon GLB itself: every halo must sit on an `oc_candle_glow` or `oc_lantern_glow` flame, and every flame in the hall must have a halo. The corridor lanterns past the spade doors are left out.
+- **Ceiling pools and wall scallops.** Each chandelier casts a warm pool on the plaster above it, kept inside its coffer. Each lantern throws a scallop of light up and down the wall behind it.
+- All three layers are additive instanced meshes that write no depth. Halos turn to face the camera each frame, and everything holds steady when reduced motion is on. The glow is subtle on the sunlit west wall and clearest on the shaded east and back walls.
+- Evidence: `docs/evidence/casino-salon-6/before-*.png` and `after-*.png`.
+
+## The casino salon: dust in the sunlight and champagne on the tables (2026-12-05)
+
+On `feat/casino-salon-design-5`. Client-side only (no GLB change). The layout is in `app/src/scene/salonAirModel.ts`, which is pure and unit-tested, and `SalonAir.tsx` renders it:
+
+- **Dust motes.** 64 motes per west window drift and glint inside the sun shafts. A test pins the shaft geometry to `salonLook.sunPatch`, so the motes sit in the same light as the floor patches. Each mote sways and bobs at its own pace and stays put when reduced motion is on. They are one instanced mesh of quads turned to the camera each frame, because the WebGPU renderer draws `THREE.Points` one pixel wide at any size.
+- **Champagne.** A lathe-turned coupe of champagne stands beside every other seat at both poker tables. The alcove card table has a foil-necked bottle and two coupes. Tests keep each glass on the felt and clear of the chip stacks, the dealer button, the cards and the other glasses.
+- Evidence: `docs/evidence/casino-salon-5/before-*.png` and `after-*.png`.
+
+## The casino salon: oil paintings and a dressed roulette wheel (2026-12-05)
+
+On `feat/casino-salon-design-4`. Client-side only (no GLB change). The layout is in `app/src/scene/salonArtModel.ts`, which is pure and unit-tested. `salonArtPaint.ts` paints the canvases, and `SalonArt.tsx` renders them:
+
+- **Oil paintings.** Two gilt-framed canvases, each under a brass picture light with a warm wash, both painted once from a fixed seed and finished with brush strokes and varnish:
+  - "Still life with a winning hand" (cards, goblet and chips on red velvet) on the entrance wall, west of the door.
+  - "The harbour at dusk" on the back wall under the gallery, behind the roulette.
+  Tests keep both clear of the door, the columns, the corner urns, the stair flights, the loggia sills and the gallery floor. A painting on the east side of the entrance wall was tried and dropped, because the column at x 4.5 hides it from almost everywhere.
+- **Roulette wheel.** A painted single-zero number ring inside the Blender pockets, an ivory ball resting on 17, and chip stacks on the rim in front of each stool. A test checks that every pocket's fixed paint matches its number's red, black or green. The pockets count counter-clockwise, so the wheel is a mirror image of a real one.
+- `chipStacks` now takes a placement (distance and surface height), so the roulette reuses the poker tables' stacks.
+- Evidence: `docs/evidence/casino-salon-4/before-*.png` and `after-*.png`.
+
+## The casino salon: house sign, crest, table hands and loggia views (2026-12-05)
+
+On `feat/casino-salon-design-3`. Client-side only (no GLB change). The layout is in `app/src/scene/salonDetailsModel.ts`, which is pure and unit-tested. `salonPaint.ts` draws the canvas textures, and `SalonDetails.tsx` renders them:
+
+- **House sign.** The blank board over the OpenPlayers door now shows the merchant house's name in gold serif on burgundy, between two spades. The name is tidied and capped at 24 characters, and the sign shows "OpenPlayers" when the house has no name. It follows the house when its owner renames it.
+- **Crest banner.** A velvet banner hangs above the sign on a gold rod. It shows a ring of the four suits around a spade, with "MMXXVI" beneath. It sits clear of the alcove arch.
+- **Table hands.** Five community cards lie face up on each poker table and on the alcove card table. Every seat has two chip stacks, with heights and colours fixed by a hash of table and seat, all drawn as one instanced mesh. Each poker table also has a dealer button. Suits are drawn as paths, so they don't depend on system fonts.
+- **Loggia views.** The three upper loggias on the entrance wall now show their own stretch of the city panorama at gallery-height horizon, instead of dark walnut. The panorama was widened to 48 m so that no two openings repeat.
+- Evidence: `docs/evidence/casino-salon-3/before-*.png` and `after-*.png`.
+
+## The casino salon: ceiling, table lamps and a view of the city (2026-12-05)
+
+On `feat/casino-salon-design-2`. Three client-side additions on top of the Blender salon (no GLB change), laid out in `app/src/scene/salonDressing.ts` and drawn by `SalonDecor.tsx`:
+
+- **Coffered ceiling.** Gold ribs and recessed panels on the flat plaster. The grid follows the chandeliers, so each one hangs in the middle of a coffer, and a test checks this against the manifest. Ribs are one instanced mesh and panels one merged mesh.
+- **Table lamps.** A brass pendant with a burgundy shade hangs over each poker table at 2.55 m, above standing players. The warm pool on the felt and floor is additive and painted on, so it uses none of the interior light budget.
+- **A view of the city.** The west windows and the three gallery arches showed flat glow panels. They now show one painted golden-hour panorama: sky, hills, rooftops, domes, bell towers and cypresses, drawn once on a canvas from a fixed seed. Each opening shows its own stretch of the panorama. The skyline lines up from window to window, and the arches use a higher horizon because they look out from the gallery.
+- Evidence: `docs/evidence/casino-salon-2/before-*.png` and `after-*.png`.
+
+## The casino hostess checks OpenPlayers chips (2026-12-05)
+
+On `feat/casino-hostess-chip-check`, on top of the interior redesign. The hostess at the reception desk now checks the player's OpenPlayers chips before the poker tables open:
+
+- Server: `GET /casino/entry` (`server/src/routes/casino.mjs`, `server/src/casino-entry.mjs`) decides from the session alone: `sign_in`, `short` (with the shortfall) or `admitted`. Rate limited per client. Minimum and demo stack come from `OPENPLAYERS_ENTRY_MIN_CHIPS` / `OPENPLAYERS_DEMO_CHIPS` (defaults 1000 / 5000), validated at startup.
+- **Demo only.** OpenPlayers (DanGG, dangg.live) has no endpoint that reports a Nervix World player's chips and no account link, so every signed-in player reads as 5,000 demo chips and the hostess says "demo chips". A live adapter needs from DanGG: a server-to-server balance endpoint, its credential, and the Nervix World ↔ DanGG account mapping; it replaces `readChips` only.
+- Client: the hostess checks once on arrival in the salon and again when a refused player walks back to the desk; she speaks the server's answer (`app/src/scene/receptionDesk.ts`). A poker seat opens only after an `admitted` answer; otherwise the player is told to check in at reception. Malformed or contradictory answers count as "can't check", never as admission.
+- The table app keeps its own sign-in and chip handling; this check is the world's front door, not a replacement for it.
+
+## The casino interior, lit and staffed (2026-12-05)
+
+The OpenPlayers Casino salon looked flat and cramped in the game, unlike its Blender render. Fixed on `feat/casino-interior-redesign`:
+
+- **The first view is the hall.** The salon spawn moved from the entrance (0, 6) to beside the reception desk (-0.6, 2.8), and the salon's walls now stop the camera boom, so the camera no longer starts back inside the entrance arch (`openpoker_salon.py`, `salonLook.ts`, slice rebuilt; arrival outputs unchanged).
+- **The sun gets in.** Window glass, glow panes and light fittings no longer cast shadow maps, the sun's shadow camera spans the hall, fill light is lower, and the window panes glow at 1.4 instead of 3.5. Warm light shafts and floor patches fall from the three west windows (`SunPatches.tsx`), and daylight shows through the entrance.
+- **A hostess at the reception desk.** The AV2 `a13_merchant` figure stands on the manifest's reception spot, faces the entrance and greets a player who walks up (caption only; she checks nothing yet).
+- **The plaza exit sign** no longer fills the screen near the door.
+
+Evidence: `docs/evidence/casino-interior/before-*.png` and `after-*.png` (GPU, `PW_GL=metal`). Open: the hostess does not check a balance yet (needs a server-side balance source and a rule); the WebGPU `webgpu-places` spec fails on `main` too (WGSL "structures must have at least one member").
 
 ## Things to do in the square, and the server's limits (2026-12-02, afternoon)
 
@@ -257,3 +325,10 @@ Superseded by B2–B4 and P3–P5. Each house's listings now render as product o
 - Money is integer minor units; authoritative order state is server-side.
 - No secrets or customer records in `.blend` files, exports or git.
 - Live checkout now persists the provider link ID against the game order before returning its URL; see SETUP.md.
+
+## Presence startup and favicon repair — 2026-12-02
+
+Work order: repair the public site's presence startup warning and missing favicon.
+Lane: client, world-art. Presence already accepted a plaza join and returned live players in Chrome; the warning came from retiring a CONNECTING socket during session startup. Retirement now waits for open before closing, with application handlers detached. Added SVG favicon declaration and conventional ICO fallback.
+
+Regression evidence: `node --test app/src/net/presenceRetirement.test.ts` failed before the fix (1 pass, 1 fail), then targeted presence tests passed 17/17. `npm test` passed 1230/1230, no skips; `npm run build` passed including TypeScript. Existing dependencies reused, no installation. Browser target acceptance recorded in the repair chat after deployment. No server, authentication, payment or Blender changes.

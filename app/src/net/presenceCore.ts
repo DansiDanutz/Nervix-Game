@@ -74,5 +74,13 @@ export function retireSocket(ws: WebSocket | null): void {
   ws.onmessage = null;
   ws.onclose = null;
   ws.onerror = null;
+  // Session refresh can retire a socket before its handshake finishes.
+  if (ws.readyState === 0) {
+    ws.onopen = () => {
+      ws.onopen = null;
+      ws.close();
+    };
+    return;
+  }
   ws.close();
 }

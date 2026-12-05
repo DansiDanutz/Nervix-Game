@@ -1037,18 +1037,20 @@
   },
   {
     "label": "builder offering unsafe",
-    "status": 200,
+    "status": 400,
     "setCookie": null,
     "body": {
-      "error": "unsafe_app_url"
+      "error": "unsafe_app_url",
+      "message": "listing refused: unsafe_app_url"
     }
   },
   {
     "label": "builder offering patch bad price",
-    "status": 200,
+    "status": 400,
     "setCookie": null,
     "body": {
-      "error": "invalid_price"
+      "error": "invalid_price",
+      "message": "listing refused: invalid_price"
     }
   },
   {

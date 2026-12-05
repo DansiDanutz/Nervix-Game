@@ -44,7 +44,7 @@ E0 is not met: the suite is red, and it has not been run on an idle machine.
 | Area | Capability | State | Evidence |
 |---|---|---|---|
 | Platform | Repo + licence | working | `LICENSE` AGPL-3.0-only |
-| Platform | Public demo | **live** | https://dans-mac-studio.tailc56ca0.ts.net:10000, launchd + Tailscale Funnel; payments and paid providers off ([DEPLOY.md](DEPLOY.md)). The deployed commit was not re-checked |
+| Platform | Public demo | **live** | https://world.nervixpay.live, launchd + Tailscale Funnel; payments and paid providers off ([DEPLOY.md](DEPLOY.md)). The deployed commit was not re-checked |
 | Platform | Persistence | working | Postgres 16; migrations 001–019 and 021–026 on `main`; 020, 023 and 027–033 reserved ([ledger](server/db/migrations/README.md)) |
 | Platform | Safety baseline (M1) | working | `startup-guard.mjs`, `local-only.mjs`, `routes/write-guard.mjs`, 021, 022; PR #16 |
 | Platform | World check (A1, A2) | working | district spec and schema, `scripts/check-world.mjs` in CI; PR #33 |
@@ -100,3 +100,10 @@ From the [plan of record](docs/architecture/world-platform.md#100-plan-of-record
 9. **World content follow-ups:** a modelled seal instead of a plain medallion; landmark anchors in the district spec once C lands; the Handbook does not yet cover emotes, the Tally, the wish or walking tours. (The bubble size cap landed in #82.)
 10. **Mobile:** 30 fps on phones is a target, not a gate (D14).
 11. **Live services need keys:** NervixPay credentials, `RESEND_API_KEY`, an agent model provider. All are absent by design in the public demo.
+
+## Presence startup and favicon repair — 2026-12-02
+
+Work order: repair the public site's presence startup warning and missing favicon.
+Lane: client, world-art. Presence already accepted a plaza join and returned live players in Chrome; the warning came from retiring a CONNECTING socket during session startup. Retirement now waits for open before closing, with application handlers detached. Added SVG favicon declaration and conventional ICO fallback.
+
+Regression evidence: `node --test app/src/net/presenceRetirement.test.ts` failed before the fix (1 pass, 1 fail), then targeted presence tests passed 17/17. `npm test` passed 1230/1230, no skips; `npm run build` passed including TypeScript. Existing dependencies reused, no installation. Browser target acceptance recorded in the repair chat after deployment. No server, authentication, payment or Blender changes.
