@@ -15,6 +15,7 @@ import { handbookPanel } from "./handbookPanel";
 import { postcardPanel } from "./postcardPanel";
 import { journalPanel } from "./journalPanel";
 import { noticeBoardPanel } from "./noticeBoardPanel";
+import { explorerFirstsPanel } from "./explorerFirstsPanel";
 import { townMapPanel } from "./townMapPanel";
 import type { PanelContext, PanelFeature, PanelRegistry } from "./panelContext";
 
@@ -85,4 +86,6 @@ const withJournal: PanelRegistry = register(builtIn, journalPanel);
 /** The town map's menu entry (M opens the same map); its place comes from its `order` (under the guide). */
 const withTownMap: PanelRegistry = register(withJournal, townMapPanel);
 /** The town notice board, under the journal (its `order`). */
-export const sidePanels: PanelRegistry = register(withTownMap, noticeBoardPanel);
+const withNoticeBoard: PanelRegistry = register(withTownMap, noticeBoardPanel);
+/** Explorer firsts, under the notice board (its `order`). */
+export const sidePanels: PanelRegistry = register(withNoticeBoard, explorerFirstsPanel);
