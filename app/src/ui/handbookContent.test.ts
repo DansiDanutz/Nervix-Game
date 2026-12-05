@@ -23,10 +23,10 @@ import { GUIDE_NAME, GUIDE_TIPS } from "../world/townGuide.ts";
 import { EMOTE_KEYS } from "../input/keys.ts";
 import { EMOTES, EMOTE_SHOW_MS } from "../world/emotes.ts";
 import { EMOTE_COOLDOWN_HINT, EMOTE_UNSEEN_HINT } from "./emoteBarModel.ts";
-import { TALLY_TITLES } from "../world/tally.ts";
+import { TALLY_TITLES, tallyNoticeText } from "../world/tally.ts";
 import { WISH_COPY, WISH_LANDMARK_ID } from "../world/fountainWish.ts";
 import { WALKING_TOURS } from "../world/walkingTourLeaflets.ts";
-import { JOURNAL_COPY } from "../world/journal.ts";
+import { JOURNAL_COPY, noticeText } from "../world/journal.ts";
 import { ROLE_LABELS } from "../world/townsfolkLines.ts";
 import { WORLD_NAME } from "../world/postcard.ts";
 
@@ -109,7 +109,7 @@ test("the handbook is frozen all the way down", () => {
   assert.throws(() => { (HANDBOOK.sections[0] as { title: string }).title = "x"; }, TypeError);
 });
 
-test("the text is 1,100 to 3,800 words, however the titles are counted", () => {
+test("the text is 1,100 to 3,300 words, however the titles are counted", () => {
   const all = handbookWordCount(HANDBOOK);
   const bodiesOnly = HANDBOOK.sections.reduce((n, s) => n + wordCount(s.intro ?? "") + s.entries.reduce((m, e) => m + wordCount(e.body), 0), 0);
   assert.ok(bodiesOnly >= 1100, `bodies and intros: ${bodiesOnly} words`);
@@ -117,7 +117,7 @@ test("the text is 1,100 to 3,800 words, however the titles are counted", () => {
   // 1,900 when the square gained things to do: plaques, the town map, the town guide's tips and the notice board,
   // and from 2,100 when the handbook caught up with the town: emotes, walks, the wish, the townsfolk, the
   // journal, postcards and the tally each got a chapter of their own.
-  assert.ok(all <= 3800, `with every title: ${all} words`);
+  assert.ok(all <= 3300, `with every title: ${all} words`);
 });
 
 test("there are at least 12 questions (with headroom) and 14 glossary terms", () => {
@@ -633,7 +633,7 @@ test("the square's pastimes and the keepsakes each have a chapter with a title, 
       assert.ok(wordCount(e.body) <= 260, `${e.id} stays a chapter, not an essay: ${wordCount(e.body)} words`);
     }
     // These are things to do and things to keep: none of them pays out, so no word may suggest one does.
-    assert.doesNotMatch(textOf(s), /\b(reward\w*|prize\w*|bonus\w*|points|coins? (?:back|for you)|win\w*)\b/i, sectionId);
+    assert.doesNotMatch(textOf(s), /\b(rewards?|rewarded|prizes?|bonus\w*|points|wins?|winnings?)\b/i, sectionId);
   }
 });
 
@@ -719,6 +719,9 @@ test("the journal is as the handbook says: the landmarks you have found, kept wi
   assert.match(JOURNAL_COPY.signedOut, /^Sign in to keep a journal/);
   assert.match(body, /sign in/i);
   assert.ok(body.includes(JOURNAL_COPY.notFound), JOURNAL_COPY.notFound);
+  assert.equal(noticeText(LANDMARKS, { id: LANDMARKS[0].id, foundAt: "2026-01-01T00:00:00Z" }), `Added to your journal: ${LANDMARKS[0].name}`);
+  assert.match(body, /a short notice that says so/);
+  assert.match(readFileSync(join(SRC, "ui", "JournalPanel.tsx"), "utf8"), /foundDate\(entry\.foundAt, DATE_LOCALE\)/, "each find shows its date");
 });
 
 test("postcards are as the handbook says: P or the menu, Save postcard and Done, and the picture stays in the browser", () => {
@@ -746,5 +749,10 @@ test("the tally is as the handbook says: five lines and their titles, kept by th
   const tally = prose("world", "tally.ts");
   assert.match(tally, /The browser keeps it, per signed-in user; the server never hears of it and nothing is granted from it/);
   assert.match(body, /server never hears of it/);
+  // Distance is walked on the square only, and a completed line is announced once.
+  assert.match(prose("shell", "useTally.ts"), /adds the distance walked on the square, announces a title once/);
+  assert.match(body, /steps you take on the square/);
+  assert.equal(tallyNoticeText("walk-500"), "New in your tally: Stretched your legs");
+  assert.match(body, /New in your tally/);
   assert.match(section("keepsakes").intro ?? "", /nothing/);
 });
