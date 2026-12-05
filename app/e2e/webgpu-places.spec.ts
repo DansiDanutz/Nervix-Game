@@ -1,7 +1,7 @@
 import { test, expect, type Locator, type Page } from "@playwright/test";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { PNG } from "pngjs";
-import { layout, placeOf, player, walkIntoOpenPoker, walkTo } from "./helpers/walk";
+import { layout, placeOf, player, SALON_FRONT_OF_DESK, walkIntoOpenPoker, walkTo } from "./helpers/walk";
 
 /**
  * Q1: the places after the plaza draw on both renderer backends. Per backend (forced through
@@ -144,6 +144,7 @@ for (const backend of BACKENDS) {
     await walkIntoOpenPoker(page, L);
     await checkPlace(page, backend, "venue", "venue-openpoker");
 
+    await walkTo(page, SALON_FRONT_OF_DESK.x, SALON_FRONT_OF_DESK.z, 0.5);
     await walkTo(page, L.salon.openplayers_door.x, L.salon.openplayers_door.z, 1.4);
     await expect(page.getByTestId("place-hint")).toContainText("Enter OpenPlayers");
     await page.keyboard.press("Enter");

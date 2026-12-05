@@ -31,7 +31,9 @@ CARD_C = (5.3, -1.6)      # card table centre (alcove, kept inside the wide thre
 CARD_TABLE_R = 0.85
 CARD_CHAIR_R = 1.25
 OPENPLAYERS_Y = -3.0            # OpenPlayers door centreline on the alcove back wall
-SPAWN = (0.0, -6.0, 0.0)
+# Spawn inside the hall, beside the reception desk: the interior camera boom (3.6 m) then fits
+# between the player and the entrance wall, so the first view is the stair hall, not the entrance arch.
+SPAWN = (-0.6, -2.8, 0.0)
 EXIT = (0.0, -7.6, 0.0)
 RECEPTION = HOST_SPOT
 ROULETTE = (RC[0], RC[1], 0.0)

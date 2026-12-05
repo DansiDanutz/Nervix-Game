@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { SALON_FRONT_OF_DESK } from "./helpers/walk";
 
 /**
  * The first playable slice, driven only by keyboard and mouse:
@@ -166,6 +167,8 @@ async function walkIntoOpenPlayers(page: Page, L: Layout, shots = false) {
   // No plaza prompt may leak into the salon.
   await expect(page.locator(".hud__prompt")).toHaveCount(0);
 
+  // The spawn stands beside the reception desk: go round its front (open floor), then to the door.
+  await walkTo(page, SALON_FRONT_OF_DESK.x, SALON_FRONT_OF_DESK.z, 0.5);
   await walkTo(page, L.salon.openplayers_door.x, L.salon.openplayers_door.z, 1.4);
   await expect(page.getByTestId("place-hint")).toContainText("Enter OpenPlayers");
   await page.keyboard.press("Enter");
