@@ -51,6 +51,24 @@ test("on an upright phone the fountain's card keeps its fact and its wish withou
   assert.match(rule(css, ".plaque__text"), /line-height: 1\.55;/);
 });
 
+test("on an upright phone a wish's reply takes the fact's room, so the card still shows whole", () => {
+  // The phone card keeps to the sheet's room (about 460 px tall at 390 x 844) and lets the pointer
+  // through, so anything cut off could not be scrolled to: e2e/fountain-wish.spec.ts measures it.
+  const css = read("ui/LandmarkPlaque.css");
+  const phone = /\n@media \(max-width: 480px\) \{\n  \.plaque \{([\s\S]*?)\n\}\n/.exec(css)?.[1] ?? "";
+  assert.match(phone, /\n  \.plaque:has\(\.wish__reply\) \.plaque__trivia \{\n    display: none;\n  \}/);
+  // Only there: on a wider screen the fact stays beside the reply.
+  assert.doesNotMatch(rule(css, ".plaque__trivia"), /display/);
+  assert.equal(css.match(/\.plaque:has\(\.wish__reply\)/g)?.length, 1);
+  // The reply's own lines sit as close as the plaque's on that phone.
+  const wish = read("ui/FountainWish.css");
+  const wishPhone = /\n@media \(max-width: 480px\) \{\n([\s\S]*?)\n\}\n/.exec(wish)?.[1] ?? "";
+  assert.match(wishPhone, /\.wish \{\s*gap: 4px;\s*padding-top: 8px;/);
+  assert.match(wishPhone, /\.wish__reply \{\s*line-height: 1\.4;/);
+  assert.match(rule(wish, ".wish__reply"), /line-height: 1\.55;/);
+  assert.doesNotMatch(wish, /transition|animation/);
+});
+
 test("the town guide offers the riddle of the day, with its answer folded away", () => {
   const ui = read("ui/TownGuideCard.tsx");
   assert.match(ui, /import \{ RIDDLE_ANSWER_LABEL, RIDDLE_LABEL, riddleFor, triviaDay \} from "\.\.\/world\/landmarkTrivia";/);
