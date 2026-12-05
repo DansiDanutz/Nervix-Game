@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
   EMPTY_FIRSTS, EXPLORER_FIRSTS, FIRSTS_COPY, FIRSTS_STORAGE_KEY,
-  firstEntries, firstToastText, firstsCount, firstsCountLabel, firstsFrom, hasFirst, isFirstId, mergeFirsts,
+  createFirstsStore, firstEntries, firstToastText, firstsCount, firstsCountLabel, firstsFrom, hasFirst, isFirstId, mergeFirsts,
   recordFirst, serialiseFirsts,
   type ExplorerFirstsState,
 } from "./explorerFirsts.ts";
@@ -191,6 +191,132 @@ test("merging with nothing new returns the same state", () => {
   const mine = record([["map", T1], ["wave", T1]]);
   assert.equal(mergeFirsts(mine, EMPTY_FIRSTS), mine);
   assert.equal(mergeFirsts(mine, record([["map", T2]])), mine);
+});
+
+// --- the store -------------------------------------------------------------------------------
+
+/** A browser's storage for one key, counting reads and writes. */
+function fakeKept(initial: string | null = null) {
+  let raw = initial;
+  const log = { reads: 0, writes: [] as string[] };
+  return {
+    log,
+    read: () => {
+      log.reads += 1;
+      return raw;
+    },
+    write: (next: string) => {
+      raw = next;
+      log.writes.push(next);
+    },
+    /** Another tab writes. */
+    put: (next: string | null) => {
+      raw = next;
+    },
+  };
+}
+
+const clock = (...times: string[]) => {
+  let i = 0;
+  return () => times[Math.min(i++, times.length - 1)];
+};
+
+test("the store reads what was kept only when first asked, not when it is made", () => {
+  const kept = fakeKept(serialiseFirsts(record([["map", T1]])));
+  const store = createFirstsStore({ read: kept.read, write: kept.write, now: clock(T2) });
+  assert.equal(kept.log.reads, 0);
+  assert.deepEqual(store.get().firsts.found, [{ id: "map", at: T1 }]);
+  assert.equal(store.get().latest, null, "what was kept is not news: no toast for it");
+});
+
+test("recording a first writes it, names it as the latest and tells listeners once", () => {
+  const kept = fakeKept();
+  const store = createFirstsStore({ read: kept.read, write: kept.write, now: clock(T2) });
+  let heard = 0;
+  store.subscribe(() => (heard += 1));
+  assert.equal(store.record("wave"), true);
+  assert.equal(heard, 1);
+  assert.deepEqual(store.get().firsts.found, [{ id: "wave", at: T2 }]);
+  assert.deepEqual(store.get().latest, { id: "wave", seq: 1 });
+  assert.deepEqual(firstsFrom(kept.log.writes.at(-1) ?? null).found, [{ id: "wave", at: T2 }]);
+  assert.ok(Object.isFrozen(store.get()));
+});
+
+test("a first already found is not recorded again: no write, no read, no news", () => {
+  const kept = fakeKept();
+  const store = createFirstsStore({ read: kept.read, write: kept.write, now: clock(T1, T2, T3) });
+  store.record("map");
+  const reads = kept.log.reads;
+  let heard = 0;
+  store.subscribe(() => (heard += 1));
+  assert.equal(store.record("map"), false);
+  assert.equal(kept.log.writes.length, 1);
+  assert.equal(kept.log.reads, reads);
+  assert.equal(heard, 0);
+  assert.equal(store.get().firsts.found[0].at, T1);
+});
+
+test("an unknown id changes nothing", () => {
+  const kept = fakeKept();
+  const store = createFirstsStore({ read: kept.read, write: kept.write, now: clock(T1) });
+  assert.equal(store.record("atlantis"), false);
+  assert.deepEqual(kept.log.writes, []);
+  assert.equal(store.get().latest, null);
+});
+
+test("a first another tab already wrote is taken in quietly, at that tab's time", () => {
+  const kept = fakeKept();
+  const store = createFirstsStore({ read: kept.read, write: kept.write, now: clock(T3) });
+  store.get();
+  kept.put(serialiseFirsts(record([["map", T1], ["chat", T2]])));
+  assert.equal(store.record("map"), false);
+  assert.deepEqual(store.get().firsts.found, [{ id: "map", at: T1 }, { id: "chat", at: T2 }]);
+  assert.equal(store.get().latest, null);
+});
+
+test("a new first keeps what another tab wrote meanwhile", () => {
+  const kept = fakeKept();
+  const store = createFirstsStore({ read: kept.read, write: kept.write, now: clock(T3) });
+  store.get();
+  kept.put(serialiseFirsts(record([["chat", T1]])));
+  assert.equal(store.record("wish"), true);
+  assert.deepEqual(firstsFrom(kept.log.writes.at(-1) ?? null).found, [{ id: "wish", at: T3 }, { id: "chat", at: T1 }]);
+});
+
+test("a write heard from another tab is merged in, with no news and no write back", () => {
+  const kept = fakeKept();
+  const store = createFirstsStore({ read: kept.read, write: kept.write, now: clock(T3) });
+  store.record("wave");
+  let heard = 0;
+  store.subscribe(() => (heard += 1));
+  store.sync(serialiseFirsts(record([["door", T1]])));
+  assert.equal(heard, 1);
+  assert.deepEqual(store.get().firsts.found.map((f) => f.id), ["wave", "door"]);
+  assert.deepEqual(store.get().latest, { id: "wave", seq: 1 }, "the latest stays the one this tab found");
+  store.sync("not json");
+  store.sync(null);
+  assert.equal(heard, 1, "nothing new: nobody is told");
+  assert.equal(kept.log.writes.length, 1);
+});
+
+test("corrupt storage opens as an empty store, and the next first writes a clean record", () => {
+  const kept = fakeKept("{\"found\":[{\"id\":");
+  const store = createFirstsStore({ read: kept.read, write: kept.write, now: clock(T1) });
+  assert.deepEqual(store.get().firsts, EMPTY_FIRSTS);
+  store.record("notices");
+  assert.deepEqual(JSON.parse(kept.log.writes[0]), { found: [{ id: "notices", at: T1 }] });
+});
+
+test("an unsubscribed listener hears nothing more", () => {
+  const kept = fakeKept();
+  const store = createFirstsStore({ read: kept.read, write: kept.write, now: clock(T1, T2) });
+  let heard = 0;
+  const stop = store.subscribe(() => (heard += 1));
+  store.record("wave");
+  stop();
+  store.record("bow");
+  assert.equal(heard, 1);
+  assert.deepEqual(store.get().latest, { id: "bow", seq: 2 });
 });
 
 // --- purity -------------------------------------------------------------------------------------

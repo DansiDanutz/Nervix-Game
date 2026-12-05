@@ -160,3 +160,74 @@ export function firstsFrom(raw: string | null): ExplorerFirstsState {
     .filter(isRecord)
     .reduce<ExplorerFirstsState>((state, entry) => recordFirst(state, String(entry.id), String(entry.at)), EMPTY_FIRSTS);
 }
+
+// --- The store ---
+
+/** The first found most recently in this tab, numbered so the toast can tell a new one from an old. */
+export type FirstsLatest = Readonly<{ id: ExplorerFirstId; seq: number }>;
+
+/** What the panel and the toast read. `latest` is null until this tab finds something new. */
+export type FirstsSnapshot = Readonly<{ firsts: ExplorerFirstsState; latest: FirstsLatest | null }>;
+
+/** The browser's storage for the one key, and the clock: passed in, so the store stays testable. */
+export interface FirstsStoreDeps {
+  readonly read: () => string | null;
+  readonly write: (raw: string) => void;
+  /** The current time as an ISO instant. */
+  readonly now: () => string;
+}
+
+export interface FirstsStore {
+  get: () => FirstsSnapshot;
+  subscribe: (listener: () => void) => () => void;
+  /** Records a first if it is new here and in storage; true when it was, and only then is it news. */
+  record: (id: string) => boolean;
+  /** Takes in what another tab wrote (a storage event's new value). Never news, never written back. */
+  sync: (raw: string | null) => void;
+}
+
+/**
+ * The firsts of the running page. What was kept is read the first time anything asks, not when the
+ * store is made. Before a new first is written, storage is read again and merged, so two tabs never
+ * write over each other's firsts.
+ */
+export function createFirstsStore(deps: FirstsStoreDeps): FirstsStore {
+  let snapshot: FirstsSnapshot | null = null;
+  let listeners: ReadonlyArray<() => void> = [];
+  const current = (): FirstsSnapshot => {
+    snapshot ??= Object.freeze({ firsts: firstsFrom(deps.read()), latest: null });
+    return snapshot;
+  };
+  const set = (firsts: ExplorerFirstsState, latest: FirstsLatest | null) => {
+    const was = current();
+    if (firsts === was.firsts && latest === was.latest) return;
+    snapshot = Object.freeze({ firsts, latest });
+    listeners.forEach((l) => l());
+  };
+
+  const record = (id: string): boolean => {
+    const was = current();
+    if (!isFirstId(id) || hasFirst(was.firsts, id)) return false;
+    const merged = mergeFirsts(was.firsts, firstsFrom(deps.read()));
+    const next = recordFirst(merged, id, deps.now());
+    if (next === merged) {
+      set(merged, was.latest);
+      return false;
+    }
+    deps.write(serialiseFirsts(next));
+    set(next, Object.freeze({ id, seq: (was.latest?.seq ?? 0) + 1 }));
+    return true;
+  };
+
+  return Object.freeze({
+    get: current,
+    subscribe: (listener: () => void) => {
+      listeners = [...listeners, listener];
+      return () => {
+        listeners = listeners.filter((l) => l !== listener);
+      };
+    },
+    record,
+    sync: (raw: string | null) => set(mergeFirsts(current().firsts, firstsFrom(raw)), current().latest),
+  });
+}
