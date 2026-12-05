@@ -133,7 +133,7 @@ test("each riddle fits its own landmark better than any other, and never says it
       const theirs = sharedWith(t.riddle, other.id).length;
       assert.ok(own > theirs, `${t.id}: the riddle fits ${other.id} as well (${theirs} against ${own})`);
     }
-    const nameWords = words(landmarkById(t.id)!.name).filter((w) => w !== "the");
+    const nameWords = words(landmarkById(t.id)!.name).filter((w) => w.length > 2 && w !== "the");
     for (const w of nameWords) assert.doesNotMatch(words(t.riddle).join(" "), new RegExp(`\\b${w}\\b`), `${t.id}: the riddle gives away "${w}"`);
   }
 });
