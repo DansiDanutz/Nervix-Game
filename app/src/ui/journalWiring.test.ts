@@ -54,6 +54,32 @@ test("the notice is real text in a status region that is always in the page", ()
   assert.match(rule(css, ".journal-notice__text"), /background/);
 });
 
+test("on a touch phone the notice keeps off the chat field, and what sat a row above it still does", () => {
+  const touch = "@media (max-width: 999px) and (not ((hover: hover) and (pointer: fine))) {";
+  const short = "@media (max-width: 999px) and (max-height: 600px) and (not ((hover: hover) and (pointer: fine))) {";
+  const block = (css: string, media: string) => css.slice(css.indexOf(media)).split("\n}\n")[0];
+  // The chat field sits on the pad at the notice's desktop height; the side sheet ends at the field's top.
+  assert.match(read("ui", "PlayerChat.css"), /bottom: calc\(max\(16px, env\(safe-area-inset-bottom\)\) \+ 3 \* 48px \+ 2 \* 6px \+ 8px\);/);
+  assert.match(read("styles.css"), /--sheet-bottom: calc\(max\(16px, env\(safe-area-inset-bottom\)\) \+ 3 \* 48px \+ 2 \* 6px \+ 8px \+ 34px\);/);
+  const css = read("ui", "JournalPanel.css");
+  assert.ok(css.includes(touch), "the notice has a touch rule");
+  assert.match(block(css, touch), /\.journal-notice \{\s*bottom: calc\(var\(--sheet-bottom\) \+ 12px\);/);
+  // The desktop slots are as they were.
+  assert.match(rule(css, ".journal-notice"), /bottom: 180px;/);
+  assert.match(css, /@media \(min-width: 1000px\) \{[^}]*\.journal-notice \{\s*bottom: 108px;/);
+  // The pointer to the guide keeps a row (46px) above the notice, or on a short screen waits unseen while it shows.
+  const pointer = read("ui", "GuidePointer.css");
+  assert.match(pointer, /@media \(max-width: 999px\) and \(min-height: 601px\) and \(not \(\(hover: hover\) and \(pointer: fine\)\)\) \{\s*\.guide-pointer \{\s*bottom: calc\(var\(--sheet-bottom\) \+ 12px \+ 46px\);/);
+  assert.match(block(pointer, short), /\.app:has\(\.journal-notice__text\) \.guide-pointer__text \{\s*opacity: 0;/);
+  assert.doesNotMatch(block(pointer, short), /display: none|visibility/, "the line is still read out");
+  // The town guide's card waits a row above the notice, upright and on a short screen.
+  const card = read("ui", "TownGuideCard.css");
+  assert.match(block(card, touch), /\.app:has\(\.journal-notice__text\) \.town-guide \{\s*bottom: calc\(var\(--sheet-bottom\) \+ 12px \+ 46px\);/);
+  assert.match(block(card, short), /\.app:has\(\.journal-notice__text\) \.town-guide \{\s*bottom: calc\(var\(--sheet-bottom\) \+ 8px \+ 46px\);\s*max-height: calc\(100dvh - var\(--sheet-top\) - var\(--sheet-bottom\) - 16px - 46px\);/);
+  // The short-screen rules come after the card's own short-screen rule, or that one would win.
+  assert.ok(card.lastIndexOf(short) > card.indexOf("@media (max-width: 900px) and (max-height: 600px), (pointer: coarse) and (max-height: 600px) {"));
+});
+
 test("the panel has real headings, a named close button, and takes focus and gives it back", () => {
   const panel = read("ui", "JournalPanel.tsx");
   assert.match(panel, /import "\.\/JournalPanel\.css";/);

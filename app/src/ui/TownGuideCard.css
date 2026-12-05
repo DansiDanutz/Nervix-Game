@@ -151,3 +151,21 @@
     opacity: 0;
   }
 }
+
+/*
+ * Touch below 1000px the journal notice's slot is at the foot of the side sheet's room
+ * (JournalPanel.css): while a notice shows the card waits a row above it, and on a short screen
+ * it gives up that row of its height.
+ */
+@media (max-width: 999px) and (not ((hover: hover) and (pointer: fine))) {
+  .app:has(.journal-notice__text) .town-guide {
+    bottom: calc(var(--sheet-bottom) + 12px + 46px);
+  }
+}
+
+@media (max-width: 999px) and (max-height: 600px) and (not ((hover: hover) and (pointer: fine))) {
+  .app:has(.journal-notice__text) .town-guide {
+    bottom: calc(var(--sheet-bottom) + 8px + 46px);
+    max-height: calc(100dvh - var(--sheet-top) - var(--sheet-bottom) - 16px - 46px);
+  }
+}
