@@ -13,6 +13,7 @@ import { worldEndpoints } from "./world";
 import { metaEndpoints } from "./meta";
 import { profileEndpoints } from "./profile";
 import { journalEndpoints } from "./journal";
+import { casinoEndpoints } from "./casino";
 
 export { ApiError, BASE, type Call } from "./http";
 export type { Me } from "./auth";
@@ -20,6 +21,7 @@ export { AVATAR_PRESETS, DEFAULT_PRESET, isAvatarPresetId, type AvatarPreset, ty
 export type * from "./types";
 export { parseWorldHouses, type WorldHouse } from "./world";
 export type { RepoMeta } from "./meta";
+export type { CasinoEntry } from "./casino";
 
 export const api = Object.freeze({
   ...authEndpoints(call),
@@ -35,4 +37,5 @@ export const api = Object.freeze({
   ...metaEndpoints(call),
   ...profileEndpoints(call),
   ...journalEndpoints(call),
+  ...casinoEndpoints(call),
 });

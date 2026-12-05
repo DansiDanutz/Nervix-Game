@@ -36,6 +36,7 @@ import { destinationOf, targetAt, type Target } from "./world/targets";
 import { occupiedSeats, SEAT_SPEC, type Seat } from "./world/seats";
 import { useTableSession } from "./world/useTableSession";
 import { actionLabelOf, activationOf, sitDown } from "./world/seatActivation";
+import { casinoAdmission, SEAT_REFUSAL, seatAllowed } from "./scene/receptionDesk";
 import { TableOverlay } from "./ui/TableOverlay";
 import { sidePanels } from "./features/sidePanels";
 import type { ShellContext } from "./features/panelContext";
@@ -102,6 +103,7 @@ export function App() {
   const [nearTarget, setTarget] = useState<Target | null>(null);
   const [teleport, setTeleport] = useState<{ x: number; z: number; key: number; yaw?: number } | null>(null);
   const [authError, setAuthError] = useState<string | null>(null);
+  const [deskNotice, setDeskNotice] = useState<string | null>(null);
   const [menuCommand, setMenuCommand] = useState<SideMenuCommand | null>(null);
   const pendingDoorRef = useRef<Place | null>(null);
   const openAccountPanel = useCallback(() => {
@@ -155,6 +157,7 @@ export function App() {
     if (!layout) return;
     pendingDoorRef.current = null;
     setAuthError(null);
+    setDeskNotice(null);
     setSpawn(at ?? arrival(next, place, layout));
     setTeleport(null);
     setTarget(null);
@@ -166,11 +169,19 @@ export function App() {
   const table = useTableSession(useCallback((exit: Anchor) => moveTo(PLAZA, exit), [moveTo]));
   const seatedAt = useMemo(() => SEAT_SPEC.seats.find((s) => s.id === table.seatId) ?? null, [table.seatId]);
   // Presence hears the chair position at once: the controller sends nothing while seated.
-  const sitAt = useCallback((seat: Seat) => sitDown(seat, {
-    sit: table.sit,
-    teleport: (s) => setTeleport((tp) => ({ x: s.x, z: s.z, yaw: s.yaw, key: (tp?.key ?? 0) + 1 })),
-    sendMove: (x, z) => sendMoveRef.current(x, z),
-  }), [table.sit]);
+  // The tables open only once the hostess's chip check (server-decided) has admitted this player.
+  const sitAt = useCallback((seat: Seat) => {
+    if (!seatAllowed(casinoAdmission.get())) {
+      setDeskNotice(SEAT_REFUSAL);
+      return;
+    }
+    setDeskNotice(null);
+    sitDown(seat, {
+      sit: table.sit,
+      teleport: (s) => setTeleport((tp) => ({ x: s.x, z: s.z, yaw: s.yaw, key: (tp?.key ?? 0) + 1 })),
+      sendMove: (x, z) => sendMoveRef.current(x, z),
+    });
+  }, [table.sit]);
 
   const go = useCallback(
     async (next: Place) => {
@@ -335,6 +346,7 @@ export function App() {
       {entered && missingArrival && place.kind === "plaza" && (
         <div className="app__notice" role="alert" data-testid="arrival-missing">{missingArrival}</div>
       )}
+      {entered && deskNotice && <div className="app__notice" role="status" data-testid="reception-required-notice">{deskNotice}</div>}
       {entered && authError && (
         <div className="app__notice app__notice--action" role="alert" data-testid="auth-required-notice">
           <span>{authError}</span>

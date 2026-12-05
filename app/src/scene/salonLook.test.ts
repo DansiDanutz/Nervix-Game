@@ -97,7 +97,6 @@ test("the hostess greets a player who walks up and stays quiet across the room, 
   assert.equal(receptionistSpeaks(RECEPTIONIST.greetAt + 0.1, false), false);
   assert.equal(receptionistSpeaks(RECEPTIONIST.greetAt + 0.1, true), true);
   assert.equal(receptionistSpeaks(RECEPTIONIST.quietAt + 0.1, true), false);
-  assert.doesNotMatch(RECEPTIONIST.greeting, /balance|chips|credit|paid/i, "no money claim without a server decision");
 });
 
 test("each west window throws a sun patch onto the hall floor, starting at the wall and running into the room", () => {
