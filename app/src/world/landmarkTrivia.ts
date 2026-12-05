@@ -30,8 +30,8 @@ export type LandmarkTrivia = Readonly<{
 
 /** How many facts each landmark has. */
 export const TRIVIA_FACTS = Object.freeze({ min: 2, max: 3 });
-/** The length every fact keeps to, in words. */
-export const TRIVIA_WORDS = Object.freeze({ min: 10, max: 30 });
+/** The length every fact keeps to, in words: short enough that the fountain's card, wish and all, still fits a phone. */
+export const TRIVIA_WORDS = Object.freeze({ min: 10, max: 20 });
 /** The length every riddle keeps to, in words. */
 export const RIDDLE_WORDS = Object.freeze({ min: 12, max: 30 });
 
@@ -50,19 +50,19 @@ const trivia = (id: string, facts: readonly string[], riddle: string): LandmarkT
 /** The trivia, in the order the riddles take their days. */
 export const LANDMARK_TRIVIA: readonly LandmarkTrivia[] = Object.freeze([
   trivia("compass-rose", [
-    "The star in the paving has eight points, and its long point aims at the fountain, so nobody who arrives after dark has to ask the way.",
+    "The star's long point aims at the fountain, so nobody who arrives after dark has to ask the way.",
     "A brass disc set flush beside the star's eastern point tells everyone who arrives to set down their bag.",
     "The paving beside the star is a shade darker where carters once stood their crates while they asked the way.",
   ], "I have eight points and every visit starts on me. My longest point aims at running water. What am I?"),
   trivia("fountain", [
     "The square is named for the fountain, and every street in the district is measured from it.",
     "The water comes down from the hills by the old aqueduct and has not failed in living memory.",
-    "The lowest tier was cut wide on purpose, so that a child can reach the water and a tired carter can fill a flask.",
+    "The lowest tier was cut wide on purpose, so that a child can reach the water.",
   ], "I climb a central column, spill over three tiers and gather in a wide basin. Every street is measured from me. What am I?"),
   trivia("cafe", [
-    "The vines on the pergola were raised from a single cutting, and the keeper will show you which stem is the oldest.",
+    "The vines on the pergola were raised from a single cutting, and the keeper will show you the oldest stem.",
     "By the house rules on the enamel plaque, the first pot of the morning is for the street sweepers.",
-    "The café is where a deal made at the fountain is talked over a second time, and where a newcomer can watch the whole square.",
+    "The café is where a deal made at the fountain is talked over a second time.",
   ], "Under a teal awning and a pergola of vines, nobody is hurried and nobody is asked to leave over an empty cup. Where are you sitting?"),
   trivia("casino", [
     "The plaque at the foot of the steps is older than the doors above it.",
@@ -71,17 +71,17 @@ export const LANDMARK_TRIVIA: readonly LandmarkTrivia[] = Object.freeze([
   ], "Climb my short flight under domes the colour of dried roses, and two ways in both lead to the Grand Salon. Where do you stand?"),
   trivia("arcade", [
     "Each arch has a plaque at eye level on the pier, which names the first trade practised under it.",
-    "A cooper, a lamp maker and a seller of thread and buttons once kept the arches; the trades have changed and the plaques have stayed.",
-    "The plots along the arches are where verified merchants open their houses, so a dark doorway today may carry a signboard tomorrow.",
+    "A cooper, a lamp maker and a seller of thread once kept the arches; the plaques have stayed.",
+    "The plots along the arches are where verified merchants open their houses.",
   ], "I am one long row of arches with lanterns in the vaults, and a bookshop may stand under the cooper's plaque. What am I?"),
   trivia("merchant-house", [
-    "The brass plaque beside the door frame is blank on purpose, so that it shows the face of whoever stands in front of it.",
+    "The brass plaque beside the door is blank on purpose, so it shows whoever stands in front of it.",
     "Visitors may walk in, look and ask questions, but they cannot move so much as a jar.",
-    "A house appears on a plot only after its owner has been verified, and the signboard carries that owner's own name.",
+    "A house appears on a plot only after its owner has been verified.",
   ], "My brass plaque is blank, my signboard carries one owner's name, and my doorstep dips in the middle. What am I?"),
   trivia("street-arch", [
-    "The plaque inside faces west, towards the road that is not there yet, and carries one line: further, in good time.",
-    "The masons left a mark for each who worked on it, and a row of empty squares for those who will build what comes next.",
+    "The plaque inside faces west, towards the road that is not there yet.",
+    "The masons left a mark each, and a row of empty squares for those who build what comes next.",
     "Across the valley beyond it, an aqueduct strides along the hillside among cypress trees and tiled roofs.",
   ], "Banners hang from me, swallows nest above them, and the road past me has not been laid. What am I?"),
 ]);
