@@ -1,9 +1,9 @@
 /**
  * Explorer firsts, client model: the first time this browser did each small thing in the town
- * (waved, opened the map, framed a photograph, stepped through a door). It is kept in local
- * storage only, per browser, and is a keepsake: nothing is granted from it, here or on the server.
+ * (waved, made a wish, opened the map, stepped through a door). It is kept in local storage
+ * only, per browser, and is a keepsake: nothing is granted from it, here or on the server.
  * Landmarks found belong to the journal (world/journal.ts), which the server keeps; this list
- * never repeats them, and leaves plaques, townsfolk and the guide to their own features.
+ * never repeats them, and leaves reading plaques, townsfolk and the guide to their own features.
  *
  * This module holds the catalogue, records a first, lists the panel's rows and reads back what the
  * browser kept, which is untrusted text. Pure (node --test): no imports, every time is passed in,
@@ -21,6 +21,7 @@ export const EXPLORER_FIRSTS: readonly ExplorerFirst[] = Object.freeze([
   first("bow", "A small bow", "You bowed to the square, slow and polite. Good manners carry a long way here.", "Some greetings are older than words, and a little lower."),
   first("cheer", "A cheer in the square", "You cheered out loud, and for a moment the square felt brighter.", "Some moments ask for more than a quiet nod."),
   first("thanks", "Thanks said aloud", "You said thank you where everyone could see. It costs nothing and is always remembered.", "Gratitude has a gesture of its own here."),
+  first("wish", "A wish in the water", "You made a wish at the fountain. What you asked for stays between you and the water.", "Some water in the square listens more closely than the rest."),
   first("map", "The lay of the land", "You unfolded the town map and saw the district whole for the first time.", "The streets are easier to read from above, on paper."),
   first("walk", "Setting out on a walk", "You set out on a walking tour and let the town choose the way for a while.", "Someone has drawn a few good walks across the town."),
   first("notices", "News from the board", "You read the town notice board. Every town keeps its small news somewhere.", "The town pins up its news for anyone who stops to read."),
@@ -30,7 +31,7 @@ export const EXPLORER_FIRSTS: readonly ExplorerFirst[] = Object.freeze([
   first("chat", "A word in the square", "You said something to the square, and anyone else here could read it.", "The square listens, if you have something to say."),
 ]);
 
-export type ExplorerFirstId = "wave" | "bow" | "cheer" | "thanks" | "map" | "walk" | "notices" | "photo" | "postcard" | "door" | "chat";
+export type ExplorerFirstId = "wave" | "bow" | "cheer" | "thanks" | "wish" | "map" | "walk" | "notices" | "photo" | "postcard" | "door" | "chat";
 
 /** One first this browser has done, and when (an ISO instant). */
 export type FoundFirst = Readonly<{ id: ExplorerFirstId; at: string }>;

@@ -21,8 +21,8 @@ const words = (text: string) => text.trim().split(/\s+/).length;
 
 // --- the catalogue ----------------------------------------------------------------------------
 
-test("the catalogue is eleven firsts, frozen, with unique ids", () => {
-  assert.equal(EXPLORER_FIRSTS.length, 11);
+test("the catalogue is a dozen firsts, frozen, with unique ids", () => {
+  assert.equal(EXPLORER_FIRSTS.length, 12);
   assert.equal(new Set(IDS).size, IDS.length);
   assert.ok(Object.isFrozen(EXPLORER_FIRSTS));
   for (const first of EXPLORER_FIRSTS) assert.ok(Object.isFrozen(first), first.id);
@@ -30,9 +30,9 @@ test("the catalogue is eleven firsts, frozen, with unique ids", () => {
 });
 
 test("the catalogue names the firsts the town can actually notice, in a fixed order", () => {
-  assert.deepEqual(IDS, ["wave", "bow", "cheer", "thanks", "map", "walk", "notices", "photo", "postcard", "door", "chat"]);
-  // Landmarks belong to the journal; plaques (the fountain's wish among them), townsfolk and the guide are left to their own features.
-  for (const id of ["landmark", "plaque", "wish", "guide", "townsfolk", "handbook"]) assert.ok(!IDS.includes(id), id);
+  assert.deepEqual(IDS, ["wave", "bow", "cheer", "thanks", "wish", "map", "walk", "notices", "photo", "postcard", "door", "chat"]);
+  // Landmarks belong to the journal; reading plaques, townsfolk and the guide are left to their own features.
+  for (const id of ["landmark", "plaque", "guide", "townsfolk", "handbook"]) assert.ok(!IDS.includes(id), id);
 });
 
 test("every first has a short warm title, a line or two, and a hint", () => {
@@ -52,6 +52,16 @@ test("hints nudge without naming keys or buttons: they read the same on a phone 
   for (const { id, hint } of EXPLORER_FIRSTS) {
     assert.doesNotMatch(hint, /\b(press|click|tap|key|button|[A-Z]\))\b|\(\w\)/i, id);
   }
+});
+
+test("a hint never gives its first away: no plaque named, and not the act itself", () => {
+  for (const { id, title, hint } of EXPLORER_FIRSTS) {
+    assert.doesNotMatch(hint, /plaque/i, id);
+    assert.ok(!hint.toLowerCase().includes(title.toLowerCase()), `${id}: the hint does not repeat the title`);
+  }
+  const wish = EXPLORER_FIRSTS.find((f) => f.id === "wish");
+  assert.equal(wish?.title, "A wish in the water");
+  assert.doesNotMatch(wish?.hint ?? "", /\bwish/i, "the wish's hint does not say what to do");
 });
 
 test("the words never promise a reward: the firsts are a keepsake", () => {
@@ -77,7 +87,7 @@ test("only the catalogue's ids are firsts", () => {
 test("nothing is found at the start", () => {
   assert.deepEqual(EMPTY_FIRSTS, { found: [] });
   assert.ok(Object.isFrozen(EMPTY_FIRSTS) && Object.isFrozen(EMPTY_FIRSTS.found));
-  assert.deepEqual(firstsCount(EMPTY_FIRSTS), { found: 0, total: 11 });
+  assert.deepEqual(firstsCount(EMPTY_FIRSTS), { found: 0, total: 12 });
 });
 
 test("recording a first returns a new frozen state and leaves the old one as it was", () => {
@@ -128,11 +138,11 @@ test("the rows follow the catalogue: found ones carry title, line and time; lock
   assert.ok(Object.isFrozen(entries) && entries.every((e) => Object.isFrozen(e)));
 });
 
-test("the count and its label say how many of the eleven are found", () => {
+test("the count and its label say how many of the dozen are found", () => {
   const state = record([["wave", T1], ["map", T1], ["photo", T2], ["chat", T3]]);
-  assert.deepEqual(firstsCount(state), { found: 4, total: 11 });
-  assert.equal(firstsCountLabel(firstsCount(state)), "4 of 11 found");
-  assert.equal(firstsCountLabel(firstsCount(EMPTY_FIRSTS)), "0 of 11 found");
+  assert.deepEqual(firstsCount(state), { found: 4, total: 12 });
+  assert.equal(firstsCountLabel(firstsCount(state)), "4 of 12 found");
+  assert.equal(firstsCountLabel(firstsCount(EMPTY_FIRSTS)), "0 of 12 found");
 });
 
 test("the toast names the first by its title, and nothing for an unknown id", () => {

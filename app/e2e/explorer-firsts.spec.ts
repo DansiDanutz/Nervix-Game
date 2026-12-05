@@ -1,14 +1,15 @@
 import { test, expect, type Page } from "@playwright/test";
-import { player } from "./helpers/walk";
+import { layout, player, walkRoute } from "./helpers/walk";
 import { signUpThroughGate, walkOffSpawn } from "./helpers/newVisitor";
 import { worldReady } from "./helpers/frames";
 import { expectSpawned } from "./helpers/spawn";
 import { EXPLORER_FIRSTS, FIRSTS_STORAGE_KEY } from "../src/world/explorerFirsts";
+import { WISH_COPY } from "../src/world/fountainWish";
 
 /**
  * Explorer firsts, through the UI only: a brand-new visitor signs up at the gate, arrives with no
- * toast and nothing kept, then opens the town map (M) and the notice board from the side menu. Each
- * is noticed once, with "A first: ..." for a few seconds, listed in the Explorer firsts panel with
+ * toast and nothing kept, then opens the town map (M), the notice board from the side menu, and
+ * makes a wish at the fountain (reading its card alone is not one). Each is noticed once, with "A first: ..." for a few seconds, listed in the Explorer firsts panel with
  * its date, and kept in this browser across a reload. Corrupt storage opens as an empty panel. The
  * toast is measured against the chat box, the journal's notice and the compass strip at desktop
  * and phone sizes. No fixture session and no dev hook records anything; the DEV position probe
@@ -24,6 +25,10 @@ const menu = (page: Page) => page.getByTestId("side-menu");
 const opener = (page: Page) => page.getByRole("button", { name: "Explorer firsts", exact: true });
 const panelOf = (page: Page) => page.getByTestId("explorer-firsts");
 const row = (page: Page, id: string) => panelOf(page).locator(`[data-testid="explorer-first"][data-first="${id}"]`);
+/** Open paving east of the basin, inside the fountain's reach (e2e/fountain-wish.spec.ts). */
+const BESIDE_FOUNTAIN = { x: 6, z: 0.5 };
+const REACH_M = 0.7;
+const plaqueCard = (page: Page) => page.getByTestId("plaque-card");
 const kept = (page: Page) => page.evaluate((key) => window.localStorage.getItem(key), FIRSTS_STORAGE_KEY);
 const keptFound = async (page: Page) => (JSON.parse((await kept(page)) ?? "{}") as { found?: { id: string; at: string }[] }).found ?? [];
 
@@ -93,13 +98,38 @@ test("a new visitor's first acts are noticed once, listed with their dates and k
     expect((await keptFound(page)).map((f) => f.id)).toEqual(["map", "notices"]);
   });
 
-  await test.step("the panel lists both with their dates, and only hints for the rest", async () => {
+  let wishAt = "";
+
+  await test.step("reading the fountain's card is not a first; making a wish is, once", async () => {
+    await walkRoute(page, BESIDE_FOUNTAIN.x, BESIDE_FOUNTAIN.z, REACH_M, await layout(page));
+    await page.keyboard.press("f");
+    await expect(plaqueCard(page)).toHaveAttribute("data-landmark", "fountain");
+    expect((await keptFound(page)).map((f) => f.id), "the card opening records nothing").toEqual(["map", "notices"]);
+    await plaqueCard(page).getByRole("button", { name: WISH_COPY.button, exact: true }).click();
+    await expect(plaqueCard(page).getByTestId("wish-reply")).toBeVisible();
+    await expect(toast(page)).toHaveText(`A first: ${titleOf("wish")}`);
+    const found = await keptFound(page);
+    expect(found.map((f) => f.id)).toEqual(["wish", "map", "notices"]);
+    wishAt = found[0].at;
+    // The card again, showing today's kept wish: not a new first.
+    await page.keyboard.press("Escape");
+    await expect(plaqueCard(page)).toHaveCount(0);
+    await page.keyboard.press("f");
+    await expect(plaqueCard(page).getByTestId("wish-reply")).toBeVisible();
+    expect((await keptFound(page)).find((f) => f.id === "wish")?.at).toBe(wishAt);
+    await page.keyboard.press("Escape");
+    await expect(plaqueCard(page)).toHaveCount(0);
+  });
+
+  await test.step("the panel lists all three with their dates, and only hints for the rest", async () => {
     const panel = await openFirsts(page);
     await expect(panel.getByRole("heading", { level: 2, name: "Explorer firsts" })).toBeFocused();
-    await expect(panel.getByTestId("explorer-firsts-count")).toHaveText(`2 of ${TOTAL} found`);
+    await expect(panel.getByTestId("explorer-firsts-count")).toHaveText(`3 of ${TOTAL} found`);
     await expect(panel.getByTestId("explorer-firsts-empty")).toHaveCount(0);
     await expect(panel.getByTestId("explorer-first")).toHaveCount(TOTAL);
-    await expect(panel.locator('[data-testid="explorer-first"][data-found="true"]')).toHaveCount(2);
+    await expect(panel.locator('[data-testid="explorer-first"][data-found="true"]')).toHaveCount(3);
+    await expect(row(page, "wish").getByRole("heading", { level: 3 })).toHaveText(titleOf("wish"));
+    await expect(row(page, "wish").locator("time")).toHaveAttribute("datetime", wishAt);
     await expect(row(page, "map").getByRole("heading", { level: 3 })).toHaveText(titleOf("map"));
     await expect(row(page, "map").locator("time")).toHaveAttribute("datetime", mapAt);
     await expect(row(page, "notices").getByRole("heading", { level: 3 })).toHaveText(titleOf("notices"));
@@ -118,8 +148,9 @@ test("a new visitor's first acts are noticed once, listed with their dates and k
     await arrive(page);
     await expectQuietArrival(page);
     const panel = await openFirsts(page);
-    await expect(panel.getByTestId("explorer-firsts-count")).toHaveText(`2 of ${TOTAL} found`);
+    await expect(panel.getByTestId("explorer-firsts-count")).toHaveText(`3 of ${TOTAL} found`);
     await expect(row(page, "map").locator("time")).toHaveAttribute("datetime", mapAt);
+    await expect(row(page, "wish").locator("time")).toHaveAttribute("datetime", wishAt);
     await expect(toast(page)).toHaveCount(0);
   });
 });

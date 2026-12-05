@@ -2,7 +2,8 @@
  * Notices the player's explorer firsts in the town's own stores, so the places they happen need
  * no extra code: the map opening, photo mode and a postcard kept, a walking tour starting, a door
  * off the square, and the player's own emote or chat line as the room shows it back. The rules
- * are world/explorerFirstsWatch.ts; the notice board records its own first when it opens.
+ * are world/explorerFirstsWatch.ts. Two firsts are recorded where they happen instead: the notice
+ * board when it opens (ui/NoticeBoardPanel.tsx) and a wish when one is made (ui/useFountainWish.ts).
  *
  * Nothing is watched before the player enters, and each store's value when the watch begins is
  * only its starting point: nothing is recorded or shown on arrival.

@@ -1,6 +1,6 @@
 /* Explorer firsts: the side panel. Shared panel tokens (.panel, .panel__head, .panel__close) come from styles.css. */
 
-/* Eleven rows are taller than a window, so the list scrolls inside the panel. */
+/* Twelve rows are taller than a window, so the list scrolls inside the panel. */
 .panel.explorer-firsts {
   /* Four menu entries sit above it (Handbook, the account, Journal, Notices): leave them their room. */
   max-height: min(72vh, calc(100vh - 370px));

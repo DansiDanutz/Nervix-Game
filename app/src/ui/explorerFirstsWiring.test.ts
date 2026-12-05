@@ -30,10 +30,18 @@ test("the notice board records its first when it opens, beside marking the notic
   assert.match(board, /useEffect\(\(\) => markNoticeRead\(\), \[\]\);\n\s+useEffect\(\(\) => recordExplorerFirst\("notices"\), \[\]\);/);
 });
 
+test("the wish is a first only when one is made: not when the card opens, nor when it shows today's kept wish", () => {
+  const hook = read("ui", "useFountainWish.ts");
+  assert.match(hook, /import \{ recordExplorerFirst \} from "\.\.\/shell\/explorerFirstsStore";/);
+  assert.equal((hook.match(/recordExplorerFirst\(/g) ?? []).length, 1, "one call");
+  // After the model has made a new record, beside its storing and its announcement; a wish already made today returns before it.
+  assert.match(hook, /if \(next === record\) return;\n\s+storeRecord\(next\);\n\s+setRecord\(next\);\n\s+announcer\.announce\([^\n]+\);\n\s+recordExplorerFirst\("wish"\);\n\s+\}, \[record\]\);/);
+});
+
 test("no first is hooked into the handbook, plaques, landmarks, townsfolk, the guide or the journal", () => {
   const untouched = [
     ["ui", "handbookContent.ts"], ["ui", "handbookModel.ts"], ["ui", "HandbookPanel.tsx"], ["features", "handbookPanel.tsx"],
-    ["ui", "LandmarkPlaque.tsx"], ["ui", "FountainWish.tsx"], ["ui", "useFountainWish.ts"], ["ui", "JournalNotice.tsx"],
+    ["ui", "LandmarkPlaque.tsx"], ["ui", "FountainWish.tsx"], ["ui", "JournalNotice.tsx"],
     ["ui", "JournalPanel.tsx"], ["world", "journal.ts"], ["world", "plaques.ts"], ["world", "landmarks.ts"],
     ["shell", "useGuidePointer.ts"], ["shell", "usePlaque.ts"],
   ];
