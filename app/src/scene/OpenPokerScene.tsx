@@ -12,6 +12,7 @@ import { CASINO_EAST_PORTAL_DOOR } from "../player/groundHeight";
 import { Receptionist } from "./Receptionist";
 import { ExitDaylight, SunPatches } from "./SunPatches";
 import { CityVista, CofferedCeiling, TableLamps } from "./SalonDecor";
+import { OpenPlayersSign, TableHands } from "./SalonDetails";
 import { SALON_EXIT_LABEL, SALON_FILL, SALON_SUN, SALON_WINDOW_GLOW, SALON_WINDOW_MATERIAL, salonCastsShadow } from "./salonLook";
 
 export const SALON_GLB = "/slice/nervix_openpoker_salon.glb";
@@ -75,14 +76,15 @@ function useSalonModel() {
 
 /**
  * A17 salon from Blender. Lighting approximates the Blender render: warm sun from the left windows.
- * The salon's merchant door is labelled once, by HouseDoors (blockout) from SceneView. `openplayersDoor` and
- * `houseLabel` are still passed by SceneView and are unused here (follow-up: drop them there).
+ * The salon's merchant door is labelled once, by HouseDoors (blockout) from SceneView; `houseLabel` is
+ * painted on the sign board over that door. `openplayersDoor` is still passed by SceneView and unused here.
  */
 export function SalonScene({
   exit,
   chandeliers = [],
   innerDoors,
   reception,
+  houseLabel,
 }: {
   exit: Anchor;
   openplayersDoor: Anchor;
@@ -136,6 +138,8 @@ export function SalonScene({
       <CofferedCeiling />
       <TableLamps />
       <CityVista />
+      <OpenPlayersSign houseLabel={houseLabel} />
+      <TableHands />
       {reception && <Receptionist spot={reception} />}
       <WorldLabel position={[exit.x, SALON_EXIT_LABEL.height, exit.z]} center distanceFactor={SALON_EXIT_LABEL.distanceFactor} nearDistance={SALON_EXIT_LABEL.nearDistance}>
         <div className="door-label">

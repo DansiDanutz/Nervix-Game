@@ -104,21 +104,25 @@ export function tableLamps(tables: readonly TableAt[]): readonly TableLampSpot[]
  * opening shows the stretch of it behind that opening, so the skyline lines up from window to window.
  */
 export const VISTA = Object.freeze({
-  wideMetres: 36,
+  wideMetres: 48,
   tallMetres: 10,
   horizonY: 2.0,
   /** Where the horizon appears in the gallery arches: seen from upstairs, it sits higher in the world. */
   archHorizonY: 5.0,
   skylineMaxHeight: 1.6,
-  /** The gallery arches look the other way: they show a stretch this far along. */
+  /** The gallery arches and the entrance loggias look other ways: each shows its own stretch. */
   archShift: 18,
-  pixelsPerMetre: 96,
+  loggiaShift: -12,
+  pixelsPerMetre: 80,
 });
 
 export interface VistaOpening {
   readonly id: string;
-  /** "east": a plane on the west wall facing into the hall (+x); "south": on the back wall facing +z. */
-  readonly facing: "east" | "south";
+  /**
+   * "east": a plane on the west wall facing into the hall (+x); "south": on the back wall facing +z;
+   * "north": in the entrance wall's upper loggias, facing -z.
+   */
+  readonly facing: "east" | "south" | "north";
   readonly x: number;
   readonly y: number;
   readonly z: number;
@@ -130,6 +134,11 @@ export interface VistaOpening {
 const WINDOW_PLANE_X = -7.285;
 /** The arch view panels sit at z -10.25..-10.35, behind the back wall (-9.0..-9.8). */
 const ARCH_PLANE_Z = -10.2;
+/**
+ * The loggia recess panels are 0.1 m boxes centred at z 7.05, so their faces toward the hall are at
+ * z 7.0, flush with the wall's inner face: the view hangs just in front of them.
+ */
+const LOGGIA_PLANE_Z = 6.99;
 const OPENING_MARGIN = 0.1;
 
 const windows = [3.5, -0.5, -4.5].map((z, i): VistaOpening => Object.freeze({
@@ -140,7 +149,11 @@ const arches = [-4.4, 0, 4.4].map((x, i): VistaOpening => Object.freeze({
   id: `gallery_arch_${i + 1}`, facing: "south", x, y: 4.4 + 3.1 / 2, z: ARCH_PLANE_Z,
   width: 2.2 + 2 * OPENING_MARGIN, height: 3.1 + 2 * OPENING_MARGIN,
 }));
-export const VISTA_OPENINGS: readonly VistaOpening[] = Object.freeze([...windows, ...arches]);
+const loggias = [-4.6, 0, 4.6].map((x, i): VistaOpening => Object.freeze({
+  id: `entrance_loggia_${i + 1}`, facing: "north", x, y: 4.4 + 2.8 / 2, z: LOGGIA_PLANE_Z,
+  width: 2.4 + 2 * OPENING_MARGIN, height: 2.8 + 2 * OPENING_MARGIN,
+}));
+export const VISTA_OPENINGS: readonly VistaOpening[] = Object.freeze([...windows, ...arches, ...loggias]);
 
 export interface VistaWindow {
   readonly offsetU: number;
@@ -150,13 +163,14 @@ export interface VistaWindow {
 }
 
 /**
- * The texture window for one opening. Looking out of a west window, right is -z; looking out of an
- * arch, right is +x. The plane's own +u runs the same way, so the view is never mirrored.
+ * The texture window for one opening. Looking out of a west window, right is -z; out of a gallery
+ * arch, +x; out of an entrance loggia, -x. The plane's own +u runs the same way, so the view is never
+ * mirrored. The upstairs openings (arches, loggias) see the horizon at gallery height.
  */
 export function vistaWindow(o: VistaOpening): VistaWindow {
-  const along = o.facing === "east" ? -o.z : o.x + VISTA.archShift;
+  const along = o.facing === "east" ? -o.z : o.facing === "south" ? o.x + VISTA.archShift : -o.x + VISTA.loggiaShift;
   const left = (along - o.width / 2 + VISTA.wideMetres / 2) / VISTA.wideMetres;
-  const lift = o.facing === "south" ? VISTA.archHorizonY - VISTA.horizonY : 0;
+  const lift = o.facing === "east" ? 0 : VISTA.archHorizonY - VISTA.horizonY;
   return Object.freeze({
     offsetU: left - Math.floor(left),
     offsetV: (o.y - o.height / 2 - lift) / VISTA.tallMetres,

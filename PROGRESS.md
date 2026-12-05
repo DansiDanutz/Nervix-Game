@@ -19,6 +19,16 @@ Omit secrets. Record evidence, not intentions.
 | Email | Resend, from nervix.space | sends when `RESEND_API_KEY` is set, otherwise a labelled `devCode` |
 | Public demo | live | https://world.nervixpay.live, launchd + Tailscale Funnel, deployed from `12aaa77`; see `DEPLOY.md` |
 
+## The casino salon: house sign, crest, table hands and loggia views (2026-12-05)
+
+On `feat/casino-salon-design-3`. Client-side only (no GLB change). The layout is in `app/src/scene/salonDetailsModel.ts`, which is pure and unit-tested. `salonPaint.ts` draws the canvas textures, and `SalonDetails.tsx` renders them:
+
+- **House sign.** The blank board over the OpenPlayers door now shows the merchant house's name in gold serif on burgundy, between two spades. The name is tidied and capped at 24 characters, and the sign shows "OpenPlayers" when the house has no name. It follows the house when its owner renames it.
+- **Crest banner.** A velvet banner hangs above the sign on a gold rod. It shows a ring of the four suits around a spade, with "MMXXVI" beneath. It sits clear of the alcove arch.
+- **Table hands.** Five community cards lie face up on each poker table and on the alcove card table. Every seat has two chip stacks, with heights and colours fixed by a hash of table and seat, all drawn as one instanced mesh. Each poker table also has a dealer button. Suits are drawn as paths, so they don't depend on system fonts.
+- **Loggia views.** The three upper loggias on the entrance wall now show their own stretch of the city panorama at gallery-height horizon, instead of dark walnut. The panorama was widened to 48 m so that no two openings repeat.
+- Evidence: `docs/evidence/casino-salon-3/before-*.png` and `after-*.png`.
+
 ## The casino salon: ceiling, table lamps and a view of the city (2026-12-05)
 
 On `feat/casino-salon-design-2`. Three client-side additions on top of the Blender salon (no GLB change), laid out in `app/src/scene/salonDressing.ts` and drawn by `SalonDecor.tsx`:

@@ -170,7 +170,9 @@ export function TableLamps() {
   );
 }
 
-/** The painted city through the west windows and the gallery arches, in place of the flat glow panels. */
+const VISTA_TURN = Object.freeze({ east: Math.PI / 2, south: 0, north: Math.PI });
+
+/** The painted city through the west windows, gallery arches and entrance loggias, in place of the flat panels. */
 export function CityVista() {
   const views = useMemo(() => {
     const base = vistaTexture();
@@ -191,7 +193,7 @@ export function CityVista() {
   return (
     <group name="salon_city_vista">
       {views.openings.map(({ o, texture }) => (
-        <mesh key={o.id} name={o.id} position={[o.x, o.y, o.z]} rotation={[0, o.facing === "east" ? Math.PI / 2 : 0, 0]}>
+        <mesh key={o.id} name={o.id} position={[o.x, o.y, o.z]} rotation={[0, VISTA_TURN[o.facing], 0]}>
           <planeGeometry args={[o.width, o.height]} />
           <meshBasicMaterial map={texture} toneMapped={false} />
         </mesh>

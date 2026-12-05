@@ -11,9 +11,9 @@ const SKY = Object.freeze([
   [0.85, "#efbb7f"],
   [1, "#f6cf98"],
 ] as const);
-const SUN_GLOW = Object.freeze({ x: 18.5, y: 6.8, radius: 7, colour: "255,244,214" });
+const SUN_GLOW = Object.freeze({ x: 24.5, y: 6.8, radius: 7, colour: "255,244,214" });
 const CLOUDS = Object.freeze([
-  [4, 7.6, 3.2], [11, 8.6, 2.4], [21, 8.1, 3.6], [29, 7.2, 2.8], [33, 9.1, 2.0],
+  [4, 7.6, 3.2], [11, 8.6, 2.4], [21, 8.1, 3.6], [29, 7.2, 2.8], [33, 9.1, 2.0], [39, 7.9, 3.0], [45, 8.7, 2.2],
 ] as const);
 const HILLS = Object.freeze({ colour: "#bd8063", rise: 0.55 });
 const CITY_BELOW = Object.freeze({ top: "#94573f", bottom: "#6a3a2e", lights: "#ffd9a0" });
