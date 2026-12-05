@@ -71,12 +71,35 @@ const refusePayment = async () => {
   throw new AccessError("campaign payments are confirmed only by the payment provider", "payment_unverified");
 };
 
+/**
+ * Filters campaigns to verified, unsuspended merchants for public callers.
+ * The signed-in owner of an unverified/suspended merchant still sees their own
+ * campaigns so they can pause or cancel them.
+ */
+async function visibleCampaigns(ctx, params, campaigns) {
+  if (campaigns.length === 0) return campaigns;
+  const { user } = params?.req ? await caller(ctx, params) : { user: null };
+  const lookup = typeof ctx.db.store.getMerchantVisibility === "function"
+    ? (id) => ctx.db.store.getMerchantVisibility(id)
+    : (id) => ctx.db.store.getMerchant(id);
+  const standing = new Map();
+  for (const merchantId of new Set(campaigns.map((c) => c.merchantId))) {
+    standing.set(merchantId, await lookup(merchantId));
+  }
+  return campaigns.filter((c) => {
+    const merchant = standing.get(c.merchantId);
+    if (!merchant) return false;
+    if (merchant.verified && !merchant.suspended) return true;
+    return Boolean(user?.id && merchant.ownerId === user.id);
+  });
+}
+
 export function createCampaignRoutes(ctx) {
   const { db } = ctx;
   return {
-    "GET /campaigns": async () => {
+    "GET /campaigns": async (_b, params) => {
       if (!db.store) return { campaigns: db.campaigns };
-      return { campaigns: await db.store.listCampaigns() };
+      return { campaigns: await visibleCampaigns(ctx, params, await db.store.listCampaigns()) };
     },
 
     "GET /placements": async () => {

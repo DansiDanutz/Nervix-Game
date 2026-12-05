@@ -12,9 +12,11 @@
  */
 
 import { createApiServer } from "./api-server.mjs";
+import { retryOnDatabaseStarting } from "./boot-retry.mjs";
 import { loadConnectionConfig } from "./connection-cap.mjs";
 import { DEMO_MODE } from "./nervixpay.demo.mjs";
 import { attachPresence } from "./presence.mjs";
+import { presenceAdmissionDefaults } from "./presence-config.mjs";
 import { createContext } from "./routes/context.mjs";
 import { presenceSessionResolver } from "./routes/presence.mjs";
 import { presenceStoreResolvers } from "./presence-resolvers.mjs";
@@ -64,16 +66,23 @@ ctx.db.presence = attachPresence(server, {
   trustedHosts: hosts,
   resolveSession: presenceSessionResolver(ctx),
   ...presenceStoreResolvers(ctx),
-  ...(publicDemo ? PUBLIC_DEMO_PRESENCE : {}),
+  ...(publicDemo ? PUBLIC_DEMO_PRESENCE : presenceAdmissionDefaults(process.env)),
 });
 
 async function boot() {
   const { db } = ctx;
   if (db.store) {
-    db.campaigns = await db.store.listCampaigns();
+    db.campaigns = await retryOnDatabaseStarting(() => db.store.listCampaigns(), {
+      onRetry: ({ attempt, maxAttempts, delayMs }) => {
+        console.warn(`database starting up (57P03); retrying boot (${attempt}/${maxAttempts}) in ${delayMs}ms`);
+      },
+    });
     console.log(`loaded ${db.campaigns.length} campaigns from Postgres`);
   }
   server.listen(PORT, HOST, () => console.log(`nervix-world demo API on ${HOST}:${PORT} (demo=${DEMO_MODE}, publicDemo=${publicDemo})`));
 }
 
-boot();
+boot().catch((error) => {
+  console.error(`boot failed: ${error?.stack ?? error}`);
+  process.exit(1);
+});

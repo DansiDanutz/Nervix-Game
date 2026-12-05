@@ -31,7 +31,7 @@ const LOCAL_ORIGIN = "http://localhost";
  * request emits no data to count.
  */
 const replier = (req, res) => (status, body) => {
-  send(res, status, body);
+  send(res, status, body, { head: req.method === "HEAD" });
   discardBody(req);
 };
 
@@ -83,7 +83,9 @@ export function createRequestHandler(routes, { allowedOrigins = [], trustedHosts
     const url = requestUrl(req.url);
     if (!url) return reply(BAD_REQUEST, { error: "bad_request", message: "malformed request URL" });
     const path = url.pathname.replace(/\/$/, "") || "/";
-    const { key, handler, params: pathParams } = matchRoute(routes, req.method, path);
+    // Support HEAD /health probes using the GET /health handler with an empty body.
+    const lookupMethod = req.method === "HEAD" && path === "/health" ? "GET" : req.method;
+    const { key, handler, params: pathParams } = matchRoute(routes, lookupMethod, path);
 
     const params = { ...Object.fromEntries(url.searchParams.entries()), ...pathParams, req, res };
     if (!handler) return reply(404, { error: "not_found", path });
