@@ -19,6 +19,17 @@ Omit secrets. Record evidence, not intentions.
 | Email | Resend, from nervix.space | sends when `RESEND_API_KEY` is set, otherwise a labelled `devCode` |
 | Public demo | live | https://dans-mac-studio.tailc56ca0.ts.net:10000, launchd + Tailscale Funnel, deployed from `12aaa77`; see `DEPLOY.md` |
 
+## The casino interior, lit and staffed (2026-12-05)
+
+The OpenPlayers Casino salon looked flat and cramped in the game, unlike its Blender render. Fixed on `feat/casino-interior-redesign`:
+
+- **The first view is the hall.** The salon spawn moved from the entrance (0, 6) to beside the reception desk (-0.6, 2.8), and the salon's walls now stop the camera boom, so the camera no longer starts back inside the entrance arch (`openpoker_salon.py`, `salonLook.ts`, slice rebuilt; arrival outputs unchanged).
+- **The sun gets in.** Window glass, glow panes and light fittings no longer cast shadow maps, the sun's shadow camera spans the hall, fill light is lower, and the window panes glow at 1.4 instead of 3.5. Warm light shafts and floor patches fall from the three west windows (`SunPatches.tsx`), and daylight shows through the entrance.
+- **A hostess at the reception desk.** The AV2 `a13_merchant` figure stands on the manifest's reception spot, faces the entrance and greets a player who walks up (caption only; she checks nothing yet).
+- **The plaza exit sign** no longer fills the screen near the door.
+
+Evidence: `docs/evidence/casino-interior/before-*.png` and `after-*.png` (GPU, `PW_GL=metal`). Open: the hostess does not check a balance yet (needs a server-side balance source and a rule); the WebGPU `webgpu-places` spec fails on `main` too (WGSL "structures must have at least one member").
+
 ## Things to do in the square, and the server's limits (2026-12-02, afternoon)
 
 A second run the same day merged #80 to #98, each small, tested and merged on its own with CI green and a commit-bound QA record. Client changes passed the app's type check, unit tests and their own E2E specs on `PW_GL=metal`; server changes passed the server suite and an independent review.

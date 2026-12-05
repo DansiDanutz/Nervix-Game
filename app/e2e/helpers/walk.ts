@@ -137,6 +137,12 @@ export async function walkToTestBuilderDoor(page: Page, L: Layout) {
   await expect(page.getByTestId("place-hint")).toContainText("Enter Test Builder");
 }
 
+/**
+ * Open floor in front of the reception desk (x 0.25..3.75, z 1.55..3.35). The salon spawn stands
+ * beside the desk, so a walk from it to the OpenPlayers door goes round the front of the desk first.
+ */
+export const SALON_FRONT_OF_DESK: Readonly<Pt> = Object.freeze({ x: 0.6, z: 4.4 });
+
 export async function walkIntoOpenPoker(page: Page, L: Layout) {
   const fx = L.facade_door.x + Math.sin(L.facade_door.yaw ?? 0) * 2;
   const fz = L.facade_door.z + Math.cos(L.facade_door.yaw ?? 0) * 2;

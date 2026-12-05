@@ -21,6 +21,7 @@ import { DevCamera } from "./devCamera";
 import { HouseDoors, type HouseDoor } from "./HouseDoors";
 import { InteriorRoom } from "./InteriorRoom";
 import { FacadeModel, SalonScene } from "./OpenPokerScene";
+import { SALON_FILL, salonCameraBlockers } from "./salonLook";
 import { ArrivalBoundary, ArrivalLighting, ArrivalProbe, ArrivalSquare } from "./ArrivalSquare";
 import { ArrivalAmbientOcclusion } from "./ArrivalAmbientOcclusion";
 import { arrivalCompile, canvasFrameloop } from "./arrivalCompile";
@@ -65,7 +66,7 @@ export interface SceneProps {
 }
 
 const ROOM_BOUNDS = { minX: -5.6, maxX: 5.6, minZ: -4.2, maxZ: 4.2 };
-/** The house room's walls stop the camera boom (CT5 pull-in); the plaza and salon use their collision boxes. */
+/** The house room's walls stop the camera boom (CT5 pull-in); the plaza uses its collision boxes, the salon its boxes and walls. */
 const ROOM_WALLS = roomWalls(ROOM_BOUNDS);
 /** Walk bounds and far plane for a plaza with no arrival square (missing or failed: an error state). */
 const NO_ARRIVAL_BOUNDS = 38;
@@ -199,8 +200,12 @@ export default function SceneView(props: SceneProps) {
   // CT5: low plaza boxes (fountain basin, posts, benches) never pull the boom in; only walls do.
   const plazaLayout = plaza ? layout?.plaza ?? null : null;
   const cameraBlockers = useMemo(
-    () => (place.kind === "house" ? ROOM_WALLS : plazaLayout ? plazaCameraBlockers(plazaLayout.obstacles, plazaLayout.fountain) : obstacles),
-    [place.kind, plazaLayout, obstacles],
+    () => {
+      if (place.kind === "house") return ROOM_WALLS;
+      if (plazaLayout) return plazaCameraBlockers(plazaLayout.obstacles, plazaLayout.fountain);
+      return venue ? salonCameraBlockers(obstacles, roomWalls(layout.salon.bounds)) : obstacles;
+    },
+    [place.kind, plazaLayout, obstacles, venue, layout],
   );
   const arrivalLighting = arrival?.lighting;
   const glView = useMemo(() => (arrivalLighting ? arrivalGl(arrivalLighting) : venue ? BLENDER_VIEW : undefined), [arrivalLighting, venue]);
@@ -231,14 +236,14 @@ export default function SceneView(props: SceneProps) {
       <ContactShadowSun.Provider value={shadowSun}>
       {/* Interiors, and a plaza with no arrival square (App shows the error), get a plain dark room. */}
       {!arrival && <color attach="background" args={["#2a1d1a"]} />}
-      {!arrival && <hemisphereLight intensity={0.45} color="#ffe9c9" groundColor="#b98f63" />}
+      {!arrival && <hemisphereLight intensity={venue ? SALON_FILL.hemisphere : 0.45} color="#ffe9c9" groundColor="#b98f63" />}
       {glView && <RendererView view={glView} />}
       <CameraFar far={cameraFar} />
       <QualityGovernor />
       {arrival && <PlazaWorld props={props} plaza={arrival} far={cameraFar} onArrivalFailed={onArrivalFailed} />}
       {venue && (
         <Suspense fallback={null}>
-          {isDefaultDistrict(props.district) && <SalonScene exit={layout.salon.exit} chandeliers={layout.salon.chandeliers} innerDoors={layout.salon.innerDoors} openplayersDoor={layout.salon.openplayersDoor} houseLabel={props.directory.salonDoors[0]?.label ?? null} />}
+          {isDefaultDistrict(props.district) && <SalonScene exit={layout.salon.exit} chandeliers={layout.salon.chandeliers} innerDoors={layout.salon.innerDoors} reception={layout.salon.reception} openplayersDoor={layout.salon.openplayersDoor} houseLabel={props.directory.salonDoors[0]?.label ?? null} />}
           <HouseDoors doors={[...props.directory.salonDoors]} onDoorClick={props.onEnterHouse} />
         </Suspense>
       )}
