@@ -360,10 +360,8 @@ export function proxyApi(req, res, {
   const clearDeadline = () => clearTimeout(deadline);
   upstream.setTimeout?.(apiProxyTimeoutMs, onTimeout);
   // The place is the API connection: it goes back when the upstream request has closed, and only then.
-  upstream.on("close", () => {
-    clearDeadline();
-    place.release();
-  });
+  upstream.on("close", place.release);
+  upstream.on("close", clearDeadline);
   upstream.on("error", () => {
     clearDeadline();
     if (timedOut) return;
