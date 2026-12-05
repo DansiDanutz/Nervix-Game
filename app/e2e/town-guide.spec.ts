@@ -7,6 +7,8 @@ import { faceYaw } from "./helpers/walk";
 import type { TownGuideProbeState } from "../src/scene/TownGuide";
 import { TOWN_GUIDE } from "../src/scene/plazaWalkers";
 import { GUIDE_ENTER_M, GUIDE_EXIT_M, GUIDE_GREETINGS, GUIDE_NAME, GUIDE_TIPS, QUEST_TIPS } from "../src/world/townGuide";
+import { LANDMARKS } from "../src/world/landmarks";
+import { RIDDLE_ANSWER_LABEL, RIDDLE_LABEL, riddleFor } from "../src/world/landmarkTrivia";
 
 /**
  * The town guide: a figure on the arrival street who gives a written tip to the player that walks
@@ -17,8 +19,10 @@ import { GUIDE_ENTER_M, GUIDE_EXIT_M, GUIDE_GREETINGS, GUIDE_NAME, GUIDE_TIPS, Q
  * 2. Walking up brings the greeting over the guide and the tip about the visitor's own next quest
  *    step on the card, and the polite live region reads both.
  * 3. E and the card's button each bring the next tip, each read out once.
- * 4. At 390 px wide the card stays inside the screen.
- * 5. Walking away puts the card away; walking up again brings the next tip and the other greeting.
+ * 4. The card offers the riddle of the day; its answer stays folded until asked for, and asking
+ *    neither reads anything out nor moves the tips on.
+ * 5. At 390 px wide the card stays inside the screen.
+ * 6. Walking away puts the card away; walking up again brings the next tip and the other greeting.
  *
  * Reads DEV probes and never changes game state: __nervixPlayer (walking), __nervixScene (where the
  * figure is against the camera) and __nervixTownGuide (scene/TownGuide.tsx). The model's own rules
@@ -31,6 +35,8 @@ test.skip(() => process.env.PW_GL !== "metal", "the town guide exists only on th
 const CARD = '[data-testid="town-guide-card"]';
 const TIP = '[data-testid="town-guide-tip"]';
 const BUBBLE = '[data-testid="town-guide-bubble"]';
+const RIDDLE = '[data-testid="town-guide-riddle"]';
+const DAY_MS = 86_400_000;
 const [GUIDE_X, GUIDE_Z] = TOWN_GUIDE.path[0];
 /** Stop within this of the guide (m): a conversational distance, inside the guide's reach. */
 const APPROACH_M = GUIDE_ENTER_M - 0.8;
@@ -138,11 +144,31 @@ test("the town guide is out of the arrival frame, gives a tip when walked up to,
     expect((await probe(page))!.told).toBe(3);
   });
 
+  await test.step("the card offers the riddle of the day, its answer folded away until asked for", async () => {
+    const riddle = page.locator(RIDDLE);
+    await expect(riddle).toBeVisible();
+    await expect(riddle).toHaveAttribute("role", "note");
+    const day = await page.evaluate((ms) => Math.floor(Date.now() / ms), DAY_MS);
+    // The card read the day when the guide began talking: today, or yesterday if midnight has passed since.
+    const candidates = [riddleFor(LANDMARKS, day), riddleFor(LANDMARKS, day - 1)];
+    const id = await riddle.getAttribute("data-landmark");
+    const expected = candidates.find((r) => r?.id === id);
+    expect(expected, `the riddle of the day, not ${id}`).toBeTruthy();
+    await expect(riddle.locator("p")).toHaveText(`${RIDDLE_LABEL}: ${expected!.text}`);
+    const answer = page.getByTestId("town-guide-riddle-answer");
+    await expect(answer).toBeHidden();
+    await riddle.getByText(RIDDLE_ANSWER_LABEL, { exact: true }).click();
+    await expect(answer).toBeVisible();
+    await expect(answer).toHaveText(expected!.answer);
+    expect(await guideAnnouncements(page), "the riddle is not read out over the tips").toHaveLength(3);
+    expect((await probe(page))!.told, "asking for the answer is not asking for a tip").toBe(3);
+  });
+
   await test.step("at 390 px wide the card and its button stay inside the screen", async () => {
     const desktop = page.viewportSize()!;
     await page.setViewportSize(PHONE);
     await expect(page.locator(CARD)).toBeVisible();
-    for (const selector of [CARD, TIP, '[data-testid="town-guide-next"]']) {
+    for (const selector of [CARD, TIP, RIDDLE, '[data-testid="town-guide-next"]']) {
       const box = (await page.locator(selector).boundingBox())!;
       expect(box.x, `${selector} left edge`).toBeGreaterThanOrEqual(0);
       expect(box.x + box.width, `${selector} right edge`).toBeLessThanOrEqual(PHONE.width);

@@ -19,6 +19,12 @@ import { SEAT_TARGET_ANNOUNCEMENT } from "./announce.ts";
 import { SAY_MAX_CHARS } from "../net/presenceChat.ts";
 import { canEnterBusinesses, needsProfile } from "../profile/access.ts";
 import { TOWN_GUIDE } from "../scene/plazaWalkers.ts";
+import { PLAQUE_KEY, plaquePromptLabel } from "./plaques.ts";
+import { EMOTES } from "./emotes.ts";
+import { EMOTE_KEYS } from "../input/keys.ts";
+import { WISH_COPY } from "./fountainWish.ts";
+import { WALKING_TOURS } from "./walkingTourLeaflets.ts";
+import { NOTICE_COPY } from "./noticeBoard.ts";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SRC = join(HERE, "..");
@@ -38,8 +44,8 @@ const name = (landmarkId: string) => landmarkById(landmarkId)?.name ?? `no landm
 
 // --- Shape and voice -------------------------------------------------------
 
-test("there are 12 to 16 rotating tips, each 12 to 30 words, and the quest tips keep to the same length", () => {
-  assert.ok(GUIDE_TIPS.length >= 12 && GUIDE_TIPS.length <= 16, `${GUIDE_TIPS.length} tips`);
+test("there are 23 to 26 rotating tips, each 12 to 30 words, and the quest tips keep to the same length", () => {
+  assert.ok(GUIDE_TIPS.length >= 23 && GUIDE_TIPS.length <= 26, `${GUIDE_TIPS.length} tips`);
   for (const t of ALL_TIPS) {
     const words = wordCount(t.text);
     assert.ok(words >= 12 && words <= 30, `${t.id}: ${words} words`);
@@ -107,11 +113,15 @@ const KEY_SOURCES: Readonly<Record<string, readonly [file: string, pattern: RegE
   Z: ["input/keys.ts", /keyName\(e\) === "z"/],
   Shift: ["input/movement.ts", /run: held\.has\("shift"\)/],
   T: ["ui/playerChatModel.ts", /key === "t"\) return "focus"/],
+  F: ["input/keys.ts", /if \(key === "f"\) return !input\.repeat && input\.canReadPlaque \? only\("read-plaque"\)/],
+  M: ["input/keys.ts", /if \(key === "m"\) return input\.repeat \|\| !input\.atPlaza \? NONE : only\("toggle-map"\)/],
+  "1": ["input/keys.ts", /if \(EMOTE_KEYS\.includes\(key\)\) return input\.repeat \? NONE : only\("emote"\)/],
+  "4": ["input/keys.ts", /if \(EMOTE_KEYS\.includes\(key\)\) return input\.repeat \? NONE : only\("emote"\)/],
 });
 
 test("every key a tip names is a real key, read where the tip says", () => {
   const named = [...new Set(ALL_TEXT.flatMap(keysIn))];
-  for (const key of ["G", "P", "E", "Esc", "Shift", "Z", "T"]) assert.ok(named.includes(key), `a tip names ${key}`);
+  for (const key of ["G", "P", "E", "Esc", "Shift", "Z", "T", "F", "M", "1", "4"]) assert.ok(named.includes(key), `a tip names ${key}`);
   for (const key of named) {
     const source = KEY_SOURCES[key];
     assert.ok(source, `"${key}" has no known source`);
@@ -124,6 +134,11 @@ test("every key a tip names is a real key, read where the tip says", () => {
   assert.deepEqual(keyOf("zoom"), ["Z"]);
   assert.deepEqual(keyOf("chat"), ["T"]);
   assert.deepEqual(keyOf("casino-door"), ["E", "Enter"]);
+  assert.deepEqual(keyOf("plaque-key"), ["F"]);
+  assert.deepEqual(keyOf("town-map"), ["M"]);
+  assert.deepEqual(keyOf("emotes"), ["1", "4"]);
+  assert.deepEqual(keyOf("close-panels"), ["Esc"]);
+  assert.deepEqual(keyOf("next-tip"), ["E"]);
 });
 
 // --- Facts: the quest tips -------------------------------------------------
@@ -297,4 +312,103 @@ test("townsfolk point the way every second time, and privacy has the two switche
   assert.match(panel, /you get a different look each visit/);
   assert.match(repo("server", "src", "presence-privacy.mjs"), /ANON_NAME = "Anonymous"/);
   assert.match(privacy, /shows you as Anonymous/);
+});
+
+// --- Facts: the newer tips -------------------------------------------------
+
+/** The tips added for a livelier town, in the order they join the rotation (after the first fourteen). */
+const NEWER_TIPS: readonly string[] = Object.freeze([
+  "plaque-key", "town-map", "emotes", "fountain-wish", "tally", "walking-tours", "notices", "close-panels", "next-tip",
+]);
+
+test("the newer tips join the end of the rotation, so the first tips keep their turns", () => {
+  const ids = GUIDE_TIPS.map((t) => t.id);
+  assert.deepEqual(ids.slice(0, 3), ["district-guide", "landmark-stories", "compass-strip"]);
+  assert.deepEqual(ids.slice(-NEWER_TIPS.length), [...NEWER_TIPS]);
+});
+
+test("the plaque tip names the plaque key and the prompt's own words", () => {
+  assert.equal(PLAQUE_KEY, "F");
+  assert.equal(plaquePromptLabel(false), "Read the plaque");
+  const tip = tipText("plaque-key");
+  assert.ok(tip.includes(`\`${PLAQUE_KEY}\``), tip);
+  assert.ok(tip.includes(plaquePromptLabel(false)), tip);
+  assert.equal(LANDMARKS.length, 7);
+  assert.match(tip, /each of the seven/i);
+});
+
+test("the town map tip works only on the square, as M does, and the map marks the guide", () => {
+  assert.match(src("features", "townMapPanel.tsx"), />Town map \(M\)<\/button>/);
+  assert.match(src("ui", "TownMapPanel.tsx"), /data-testid="town-map-guide"/);
+  const tip = tipText("town-map");
+  assert.match(tip, /^On the square, press `M` or open Town map in the menu/);
+  assert.match(tip, /town guide/);
+});
+
+test("the emote tip names every emote by its own label and key", () => {
+  assert.deepEqual([...EMOTE_KEYS], ["1", "2", "3", "4"]);
+  assert.deepEqual(EMOTES.map((e) => e.key), [...EMOTE_KEYS]);
+  const tip = tipText("emotes");
+  for (const e of EMOTES) assert.ok(tip.includes(e.label), e.label);
+  assert.match(src("ui", "EmoteBar.tsx"), /title="Emotes \(keys 1 to 4\)" onClick=\{[^\n]*\}>\s*Emote\s*</);
+  assert.match(tip, /tap Emote/);
+  assert.match(tip, /everyone in the same place/i);
+});
+
+test("the fountain tip uses the wish button's words and its one-a-day rule", () => {
+  const tip = tipText("fountain-wish");
+  assert.ok(tip.includes(WISH_COPY.button), tip);
+  assert.ok(tip.includes(WISH_COPY.kept), tip);
+  assert.match(tip, /fountain's plaque/);
+});
+
+test("the tally tip lists the tally's own lines and says where it is kept", () => {
+  const tally = src("world", "tally.ts");
+  const labels = ["Landmarks visited", "Plaques read", "Townsfolk heard", "Distance walked", "Postcards saved"];
+  for (const label of labels) assert.ok(tally.includes(`"${label}"`), label);
+  const panel = src("ui", "JournalTally.tsx");
+  assert.match(panel, />Tally<\/h3>/);
+  assert.match(panel, /Kept in this browser/);
+  const tip = tipText("tally");
+  assert.match(tip, /^The Tally in your journal counts/);
+  for (const label of labels) assert.ok(tip.includes(label.toLowerCase()), label);
+  assert.match(tip, /kept in this browser/);
+});
+
+test("the walks tip counts the tours and names the buttons and the card's distance", () => {
+  assert.equal(WALKING_TOURS.length, 3);
+  const walks = src("ui", "TownMapWalks.tsx");
+  assert.match(walks, />Walks<\/h3>/);
+  assert.match(walks, /: "Start"/);
+  assert.match(src("ui", "TourCard.tsx"), /data-testid="tour-distance"/);
+  const tip = tipText("walking-tours");
+  assert.match(tip, /The town map has Walks: three walking tours/);
+  assert.match(tip, /Press Start/);
+  assert.match(tip, /distance/);
+});
+
+test("the notices tip names the board's own headings", () => {
+  assert.equal(NOTICE_COPY.title, "Notices");
+  assert.match(src("features", "noticeBoardPanel.tsx"), /\{NOTICE_COPY\.title\}/);
+  const tip = tipText("notices");
+  assert.ok(tip.startsWith(`${NOTICE_COPY.title} in the menu`), tip);
+  assert.ok(tip.includes(NOTICE_COPY.today.toLowerCase()), NOTICE_COPY.today);
+  assert.ok(tip.includes(NOTICE_COPY.houses.toLowerCase()), NOTICE_COPY.houses);
+});
+
+test("Esc closes a panel before anything else, then leaves a house for the square", () => {
+  const keys = src("input", "keys.ts");
+  assert.match(keys, /if \(input\.panelsOpen\) return only\("close-panels"\);/);
+  assert.match(keys, /return input\.atPlaza \? only\("close-guide"\) : only\("close-guide", "leave-place"\);/);
+  assert.match(src("input", "useShellKeys.ts"), /action === "leave-place"\) k\.goPlaza\(\)/);
+  const tip = tipText("close-panels");
+  assert.match(tip, /^`Esc` closes an open panel first/);
+  assert.match(tip, /back out onto the square/);
+});
+
+test("the next-tip tip names E and the card's Next tip button", () => {
+  assert.match(src("input", "keys.ts"), /key === "e" && !input\.repeat && input\.guideTalking \? only\("next-tip"\)/);
+  assert.match(src("ui", "TownGuideCard.tsx"), /Next tip <kbd aria-hidden="true">E<\/kbd>/);
+  const tip = tipText("next-tip");
+  assert.match(tip, /press `E` or tap Next tip/);
 });
