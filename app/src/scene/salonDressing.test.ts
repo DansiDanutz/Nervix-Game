@@ -59,6 +59,7 @@ test("one lamp hangs over each poker table, clear of standing heads, its light k
 test("the painted view covers each opening and each opening shows a different stretch of it", () => {
   assert.equal(VISTA_OPENINGS.filter((o) => o.facing === "east").length, 3, "three west windows");
   assert.equal(VISTA_OPENINGS.filter((o) => o.facing === "south").length, 3, "three gallery arches");
+  assert.equal(VISTA_OPENINGS.filter((o) => o.facing === "north").length, 3, "three loggias over the entrance");
   const offsets = new Set<string>();
   for (const o of VISTA_OPENINGS) {
     const w = vistaWindow(o);
@@ -79,8 +80,27 @@ test("the horizon sits at one world height in every window, so the skyline lines
   }
 });
 
-test("the gallery arches look out from upstairs: their horizon sits low in the arch, not below it", () => {
-  for (const o of VISTA_OPENINGS.filter((v) => v.facing === "south")) {
+test("no two openings show the same stretch of the city", () => {
+  const spans = VISTA_OPENINGS.map((o) => {
+    const w = vistaWindow(o);
+    return { id: o.id, from: w.offsetU * VISTA.wideMetres, to: (w.offsetU + w.repeatU) * VISTA.wideMetres };
+  });
+  for (const a of spans) {
+    for (const b of spans) {
+      if (a === b) continue;
+      const overlap = Math.min(a.to, b.to) - Math.max(a.from, b.from);
+      assert.ok(overlap <= 0, `${a.id} and ${b.id} share ${overlap.toFixed(2)} m of the view`);
+    }
+  }
+});
+
+test("the panorama fits a common GPU texture limit", () => {
+  assert.ok(VISTA.wideMetres * VISTA.pixelsPerMetre <= 4096);
+  assert.ok(VISTA.tallMetres * VISTA.pixelsPerMetre <= 4096);
+});
+
+test("the upstairs openings look out from the gallery: their horizon sits low in the opening, not below it", () => {
+  for (const o of VISTA_OPENINGS.filter((v) => v.facing !== "east")) {
     const w = vistaWindow(o);
     const horizonInArch = (VISTA.horizonY / VISTA.tallMetres - w.offsetV) / w.repeatV;
     assert.ok(horizonInArch > 0.1 && horizonInArch < 0.4, `${o.id}: horizon at ${horizonInArch.toFixed(2)} of the arch`);
