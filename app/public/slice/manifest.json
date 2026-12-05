@@ -25,7 +25,7 @@
     {
       "id": "nervix_openpoker_salon",
       "file": "nervix_openpoker_salon.glb",
-      "bytes": 9113040,
+      "bytes": 9113072,
       "frame": "salon_local",
       "placement_blender": [
         0.0,
@@ -1681,24 +1681,24 @@
         "slot": "openpoker-salon",
         "asset": "nervix_openpoker_salon",
         "position_blender_asset": [
-          0.0,
-          -6.0,
+          -0.6,
+          -2.8,
           0.0
         ],
         "position_runtime_asset": [
+          -0.6,
           0.0,
-          0.0,
-          6.0
+          2.8
         ],
         "position_blender_district": [
-          0.0,
-          10.7,
+          -0.6,
+          13.9,
           0.6
         ],
         "position_runtime_district": [
-          0.0,
+          -0.6,
           0.6,
-          -10.7
+          -13.9
         ]
       },
       {
@@ -1893,8 +1893,8 @@
     },
     "salon": {
       "spawn": {
-        "x": 0.0,
-        "z": 6.0,
+        "x": -0.6,
+        "z": 2.8,
         "yaw": 0.0
       },
       "exit": {

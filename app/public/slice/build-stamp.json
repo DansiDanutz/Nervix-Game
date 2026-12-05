@@ -3,7 +3,7 @@
   "version": 1,
   "district": "nervix_city_district_01",
   "blender_version": "5.3.0",
-  "input_sha256": "2c9a74eeb7c379181c92e586b60fc5a1800ef0238bfe2adbfcd124bae9d744ea",
+  "input_sha256": "3c6846a43890c5bbe2f64070d26cd8fdbddb05e2bea469703ddd078e5f8cb94b",
   "inputs": [
     {
       "path": "app/public/kits/k1/k1_pedestrian.glb",
@@ -223,7 +223,7 @@
     },
     {
       "path": "blender/scripts/openpoker_salon.py",
-      "sha256": "2137d28900916dbc1a7fdae272e00b0de0727ba83fa90797d4df8bf59a192ea3"
+      "sha256": "b6fce4590aa0f1f54edf305f7b0b244e014ac2493defff3a33163fde60f4fd65"
     },
     {
       "path": "blender/scripts/openpoker_stair.py",
@@ -505,8 +505,8 @@
   "outputs": [
     {
       "path": "app/public/slice/manifest.json",
-      "sha256": "8459b82c0842958110ebbf7a36b90d2b221e739044d2a2f4d70e44e8066cd346",
-      "bytes": 69067
+      "sha256": "95a7e4579725f7f021a6510f2dd981a821bcd0f53b8364daef2d6a70f1a50d2b",
+      "bytes": 69072
     },
     {
       "path": "app/public/slice/nervix_arrival_square.glb",
@@ -520,8 +520,8 @@
     },
     {
       "path": "app/public/slice/nervix_openpoker_salon.glb",
-      "sha256": "5c963de7085095a0f8f2f184a336437feaa9246ef6fb64e804b859b53a80d306",
-      "bytes": 9113040
+      "sha256": "b88b29cd51432cccb51f10f5132c7470a465b509c02dbb66229d5b2908db4da0",
+      "bytes": 9113072
     }
   ]
 }
