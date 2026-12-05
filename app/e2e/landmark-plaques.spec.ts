@@ -5,6 +5,7 @@ import { expectSpawned } from "./helpers/spawn";
 import { layout, placeOf, walkRoute } from "./helpers/walk";
 import { LANDMARKS } from "../src/world/landmarks";
 import { PLAQUE_LORE } from "../src/world/plaques";
+import { TRIVIA_LABEL, triviaLineFor, triviaOf } from "../src/world/landmarkTrivia";
 
 /**
  * Landmark plaques, read the ordinary way by a brand-new visitor (no fixture session).
@@ -12,7 +13,8 @@ import { PLAQUE_LORE } from "../src/world/plaques";
  * 1. The first untouched frame rule (AGENTS.md): the spawn is a landmark, and on arrival there is
  *    no plaque prompt, no card, and F does nothing.
  * 2. Beside the fountain the landmark prompt offers its plaque: F opens a card with the fountain's
- *    name, its story and its lore; Esc closes it and leaves the player on the plaza.
+ *    name, its story and its lore, and under them the day's fact as a note; Esc closes it and
+ *    leaves the player on the plaza.
  * 3. The prompt's button does what F does (a tap where there is no key), and Close hands focus back.
  * 4. On a 390 px phone the card and the prompt sit inside the screen and nothing scrolls sideways.
  * 5. Walking away closes the card.
@@ -27,6 +29,9 @@ const REACH_M = 0.7;
 const PHONE = { width: 390, height: 844 };
 const DESKTOP = { width: 1280, height: 720 };
 const FOUNTAIN = LANDMARKS.find((l) => l.id === "fountain")!;
+const DAY_MS = 86_400_000;
+/** The UTC day in the page, as world/landmarkTrivia.ts triviaDay counts it. */
+const pageDay = (page: Page) => page.evaluate((ms) => Math.floor(Date.now() / ms), DAY_MS);
 
 const prompt = (page: Page) => page.getByTestId("plaque-prompt");
 const card = (page: Page) => page.getByTestId("plaque-card");
@@ -69,11 +74,21 @@ test("a new visitor walks to the fountain and reads its plaque; Esc, Close and w
     await expect(prompt(page)).toContainText("Read the plaque");
     expect((await box(page.getByTestId("landmark-prompt"))).y, "the prompt is no taller: clear of the journal notice").toBeGreaterThanOrEqual(await noticeBottom(page));
 
+    const dayBefore = await pageDay(page);
     await page.keyboard.press("f");
     const dialog = page.getByRole("dialog", { name: "The Fountain" });
     await expect(dialog).toBeVisible();
     await expect(card(page)).toHaveAttribute("data-landmark", "fountain");
     await expect(card(page).locator("p")).toHaveText([FOUNTAIN.story, PLAQUE_LORE.fountain]);
+    const trivia = card(page).getByRole("note");
+    await expect(trivia).toBeVisible();
+    await expect(trivia).toHaveAttribute("data-testid", "plaque-trivia");
+    const shown = (await trivia.innerText()).trim();
+    expect(shown.startsWith(`${TRIVIA_LABEL} `), shown).toBe(true);
+    const fact = shown.slice(TRIVIA_LABEL.length).trim();
+    expect(triviaOf("fountain")!.facts, "a fact about the fountain").toContain(fact);
+    const today = [triviaLineFor("fountain", dayBefore), triviaLineFor("fountain", await pageDay(page))];
+    expect(today, "the fact the day turns up").toContain(fact);
     await expect(card(page).getByRole("heading", { name: "The Fountain" })).toBeFocused();
     await expect(prompt(page)).toHaveAttribute("aria-expanded", "true");
     await expect(page.getByRole("button", { name: "Close the plaque" }).first()).toBeVisible();
@@ -121,7 +136,7 @@ test("a new visitor walks to the fountain and reads its plaque; Esc, Close and w
     await page.setViewportSize(PHONE);
     await nextFrame(page);
     await expect(card(page)).toBeVisible();
-    for (const [name, target] of [["card", card(page)], ["prompt", prompt(page)], ["landmark prompt", page.getByTestId("landmark-prompt")]] as const) {
+    for (const [name, target] of [["card", card(page)], ["fact", card(page).getByTestId("plaque-trivia")], ["prompt", prompt(page)], ["landmark prompt", page.getByTestId("landmark-prompt")]] as const) {
       const r = await box(target);
       expect(r.x, `${name}: inside the left edge`).toBeGreaterThanOrEqual(0);
       expect(r.x + r.width, `${name}: inside the right edge`).toBeLessThanOrEqual(PHONE.width);

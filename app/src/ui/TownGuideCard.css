@@ -169,3 +169,31 @@
     max-height: calc(100dvh - var(--sheet-top) - var(--sheet-bottom) - 16px - 46px);
   }
 }
+
+/* The riddle of the day (world/landmarkTrivia.ts): under the tip, its answer folded away. */
+.town-guide__riddle {
+  align-self: stretch;
+  padding-top: 6px;
+  border-top: 1px solid rgba(107, 65, 40, 0.25);
+  font-size: 13px;
+}
+
+.town-guide__riddle-text {
+  margin: 0;
+}
+
+.town-guide__answer summary {
+  width: fit-content;
+  min-height: 32px;
+  line-height: 32px;
+  color: var(--teal);
+  font-weight: 600;
+  text-decoration: underline;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.town-guide__answer summary:focus-visible {
+  outline: 3px solid var(--teal);
+  outline-offset: 3px;
+}

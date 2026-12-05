@@ -186,3 +186,42 @@
   font-size: 13px;
   line-height: 1.55;
 }
+
+/* One fact about the landmark, under the plaque's own words (world/landmarkTrivia.ts). */
+.plaque__trivia {
+  margin: 0;
+  padding: 8px 10px;
+  border-left: 3px solid rgba(120, 92, 52, 0.45);
+  border-radius: 4px;
+  background: rgba(232, 220, 192, 0.4);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.plaque__trivia-label {
+  font-weight: 700;
+}
+
+/*
+ * A phone held upright: the fountain's card carries its story, its lore, the day's fact and the
+ * wish, and all of it shows without scrolling (e2e/landmark-plaques.spec.ts). The lines sit a
+ * little closer there, and the fact gives up its box for a rule above it.
+ */
+@media (max-width: 480px) {
+  .plaque {
+    gap: 8px;
+    padding: 12px 14px 14px;
+  }
+  .plaque__text {
+    line-height: 1.4;
+  }
+  .plaque__trivia {
+    padding: 6px 0 0;
+    border-left: 0;
+    border-top: 1px solid rgba(120, 92, 52, 0.35);
+    border-radius: 0;
+    background: transparent;
+    font-size: 12px;
+    line-height: 1.4;
+  }
+}

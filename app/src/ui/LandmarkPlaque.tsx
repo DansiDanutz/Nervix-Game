@@ -1,6 +1,7 @@
-import { useEffect, useId, useRef } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useEscapeLayer } from "../input/useEscapeLayer";
 import { wishOffered } from "../world/fountainWish";
+import { TRIVIA_LABEL, triviaDay, triviaLineFor } from "../world/landmarkTrivia";
 import { PLAQUE_KEY, plaquePromptLabel, plaquePromptVerb, type Plaque } from "../world/plaques";
 import { FountainWish } from "./FountainWish";
 import "./LandmarkPlaque.css";
@@ -25,11 +26,14 @@ export function PlaquePrompt({ open, onToggle }: { open: boolean; onToggle: () =
  * The plaque being read: the landmark's name, its story and its lore. A labelled dialog that is
  * not modal: walking stays active, and walking away closes it (world/plaques.ts). Focus moves to
  * the heading on open and back to the control that opened it on close; Esc closes it before it
- * would close the guide. The fountain's card ends with a wish to make (ui/FountainWish.tsx).
+ * would close the guide. Under the plaque's words, one fact about the landmark, turned over each
+ * day (world/landmarkTrivia.ts). The fountain's card ends with a wish to make (ui/FountainWish.tsx).
  */
 export function PlaqueCard({ plaque, onClose }: { plaque: Plaque; onClose: () => void }) {
   const headingId = useId();
   const heading = useRef<HTMLHeadingElement>(null);
+  const [day] = useState(() => triviaDay(new Date()));
+  const fact = triviaLineFor(plaque.id, day);
 
   useEffect(() => {
     const opener = document.activeElement;
@@ -47,6 +51,11 @@ export function PlaqueCard({ plaque, onClose }: { plaque: Plaque; onClose: () =>
         <button type="button" className="plaque__close" onClick={onClose} aria-label="Close the plaque">Close</button>
       </header>
       {plaque.paragraphs.map((text) => <p key={text} className="plaque__text">{text}</p>)}
+      {fact && (
+        <div className="plaque__trivia" role="note" data-testid="plaque-trivia">
+          <strong className="plaque__trivia-label">{TRIVIA_LABEL}</strong> {fact}
+        </div>
+      )}
       {wishOffered(plaque.id) && <FountainWish />}
     </section>
   );
