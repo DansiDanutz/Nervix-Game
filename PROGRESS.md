@@ -19,6 +19,18 @@ Omit secrets. Record evidence, not intentions.
 | Email | Resend, from nervix.space | sends when `RESEND_API_KEY` is set, otherwise a labelled `devCode` |
 | Public demo | live | https://world.nervixpay.live, launchd + Tailscale Funnel, deployed from `12aaa77`; see `DEPLOY.md` |
 
+## The casino salon: oil paintings and a dressed roulette wheel (2026-12-05)
+
+On `feat/casino-salon-design-4`. Client-side only (no GLB change). The layout is in `app/src/scene/salonArtModel.ts`, which is pure and unit-tested. `salonArtPaint.ts` paints the canvases, and `SalonArt.tsx` renders them:
+
+- **Oil paintings.** Two gilt-framed canvases, each under a brass picture light with a warm wash, both painted once from a fixed seed and finished with brush strokes and varnish:
+  - "Still life with a winning hand" (cards, goblet and chips on red velvet) on the entrance wall, west of the door.
+  - "The harbour at dusk" on the back wall under the gallery, behind the roulette.
+  Tests keep both clear of the door, the columns, the corner urns, the stair flights, the loggia sills and the gallery floor. A painting on the east side of the entrance wall was tried and dropped, because the column at x 4.5 hides it from almost everywhere.
+- **Roulette wheel.** A painted single-zero number ring inside the Blender pockets, an ivory ball resting on 17, and chip stacks on the rim in front of each stool. A test checks that every pocket's fixed paint matches its number's red, black or green. The pockets count counter-clockwise, so the wheel is a mirror image of a real one.
+- `chipStacks` now takes a placement (distance and surface height), so the roulette reuses the poker tables' stacks.
+- Evidence: `docs/evidence/casino-salon-4/before-*.png` and `after-*.png`.
+
 ## The casino salon: house sign, crest, table hands and loggia views (2026-12-05)
 
 On `feat/casino-salon-design-3`. Client-side only (no GLB change). The layout is in `app/src/scene/salonDetailsModel.ts`, which is pure and unit-tested. `salonPaint.ts` draws the canvas textures, and `SalonDetails.tsx` renders them:

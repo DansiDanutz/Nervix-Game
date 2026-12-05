@@ -12,6 +12,7 @@ import { CASINO_EAST_PORTAL_DOOR } from "../player/groundHeight";
 import { Receptionist } from "./Receptionist";
 import { ExitDaylight, SunPatches } from "./SunPatches";
 import { CityVista, CofferedCeiling, TableLamps } from "./SalonDecor";
+import { RouletteDressing, SalonPaintings } from "./SalonArt";
 import { OpenPlayersSign, TableHands } from "./SalonDetails";
 import { SALON_EXIT_LABEL, SALON_FILL, SALON_SUN, SALON_WINDOW_GLOW, SALON_WINDOW_MATERIAL, salonCastsShadow } from "./salonLook";
 
@@ -140,6 +141,8 @@ export function SalonScene({
       <CityVista />
       <OpenPlayersSign houseLabel={houseLabel} />
       <TableHands />
+      <SalonPaintings />
+      <RouletteDressing />
       {reception && <Receptionist spot={reception} />}
       <WorldLabel position={[exit.x, SALON_EXIT_LABEL.height, exit.z]} center distanceFactor={SALON_EXIT_LABEL.distanceFactor} nearDistance={SALON_EXIT_LABEL.nearDistance}>
         <div className="door-label">

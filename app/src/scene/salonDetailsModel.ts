@@ -109,12 +109,23 @@ export interface Chip extends Placed {
   readonly colour: string;
 }
 
-/** Two short stacks in front of each seat, heights and colours fixed per table and seat. */
-export function chipStacks(t: TableSpot): readonly Chip[] {
+/** Where the stacks go: how far out from the table centre, and the height of the surface they rest on. */
+export interface StackPlacement {
+  readonly distance: number;
+  readonly baseY: number;
+}
+
+const ON_FELT: StackPlacement = Object.freeze({ distance: CHIPS.distance, baseY: FELT.topY });
+
+/**
+ * Two short stacks in front of each seat, heights and colours fixed per table and seat. By default
+ * they sit on a poker felt; the roulette passes its own ring and height.
+ */
+export function chipStacks(t: TableSpot, at: StackPlacement = ON_FELT): readonly Chip[] {
   const perStackMax = CHIPS.maxPerSeat / 2;
   const chips: Chip[] = [];
   for (const deg of t.seatAnglesDeg) {
-    const base = toward(t, deg, CHIPS.distance);
+    const base = toward(t, deg, at.distance);
     // Perpendicular to the line from the centre to the seat (Blender angle +90 degrees).
     const side = { x: Math.cos((deg + 90) * DEG), z: -Math.sin((deg + 90) * DEG) };
     for (const [k, offset] of [-CHIPS.spread, CHIPS.spread].entries()) {
@@ -126,7 +137,7 @@ export function chipStacks(t: TableSpot): readonly Chip[] {
           seat: deg,
           colour,
           x: base.x + side.x * offset,
-          y: FELT.topY + CHIPS.thickness * (n + 0.5),
+          y: at.baseY + CHIPS.thickness * (n + 0.5),
           z: base.z + side.z * offset,
         }));
       }
