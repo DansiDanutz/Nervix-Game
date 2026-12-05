@@ -64,7 +64,12 @@ test("the answer is a finger's target in a card that otherwise lets drags throug
   assert.match(summary, /pointer-events: auto;/);
   assert.match(summary, /min-height: 32px;/);
   assert.match(rule(css, ".town-guide__answer summary:focus-visible"), /outline: 3px solid var\(--teal\);/);
-  assert.doesNotMatch(css, /transition|animation/);
+  for (const selector of [".town-guide__riddle", ".town-guide__riddle-text", ".town-guide__answer summary"]) {
+    assert.doesNotMatch(rule(css, selector), /transition|animation/, selector);
+  }
+  // The card's own entrance stays the only motion, and only where reduced motion is not asked for.
+  assert.equal(css.match(/transition|animation:/g)?.length, 1);
+  assert.match(css, /@media \(prefers-reduced-motion: no-preference\) \{\n  \.town-guide \{\n    animation:/);
 });
 
 test("photo mode hides the fact and the riddle with the cards they sit on", () => {
