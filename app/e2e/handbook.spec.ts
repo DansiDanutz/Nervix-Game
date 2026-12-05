@@ -2,10 +2,11 @@ import { test, expect, type Locator, type Page, type TestInfo } from "@playwrigh
 import { placeOf, player } from "./helpers/walk";
 import { signUpThroughGate, walkOffSpawn } from "./helpers/newVisitor";
 import { HANDBOOK } from "../src/ui/handbookContent";
+import { EMOTE_KEYS } from "../src/input/keys";
 
 /**
  * The Traveller's Handbook (W3), through the UI only: a brand-new visitor signs
- * up at the gate, opens the side menu and the Handbook, reads the eight
+ * up at the gate, opens the side menu and the Handbook, reads the ten
  * sections, narrows them with the search, meets the empty state and closes the
  * panel with Esc. No fixture session and no dev hook that opens anything; the
  * DEV position probe (__nervixPlayer) is read only to prove that typing never
@@ -19,9 +20,13 @@ const HEADINGS = [
   "Meeting people",
   "Opening a business house",
   "The Lost Seals of the City",
+  "Around the square",
+  "Keepsakes",
   "Questions people ask",
   "Glossary",
 ] as const;
+/** The chapters that caught the handbook up with the town: a section heading, and one of its chapter titles. */
+const NEW_CHAPTERS = [["Around the square", "Emotes"], ["Keepsakes", "Postcards"]] as const;
 const ENTRY_TOTAL = HANDBOOK.sections.reduce((n, s) => n + s.entries.length, 0);
 const NONSENSE = "zzqx";
 /** Movement, turn, zoom, door, guide and chat keys, as one string typed into the search field. */
@@ -128,8 +133,15 @@ test("a new visitor opens the Handbook from the menu, reads it, searches it and 
   const entries = panel.getByTestId("handbook-entry");
   await expect(entries).toHaveCount(ENTRY_TOTAL);
   const summary = panel.getByTestId("handbook-summary");
-  await expect(summary).toHaveText("All 8 sections.");
+  await expect(summary).toHaveText(`All ${HEADINGS.length} sections.`);
   await expect(panel.locator("kbd").first()).toHaveText("W");
+  // The new chapters render under their own headings, with their keys as <kbd>.
+  for (const [name, chapter] of NEW_CHAPTERS) {
+    await expect(sectionHeading(panel, name)).toBeVisible();
+    await expect(panel.locator(`[data-section="${HANDBOOK.sections.find((s) => s.title === name)!.id}"]`).getByRole("heading", { level: 4, name: chapter, exact: true })).toBeVisible();
+  }
+  await expect(panel.locator('[data-entry="square-emotes"] kbd')).toHaveText([...EMOTE_KEYS, "Esc"]);
+  await expect(panel.locator('[data-entry="keepsakes-postcards"] kbd')).toHaveText(["P", "P", "Esc"]);
   await page.screenshot({ path: testInfo.outputPath("handbook-open.png") });
 
   // A side panel, not a modal: with it open (focus on its title) the player still walks.
