@@ -350,7 +350,7 @@ test("the emote tip names every emote by its own label and key", () => {
   assert.deepEqual(EMOTES.map((e) => e.key), [...EMOTE_KEYS]);
   const tip = tipText("emotes");
   for (const e of EMOTES) assert.ok(tip.includes(e.label), e.label);
-  assert.match(src("ui", "EmoteBar.tsx"), /title="Emotes \(keys 1 to 4\)"[^>]*>\s*Emote\s*</);
+  assert.match(src("ui", "EmoteBar.tsx"), /title="Emotes \(keys 1 to 4\)" onClick=\{[^\n]*\}>\s*Emote\s*</);
   assert.match(tip, /tap Emote/);
   assert.match(tip, /everyone in the same place/i);
 });
