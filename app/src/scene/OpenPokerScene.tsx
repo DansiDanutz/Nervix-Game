@@ -128,5 +128,3 @@ export function FacadeModel({ door, onClickDoor }: { door: Anchor; onClickDoor: 
   );
 }
 
-useGLTF.preload(SALON_GLB);
-useGLTF.preload(FACADE_GLB);

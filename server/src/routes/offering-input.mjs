@@ -8,6 +8,25 @@ const NAME_MAX = 80;
 const DESCRIPTION_MAX = 400;
 const NEW_DISPLAY_DEFAULTS = Object.freeze({ category: null, slot: null, sortOrder: 0, active: true });
 
+/**
+ * An owner's listing input the server refuses (invalid_category, invalid_slot,
+ * invalid_active, invalid_price, name_required, unsafe_app_url, no_catalogue).
+ * The dispatcher sends a named non-access error as HTTP 400 `{ error: name }`,
+ * so the code becomes the error's name.
+ */
+export class ListingInputError extends Error {
+  constructor(code) {
+    super(`listing refused: ${code}`);
+    this.name = code;
+    this.code = code;
+  }
+}
+
+/** Ends the request with HTTP 400 `{ error: code }` through the dispatcher. */
+export function refuseListing(code) {
+  throw new ListingInputError(code);
+}
+
 export function offeringPatch(body) {
   const patch = {};
   if (body.name !== undefined) patch.name = String(body.name).slice(0, NAME_MAX);

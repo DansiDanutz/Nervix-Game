@@ -62,13 +62,14 @@ export function directoryHouse(directory: WorldDirectory, propertyId: string): W
   return directory.houses?.find((h) => h.propertyId === propertyId) ?? null;
 }
 
-export function useWorldDirectory(layout: SliceLayout | null): WorldDirectory {
+export function useWorldDirectory(layout: SliceLayout | null, enabled = true): WorldDirectory {
   const [houses, setHouses] = useState<readonly WorldHouse[] | null>(null);
   // The directory drawn now: a failed refresh keeps it (loadWorldHouses), only the first read fails closed.
   const drawn = useRef<readonly WorldHouse[] | null>(null);
   // B3/B5: the deed wizard asks for a fresh read after a hold, an opening, a closing or a release.
   const version = useSyncExternalStore(worldRefresh.subscribe, worldRefresh.version, worldRefresh.version);
   useEffect(() => {
+    if (!enabled) return;
     let live = true;
     // One read: open houses become doors; construction sites (M4) go to the house layer's store.
     const read = async () => {
@@ -85,6 +86,6 @@ export function useWorldDirectory(layout: SliceLayout | null): WorldDirectory {
     return () => {
       live = false;
     };
-  }, [version]);
+  }, [version, enabled]);
   return useMemo(() => worldDirectory(houses, layout), [houses, layout]);
 }

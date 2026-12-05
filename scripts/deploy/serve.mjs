@@ -35,9 +35,14 @@ export const DEFAULT_API_URL = "http://127.0.0.1:28810";
 export const DEFAULT_DIST_DIR = fileURLToPath(new URL("../../app/dist", import.meta.url));
 /** Largest request body proxied to the API (the API reads JSON bodies whole). */
 export const MAX_BODY_BYTES = 256 * 1024;
-/** Whole-request and header deadlines (Node's defaults are minutes); upgrades are not affected. */
+/** Whole-request, header, and upstream API deadlines (Node's defaults are minutes); upgrades are not affected. */
 export const REQUEST_TIMEOUT_MS = 30_000;
 export const HEADERS_TIMEOUT_MS = 15_000;
+export const DEFAULT_API_PROXY_TIMEOUT_MS = 30_000;
+export const DEFAULT_TRUST_PROXY = Object.freeze({ trustVercelForwardedFor: false, trustedProxyHops: 1 });
+const MAX_API_PROXY_TIMEOUT_MS = 300_000;
+const MAX_TRUSTED_PROXY_HOPS = 5;
+const ON_VALUES = new Set(["1", "true", "on"]);
 /** Seconds a client refused by a limit is told to wait: places free as soon as a request is answered. */
 export const RETRY_AFTER_SECONDS = 1;
 /** What the proxy answers when it will not open more on the API, by the reason proxy-limits.mjs gives. */
@@ -134,11 +139,40 @@ export function securityHeaders(publicOrigin = "") {
   });
 }
 
+/** Validates API_PROXY_TIMEOUT_MS (1..300000 ms), falling back when unset. */
+export function parseProxyTimeoutMs(value, fallback = DEFAULT_API_PROXY_TIMEOUT_MS) {
+  if (value === undefined || value === null || String(value).trim() === "") return fallback;
+  const ms = Number(value);
+  if (!Number.isInteger(ms) || ms < 1 || ms > MAX_API_PROXY_TIMEOUT_MS) throw new Error(`invalid API_PROXY_TIMEOUT_MS ${value}`);
+  return ms;
+}
+
+/** Parses opt-in trusted reverse proxy config (safe default: single loopback hop only). */
+export function parseTrustProxy(env = {}) {
+  const trustVercelForwardedFor = ON_VALUES.has(String(env?.TRUST_VERCEL_FORWARDED_FOR ?? "").trim().toLowerCase());
+  const rawHops = env?.TRUSTED_PROXY_HOPS;
+  let trustedProxyHops = 1;
+  if (rawHops !== undefined && rawHops !== null && String(rawHops).trim() !== "") {
+    trustedProxyHops = Number(rawHops);
+    if (!Number.isInteger(trustedProxyHops) || trustedProxyHops < 1 || trustedProxyHops > MAX_TRUSTED_PROXY_HOPS) {
+      throw new Error(`invalid TRUSTED_PROXY_HOPS ${rawHops}`);
+    }
+  }
+  return Object.freeze({ trustVercelForwardedFor, trustedProxyHops });
+}
+
 /** The address the API should count this request under (see the module comment). */
-export function forwardedFor(req) {
+export function forwardedFor(req, trust = DEFAULT_TRUST_PROXY) {
   const socketAddress = req.socket?.remoteAddress ?? "";
   if (!LOOPBACK.has(socketAddress)) return socketAddress;
-  const hop = String(req.headers["x-forwarded-for"] ?? "").split(",").map((s) => s.trim()).filter(Boolean).at(-1);
+  if (trust?.trustVercelForwardedFor) {
+    const vercelHop = String(req.headers["x-vercel-forwarded-for"] ?? "").split(",").map((s) => s.trim()).filter(Boolean).at(-1);
+    if (vercelHop && net.isIP(vercelHop)) return vercelHop;
+  }
+  const hops = Number.isInteger(trust?.trustedProxyHops) && trust.trustedProxyHops >= 1 ? trust.trustedProxyHops : 1;
+  const entries = String(req.headers["x-forwarded-for"] ?? "").split(",").map((s) => s.trim()).filter(Boolean);
+  if (entries.length === 0) return socketAddress;
+  const hop = entries.length >= hops ? entries[entries.length - hops] : entries.at(-1);
   return hop && net.isIP(hop) ? hop : socketAddress;
 }
 
@@ -152,12 +186,12 @@ export function stripApiPrefix(url) {
 const isPresencePath = (url) => url === PRESENCE_PATH || url.startsWith(`${PRESENCE_PATH}?`);
 
 /** Request headers for the API: hop-by-hop removed, one trusted X-Forwarded-For. */
-function upstreamHeaders(req) {
+function upstreamHeaders(req, trust = DEFAULT_TRUST_PROXY) {
   const headers = {};
   for (const [name, value] of Object.entries(req.headers)) {
     if (!HOP_BY_HOP.has(name) && !name.startsWith("x-forwarded-")) headers[name] = value;
   }
-  headers["x-forwarded-for"] = forwardedFor(req);
+  headers["x-forwarded-for"] = forwardedFor(req, trust);
   headers["x-forwarded-proto"] = req.headers["x-forwarded-proto"] === "https" ? "https" : "http";
   return headers;
 }
@@ -284,20 +318,25 @@ function refuseUpgrade(socket, reason) {
 const createApiAgent = (limits) => new http.Agent({ keepAlive: true, maxSockets: limits.capacity("apiRequests") });
 
 /** The upstream request for `req`, or null when it cannot even be opened (http.request throws on a path or header it will not send). */
-function openUpstream(req, { api, agent, path }, onAnswer) {
+function openUpstream(req, { api, agent, path, trustProxy = DEFAULT_TRUST_PROXY, requestImpl = http.request }, onAnswer) {
   try {
-    return http.request({ host: api.hostname, port: api.port, method: req.method, path, headers: upstreamHeaders(req), agent }, onAnswer);
+    return requestImpl({ host: api.hostname, port: api.port, method: req.method, path, headers: upstreamHeaders(req, trustProxy), agent }, onAnswer);
   } catch {
     return null;
   }
 }
 
-function proxyApi(req, res, { api, agent, headers, path, limits }) {
+export function proxyApi(req, res, {
+  api, agent, headers, path, limits,
+  apiProxyTimeoutMs = DEFAULT_API_PROXY_TIMEOUT_MS,
+  trustProxy = DEFAULT_TRUST_PROXY,
+  requestImpl = http.request,
+}) {
   const declared = Number(req.headers["content-length"] ?? 0);
   if (declared > MAX_BODY_BYTES) return sendText(res, 413, "request too large", headers);
-  const place = limits.take("apiRequests", forwardedFor(req));
+  const place = limits.take("apiRequests", forwardedFor(req, trustProxy));
   if (!place.ok) return refuseRequest(res, place.reason, headers);
-  const upstream = openUpstream(req, { api, agent, path }, (answer) => {
+  const upstream = openUpstream(req, { api, agent, path, trustProxy, requestImpl }, (answer) => {
     const out = { ...answer.headers, ...headers };
     for (const name of HOP_BY_HOP) delete out[name];
     res.writeHead(answer.statusCode ?? 502, out);
@@ -307,9 +346,25 @@ function proxyApi(req, res, { api, agent, headers, path, limits }) {
     place.release();
     return sendText(res, 502, "api unavailable", headers);
   }
+  let timedOut = false;
+  const onTimeout = () => {
+    if (timedOut) return;
+    timedOut = true;
+    req.unpipe?.(upstream);
+    upstream.destroy();
+    if (!res.headersSent) sendText(res, 504, "api timeout", headers);
+    else res.destroy();
+  };
+  const deadline = setTimeout(onTimeout, apiProxyTimeoutMs);
+  deadline.unref?.();
+  const clearDeadline = () => clearTimeout(deadline);
+  upstream.setTimeout?.(apiProxyTimeoutMs, onTimeout);
   // The place is the API connection: it goes back when the upstream request has closed, and only then.
   upstream.on("close", place.release);
+  upstream.on("close", clearDeadline);
   upstream.on("error", () => {
+    clearDeadline();
+    if (timedOut) return;
     if (!res.headersSent) sendText(res, 502, "api unavailable", headers);
     else res.destroy();
   });
@@ -317,11 +372,13 @@ function proxyApi(req, res, { api, agent, headers, path, limits }) {
   req.on("close", () => {
     if (!req.complete) upstream.destroy();
   });
+  res.on("finish", clearDeadline);
   // When the answer is over, so is the upstream request, whatever state it is in. The client may have gone
   // before its answer was, or the API may have answered before the body had arrived (it does for a request
   // it refuses): the body would then keep the API connection open while the client, who has its answer,
   // asks again. An unfinished upstream request is ended here; the rest of the body is read and dropped.
   res.on("close", () => {
+    clearDeadline();
     if (res.writableFinished && upstream.writableFinished) return;
     req.unpipe(upstream);
     upstream.destroy();
@@ -339,11 +396,11 @@ function proxyApi(req, res, { api, agent, headers, path, limits }) {
 }
 
 /** Raw upgrade proxy for /presence: re-sends the request head to the API, then pipes both ways. */
-function proxyUpgrade(req, socket, head, { api, limits }) {
+function proxyUpgrade(req, socket, head, { api, limits, trustProxy = DEFAULT_TRUST_PROXY }) {
   if (!isPresencePath(req.url)) return socket.destroy();
-  const place = limits.take("upgrades", forwardedFor(req));
+  const place = limits.take("upgrades", forwardedFor(req, trustProxy));
   if (!place.ok) return refuseUpgrade(socket, place.reason);
-  const headers = upstreamHeaders(req);
+  const headers = upstreamHeaders(req, trustProxy);
   headers.connection = "Upgrade";
   headers.upgrade = req.headers.upgrade ?? "websocket";
   const upstream = net.connect({ host: api.hostname, port: Number(api.port) }, () => {
@@ -371,7 +428,15 @@ function proxyUpgrade(req, socket, head, { api, limits }) {
 }
 
 /** The demo web server (not listening). Options default from SERVE_* / API_URL / DIST_DIR / PUBLIC_ORIGIN; `limits` overrides PROXY_LIMITS (tests). */
-export async function createServeServer({ distDir = DEFAULT_DIST_DIR, apiUrl = DEFAULT_API_URL, publicOrigin = "", limits: limitOptions } = {}) {
+export async function createServeServer({
+  distDir = DEFAULT_DIST_DIR,
+  apiUrl = DEFAULT_API_URL,
+  publicOrigin = "",
+  limits: limitOptions,
+  apiProxyTimeoutMs = DEFAULT_API_PROXY_TIMEOUT_MS,
+  trustProxy = DEFAULT_TRUST_PROXY,
+} = {}) {
+  const timeoutMs = parseProxyTimeoutMs(apiProxyTimeoutMs);
   const limits = createProxyLimits(limitOptions);
   const root = await realpath(resolve(distDir)).catch(() => resolve(distDir));
   const api = new URL(apiUrl);
@@ -380,14 +445,14 @@ export async function createServeServer({ distDir = DEFAULT_DIST_DIR, apiUrl = D
   const agent = createApiAgent(limits);
   const server = http.createServer((req, res) => {
     const path = stripApiPrefix(req.url ?? "/");
-    if (path !== null) return proxyApi(req, res, { api, agent, headers, path, limits });
+    if (path !== null) return proxyApi(req, res, { api, agent, headers, path, limits, apiProxyTimeoutMs: timeoutMs, trustProxy });
     serveStatic(req, res, { root, headers }).catch(() => {
       if (!res.headersSent) sendText(res, 500, "internal error", headers);
     });
   });
   server.requestTimeout = REQUEST_TIMEOUT_MS;
   server.headersTimeout = HEADERS_TIMEOUT_MS;
-  server.on("upgrade", (req, socket, head) => proxyUpgrade(req, socket, head, { api, limits }));
+  server.on("upgrade", (req, socket, head) => proxyUpgrade(req, socket, head, { api, limits, trustProxy }));
   server.on("clientError", (_error, socket) => socket.destroy());
   // Idle API sockets go with the server.
   server.on("close", () => agent.destroy());
@@ -402,7 +467,15 @@ function envPort(value, fallback) {
 
 async function main(env = process.env) {
   const port = envPort(env.SERVE_PORT, DEFAULT_SERVE_PORT);
-  const server = await createServeServer({ distDir: env.DIST_DIR || DEFAULT_DIST_DIR, apiUrl: env.API_URL || DEFAULT_API_URL, publicOrigin: env.PUBLIC_ORIGIN || "" });
+  const apiProxyTimeoutMs = parseProxyTimeoutMs(env.API_PROXY_TIMEOUT_MS);
+  const trustProxy = parseTrustProxy(env);
+  const server = await createServeServer({
+    distDir: env.DIST_DIR || DEFAULT_DIST_DIR,
+    apiUrl: env.API_URL || DEFAULT_API_URL,
+    publicOrigin: env.PUBLIC_ORIGIN || "",
+    apiProxyTimeoutMs,
+    trustProxy,
+  });
   server.listen(port, BIND_HOST, () => console.log(`nervix-world demo web on ${BIND_HOST}:${port} -> ${env.API_URL || DEFAULT_API_URL}`));
 }
 

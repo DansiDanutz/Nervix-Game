@@ -19,6 +19,8 @@ const MS_PER_SECOND = 1000;
 export const DEFAULT_MAX_PAYLOAD = 4 * 1024;
 export const DEFAULT_ROOM_CAPACITY = MAX_PLAYERS;
 export const DEFAULT_MAX_CONNECTIONS = MAX_PLAYERS * 2;
+export const DEFAULT_MAX_PER_ADDRESS = 32;
+export const DEFAULT_JOIN_DEADLINE_MS = 15 * MS_PER_SECOND;
 export const DEFAULT_MOVE_LIMIT = Object.freeze({ burst: 20, perSecond: 20 });
 export const DEFAULT_EMOTE_LIMIT = Object.freeze({ burst: 3, perSecond: 1 });
 export const DEFAULT_SESSION_RECHECK_MS = 60 * MS_PER_SECOND;
@@ -73,9 +75,18 @@ export function presenceOptions(options = {}, env = process.env) {
     allowedOrigins: pick("allowedOrigins", parseOrigins(env.PRESENCE_ALLOWED_ORIGINS)),
     // The HTTP API's Host allow-list (startup-guard.mjs trustedHosts); null serves any Host.
     trustedHosts: pick("trustedHosts", null),
-    maxPerAddress: pick("maxPerAddress", Infinity),
-    joinDeadlineMs: pick("joinDeadlineMs", 0),
+    maxPerAddress: pick("maxPerAddress", fromEnv.maxPerAddress ?? DEFAULT_MAX_PER_ADDRESS),
+    joinDeadlineMs: pick("joinDeadlineMs", fromEnv.joinDeadlineMs ?? DEFAULT_JOIN_DEADLINE_MS),
     // The district registry (presence-districts.mjs); the live specs unless injected.
     districts: options.districts ?? loadDistricts(),
+  });
+}
+
+/** Bounded admission defaults for non-demo servers (configurable via PRESENCE_MAX_PER_ADDRESS / PRESENCE_JOIN_DEADLINE_MS). */
+export function presenceAdmissionDefaults(env = process.env) {
+  const fromEnv = presenceSettingsFromEnv(env);
+  return Object.freeze({
+    maxPerAddress: fromEnv.maxPerAddress ?? DEFAULT_MAX_PER_ADDRESS,
+    joinDeadlineMs: fromEnv.joinDeadlineMs ?? DEFAULT_JOIN_DEADLINE_MS,
   });
 }

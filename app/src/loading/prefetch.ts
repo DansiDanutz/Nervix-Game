@@ -1,7 +1,6 @@
 /**
- * Downloads a file once with byte progress. The response lands in the HTTP
- * cache (the server sends an ETag), so the scene's loader revalidates it with
- * a 304 instead of downloading it again.
+ * Downloads a file once with byte progress and returns its ArrayBuffer so the
+ * scene's GLTFLoader parses the in-memory bytes instead of fetching a second time.
  */
 
 export type OnBytes = (loaded: number, total: number | null) => void;
@@ -29,33 +28,42 @@ function stallClock(ms: number, onStall: () => void) {
   };
 }
 
-async function readAll(res: Response, onBytes: OnBytes, poke: () => void, stalled: Promise<never>): Promise<void> {
+async function readAll(res: Response, onBytes: OnBytes, poke: () => void, stalled: Promise<never>): Promise<ArrayBuffer> {
   const total = expectedBytes(res.headers);
   if (!res.body) {
-    const size = (await Promise.race([res.arrayBuffer(), stalled])).byteLength;
-    onBytes(size, total ?? size);
-    return;
+    const buffer = await Promise.race([res.arrayBuffer(), stalled]);
+    onBytes(buffer.byteLength, total ?? buffer.byteLength);
+    return buffer;
   }
   const reader = res.body.getReader();
   stalled.catch((e) => reader.cancel(e).catch(() => undefined));
+  const chunks: Uint8Array[] = [];
   let loaded = 0;
   for (;;) {
     const { done, value } = await Promise.race([reader.read(), stalled]);
-    if (done) return;
+    if (done) break;
     poke();
+    chunks.push(value);
     loaded += value.byteLength;
     onBytes(loaded, total);
   }
+  const combined = new Uint8Array(loaded);
+  let offset = 0;
+  for (const chunk of chunks) {
+    combined.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return combined.buffer;
 }
 
 /**
- * Downloads `url` with byte progress. Rejects if nothing arrives for `stallMs`
- * (headers or body), aborting the request so a hung connection never holds
- * the arrival back forever.
+ * Downloads `url` with byte progress and resolves to its ArrayBuffer. Rejects
+ * if nothing arrives for `stallMs` (headers or body), aborting the request so a
+ * hung connection never holds the arrival back forever.
  */
 export async function prefetchWithProgress(
   url: string, onBytes: OnBytes, fetchImpl: typeof fetch = fetch, stallMs: number = PREFETCH_STALL_MS,
-): Promise<void> {
+): Promise<ArrayBuffer> {
   const abort = new AbortController();
   let onStall: (e: Error) => void = () => {};
   const stalled = new Promise<never>((_resolve, reject) => { onStall = reject; });
@@ -69,7 +77,7 @@ export async function prefetchWithProgress(
     const res = await Promise.race([fetchImpl(url, { signal: abort.signal }), stalled]);
     if (!res.ok) throw new Error(`${url} answered HTTP ${res.status}`);
     clock.poke();
-    await readAll(res, onBytes, clock.poke, stalled);
+    return await readAll(res, onBytes, clock.poke, stalled);
   } finally {
     clock.stop();
   }

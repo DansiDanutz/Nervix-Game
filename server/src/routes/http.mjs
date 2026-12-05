@@ -1,7 +1,11 @@
 /** Low-level HTTP helpers shared by the dispatcher and route modules. */
 
-/** Sent on every API response: no MIME sniffing, and no full URLs leaked in Referer. */
-export const SECURITY_HEADERS = Object.freeze({ "x-content-type-options": "nosniff", "referrer-policy": "strict-origin" });
+/** Sent on every API response: no MIME sniffing, no full URLs leaked in Referer, and never cached by shared proxies. */
+export const SECURITY_HEADERS = Object.freeze({
+  "x-content-type-options": "nosniff",
+  "referrer-policy": "strict-origin",
+  "cache-control": "private, no-store",
+});
 
 const HTTP_RESPONSE = Symbol("httpResponse");
 
@@ -17,11 +21,11 @@ export const statusAndBody = (result) => (result?.[HTTP_RESPONSE] ? [result.stat
 
 export const JSON_CONTENT_TYPE = "application/json; charset=utf-8";
 
-export const send = (res, code, body) => {
+export const send = (res, code, body, { head = false } = {}) => {
   // The client left (an upload aborted mid-body, a reset): there is nobody to answer.
   if (res.destroyed) return;
   res.writeHead(code, { "content-type": JSON_CONTENT_TYPE, ...SECURITY_HEADERS });
-  res.end(JSON.stringify(body));
+  res.end(head ? undefined : JSON.stringify(body));
 };
 
 const KIB = 1024;

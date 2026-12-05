@@ -52,6 +52,8 @@ export function createContext({ env = process.env } = {}) {
     publicDemo,
     // Test runs may name their demo session user (POST /session); nothing else may.
     testMode: env.NODE_ENV === "test",
+    // Production and public-demo deployments always mark session cookies Secure.
+    secureCookies: publicDemo || env.NODE_ENV === "production",
     db: createDb(env, publicDemo),
     // Validated once here; an invalid override stops startup (index.mjs).
     membershipConfig: loadMembershipConfig(env),

@@ -4,10 +4,10 @@
  * ready. Loaded lazily, so three.js stays out of the shell bundle.
  */
 import { Component, useEffect, type ReactNode } from "react";
-import { useGLTF } from "@react-three/drei";
+import { usePrefetchedGLTF } from "./usePrefetchedGLTF";
 
 function Probe({ url, onReady }: { url: string; onReady: () => void }) {
-  useGLTF(url);
+  usePrefetchedGLTF(url);
   useEffect(() => onReady(), [onReady]);
   return null;
 }

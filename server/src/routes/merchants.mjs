@@ -32,17 +32,18 @@ async function isOwner(ctx, params) {
 }
 
 /**
- * GET /merchants/:merchantId/products: the list is public only under the
- * catalogue rule; otherwise only the merchant's owner sees it, and everyone
- * else gets 404 (the same answer as an unknown merchant).
+ * Public merchant metadata guard (products, knowledge, apps): public only
+ * under the catalogue rule; otherwise only the merchant's owner sees it, and
+ * everyone else gets 404 (the same answer as an unknown merchant).
  */
-async function requireVisibleProducts(ctx, params) {
+async function requireVisibleMerchant(ctx, params) {
   const hidden = () => new AccessError("no such merchant catalogue", "unknown_merchant");
   const visibility = await ctx.db.store.getMerchantVisibility(params.merchantId);
   if (!visibility) throw hidden();
-  if (publiclyListed(visibility)) return;
+  if (publiclyListed(visibility)) return visibility;
   const { user } = await caller(ctx, params);
   if (user?.id !== visibility.ownerId) throw hidden();
+  return visibility;
 }
 
 /** The body's propertyId must be a property of :merchantId. */
@@ -61,7 +62,7 @@ export function createMerchantRoutes(ctx) {
 
     "GET /merchants/:merchantId/products": async (_b, params) => {
       if (!db.store) return { items: db.catalog.filter((p) => p.merchantId === params.merchantId) };
-      await requireVisibleProducts(ctx, params);
+      await requireVisibleMerchant(ctx, params);
       return { items: await db.store.listProducts(params.merchantId) };
     },
 
@@ -93,8 +94,10 @@ export function createMerchantRoutes(ctx) {
     },
 
     "GET /merchants/:merchantId/knowledge": async (_b, params) => {
+      // Public only for listed merchants; otherwise owner-only (404 to everyone else).
       // Drafts are visible only to the verified owner; everyone else sees approved items.
       if (!db.store) return { items: db.agent.knowledge.filter((k) => k.approved) };
+      await requireVisibleMerchant(ctx, params);
       const approvedOnly = !(await isVerifiedOwner(ctx, params));
       return { items: await db.store.listKnowledge(params.merchantId, approvedOnly) };
     },
@@ -121,6 +124,7 @@ export function createMerchantRoutes(ctx) {
 
     "GET /merchants/:merchantId/apps": async (_b, params) => {
       if (!db.store) return { apps: APPS.map((a) => ({ ...publicApp(a), connected: false, health: "not_connected" })) };
+      await requireVisibleMerchant(ctx, params);
       const apps = await db.store.listMerchantApps(params.merchantId);
       // L1: connection config is the owner's; everyone else sees only which apps are connected.
       if (await isOwner(ctx, params)) return { apps };

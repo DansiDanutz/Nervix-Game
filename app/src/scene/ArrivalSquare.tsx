@@ -1,7 +1,7 @@
 import { Component, useEffect, useMemo, useRef, type ReactNode } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
-import { useGLTF } from "@react-three/drei";
 import * as THREE from "three";
+import { usePrefetchedGLTF } from "../loading/usePrefetchedGLTF";
 import { districtAssetUrl, type PlazaLayout, type PlazaLighting } from "./slice";
 import { useLitClone } from "./metalReflection";
 import { arrivalRig } from "./arrivalLighting";
@@ -100,7 +100,7 @@ export function ArrivalLighting({ lighting, far, bounds }: { lighting: PlazaLigh
 
 /** The Blender arrival square (A01), drawn exactly where Blender placed it (district frame). */
 export function ArrivalSquare({ plaza, base }: { plaza: PlazaLayout; base: string }) {
-  const { scene } = useGLTF(arrivalUrl(base, plaza));
+  const { scene } = usePrefetchedGLTF(arrivalUrl(base, plaza));
   const gl = useThree((s) => s.gl);
   // Surface detail over the bake is a per-pixel cost: GPU tier only (renderTier.ts).
   const detail = useMemo(() => gpuTierOf(gl) === "gpu", [gl]);

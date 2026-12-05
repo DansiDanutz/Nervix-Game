@@ -5,9 +5,8 @@
  * a plain non-negative integer, before it reaches the database: a clean
  * refusal, never a 500, and nothing written. The largest int4 is accepted.
  *
- * The /builders routes answer a refused listing with 200 and `{ error }` (the
- * envelope test/snapshots/route-responses.json pins); every other route
- * answers 400.
+ * Every route answers a refusal with 400 and the refusal code, the /builders
+ * routes included.
  */
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -69,8 +68,8 @@ const agentConfig = async () => JSON.stringify((await pool.query("SELECT * FROM 
 const ROUTES = Object.freeze([
   ["house listing add", "POST", "/houses/prop_test/listings", { name: "Range" }, "priceMinor", BAD_REQUEST, "invalid_price", () => countOf("builder_offerings")],
   ["house listing edit", "PATCH", "/houses/prop_test/listings/off_test_1", {}, "priceMinor", BAD_REQUEST, "invalid_price", seededPrice],
-  ["builder offering add", "POST", "/builders/bld_test/offerings", { name: "Range" }, "priceMinor", OK, "invalid_price", () => countOf("builder_offerings")],
-  ["builder offering edit", "PATCH", "/builders/bld_test/offerings/off_test_1", {}, "priceMinor", OK, "invalid_price", seededPrice],
+  ["builder offering add", "POST", "/builders/bld_test/offerings", { name: "Range" }, "priceMinor", BAD_REQUEST, "invalid_price", () => countOf("builder_offerings")],
+  ["builder offering edit", "PATCH", "/builders/bld_test/offerings/off_test_1", {}, "priceMinor", BAD_REQUEST, "invalid_price", seededPrice],
   ["merchant product", "POST", "/merchants/mer_test/products", { sku: "range-m", name: "Range" }, "unitAmountMinor", BAD_REQUEST, "MerchantError", () => countOf("products")],
   ["business product", "POST", "/businesses/prop_test/products", { sku: "range-b", name: "Range" }, "unitAmountMinor", BAD_REQUEST, "MerchantError", () => countOf("products")],
   ["agent request cap", "PATCH", "/merchants/mer_test/agent", { name: "Range", propertyId: "prop_test" }, "monthlyRequestCap", BAD_REQUEST, "MerchantError", agentConfig],
