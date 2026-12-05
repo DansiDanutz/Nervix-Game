@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useKeepInColumn } from "./useKeepInColumn";
 import { api } from "../net/api";
 import { call } from "../net/api/http";
 import { membershipEndpoints, paidPlans, type Membership, type MembershipPlan, type MembershipPlans } from "../net/api/membership";
@@ -57,6 +58,9 @@ export function MembershipPanel({ onClose }: { onClose: () => void }) {
   const [error, setError] = useState<string | null>(null);
   const [unlock, setUnlock] = useState<BuildUnlock | null>(null);
   const title = useRef<HTMLHeadingElement>(null);
+  // The side column scrolls (on a phone, the side sheet) and this opens below other rows: it is kept in view.
+  const root = useRef<HTMLElement>(null);
+  useKeepInColumn(root);
   useEscapeLayer(true, onClose);
 
   useEffect(() => title.current?.focus(), []);
@@ -88,7 +92,7 @@ export function MembershipPanel({ onClose }: { onClose: () => void }) {
   const ready = load.state === "ready" ? load : null;
   const status = ready ? statusView(ready.membership) : null;
   return (
-    <section className="panel membership" role="dialog" aria-modal="false" aria-labelledby={TITLE_ID}
+    <section ref={root} className="panel membership" role="dialog" aria-modal="false" aria-labelledby={TITLE_ID}
       data-testid="membership-panel" data-state={load.state}>
       <header className="panel__head">
         <h2 id={TITLE_ID} ref={title} tabIndex={-1} className="membership__title">Membership</h2>

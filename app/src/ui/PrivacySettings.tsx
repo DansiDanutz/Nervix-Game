@@ -1,4 +1,5 @@
-import { useEffect, useReducer } from "react";
+import { useEffect, useReducer, useRef } from "react";
+import { useKeepInColumn } from "./useKeepInColumn";
 import { ApiError, call } from "../net/api/http";
 import { privacyEndpoints, shownAs, type PrivacySettings as Settings } from "../net/api/privacy";
 import { INITIAL_PRIVACY_PANEL, canSavePrivacy, privacyPanelReducer, type PrivacyKey } from "./PrivacySettingsModel";
@@ -19,6 +20,9 @@ const OPTIONS: readonly { key: PrivacyKey; label: string; hint: string }[] = [
 /** Presence privacy (C9): reads and writes the signed-in player's own settings (GET/PUT /me/privacy). */
 export function PrivacySettings({ displayName, onClose }: { displayName: string; onClose?: () => void }) {
   const [state, dispatch] = useReducer(privacyPanelReducer, INITIAL_PRIVACY_PANEL);
+  // The side column scrolls (on a phone, the side sheet) and this opens below other rows: it is kept in view.
+  const root = useRef<HTMLElement>(null);
+  useKeepInColumn(root);
 
   useEffect(() => {
     if (state.status !== "loading") return;
@@ -41,7 +45,7 @@ export function PrivacySettings({ displayName, onClose }: { displayName: string;
 
   const chosen = state.chosen;
   return (
-    <section className="panel privacy-settings" aria-label="Privacy" data-testid="privacy-settings" data-status={state.status}>
+    <section ref={root} className="panel privacy-settings" aria-label="Privacy" data-testid="privacy-settings" data-status={state.status}>
       <header className="panel__head">
         <strong>Privacy</strong>
         <span className="panel__tag">{state.status === "saving" ? "saving" : "presence"}</span>

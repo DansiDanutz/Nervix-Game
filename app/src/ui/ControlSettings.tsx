@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, type ChangeEvent } from "react";
+import { useKeepInColumn } from "./useKeepInColumn";
 import { useEscapeLayer } from "../input/useEscapeLayer";
 import {
   MOTION_PREFERENCES, SENSITIVITY_RANGE, withSetting, type ControlSettings as Settings, type MotionPreference,
@@ -65,6 +66,9 @@ export function ControlSettings({ onClose, returnFocus }: { onClose: () => void;
   const settings = useControlSettings();
   const headingId = useId();
   const heading = useRef<HTMLHeadingElement>(null);
+  // The side column scrolls (on a phone, the side sheet) and this opens below other rows: it is kept in view.
+  const root = useRef<HTMLElement>(null);
+  useKeepInColumn(root);
   const returnRef = useRef(returnFocus);
   returnRef.current = returnFocus;
 
@@ -75,7 +79,7 @@ export function ControlSettings({ onClose, returnFocus }: { onClose: () => void;
   useEscapeLayer(true, onClose);
 
   return (
-    <section className="panel control-settings" aria-labelledby={headingId} data-testid="control-settings">
+    <section ref={root} className="panel control-settings" aria-labelledby={headingId} data-testid="control-settings">
       <header className="panel__head">
         <h2 id={headingId} ref={heading} tabIndex={-1} className="control-settings__title">Controls</h2>
         <span className="panel__tag">this browser</span>
