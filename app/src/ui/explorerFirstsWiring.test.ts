@@ -125,6 +125,20 @@ test("the toast is real text in a polite live region that is always in the page 
   assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{[^@]*animation: none;/);
 });
 
+test("the toast sits under the compass strip at the strip's own depth, one 40px row on the narrowest phones", () => {
+  const css = read("ui", "ExplorerFirstToast.css");
+  const own = rule(css, ".explorer-first-toast");
+  assert.match(own, /--first-compass-depth: 63px;/);
+  assert.match(own, /--first-under-compass: calc\(var\(--menu-top, 108px\) \+ var\(--menu-height, 44px\) \+ 8px \+ var\(--first-compass-depth\) \+ 8px\);/);
+  assert.match(own, /top: max\(45%, var\(--first-under-compass\)\);/);
+  assert.match(own, /z-index: 22;/);
+  assert.match(css, /@media \(max-width: 375px\) \{\n  \.explorer-first-toast \{\n    --first-compass-depth: 40px;/);
+  // The strip is that depth there: its 40px band, with the destination line beside it in the same row.
+  const compass = read("ui", "CompassStrip.css");
+  assert.match(rule(compass, ".compass__band"), /height: 40px;/);
+  assert.match(compass, /@media \(max-width: 375px\) \{\n  \.compass \{\n    flex-direction: row;/);
+});
+
 test("Explorer firsts is a side-panel feature in the menu for everyone who has entered", () => {
   const feature = read("features", "explorerFirstsPanel.tsx");
   assert.match(feature, /EXPLORER_FIRSTS_PANEL_ID = "explorer-firsts"/);
