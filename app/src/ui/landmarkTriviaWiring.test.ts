@@ -40,6 +40,17 @@ test("the fact is quiet text on the card: no motion, and room on a phone", () =>
   assert.match(rule(css, ".plaque"), /overflow-y: auto;/);
 });
 
+test("on an upright phone the fountain's card keeps its fact and its wish without scrolling", () => {
+  const css = read("ui/LandmarkPlaque.css");
+  const phone = /\n@media \(max-width: 480px\) \{\n  \.plaque \{([\s\S]*?)\n\}\n/.exec(css)?.[1] ?? "";
+  assert.match(phone, /gap: 8px;\s*padding: 12px 14px 14px;/);
+  assert.match(phone, /\.plaque__text \{\s*line-height: 1\.4;/);
+  assert.match(phone, /\.plaque__trivia \{[^}]*font-size: 12px;\s*line-height: 1\.4;/);
+  // The card's own rules stay as landmarkPlaqueWiring.test.ts pins them.
+  assert.match(rule(css, ".plaque"), /gap: 10px;/);
+  assert.match(rule(css, ".plaque__text"), /line-height: 1\.55;/);
+});
+
 test("the town guide offers the riddle of the day, with its answer folded away", () => {
   const ui = read("ui/TownGuideCard.tsx");
   assert.match(ui, /import \{ RIDDLE_ANSWER_LABEL, RIDDLE_LABEL, riddleFor, triviaDay \} from "\.\.\/world\/landmarkTrivia";/);
