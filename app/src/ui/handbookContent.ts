@@ -33,7 +33,7 @@ export interface Handbook {
 /** The server's access levels in rank order (server/src/entitlement.mjs LEVELS). */
 export const ACCESS_LEVELS = Object.freeze(["signed_out", "explore", "browse", "build"] as const);
 
-/** The eight headings, in the order the panel shows them. */
+/** The ten headings, in the order the panel shows them. */
 export const SECTION_TITLES = Object.freeze([
   "Getting around",
   "Who can do what",
@@ -41,6 +41,8 @@ export const SECTION_TITLES = Object.freeze([
   "Meeting people",
   "Opening a business house",
   "The Lost Seals of the City",
+  "Around the square",
+  "Keepsakes",
   "Questions people ask",
   "Glossary",
 ] as const);
@@ -147,6 +149,28 @@ const QUEST = section("quest", "The Lost Seals of the City", "The city has one q
     "Progress is saved to your account on the server. The quest chip counts your seals out of three; all three complete the quest."],
 ]);
 
+const SQUARE = section("square", "Around the square", "Fountain Square has more to it than doors and seals. These are the small things people do there between errands, and none of them costs anything.", [
+  ["emotes", "Emotes",
+    "Press `1` for Wave, `2` for Bow, `3` for Cheer or `4` for Thank you. Without the keys, press the Emote button at the end of the chat row and pick one from the row that opens; a pick or `Esc` closes it again. The server passes the emote to everyone in your place, you included, and a short caption such as waves or bows shows over your head for a couple of seconds. There is no sound and no animation, only the words, so a bow at the café door is as quiet as a nod. If the row says “Nobody can see you here right now.”, you are offline or not yet in a room, and nothing is sent. Press several in quick succession and it asks you to wait a moment before the next. If you hide your name, the others see the caption over Anonymous. A wave is the kindest way to greet someone who has just walked in, and a thank you to a stranger who showed you the way is never wasted."],
+  ["walks", "Walking tours",
+    "Three walks are written up like leaflets: The Water's Way follows the water back towards the hills, The Trader's Round crosses the square as a trader would, and A Stonecutter's Eye looks at the stone as the masons saw it. Each strings four or five landmarks together in an order you can walk. Open the Town map with `M`, find the Walks list and press Start. A card beside the map tells you where to make your way next. When you arrive, the passage for that stop is read where you stand, and Next stop sends you on; at the last stop the card offers Close and the walk is marked Walked. Walk again takes it once more, and End walk stops it whenever you like. If the map asks you to take a few steps first, do so: a walk can start once you have set out across the square. While you are signed in, your browser remembers the walks you have finished. Nothing is sent anywhere, and nothing is granted for them. Take A Stonecutter's Eye slowly: the stone is the point of it."],
+  ["wish", "A wish at the fountain",
+    "Read the fountain's plaque and its card carries one more button: Make a wish. Press it and the town answers with a line: something the water does, or the square, or someone passing by. The fountain keeps one wish a day in each browser, so the answer stays the same until the date turns over. A wish gives nothing, takes nothing and changes nothing in the game, and the server is not told. It is there because people have always stood at fountains and hoped. Come back tomorrow for a fresh wish and, most likely, a different answer. Read the plaque's second paragraph before you wish: it tells you where the coins in the basin end up."],
+  ["townsfolk", "The townsfolk",
+    "The people strolling the square are townsfolk, and each is one of four kinds: a Merchant, a Traveller, a Café keeper or an Artisan. Walk up close to one and they say a line in a caption bubble over their head, with no voice: a greeting first, then remarks about the district. Only one speaks at a time, the nearest first, and each rests for a while before saying more, so step away and come back later for something new. Nobody speaks until you have moved off the spot where you arrived. While the quest is waiting on you, a passer-by may point the way to the place it wants next. Listen to all four kinds: the tally in your Journal notes each one you have heard."],
+  ["notices", "The notice board",
+    "Notices, in the menu, is the square's board. Today's notice is one of 31 short notes from the clerk, turned over with the calendar, and it is marked new today until you open it; your browser remembers that you have. The notes are small news of the square: repairs, gardens, swallows and lost property. Many of them name a landmark, so a notice is also a gentle hint about where to walk next. Under it, Open houses lists the merchant houses whose doors stand open right now, nearest first, with where each lies from you. While the quest has a step to go, Your errand repeats it, so the board doubles as a reminder when you come back after a break. Look in when you arrive each day: the note is never the same two days running."],
+]);
+
+const KEEPSAKES = section("keepsakes", "Keepsakes", "Three things keep a record of your time in the town. They are keepsakes and nothing more: nothing is granted for them, and they unlock nothing.", [
+  ["journal", "The journal",
+    "Journal, in the menu, lists the landmarks of District 01. Walk up to one and it is added, with a short notice that says so and the date beside it in the list; those you have still to find read Not found yet. The list is kept with your account, so it is there on your next visit, on this device or another. That needs you signed in: signed out, the panel asks you to sign in to keep a journal, and you can sign in from the same menu. The journal fills itself as you walk, so the guide's bearings and the quest are the quickest way to round it out."],
+  ["postcards", "Postcards",
+    "Press `P`, or Postcard (P) in the menu, to frame a picture. The HUD, the hints, the chat and the side column step aside, while walking and looking still work, so you can move until the view is right. Save postcard draws the picture with a caption band under it, naming where you stand and ending in Nervix World, and your browser downloads it as a file. Inside a house or the casino, the caption names that place instead of the square. Done, `P` again or `Esc` puts everything back. The picture is made on your own machine and never leaves your browser: nothing is uploaded, and nobody sees it unless you send the file yourself. Stand at a landmark before you save, and its name joins the caption."],
+  ["tally", "The tally",
+    "The Tally sits inside the Journal and keeps five lines: landmarks visited, plaques read, townsfolk heard, distance walked and postcards saved. A line earns a short written title when you reach it: Knows the square for every landmark, Well-read for every plaque, Good listener for every kind of townsfolk, Stretched your legs at 500 m, Seasoned walker at 2 km and Wayfarer at 5 km, then Keen eye for your first postcard and Album keeper for your fifth. Distance counts only the steps you take on the square; taking a seat or changing place adds nothing. When a line earns its title, a short notice reads New in your tally. Your browser keeps the tally for the account you are signed in with, and the server never hears of it, so the titles are words on the page and nothing more. The plaques line lists the plaques you have still to read, which makes Well-read the easiest title to finish on purpose."],
+]);
+
 const QUESTIONS = section("questions", "Questions people ask", null, [
   ["free", "Is it free?",
     "Yes. An account, walking, chat, the quest and browsing shops cost nothing. Only the paid memberships have a price."],
@@ -200,5 +224,5 @@ const GLOSSARY = section("glossary", "Glossary", null, [
 
 export const HANDBOOK: Handbook = Object.freeze({
   title: "Traveller's Handbook",
-  sections: Object.freeze([GETTING_AROUND, ACCESS, PLACES, PEOPLE, BUSINESS, QUEST, QUESTIONS, GLOSSARY]),
+  sections: Object.freeze([GETTING_AROUND, ACCESS, PLACES, PEOPLE, BUSINESS, QUEST, SQUARE, KEEPSAKES, QUESTIONS, GLOSSARY]),
 });
