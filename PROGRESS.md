@@ -19,6 +19,14 @@ Omit secrets. Record evidence, not intentions.
 | Email | Resend, from nervix.space | sends when `RESEND_API_KEY` is set, otherwise a labelled `devCode` |
 | Public demo | live | https://world.nervixpay.live, launchd + Tailscale Funnel, deployed from `12aaa77`; see `DEPLOY.md` |
 
+## The casino salon: dust in the sunlight and champagne on the tables (2026-12-05)
+
+On `feat/casino-salon-design-5`. Client-side only (no GLB change). The layout is in `app/src/scene/salonAirModel.ts`, which is pure and unit-tested, and `SalonAir.tsx` renders it:
+
+- **Dust motes.** 64 motes per west window drift and glint inside the sun shafts. A test pins the shaft geometry to `salonLook.sunPatch`, so the motes sit in the same light as the floor patches. Each mote sways and bobs at its own pace and stays put when reduced motion is on. They are one instanced mesh of quads turned to the camera each frame, because the WebGPU renderer draws `THREE.Points` one pixel wide at any size.
+- **Champagne.** A lathe-turned coupe of champagne stands beside every other seat at both poker tables. The alcove card table has a foil-necked bottle and two coupes. Tests keep each glass on the felt and clear of the chip stacks, the dealer button, the cards and the other glasses.
+- Evidence: `docs/evidence/casino-salon-5/before-*.png` and `after-*.png`.
+
 ## The casino salon: oil paintings and a dressed roulette wheel (2026-12-05)
 
 On `feat/casino-salon-design-4`. Client-side only (no GLB change). The layout is in `app/src/scene/salonArtModel.ts`, which is pure and unit-tested. `salonArtPaint.ts` paints the canvases, and `SalonArt.tsx` renders them:
