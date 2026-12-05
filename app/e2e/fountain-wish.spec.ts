@@ -17,7 +17,8 @@ import {
  * 4. Reopening the card shows the same reply and no button; photo mode hides it with the plaque.
  * 5. What is in storage is untrusted: rubbish there is no wish, and the button is back.
  * 6. With the clock a day on, the button is back, and the next wish keeps the browser's seed.
- * 7. On a 390 px phone the card fits with the button and with the reply.
+ * 7. On a 390 px phone the card fits with the button and with the reply; there the reply takes the
+ *    day's fact's room, and a desktop shows both.
  *
  * Reads the DEV position probe (__nervixPlayer) and this feature's own localStorage key only.
  */
@@ -129,6 +130,8 @@ test("a new visitor makes a wish at the fountain: one reply a day, the same on r
     await expect(card(page), "the card stays open").toBeVisible();
     expect(await placeOf(page)).toBe("plaza");
     await expectPhoneFit(page, "the reply", kept(page));
+    // Only an upright phone gives the day's fact up to the reply (ui/LandmarkPlaque.css); a desktop keeps both.
+    await expect(card(page).getByTestId("plaque-trivia"), "the fact stays beside the reply on a desktop").toBeVisible();
   });
 
   await test.step("reopening the card shows the same reply and no button", async () => {
