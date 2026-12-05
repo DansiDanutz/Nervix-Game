@@ -101,6 +101,20 @@ test("the answer is a finger's target in a card that otherwise lets drags throug
   assert.match(css, /@media \(prefers-reduced-motion: no-preference\) \{\n  \.town-guide \{\n    animation:/);
 });
 
+test("a phone on its side folds the riddle away: under the name chip there is no room for it", () => {
+  // At 844 x 390 the card keeps to the sheet's room, whose top row is the name chip; with the
+  // riddle it would grow over the chip (e2e/phone-menu.spec.ts). Elsewhere the riddle stays.
+  const css = read("ui/TownGuideCard.css");
+  const landscape = "@media (max-height: 500px) and (min-width: 560px) and (max-width: 900px), (max-height: 500px) and (min-width: 560px) and (pointer: coarse) {";
+  const blocks = css.split(landscape).slice(1).map((rest) => rest.slice(0, rest.indexOf("\n}\n")));
+  assert.equal(blocks.length, 2, "the card's own landscape block, and the riddle's at the end of the file");
+  assert.doesNotMatch(blocks[0], /town-guide__riddle/, "the card's own block is left as it was");
+  assert.match(blocks[1], /^\n  \.town-guide__riddle \{\n    display: none;\n  \}$/);
+  assert.ok(css.trimEnd().endsWith(`${landscape}${blocks[1]}\n}`), "a block of its own at the end of the file");
+  assert.doesNotMatch(rule(css, ".town-guide__riddle"), /display/);
+  assert.equal(css.match(/\.town-guide__riddle \{/g)?.length, 2);
+});
+
 test("photo mode hides the fact and the riddle with the cards they sit on", () => {
   const photo = read("ui/PostcardMode.css");
   assert.match(photo, /\.app\.is-postcard \.hud,/);
