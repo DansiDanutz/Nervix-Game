@@ -53,8 +53,8 @@ export function salonCameraBlockers(obstacles: readonly Box[], walls: readonly B
 
 /**
  * The receptionist behind the reception desk (A17: a hostess in plum and gold). She stands on the
- * manifest's reception spot, turned toward the entrance, and greets a player who walks up. Her line
- * is a caption only and promises nothing the server has not decided.
+ * manifest's reception spot, turned toward the entrance, and speaks to a player who walks up. What
+ * she says comes from the server's chip check (receptionDesk.ts), never from the client.
  */
 export const RECEPTIONIST = Object.freeze({
   heroId: "a13_merchant",
@@ -65,7 +65,6 @@ export const RECEPTIONIST = Object.freeze({
   /** The camera comes this close (m) before she speaks; she falls silent again past `quietAt`. */
   greetAt: 5.5,
   quietAt: 6.5,
-  greeting: "Welcome to the OpenPlayers Casino. The poker tables are just past the stairs: take any free seat.",
 });
 
 /** Yaw (three.js, about +y) that turns a figure at `from` to face `to`; 0 faces +z. */

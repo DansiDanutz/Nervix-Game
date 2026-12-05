@@ -19,6 +19,15 @@ Omit secrets. Record evidence, not intentions.
 | Email | Resend, from nervix.space | sends when `RESEND_API_KEY` is set, otherwise a labelled `devCode` |
 | Public demo | live | https://dans-mac-studio.tailc56ca0.ts.net:10000, launchd + Tailscale Funnel, deployed from `12aaa77`; see `DEPLOY.md` |
 
+## The casino hostess checks OpenPlayers chips (2026-12-05)
+
+On `feat/casino-hostess-chip-check`, on top of the interior redesign. The hostess at the reception desk now checks the player's OpenPlayers chips before the poker tables open:
+
+- Server: `GET /casino/entry` (`server/src/routes/casino.mjs`, `server/src/casino-entry.mjs`) decides from the session alone: `sign_in`, `short` (with the shortfall) or `admitted`. Rate limited per client. Minimum and demo stack come from `OPENPLAYERS_ENTRY_MIN_CHIPS` / `OPENPLAYERS_DEMO_CHIPS` (defaults 1000 / 5000), validated at startup.
+- **Demo only.** OpenPlayers (DanGG, dangg.live) has no endpoint that reports a Nervix World player's chips and no account link, so every signed-in player reads as 5,000 demo chips and the hostess says "demo chips". A live adapter needs from DanGG: a server-to-server balance endpoint, its credential, and the Nervix World ↔ DanGG account mapping; it replaces `readChips` only.
+- Client: the hostess checks once on arrival in the salon and again when a refused player walks back to the desk; she speaks the server's answer (`app/src/scene/receptionDesk.ts`). A poker seat opens only after an `admitted` answer; otherwise the player is told to check in at reception. Malformed or contradictory answers count as "can't check", never as admission.
+- The table app keeps its own sign-in and chip handling; this check is the world's front door, not a replacement for it.
+
 ## The casino interior, lit and staffed (2026-12-05)
 
 The OpenPlayers Casino salon looked flat and cramped in the game, unlike its Blender render. Fixed on `feat/casino-interior-redesign`:

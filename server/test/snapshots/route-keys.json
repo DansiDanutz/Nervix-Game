@@ -9,6 +9,7 @@
   "GET /businesses",
   "GET /businesses/:id/catalog",
   "GET /campaigns",
+  "GET /casino/entry",
   "GET /catalog",
   "GET /health",
   "GET /houses/:propertyId",

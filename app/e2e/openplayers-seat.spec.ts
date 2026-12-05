@@ -163,3 +163,36 @@ test("a blocked window keeps the player seated and still, and Open the table app
   await expectBackOnStreet(page);
   expect(realHits).toEqual([]);
 });
+
+test("the hostess checks the player's chips on the server and the tables open once she admits them", async ({ page }) => {
+  const entryChecks: string[] = [];
+  page.on("request", (r) => { if (r.url().endsWith("/api/casino/entry")) entryChecks.push(r.method()); });
+  await signInAs(page, VISITOR);
+  await walkIntoOpenPoker(page, await layout(page));
+  const greeting = page.getByTestId("receptionist-greeting");
+  await expect(greeting).toHaveAttribute("data-desk", "admitted", { timeout: 15_000 });
+  await expect(greeting).toContainText("5,000 demo chips");
+  expect(entryChecks[0]).toBe("GET");
+});
+
+test("a player the hostess turns away cannot take a seat, and is told to check in at reception", async ({ page }) => {
+  await stubTableApp(page);
+  await page.route("**/api/casino/entry", (r) => r.fulfill({
+    contentType: "application/json",
+    body: JSON.stringify({ status: "short", admitted: false, chips: 400, minimum: 1000, shortBy: 600, demo: true }),
+  }));
+  await signInAs(page, VISITOR);
+  await walkIntoOpenPoker(page, await layout(page));
+  const greeting = page.getByTestId("receptionist-greeting");
+  await expect(greeting).toHaveAttribute("data-desk", "short", { timeout: 15_000 });
+  await expect(greeting).toContainText("need 1,000 chips");
+  await walkTo(page, STAND.x, STAND.z, STAND_REACH);
+  await expect(page.getByTestId("place-hint")).toContainText("Take a seat");
+  let popups = 0;
+  page.on("popup", () => { popups += 1; });
+  await page.keyboard.press("e");
+  await expect(page.getByTestId("reception-required-notice")).toContainText("Check in with the hostess at reception");
+  await expect(overlay(page)).toHaveCount(0);
+  expect(popups).toBe(0);
+  expect(seatGap((await player(page))!)).toBeGreaterThan(0.3);
+});
