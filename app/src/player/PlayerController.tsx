@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import type { Marker } from "../scene/marker";
@@ -8,7 +8,7 @@ import { useDragLook } from "../input/useDragLook";
 import { bindHeldKeys, EMPTY_KEYS, isZoomResetKey } from "../input/keys";
 import { bindPinchZoom } from "../input/pinchZoom";
 import { bindPointerLockLook } from "../input/pointerLockLook";
-import { clipVelocity, driveClock, driveFrom, frameDelta, frameTime, STILL, targetSpeed, travelStep, turnYaw, type Velocity } from "../input/movement";
+import { clipVelocity, driveClock, driveFrom, frameDelta, frameTime, groundSpeed, STILL, targetSpeed, travelStep, turnYaw, type Velocity } from "../input/movement";
 import { MAX_SMOOTH_STEP_S } from "../world/locomotion";
 import { bindZoom, DEFAULT_ZOOM, lerpZoom } from "../input/zoom";
 import { aimSteerAt, bindMouseSteer, halfHorizontalFov, NO_STEER, steerAllowed, steerStep, type SteerState } from "../input/mouseSteer";
@@ -19,6 +19,18 @@ import { LocalAvatar } from "./LocalAvatar";
 import { applyLook, moveVector, PITCH_LIMITS, pulledInCamera, resolveMove, VIEW, type Box, type Look } from "./cameraRig";
 import { followPivot, type Pivot } from "./cameraFollow";
 import { easeGroundY, groundYAt } from "./groundHeight";
+import {
+  bindCanvasClick,
+  classifyClickWalkHits,
+  CLICK_WALK_RING_LIFT,
+  CLICK_WALK_RING_NAME,
+  shouldCancelClickWalk,
+  startClickWalk,
+  stepClickWalk,
+  type ClickWalkState,
+  type ClickWalkTarget,
+  type RaycastHitLike,
+} from "./clickToMove";
 import { playerState } from "./playerState";
 import { playerPose } from "./poseStore";
 import { arrivalDrawn, holdsWalking } from "../scene/arrivalReady";
@@ -69,7 +81,79 @@ function steerGate(forward: number, aim: number | null): boolean {
   });
 }
 
-/** Third-person player: WASD/arrows move, the mouse steers while walking, drag with the mouse to look, Shift runs, Q/R turn, wheel/pinch zoom (docs/CONTROLS.md). */
+const CLICK_RING_COLOR = "#f0b030";
+const CLICK_RING_INNER_COLOR = "#ffd97a";
+const MIN_PLANE_FALLBACK_RAY_Y = -0.02;
+
+/**
+ * Lightweight, unlit golden ground ring shown ONLY while a click-to-move destination is active.
+ * Never mounted on the first untouched frame (`walkTarget === null`) and ignored by all raycasts.
+ */
+function ClickWalkRing({
+  target,
+  placeKind,
+  reducedMotion,
+}: {
+  target: ClickWalkTarget;
+  placeKind: "plaza" | "venue" | "house";
+  reducedMotion: boolean;
+}) {
+  const ringRef = useRef<THREE.Mesh>(null);
+  const pulse = useRef(0);
+  const y = groundYAt(placeKind, target.x, target.z) + CLICK_WALK_RING_LIFT;
+
+  useFrame((_, rawDelta) => {
+    const mesh = ringRef.current;
+    if (!mesh) return;
+    if (reducedMotion) {
+      mesh.scale.setScalar(1);
+      return;
+    }
+    pulse.current += Math.min(rawDelta, 0.05) * 3.4;
+    const s = 1 + Math.sin(pulse.current) * 0.08;
+    mesh.scale.setScalar(s);
+  });
+
+  return (
+    <group
+      name={CLICK_WALK_RING_NAME}
+      position={[target.x, y, target.z]}
+      userData={{ clickWalkIgnore: true }}
+    >
+      <mesh
+        ref={ringRef}
+        rotation={[-Math.PI / 2, 0, 0]}
+        renderOrder={2}
+        raycast={() => null}
+      >
+        <ringGeometry args={[0.26, 0.35, 32]} />
+        <meshBasicMaterial
+          color={CLICK_RING_COLOR}
+          transparent
+          opacity={0.82}
+          depthWrite={false}
+          side={THREE.DoubleSide}
+          polygonOffset
+          polygonOffsetFactor={-2}
+        />
+      </mesh>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} renderOrder={2} raycast={() => null}>
+        <circleGeometry args={[0.07, 16]} />
+        <meshBasicMaterial
+          color={CLICK_RING_INNER_COLOR}
+          transparent
+          opacity={0.7}
+          depthWrite={false}
+          side={THREE.DoubleSide}
+          polygonOffset
+          polygonOffsetFactor={-2}
+        />
+      </mesh>
+    </group>
+  );
+}
+
+/** Third-person player: WASD/arrows move, click ground to walk, the mouse steers while walking, drag with the mouse to look, Shift runs, Q/R turn, wheel/pinch zoom (docs/CONTROLS.md). */
 export function PlayerController({
   markers,
   onNearby,
@@ -109,11 +193,100 @@ export function PlayerController({
   onNearbyRef.current = onNearby;
   const lockedRef = useRef(locked);
   lockedRef.current = locked;
+  const seatedRef = useRef(seated);
+  seatedRef.current = seated;
+  const waitForWorldRef = useRef(waitForWorld);
+  waitForWorldRef.current = waitForWorld;
+  const boundsRef = useRef(bounds);
+  boundsRef.current = bounds;
+  const placeKindRef = useRef(placeKind);
+  placeKindRef.current = placeKind;
+  const spawnRef = useRef(spawn);
+  spawnRef.current = spawn;
+
+  // Click-to-move: active walk state (null on arrival so nothing renders or runs before the user clicks).
+  const walkStateRef = useRef<ClickWalkState | null>(null);
+  const [walkTarget, setWalkTarget] = useState<ClickWalkTarget | null>(null);
+  const clearWalkTarget = useCallback(() => {
+    if (walkStateRef.current === null) return;
+    walkStateRef.current = null;
+    setWalkTarget(null);
+  }, []);
+
+  // Cancel any active click-to-move walk on place/spawn changes or when locked/seated.
+  useEffect(() => {
+    clearWalkTarget();
+  }, [placeKind, spawn.x, spawn.z, locked, seated, clearWalkTarget]);
 
   // Exposed for tests: the arrival view must be pedestrian height and level.
   if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).__nervixView = { exterior: VIEW.exterior, interior: VIEW.interior };
 
-  const { camera, gl } = useThree();
+  const { camera, gl, scene } = useThree();
+
+  // Click-to-move: deliberate left-clicks on the canvas raycast into the scene, preserving door/interactive clicks.
+  const pickTools = useRef<{
+    raycaster: THREE.Raycaster;
+    ndc: THREE.Vector2;
+    plane: THREE.Plane;
+    planeHit: THREE.Vector3;
+  } | null>(null);
+  useEffect(() => {
+    return bindCanvasClick(gl.domElement, window, (clientX, clientY) => {
+      if (
+        lockedRef.current ||
+        seatedRef.current ||
+        holdsWalking(waitForWorldRef.current, arrivalDrawn.get(), lockedRef.current) ||
+        document.pointerLockElement
+      ) {
+        return;
+      }
+      const g = group.current;
+      if (!g) return;
+      const rect = gl.domElement.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return;
+
+      const tools =
+        pickTools.current ??
+        (pickTools.current = {
+          raycaster: new THREE.Raycaster(),
+          ndc: new THREE.Vector2(),
+          plane: new THREE.Plane(new THREE.Vector3(0, 1, 0), 0),
+          planeHit: new THREE.Vector3(),
+        });
+      tools.ndc.set(
+        ((clientX - rect.left) / rect.width) * 2 - 1,
+        -((clientY - rect.top) / rect.height) * 2 + 1,
+      );
+      tools.raycaster.setFromCamera(tools.ndc, camera);
+      const hits = tools.raycaster.intersectObjects(scene.children, true) as unknown as readonly RaycastHitLike[];
+      const picked = classifyClickWalkHits(hits);
+      if (picked.kind === "interactive") return;
+
+      let dest: { x: number; z: number } | null = null;
+      if (picked.kind === "point") {
+        dest = { x: picked.x, z: picked.z };
+      } else if (tools.raycaster.ray.direction.y < MIN_PLANE_FALLBACK_RAY_Y) {
+        const groundY = Number.isFinite(g.position.y)
+          ? g.position.y
+          : groundYAt(placeKindRef.current, spawnRef.current.x, spawnRef.current.z);
+        tools.plane.setComponents(0, 1, 0, -groundY);
+        if (tools.raycaster.ray.intersectPlane(tools.plane, tools.planeHit)) {
+          dest = { x: tools.planeHit.x, z: tools.planeHit.z };
+        }
+      }
+      if (!dest) return;
+
+      const next = startClickWalk({ x: g.position.x, z: g.position.z }, dest, boundsRef.current, {
+        radius: PLAYER_RADIUS,
+      });
+      if (!next) {
+        clearWalkTarget();
+        return;
+      }
+      walkStateRef.current = next;
+      setWalkTarget(next.target);
+    });
+  }, [gl, camera, scene, clearWalkTarget]);
 
   // CT6: wheel, pinch, double-click and Z zoom, owned by this place's canvas: a new place starts at level 1.
   useEffect(() => bindZoom(gl.domElement, window, (level) => { requestedZoom.current = level; }, ZOOM_INPUTS), [gl]);
@@ -171,6 +344,7 @@ export function PlayerController({
     if (teleportTo && teleportTo.key !== appliedTeleport.current) {
       appliedTeleport.current = teleportTo.key;
       // A doorway or fast-travel arrival starts a new movement and camera frame.
+      clearWalkTarget();
       velocity.current = STILL;
       boom.current = Number.NaN;
       pivot.current = null;
@@ -190,6 +364,7 @@ export function PlayerController({
     clock.current?.advance(now, (drive, dt) => {
       simMs.current += dt * 1000;
       if (held) {
+        clearWalkTarget();
         velocity.current = STILL;
         steer.current = steerStep(steer.current, { allowed: false, halfFov: 0, sensitivity: 0, dt }).state;
         steerRate.current = 0;
@@ -205,21 +380,37 @@ export function PlayerController({
       steer.current = stepped.state;
       steerRate.current = dt > 0 ? stepped.turn / dt : 0;
       if (stepped.turn !== 0) look.current = { ...look.current, yaw: look.current.yaw + stepped.turn };
-      const dir = moveVector(drive.forward, drive.strafe, look.current.yaw);
-      const speed = targetSpeed(drive);
-      const step = travelStep(velocity.current, { x: dir.x * speed, z: dir.z * speed }, dt);
+
+      const from = { x: g.position.x, z: g.position.z };
+      let targetVel: Velocity;
+      if (shouldCancelClickWalk({ drive, locked, seated, held })) {
+        clearWalkTarget();
+        const dir = moveVector(drive.forward, drive.strafe, look.current.yaw);
+        const speed = targetSpeed(drive);
+        targetVel = { x: dir.x * speed, z: dir.z * speed };
+      } else if (walkStateRef.current !== null) {
+        const clickStep = stepClickWalk(walkStateRef.current, from, bounds, dt, groundSpeed(drive.run), {
+          radius: PLAYER_RADIUS,
+        });
+        walkStateRef.current = clickStep.state;
+        if (clickStep.state === null) setWalkTarget(null);
+        targetVel = clickStep.velocity;
+      } else {
+        targetVel = STILL;
+      }
+
+      const step = travelStep(velocity.current, targetVel, dt);
       if (step.dx === 0 && step.dz === 0) {
         velocity.current = step.velocity;
         return;
       }
-      const from = { x: g.position.x, z: g.position.z };
       const next = resolveMove(from, { x: from.x + step.dx, z: from.z + step.dz }, obstacles, PLAYER_RADIUS, bounds);
       // A wall stops the push into it: no banked speed lurches the player on when the wall ends.
       velocity.current = clipVelocity(step.velocity, step, { dx: next.x - from.x, dz: next.z - from.z });
       // No g.rotation.y here: the skinned avatar turns itself toward travel (LocalAvatar).
       g.position.x = next.x;
       g.position.z = next.z;
-    }, () => { velocity.current = STILL; }, (edge, drive) => {
+    }, () => { clearWalkTarget(); velocity.current = STILL; }, (edge, drive) => {
       // A cursor move counts with the drive at its own time: it steers only if made while walking.
       steer.current = aimSteerAt(steer.current, edge.aim, edge.rebase, (aim) => !held && steerGate(drive.forward, aim));
     });
@@ -283,9 +474,12 @@ export function PlayerController({
   });
 
   return (
-    <group ref={group} name="player" position={[spawn.x, groundYAt(placeKind, spawn.x, spawn.z), spawn.z]}>
-      {/* Remounted on sitting down so the figure faces the table at once. */}
-      <LocalAvatar preset={preset} key={seated ? "seated" : "standing"} spawnYaw={seated?.yaw ?? spawn.yaw ?? 0} seated={seated} />
-    </group>
+    <>
+      <group ref={group} name="player" position={[spawn.x, groundYAt(placeKind, spawn.x, spawn.z), spawn.z]}>
+        {/* Remounted on sitting down so the figure faces the table at once. */}
+        <LocalAvatar preset={preset} key={seated ? "seated" : "standing"} spawnYaw={seated?.yaw ?? spawn.yaw ?? 0} seated={seated} />
+      </group>
+      {walkTarget && <ClickWalkRing target={walkTarget} placeKind={placeKind} reducedMotion={reducedMotion} />}
+    </>
   );
 }
