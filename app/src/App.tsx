@@ -104,11 +104,12 @@ export function App() {
   const [authError, setAuthError] = useState<string | null>(null);
   const [arrivalError, setArrivalError] = useState<string | null>(null);
   const interior = place.kind === "house" ? place.door : null;
-  const directory = useWorldDirectory(layout);
+  const directory = useWorldDirectory(layout, entered);
   const { players, status: presence, sendMove } = usePresence({
     userId: session?.userId ?? "guest",
     name: session?.displayName ?? "Traveler",
     district: district.presence,
+    enabled: entered,
   });
   // sendMove is a new function each render; the ref keeps sitAt (and the key handlers) stable.
   const sendMoveRef = useRef(sendMove);

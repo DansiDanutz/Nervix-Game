@@ -126,3 +126,21 @@ test("useWorldSession defers POST /api/session and GET /api/progress until enter
   assert.match(hook, /useEffect\(\(\) => \{\s*if \(!entered\) return;[\s\S]*?loadEnteredSession\(/);
   assert.match(app, /useWorldSession\(entered,/);
 });
+
+test("signed-out landing defers presence WebSocket and GET /api/world/houses until entered", () => {
+  const presence = read("net/presence.ts");
+  const directory = read("world/useWorldDirectory.ts");
+  const app = read("App.tsx");
+
+  assert.match(presence, /enabled\?:\s*boolean/);
+  assert.match(presence, /const \{ district, userId, enabled = true \} = options;/);
+  assert.match(presence, /useEffect\(\(\) => \{\s*if \(!enabled\) \{[\s\S]*?return;\s*\}/);
+  assert.match(presence, /\}, \[district, userId, enabled\]\);/);
+
+  assert.match(directory, /export function useWorldDirectory\(layout: SliceLayout \| null, enabled = true\)/);
+  assert.match(directory, /useEffect\(\(\) => \{\s*if \(!enabled\) return;/);
+  assert.match(directory, /\}, \[version, enabled\]\);/);
+
+  assert.match(app, /useWorldDirectory\(layout,\s*entered\)/);
+  assert.match(app, /usePresence\(\{[^}]*?enabled:\s*entered\b/s);
+});
