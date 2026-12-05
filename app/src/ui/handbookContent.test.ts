@@ -20,6 +20,15 @@ import { TOWN_GUIDE } from "../scene/plazaWalkers.ts";
 import { PLAQUE_KEY, PLAQUE_LORE } from "../world/plaques.ts";
 import { NOTICES, NOTICE_COPY } from "../world/noticeBoard.ts";
 import { GUIDE_NAME, GUIDE_TIPS } from "../world/townGuide.ts";
+import { EMOTE_KEYS } from "../input/keys.ts";
+import { EMOTES, EMOTE_SHOW_MS } from "../world/emotes.ts";
+import { EMOTE_COOLDOWN_HINT, EMOTE_UNSEEN_HINT } from "./emoteBarModel.ts";
+import { TALLY_TITLES } from "../world/tally.ts";
+import { WISH_COPY, WISH_LANDMARK_ID } from "../world/fountainWish.ts";
+import { WALKING_TOURS } from "../world/walkingTourLeaflets.ts";
+import { JOURNAL_COPY } from "../world/journal.ts";
+import { ROLE_LABELS } from "../world/townsfolkLines.ts";
+import { WORLD_NAME } from "../world/postcard.ts";
 
 /**
  * The Traveller's Handbook (W3) is content, so it is tested as content: shape
@@ -50,7 +59,7 @@ const sentenceCount = (text: string) => (plainText(text).match(/[.?](?=\s|$)/g) 
 
 // --- Shape -----------------------------------------------------------------
 
-test("the eight sections are present, in order, under their headings", () => {
+test("the ten sections are present, in order, under their headings", () => {
   assert.deepEqual(HANDBOOK.sections.map((s) => s.title), [
     "Getting around",
     "Who can do what",
@@ -58,6 +67,8 @@ test("the eight sections are present, in order, under their headings", () => {
     "Meeting people",
     "Opening a business house",
     "The Lost Seals of the City",
+    "Around the square",
+    "Keepsakes",
     "Questions people ask",
     "Glossary",
   ]);
@@ -98,13 +109,15 @@ test("the handbook is frozen all the way down", () => {
   assert.throws(() => { (HANDBOOK.sections[0] as { title: string }).title = "x"; }, TypeError);
 });
 
-test("the text is 1,100 to 2,100 words, however the titles are counted", () => {
+test("the text is 1,100 to 3,800 words, however the titles are counted", () => {
   const all = handbookWordCount(HANDBOOK);
   const bodiesOnly = HANDBOOK.sections.reduce((n, s) => n + wordCount(s.intro ?? "") + s.entries.reduce((m, e) => m + wordCount(e.body), 0), 0);
   assert.ok(bodiesOnly >= 1100, `bodies and intros: ${bodiesOnly} words`);
   // The ceiling rose from 1,600 when the landmarks and the playable quest (W1) had to be explained, and from
-  // 1,900 when the square gained things to do: plaques, the town map, the town guide's tips and the notice board.
-  assert.ok(all <= 2100, `with every title: ${all} words`);
+  // 1,900 when the square gained things to do: plaques, the town map, the town guide's tips and the notice board,
+  // and from 2,100 when the handbook caught up with the town: emotes, walks, the wish, the townsfolk, the
+  // journal, postcards and the tally each got a chapter of their own.
+  assert.ok(all <= 3800, `with every title: ${all} words`);
 });
 
 test("there are at least 12 questions (with headroom) and 14 glossary terms", () => {
@@ -203,9 +216,15 @@ const KEY_SOURCES: Readonly<Record<string, readonly [file: string, pattern: RegE
   F: ["input/keys.ts", /key === "f"/],
   M: ["input/keys.ts", /key === "m"/],
   T: ["ui/playerChatModel.ts", /key === "t"\) return "focus"/],
+  P: ["input/keys.ts", /key === "p"\) return input\.repeat \? NONE : only\("toggle-postcard"\)/],
+  // The four emote keys share one line: the list is EMOTE_KEYS itself, pinned to EMOTES below.
+  ...Object.fromEntries(EMOTE_KEYS.map((key) => [key, ["input/keys.ts", /EMOTE_KEYS\.includes\(key\)\) return input\.repeat \? NONE : only\("emote"\)/] as const] as const)),
 });
-/** Chat's key is not in docs/CONTROLS.md; its source is the chat model and the box's own placeholder. */
-const UNDOCUMENTED_KEYS: readonly string[] = ["T"];
+/**
+ * Chat's key is not in docs/CONTROLS.md; its source is the chat model and the box's own placeholder.
+ * Nor, yet, are the postcard key and the four emote keys: their source is input/keys.ts alone.
+ */
+const UNDOCUMENTED_KEYS: readonly string[] = ["T", "P", ...EMOTE_KEYS];
 
 test("every key the handbook names is a real key: in docs/CONTROLS.md and in the input source", () => {
   const named = [...new Set(ALL_TEXT.flatMap(keysIn))];
@@ -590,4 +609,142 @@ test("docs/CONTROLS.md lists the plaque key, the map key and what E does at the 
   assert.match(controls, /\| F \| Read the plaque of the landmark in reach/);
   assert.match(controls, /\| M \| Toggle the town map/);
   assert.match(controls, /\| E \|[^\n]*next tip/);
+});
+
+// --- Facts: around the square and keepsakes ------------------------------------
+
+/** The chapters that caught the handbook up with the town, each entry by id. */
+const NEW_CHAPTERS: Readonly<Record<string, readonly string[]>> = Object.freeze({
+  square: ["square-emotes", "square-walks", "square-wish", "square-townsfolk", "square-notices"],
+  keepsakes: ["keepsakes-journal", "keepsakes-postcards", "keepsakes-tally"],
+});
+/** A source file's text with its comment margins folded away, so a sentence that wraps can still be found. */
+const prose = (...parts: string[]) => readFileSync(join(SRC, ...parts), "utf8").replace(/\s*\n\s*\*?\s*/g, " ");
+const bodyOf = (sectionId: string, id: string) => plainText(entry(sectionId, id).body);
+
+test("the square's pastimes and the keepsakes each have a chapter with a title, a lead and a body", () => {
+  for (const [sectionId, ids] of Object.entries(NEW_CHAPTERS)) {
+    const s = section(sectionId);
+    assert.ok(s.title.length > 0 && (s.intro ?? "").length > 0, `${sectionId} has a heading and a lead`);
+    assert.deepEqual(s.entries.map((e) => e.id), [...ids], `${sectionId}: its chapters, in order`);
+    for (const e of s.entries) {
+      assert.ok(e.title.length > 0, `${e.id} has a title`);
+      assert.ok(wordCount(e.body) >= 40, `${e.id} says enough to act on: ${wordCount(e.body)} words`);
+      assert.ok(wordCount(e.body) <= 260, `${e.id} stays a chapter, not an essay: ${wordCount(e.body)} words`);
+    }
+    // These are things to do and things to keep: none of them pays out, so no word may suggest one does.
+    assert.doesNotMatch(textOf(s), /\b(reward\w*|prize\w*|bonus\w*|points|coins? (?:back|for you)|win\w*)\b/i, sectionId);
+  }
+});
+
+test("emotes are as the handbook says: four of them on 1 to 4 or the Emote button, seen by everyone in your place", () => {
+  const raw = entry("square", "square-emotes").body;
+  const body = plainText(raw);
+  assert.deepEqual([...EMOTE_KEYS], EMOTES.map((e) => e.key), "the keys and the emotes are one list");
+  for (const e of EMOTES) {
+    assert.ok(keysIn(raw).includes(e.key), `key ${e.key}`);
+    assert.ok(body.includes(e.label), e.label);
+  }
+  assert.match(body, /Emote button/);
+  assert.match(readFileSync(join(SRC, "ui", "EmoteBar.tsx"), "utf8"), /title="Emotes \(keys 1 to 4\)"/);
+  // A caption over your head for a couple of seconds, refused while nobody can see you or after too many at once.
+  assert.ok(EMOTE_SHOW_MS >= 2000 && EMOTE_SHOW_MS <= 3000, `${EMOTE_SHOW_MS} ms is a couple of seconds`);
+  assert.match(body, /a couple of seconds/);
+  assert.ok(body.includes(EMOTE_UNSEEN_HINT), "the unseen hint, quoted");
+  assert.match(EMOTE_COOLDOWN_HINT, /Wait a moment/);
+  assert.match(body, /wait a moment/i);
+  assert.match(prose("world", "emotes.ts"), /One emote broadcast by the server, the player's own included/);
+  assert.match(body, /everyone in your place/i);
+});
+
+test("the walking tours are as the handbook says: three written walks, started from the map's Walks list", () => {
+  const body = bodyOf("square", "square-walks");
+  assert.equal(WALKING_TOURS.length, 3);
+  assert.match(body, /three/i);
+  for (const tour of WALKING_TOURS) {
+    assert.ok(body.includes(tour.title), tour.title);
+    assert.ok(tour.stops.length >= 4 && tour.stops.length <= 5, `${tour.title}: ${tour.stops.length} stops`);
+  }
+  assert.match(body, /four or five/);
+  const walks = readFileSync(join(SRC, "ui", "TownMapWalks.tsx"), "utf8");
+  for (const word of ["Walks", "Start", "End walk", "Walk again", "Walked"]) {
+    assert.ok(walks.includes(word), `TownMapWalks: ${word}`);
+    assert.ok(body.includes(word), `the handbook: ${word}`);
+  }
+  assert.ok(body.includes("Town map"));
+  assert.match(readFileSync(join(SRC, "world", "walkingTours.ts"), "utf8"), /action: phase === "walking" \? null : phase === "reading" \? "Next stop" : "Close"/);
+  assert.ok(body.includes("Next stop"));
+  // A walk is remembered by the browser, per signed-in user, and nothing is sent or granted.
+  assert.match(prose("world", "walkingTours.ts"), /keepsake per signed-in user: nothing is sent anywhere, nothing is granted/);
+  assert.match(body, /signed in/);
+});
+
+test("the fountain's wish is as the handbook says: one a day, on the plaque card, and the server is not told", () => {
+  const body = bodyOf("square", "square-wish");
+  assert.equal(WISH_LANDMARK_ID, "fountain");
+  assert.ok(body.includes(WISH_COPY.button), WISH_COPY.button);
+  assert.match(body, /one wish a day/i);
+  assert.match(body, /plaque/);
+  const wish = prose("world", "fountainWish.ts");
+  assert.match(wish, /it gives nothing, takes nothing and changes nothing in the game/);
+  assert.match(wish, /The server is not told/);
+  assert.match(body, /gives nothing, takes nothing and changes nothing/);
+});
+
+test("the townsfolk are as the handbook says: four kinds of walker, in written captions only", () => {
+  const body = bodyOf("square", "square-townsfolk");
+  for (const label of Object.values(ROLE_LABELS)) assert.ok(body.includes(label), label);
+  assert.equal(Object.keys(ROLE_LABELS).length, 4);
+  assert.match(prose("world", "townsfolkLines.ts"), /Captions only, never audio/);
+  assert.match(body, /caption/);
+  assert.match(body, /no voice/i);
+  assert.match(prose("world", "questErrand.ts"), /what the Lost Seals quest is waiting on, as something a townsperson can point the way to/);
+  assert.match(body, /quest/);
+});
+
+test("the notice board is as the handbook says: today's notice, the open houses and your errand", () => {
+  const body = bodyOf("square", "square-notices");
+  for (const words of [NOTICE_COPY.title, NOTICE_COPY.today, NOTICE_COPY.houses, NOTICE_COPY.errand, NOTICE_COPY.unread]) {
+    assert.ok(body.includes(words), words);
+  }
+  assert.match(prose("world", "noticeBoard.ts"), /one of 31 written here, turned over with the calendar date/);
+  assert.equal(NOTICES.length, 31);
+});
+
+test("the journal is as the handbook says: the landmarks you have found, kept with your account", () => {
+  const body = bodyOf("keepsakes", "keepsakes-journal");
+  assert.match(JOURNAL_COPY.intro, /kept with your account as a keepsake/);
+  assert.match(body, /Journal/);
+  assert.match(body, /kept with your account/);
+  assert.match(JOURNAL_COPY.signedOut, /^Sign in to keep a journal/);
+  assert.match(body, /sign in/i);
+  assert.ok(body.includes(JOURNAL_COPY.notFound), JOURNAL_COPY.notFound);
+});
+
+test("postcards are as the handbook says: P or the menu, Save postcard and Done, and the picture stays in the browser", () => {
+  const raw = entry("keepsakes", "keepsakes-postcards").body;
+  const body = plainText(raw);
+  assert.ok(keysIn(raw).includes("P") && keysIn(raw).includes("Esc"));
+  const mode = readFileSync(join(SRC, "ui", "PostcardMode.tsx"), "utf8");
+  for (const button of ["Save postcard", "Done"]) {
+    assert.match(mode, new RegExp(`>${button}</button>`));
+    assert.ok(body.includes(button), button);
+  }
+  assert.ok(readFileSync(join(SRC, "features", "postcardPanel.tsx"), "utf8").includes("Postcard (P)"));
+  assert.ok(body.includes(WORLD_NAME), "the caption's last words");
+  assert.match(prose("ui", "PostcardMode.tsx"), /The picture never leaves the browser/);
+  assert.match(body, /never leaves your browser/);
+});
+
+test("the tally is as the handbook says: five lines and their titles, kept by the browser and granting nothing", () => {
+  const body = bodyOf("keepsakes", "keepsakes-tally");
+  for (const title of TALLY_TITLES) assert.ok(body.includes(title.name), title.name);
+  assert.equal(new Set(TALLY_TITLES.map((t) => t.line)).size, 5);
+  assert.match(body, /Tally/);
+  assert.match(body, /Journal/);
+  assert.match(readFileSync(join(SRC, "ui", "JournalTally.tsx"), "utf8"), />Tally</);
+  const tally = prose("world", "tally.ts");
+  assert.match(tally, /The browser keeps it, per signed-in user; the server never hears of it and nothing is granted from it/);
+  assert.match(body, /server never hears of it/);
+  assert.match(section("keepsakes").intro ?? "", /nothing/);
 });
