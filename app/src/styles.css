@@ -385,6 +385,12 @@ body,
   gap: 6px;
 }
 
+.panel__stack {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
 .panel__form input {
   flex: 1;
   min-width: 0;
@@ -779,6 +785,8 @@ body,
   line-height: 1.2;
   text-align: center;
   white-space: nowrap;
+  user-select: none;
+  -webkit-user-select: none;
 }
 
 .door-label strong {
@@ -878,6 +886,29 @@ body,
   color: #fff;
   font-size: 12px;
   z-index: 30;
+}
+
+.app__notice--action {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  max-width: calc(100vw - 32px);
+}
+
+.app__notice-btn {
+  padding: 4px 10px;
+  border: 0;
+  border-radius: 999px;
+  background: #fff;
+  color: #7c1f1f;
+  font: 600 12px/1.2 inherit;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.app__notice-btn:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
 }
 
 .catalog {

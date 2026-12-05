@@ -20,7 +20,7 @@ import { TownGuideCard } from "./ui/TownGuideCard";
 import { AccessGate } from "./ui/AccessGate";
 import { InteriorCatalog } from "./ui/InteriorCatalog";
 import { TouchControls } from "./ui/TouchControls";
-import { PanelHost } from "./ui/PanelHost";
+import { PanelHost, type SideMenuCommand } from "./ui/PanelHost";
 import { InteriorPanelHost } from "./ui/InteriorPanelHost";
 import { PlayerChat } from "./ui/PlayerChat";
 import { EmoteBar } from "./ui/EmoteBar";
@@ -49,7 +49,7 @@ import { useDeepLink } from "./features/discovery/useDeepLink";
 import { houseSnapshot } from "./world/useHouseSnapshot";
 import { ProfileCard } from "./ui/ProfileCard";
 import { useProfilePrompt } from "./profile/useProfilePrompt";
-import { canEnterBusinesses, needsProfile, showsNameChip } from "./profile/access";
+import { canEnterBusinesses, needsProfile, resolvePostSignInDoor, showsNameChip } from "./profile/access";
 import { NameChip } from "./ui/NameChip";
 import { RepoBadge } from "./ui/RepoBadge";
 import { PostcardMode } from "./ui/PostcardMode";
@@ -102,6 +102,11 @@ export function App() {
   const [nearTarget, setTarget] = useState<Target | null>(null);
   const [teleport, setTeleport] = useState<{ x: number; z: number; key: number; yaw?: number } | null>(null);
   const [authError, setAuthError] = useState<string | null>(null);
+  const [menuCommand, setMenuCommand] = useState<SideMenuCommand | null>(null);
+  const pendingDoorRef = useRef<Place | null>(null);
+  const openAccountPanel = useCallback(() => {
+    setMenuCommand((prev) => ({ open: true, panelId: "account", key: (prev?.key ?? 0) + 1 }));
+  }, []);
   const [arrivalError, setArrivalError] = useState<string | null>(null);
   const interior = place.kind === "house" ? place.door : null;
   const directory = useWorldDirectory(layout, entered);
@@ -148,6 +153,7 @@ export function App() {
   /** Changes place with no business check: a door that already passed it, or the return from a poker table. */
   const moveTo = useCallback((next: Place, at?: Anchor) => {
     if (!layout) return;
+    pendingDoorRef.current = null;
     setAuthError(null);
     setSpawn(at ?? arrival(next, place, layout));
     setTeleport(null);
@@ -173,14 +179,19 @@ export function App() {
         const me = await api.me().catch(() => null);
         if (!canEnterBusinesses(me?.level)) {
           // An explorer finishes the profile on the spot; the card then continues through this door.
+          pendingDoorRef.current = null;
           if (needsProfile(me?.level)) profile.askForDoor(next);
-          else setAuthError(SIGN_IN_REQUIRED);
+          else {
+            pendingDoorRef.current = next;
+            setAuthError(SIGN_IN_REQUIRED);
+            openAccountPanel();
+          }
           return;
         }
       }
       moveTo(next);
     },
-    [moveTo, profile.askForDoor],
+    [moveTo, openAccountPanel, profile.askForDoor],
   );
   const { prompt: profilePrompt, named: profileNamed } = profile;
   const onProfileDone = useCallback((displayName: string) => {
@@ -247,10 +258,25 @@ export function App() {
     openGuide: () => setShowGuide(true),
     onSignedIn: (s) => {
       setSession(s);
-      void profile.checkAfterSignIn();
+      setAuthError(null);
       void api.progress(s.userId).then((r) => setQuest(r.progress));
+      const pendingDoor = pendingDoorRef.current;
+      pendingDoorRef.current = null;
+      void profile.checkAfterSignIn().then((me) => {
+        const nextStep = resolvePostSignInDoor(me?.level, pendingDoor);
+        if (nextStep.action === "stay") return;
+        setMenuCommand((prev) => ({ open: false, key: (prev?.key ?? 0) + 1 }));
+        if (nextStep.action === "enter") {
+          moveTo(nextStep.door);
+        } else if (nextStep.action === "profile") {
+          profile.askForDoor(nextStep.door);
+        } else {
+          pendingDoorRef.current = nextStep.door;
+          setAuthError(SIGN_IN_REQUIRED);
+        }
+      });
     },
-  }), [session, propertyId, entered, showGuide, district, directory, place.kind, getPosition, quest, setSession, setQuest, profile.checkAfterSignIn]);
+  }), [session, propertyId, entered, showGuide, district, directory, place.kind, getPosition, quest, setSession, setQuest, profile.checkAfterSignIn, profile.askForDoor, moveTo]);
   const arrivalExpected = !!layout?.plaza;
   const missingArrival = missingArrivalMessage(layout, district.base);
   // The district notice shares the layout error banner; both are null for the default district.
@@ -309,6 +335,14 @@ export function App() {
       {entered && missingArrival && place.kind === "plaza" && (
         <div className="app__notice" role="alert" data-testid="arrival-missing">{missingArrival}</div>
       )}
+      {entered && authError && (
+        <div className="app__notice app__notice--action" role="alert" data-testid="auth-required-notice">
+          <span>{authError}</span>
+          <button type="button" className="app__notice-btn" onClick={openAccountPanel}>
+            Sign in
+          </button>
+        </div>
+      )}
       {/* CT4: always mounted; on a desktop mouse the pad shows only near a door (TouchControls.css). */}
       {entered && <TouchControls interior={target?.kind === "exit"} canEnter={!!target && target.kind !== "exit"}
         actionLabel={actionLabelOf(target)}
@@ -347,8 +381,7 @@ export function App() {
           // Players only hear about the connection when something is wrong.
           status === "offline" && <div className="app__status" role="status">API offline — blockout only</div>
         )}
-        {authError && <div className="app__notice">{authError}</div>}
-        <PanelHost registry={sidePanels} ctx={shellCtx} />
+        <PanelHost registry={sidePanels} ctx={shellCtx} menuCommand={menuCommand} />
         {entered && nameChip && place.kind === "plaza" && <NameChip onOpen={profile.askForName} />}
         {/* G toggles the guide even while the menu is closed. */}
         {entered && showGuide && <GuidePanel markers={markers} quest={quest} getPosition={getPosition} onClose={() => setShowGuide(false)} />}

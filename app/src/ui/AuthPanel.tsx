@@ -1,14 +1,13 @@
 import { useState } from "react";
 import { api, type Session } from "../net/api";
-
-type Mode = "login" | "signup";
+import { authThrownMessage, parseAuthChallenge, parseAuthVerify, type AuthMode } from "../net/api/authFlow";
 
 export function AuthPanel({ onSignedIn }: { onSignedIn: (session: Session & { verified: boolean }) => void }) {
-  const [mode, setMode] = useState<Mode>("login");
+  const [mode, setMode] = useState<AuthMode>("login");
   const [email, setEmail] = useState("");
   const [name, setName] = useState("");
   const [code, setCode] = useState("");
-  const [devCode, setDevCode] = useState<string | null>(null);
+  const [challenge, setChallenge] = useState<{ devCode: string | null; emailed: boolean } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -17,9 +16,15 @@ export function AuthPanel({ onSignedIn }: { onSignedIn: (session: Session & { ve
     setError(null);
     try {
       const res = mode === "signup" ? await api.authSignup(email, name.trim() || undefined) : await api.authLogin(email);
-      setDevCode(res.devCode);
+      const outcome = parseAuthChallenge(res, mode);
+      if (!outcome.ok) {
+        setError(outcome.message);
+        return;
+      }
+      setChallenge({ devCode: outcome.devCode, emailed: outcome.emailed });
+      setCode("");
     } catch (e) {
-      setError(e instanceof Error ? e.message : "request failed");
+      setError(authThrownMessage(e, mode));
     } finally {
       setBusy(false);
     }
@@ -29,10 +34,19 @@ export function AuthPanel({ onSignedIn }: { onSignedIn: (session: Session & { ve
     setBusy(true);
     setError(null);
     try {
-      const session = await api.authVerify(email, code);
-      onSignedIn(session);
+      const res = await api.authVerify(email, code);
+      const outcome = parseAuthVerify(res);
+      if (!outcome.ok) {
+        setError(outcome.message);
+        if (outcome.resetCodeStep) {
+          setChallenge(null);
+          setCode("");
+        }
+        return;
+      }
+      onSignedIn(outcome.session);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "verification failed");
+      setError(authThrownMessage(e, "verify"));
     } finally {
       setBusy(false);
     }
@@ -42,51 +56,89 @@ export function AuthPanel({ onSignedIn }: { onSignedIn: (session: Session & { ve
     <section className="panel" aria-label="Account">
       <header className="panel__head">
         <strong>Account</strong>
-        <span className="panel__tag">{mode === "signup" ? "create" : "sign in"}</span>
+        <span className="panel__tag">{challenge ? "verify" : mode === "signup" ? "create" : "sign in"}</span>
       </header>
 
-      {!devCode ? (
-        <>
-          <label className="panel__field">
-            Email
-            <input value={email} onChange={(e) => setEmail(e.target.value)} type="email" autoComplete="email" />
-          </label>
-          {mode === "signup" && (
+      <form
+        className="panel__stack"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (challenge) {
+            if (!busy && code.length === 6) void verify();
+          } else if (!busy && email.includes("@")) {
+            void requestCode();
+          }
+        }}
+      >
+        {!challenge ? (
+          <>
             <label className="panel__field">
-              Display name
-              <input value={name} onChange={(e) => setName(e.target.value)} autoComplete="nickname" />
+              Email
+              <input value={email} onChange={(e) => setEmail(e.target.value)} type="email" autoComplete="email" />
             </label>
-          )}
-          <div className="panel__row">
-            <button type="button" onClick={requestCode} disabled={busy || email.includes("@") === false}>
-              {mode === "signup" ? "Create account" : "Send code"}
-            </button>
-            <button type="button" className="panel__link" onClick={() => setMode(mode === "login" ? "signup" : "login")}>
-              {mode === "login" ? "New here?" : "Have an account?"}
-            </button>
-          </div>
-        </>
-      ) : (
-        <>
-          <p className="panel__hint">
-            Demo code (emailed in production): <strong>{devCode}</strong>
-          </p>
-          <label className="panel__field">
-            6-digit code
-            <input value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))} inputMode="numeric" />
-          </label>
-          <div className="panel__row">
-            <button type="button" onClick={verify} disabled={busy || code.length !== 6}>
-              Verify
-            </button>
-            <button type="button" className="panel__link" onClick={() => { setDevCode(null); setCode(""); }}>
-              Use another email
-            </button>
-          </div>
-        </>
-      )}
+            {mode === "signup" && (
+              <label className="panel__field">
+                Display name
+                <input value={name} onChange={(e) => setName(e.target.value)} autoComplete="nickname" />
+              </label>
+            )}
+            <div className="panel__row">
+              <button type="submit" disabled={busy || email.includes("@") === false}>
+                {mode === "signup" ? "Create account" : "Send code"}
+              </button>
+              <button
+                type="button"
+                className="panel__link"
+                onClick={() => {
+                  setMode(mode === "login" ? "signup" : "login");
+                  setError(null);
+                }}
+              >
+                {mode === "login" ? "New here?" : "Have an account?"}
+              </button>
+            </div>
+          </>
+        ) : (
+          <>
+            {challenge.devCode ? (
+              <p className="panel__hint">
+                Demo code (emailed in production): <strong>{challenge.devCode}</strong>
+              </p>
+            ) : (
+              <p className="panel__hint">
+                We sent a 6-digit code to <strong>{email.trim()}</strong>. Check your email and enter it below.
+              </p>
+            )}
+            <label className="panel__field">
+              6-digit code
+              <input
+                value={code}
+                onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                inputMode="numeric"
+                autoComplete="one-time-code"
+              />
+            </label>
+            <div className="panel__row">
+              <button type="submit" disabled={busy || code.length !== 6}>
+                Verify
+              </button>
+              <button
+                type="button"
+                className="panel__link"
+                onClick={() => {
+                  setChallenge(null);
+                  setCode("");
+                  setError(null);
+                }}
+              >
+                Use another email
+              </button>
+            </div>
+          </>
+        )}
 
-      {error && <p className="panel__error">{error}</p>}
+        {error && <p className="panel__error" role="alert">{error}</p>}
+      </form>
     </section>
   );
 }
