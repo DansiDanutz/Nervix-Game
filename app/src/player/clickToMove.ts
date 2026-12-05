@@ -59,6 +59,8 @@ export interface ClickWalkCancelInput {
   readonly locked?: boolean;
   readonly seated?: unknown;
   readonly held?: boolean;
+  /** A text field holds the keyboard (the chat after T): typing never moves the avatar. */
+  readonly typing?: boolean;
 }
 
 export interface HitObjectLike {
@@ -117,14 +119,15 @@ export function startClickWalk(
   });
 }
 
-/** True whenever manual movement input, seating/lock, or world-hold must cancel an active click-walk. */
+/** True whenever manual movement input, seating/lock, world-hold or a focused text field must cancel an active click-walk. */
 export function shouldCancelClickWalk(input: ClickWalkCancelInput): boolean {
   return Boolean(
     input.drive.forward !== 0 ||
       input.drive.strafe !== 0 ||
       input.locked ||
       input.seated ||
-      input.held,
+      input.held ||
+      input.typing,
   );
 }
 
