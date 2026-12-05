@@ -205,7 +205,9 @@
 /*
  * A phone held upright: the fountain's card carries its story, its lore, the day's fact and the
  * wish, and all of it shows without scrolling (e2e/landmark-plaques.spec.ts). The lines sit a
- * little closer there, and the fact gives up its box for a rule above it.
+ * little closer there, and the fact gives up its box for a rule above it. Once a wish is made,
+ * its reply (up to 35 words) takes the fact's room: the card keeps to the sheet's room and lets
+ * the pointer through there, so nothing may be cut off (e2e/fountain-wish.spec.ts).
  */
 @media (max-width: 480px) {
   .plaque {
@@ -223,5 +225,8 @@
     background: transparent;
     font-size: 12px;
     line-height: 1.4;
+  }
+  .plaque:has(.wish__reply) .plaque__trivia {
+    display: none;
   }
 }
