@@ -19,6 +19,15 @@ Omit secrets. Record evidence, not intentions.
 | Email | Resend, from nervix.space | sends when `RESEND_API_KEY` is set, otherwise a labelled `devCode` |
 | Public demo | live | https://world.nervixpay.live, launchd + Tailscale Funnel, deployed from `12aaa77`; see `DEPLOY.md` |
 
+## The casino salon: candlelight (2026-12-05)
+
+On `feat/casino-salon-design-6`. Client-side only (no GLB change). The layout is in `app/src/scene/salonGlowModel.ts`, which is pure and unit-tested, and `SalonGlow.tsx` renders it:
+
+- **Flame halos.** Each of the 42 chandelier candles and 5 hall lanterns gets a soft glow that flickers. Each flame mixes three sines with its own phases, so no two pulse together. A test reads the salon GLB itself: every halo must sit on an `oc_candle_glow` or `oc_lantern_glow` flame, and every flame in the hall must have a halo. The corridor lanterns past the spade doors are left out.
+- **Ceiling pools and wall scallops.** Each chandelier casts a warm pool on the plaster above it, kept inside its coffer. Each lantern throws a scallop of light up and down the wall behind it.
+- All three layers are additive instanced meshes that write no depth. Halos turn to face the camera each frame, and everything holds steady when reduced motion is on. The glow is subtle on the sunlit west wall and clearest on the shaded east and back walls.
+- Evidence: `docs/evidence/casino-salon-6/before-*.png` and `after-*.png`.
+
 ## The casino salon: dust in the sunlight and champagne on the tables (2026-12-05)
 
 On `feat/casino-salon-design-5`. Client-side only (no GLB change). The layout is in `app/src/scene/salonAirModel.ts`, which is pure and unit-tested, and `SalonAir.tsx` renders it:
