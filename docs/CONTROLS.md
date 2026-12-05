@@ -31,7 +31,8 @@ Scroll down over the world to pull the camera back; scroll up or spread two fing
 
 - **One typing filter** (`isTypingTarget`): nothing fires while focus is in an
   `INPUT`, `TEXTAREA`, `SELECT` or editable element. Esc in a field never leaves
-  the house; W typed in a field never walks.
+  the house; W typed in a field never walks, and a click-to-move walk stops
+  when a field takes the keyboard (T opens the chat).
 - **No stuck keys**: held keys clear on window blur, when the tab is hidden
   (`visibilitychange`) and on any Meta press or release (macOS drops keyups
   while ⌘ is held). A key held into a text field still releases.
@@ -56,6 +57,7 @@ typing filter and the no-stuck-keys rules for movement are already live.
 | Point while walking forward (W, Shift+W) | Steer: the cursor's distance left or right of the view centre sets the turn rate | On by default (Controls → "Steer with the mouse while walking", saved in this browser). See [Mouse steering](#mouse-steering) |
 | Drag on the world (any button) | Orbit the camera: horizontal turns, vertical pitches | 0.005 rad per px; dragging right turns right; pitch clamped. Steering pauses while a button is held |
 | Click a door (press and release within 6 px) | Enter that door | `CLICK_MAX_TRAVEL_PX` |
+| Click the ground (press and release within 6 px) | Walk there; a gold ring marks the spot until arrival | Stops at a wall it cannot pass, and on a movement key, sitting down or a text field taking the keyboard (`app/src/player/clickToMove.ts`) |
 | Wheel over the world | Zoom the camera: down moves out, up moves in | Multiplicative: a 100 px notch scales the level by e^0.2 ≈ 1.22 (`WHEEL_ZOOM_PER_PX`), level 0.35–3.5; page scroll elsewhere is untouched |
 | Double-click the world | Reset the zoom | |
 
