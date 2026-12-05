@@ -1,3 +1,5 @@
+import type { Place } from "../world/place";
+
 /**
  * What an access level (GET /me, server/src/entitlement.mjs) lets the client
  * offer. The server re-checks every request; these only decide what to show
@@ -14,6 +16,24 @@ export const needsProfile = (level: Level): boolean => level === "explore";
 
 /** POST /merchants/provision requires build; anyone else would only collect a 403. */
 export const canProvisionHouse = (level: Level): boolean => level === "build";
+
+export type DoorAccessStep =
+  | { action: "enter"; door: Place }
+  | { action: "profile"; door: Place }
+  | { action: "signin"; door: Place };
+
+/** Decides whether a player can step through a door, needs a profile name first, or must sign in. */
+export function resolveBusinessDoor(level: Level, door: Place): DoorAccessStep {
+  if (door.kind === "plaza" || canEnterBusinesses(level)) return { action: "enter", door };
+  if (needsProfile(level)) return { action: "profile", door };
+  return { action: "signin", door };
+}
+
+/** Decides how to continue after in-game sign-in when a player was waiting to enter `pendingDoor`. */
+export function resolvePostSignInDoor(level: Level, pendingDoor: Place | null): DoorAccessStep | { action: "stay" } {
+  if (!pendingDoor) return { action: "stay" };
+  return resolveBusinessDoor(level, pendingDoor);
+}
 
 /**
  * The small "Choose your name" chip that offers the profile card to an explorer.

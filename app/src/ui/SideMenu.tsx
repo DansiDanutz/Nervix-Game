@@ -7,8 +7,25 @@ import { isShown } from "../input/visibility";
  * Account, merchant, orders, guide and advertising tools behind one collapsed button,
  * so the right-hand skyline (casino dome, roofline) stays clear on arrival.
  */
-export function SideMenu({ children }: { children: ReactNode }) {
-  const [open, setOpen] = useState(false);
+export function SideMenu({
+  children,
+  open: controlledOpen,
+  onOpenChange,
+}: {
+  children: ReactNode;
+  open?: boolean;
+  onOpenChange?: (next: boolean) => void;
+}) {
+  const [uncontrolledOpen, setUncontrolledOpen] = useState(false);
+  const open = controlledOpen ?? uncontrolledOpen;
+  const setOpen = useCallback(
+    (next: boolean | ((prev: boolean) => boolean)) => {
+      const resolved = typeof next === "function" ? next(open) : next;
+      if (controlledOpen === undefined) setUncontrolledOpen(resolved);
+      onOpenChange?.(resolved);
+    },
+    [controlledOpen, open, onOpenChange],
+  );
   const toggle = useRef<HTMLButtonElement>(null);
   // The side column is hidden inside a house: then neither the menu nor its panels hold Esc back.
   const isVisible = useCallback(() => isShown(toggle.current), []);

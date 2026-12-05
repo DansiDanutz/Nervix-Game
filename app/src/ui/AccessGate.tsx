@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { api } from "../net/api";
+import { authThrownMessage, parseAuthChallenge, parseAuthVerify, type AuthMode } from "../net/api/authFlow";
 import { RepoBadge } from "./RepoBadge";
 import { LINK_REL } from "./repoBadgeModel";
 import { useRepoMeta } from "./useRepoMeta";
@@ -9,9 +10,10 @@ import "./AccessGate.css";
 export function AccessGate({ onEnter }: { onEnter: () => void }) {
   const [email, setEmail] = useState("");
   const [busy, setBusy] = useState(false);
-  const [mode, setMode] = useState<"login" | "signup">("login");
+  const [mode, setMode] = useState<AuthMode>("login");
   const [error, setError] = useState<string | null>(null);
-  const [devCode, setDevCode] = useState<string | null>(null);
+  const [suggestedMode, setSuggestedMode] = useState<AuthMode | null>(null);
+  const [challenge, setChallenge] = useState<{ devCode: string | null; emailed: boolean } | null>(null);
   const [code, setCode] = useState("");
   const [sceneIndex, setSceneIndex] = useState(0);
   const [navOpen, setNavOpen] = useState(false);
@@ -38,16 +40,20 @@ export function AccessGate({ onEnter }: { onEnter: () => void }) {
   async function signIn() {
     setBusy(true);
     setError(null);
+    setSuggestedMode(null);
     try {
       const res = mode === "signup" ? await api.authSignup(email) : await api.authLogin(email);
-      if (!res.devCode) {
-        onEnter();
+      const outcome = parseAuthChallenge(res, mode);
+      if (!outcome.ok) {
+        setError(outcome.message);
+        setSuggestedMode(outcome.suggestedMode ?? null);
         return;
       }
-      // Email is sent, not a session. Enter only after the code is verified.
-      setDevCode(res.devCode);
+      // Code issued (demo devCode or emailed in production). Enter only after verifying.
+      setChallenge({ devCode: outcome.devCode, emailed: outcome.emailed });
+      setCode("");
     } catch (e) {
-      setError(e instanceof Error ? e.message : "sign-in failed");
+      setError(authThrownMessage(e, mode));
     } finally {
       setBusy(false);
     }
@@ -57,22 +63,32 @@ export function AccessGate({ onEnter }: { onEnter: () => void }) {
     setBusy(true);
     setError(null);
     try {
-      await api.authVerify(email, code);
+      const res = await api.authVerify(email, code);
+      const outcome = parseAuthVerify(res);
+      if (!outcome.ok) {
+        setError(outcome.message);
+        if (outcome.resetCodeStep) {
+          setChallenge(null);
+          setCode("");
+        }
+        return;
+      }
       onEnter();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "verification failed");
+      setError(authThrownMessage(e, "verify"));
     } finally {
       setBusy(false);
     }
   }
 
-  function focusPortal(targetMode?: "login" | "signup") {
+  function focusPortal(targetMode?: AuthMode) {
     setNavOpen(false);
     if (targetMode) {
       setMode(targetMode);
-      setDevCode(null);
+      setChallenge(null);
       setCode("");
       setError(null);
+      setSuggestedMode(null);
     }
     emailInputRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
     emailInputRef.current?.focus();
@@ -181,21 +197,21 @@ export function AccessGate({ onEnter }: { onEnter: () => void }) {
                 <div>
                   <h2 className="gate__card-title">Enter Fountain Square</h2>
                   <p className="gate__card-sub">
-                    {devCode
+                    {challenge
                       ? "Enter your 6-digit verification code to step inside."
                       : mode === "signup"
                         ? "Passwordless sign-up — we send a 6-digit one-time code to your email."
                         : "Passwordless sign-in — enter your email for a 6-digit one-time code."}
                   </p>
                 </div>
-                <span className="gate__mode-pill">{devCode ? "Verify" : mode === "signup" ? "Join" : "Sign in"}</span>
+                <span className="gate__mode-pill">{challenge ? "Verify" : mode === "signup" ? "Join" : "Sign in"}</span>
               </div>
 
               <form
                 className="gate__signin"
                 onSubmit={(e) => {
                   e.preventDefault();
-                  if (devCode) {
+                  if (challenge) {
                     if (!busy && code.length === 6) void verifyCode();
                   } else if (!busy && email.includes("@")) {
                     void signIn();
@@ -211,16 +227,22 @@ export function AccessGate({ onEnter }: { onEnter: () => void }) {
                     type="email"
                     autoComplete="email"
                     placeholder="you@domain.com"
-                    disabled={Boolean(devCode)}
+                    disabled={Boolean(challenge)}
                   />
                 </label>
 
-                {devCode ? (
+                {challenge ? (
                   <>
                     <div className="gate__code-banner">
-                      <p className="gate__hint">
-                        Demo code (emailed in production): <strong>{devCode}</strong>
-                      </p>
+                      {challenge.devCode ? (
+                        <p className="gate__hint">
+                          Demo code (emailed in production): <strong>{challenge.devCode}</strong>
+                        </p>
+                      ) : (
+                        <p className="gate__hint">
+                          We sent a 6-digit code to <strong>{email.trim()}</strong>. Check your inbox and enter it below.
+                        </p>
+                      )}
                     </div>
                     <input
                       value={code}
@@ -241,9 +263,10 @@ export function AccessGate({ onEnter }: { onEnter: () => void }) {
                       type="button"
                       className="gate__link"
                       onClick={() => {
-                        setDevCode(null);
+                        setChallenge(null);
                         setCode("");
                         setError(null);
+                        setSuggestedMode(null);
                       }}
                     >
                       Use another email
@@ -260,10 +283,11 @@ export function AccessGate({ onEnter }: { onEnter: () => void }) {
                     </button>
                     <button
                       type="button"
-                      className="gate__link"
+                      className={`gate__link${suggestedMode && suggestedMode !== mode ? " gate__link--emphasized" : ""}`}
                       onClick={() => {
                         setMode(mode === "login" ? "signup" : "login");
                         setError(null);
+                        setSuggestedMode(null);
                       }}
                     >
                       {mode === "login" ? "New here? Create an account" : "Have an account? Sign in"}

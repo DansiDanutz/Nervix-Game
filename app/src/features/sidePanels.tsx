@@ -27,8 +27,8 @@ const account: PanelFeature = {
   render: ({ isOpen, setOpen, session, onSignedIn }: PanelContext) => (
     <>
       {isOpen("account") && <AuthPanel onSignedIn={(s) => { onSignedIn(s); setOpen("account", false); }} />}
-      {!isOpen("account") && session && (
-        <MenuButton label={session.verified ? `Verified: ${session.displayName}` : "Sign in with email"} onClick={() => setOpen("account", true)} />
+      {!isOpen("account") && (
+        <MenuButton label={session?.verified ? `Verified: ${session.displayName}` : "Sign in with email"} onClick={() => setOpen("account", true)} />
       )}
     </>
   ),

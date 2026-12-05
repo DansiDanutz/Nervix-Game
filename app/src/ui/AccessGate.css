@@ -501,6 +501,17 @@ html:has(.gate) {
   background: rgba(91, 46, 67, 0.07);
 }
 
+.gate__link--emphasized {
+  background: rgba(47, 122, 118, 0.12);
+  border: 1px solid rgba(47, 122, 118, 0.38);
+  color: #1f5c58;
+  text-decoration: none;
+}
+
+.gate__link--emphasized:hover {
+  background: rgba(47, 122, 118, 0.2);
+}
+
 .gate__code-banner {
   padding: 10px 12px;
   border-radius: 12px;
