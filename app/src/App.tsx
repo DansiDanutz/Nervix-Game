@@ -72,7 +72,7 @@ const NO_MARKERS: Marker[] = [];
 export function App() {
   const [entered, setEntered] = useState(false);
   const profile = useProfilePrompt();
-  const { session, setSession, propertyId, status, quest, setQuest } = useWorldSession(() => {
+  const { session, setSession, propertyId, status, quest, setQuest } = useWorldSession(entered, () => {
     setEntered(true);
     void profile.checkAfterSignIn();
   });
@@ -117,19 +117,22 @@ export function App() {
   const occupied = useMemo(() => occupiedSeats(SEAT_SPEC, players), [players]);
 
   useEffect(() => {
-    // Lets the arrival overlay wait until every scene asset is in (loading/sceneAssets.ts).
-    void import("./loading/watchLoadingManager").then((m) => m.watchLoadingManager()).catch(() => undefined);
     loadSliceLayout({ base: district.base, district: district.id })
       .then((l) => {
         setLayout(l);
-        // Fetch the arrival square and the 3D code while the gate is still open (ArrivalLoader shows the rest).
-        if (l.plaza) startArrivalLoad(arrivalGlbUrl(district.base, l.plaza));
-        void loadSceneView();
         // Arrive where the Blender camera study put the street spawn, when exported.
         setSpawn(streetSpawn(l, district.spawn));
       })
       .catch((e: Error) => setLayoutError(e.message));
   }, [district]);
+
+  useEffect(() => {
+    if (!entered) return;
+    // Defer 3D code, Three.js loading manager, and GLB downloads until the player enters.
+    void import("./loading/watchLoadingManager").then((m) => m.watchLoadingManager()).catch(() => undefined);
+    void loadSceneView();
+    if (layout?.plaza) startArrivalLoad(arrivalGlbUrl(district.base, layout.plaza));
+  }, [entered, district.base, layout]);
 
   /** What the player can interact with from where they stand. */
   const onPosition = useCallback(
@@ -257,8 +260,8 @@ export function App() {
       {/* CT5: always mounted, so the live region exists before the first announcement ("Enter <venue>"). */}
       <A11yLayer place={place} target={target} />
       {!entered && <AccessGate onEnter={() => { setEntered(true); void profile.checkAfterSignIn(); }} />}
-      {/* Parses the downloaded square into the loader cache the scene reads, even behind the gate. */}
-      {layout?.plaza && arrivalLoad.phase === "preparing" && <Suspense fallback={null}>
+      {/* Parses the downloaded square into the loader cache the scene reads, only after entering. */}
+      {entered && layout?.plaza && arrivalLoad.phase === "preparing" && <Suspense fallback={null}>
         <ArrivalPreload url={arrivalGlbUrl(district.base, layout.plaza)} onReady={markArrivalPrepared} onError={markArrivalFailed} />
       </Suspense>}
       {/* The scene mounts once the layout is known and the square downloaded, so the first frame is the real arrival. */}

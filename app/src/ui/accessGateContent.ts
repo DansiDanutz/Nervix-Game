@@ -117,25 +117,25 @@ export const ACCESS_TIERS: readonly AccessTier[] = Object.freeze([
   Object.freeze({
     id: "explore",
     step: "01",
-    title: "Signed-up free account",
-    body: "Walk and explore the public streets, meet the city guide, choose your 3D hero, and play the adventure.",
+    title: "Free verified account",
+    body: "Sign in with a 6-digit email code to walk Fountain Square, meet the city guide, switch between all four 3D heroes, and play the Lost Seals quest free.",
   }),
   Object.freeze({
     id: "browse",
     step: "02",
-    title: "Completed account",
-    body: "Step inside verified businesses, browse their catalogues and offers, and talk with their AI employees.",
+    title: "Completed profile (free)",
+    body: "Choose your public display name inside the world to step inside verified businesses, browse live catalogues and offers, and talk with their AI hosts.",
   }),
   Object.freeze({
     id: "build",
     step: "03",
-    title: "Active monthly subscriber",
-    body: "Claim a plot, build your own Mediterranean merchant house, and publish what you actually sell.",
+    title: "Merchant membership (monthly)",
+    body: "Subscribe and verify your business to claim a district plot, build your own Mediterranean merchant house, and publish what you sell.",
   }),
 ]);
 
 export const WORLD_HIGHLIGHTS: readonly WorldHighlight[] = Object.freeze([
-  Object.freeze({ value: "4 Heroes", label: "Sculpted 3D AV2 cast" }),
+  Object.freeze({ value: "4 Heroes", label: "Sculpted 3D hero cast" }),
   Object.freeze({ value: "WebGPU 3D", label: "Runs live in browser" }),
   Object.freeze({ value: "Verified", label: "Server-enforced houses" }),
 ]);
