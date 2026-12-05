@@ -84,6 +84,10 @@
   ],
   "rewrites": [
     {
+      "source": "/api/:path*",
+      "destination": "https://nervix-api-origin.invalid/api/:path*"
+    },
+    {
       "source": "/((?!api(?:/|$)|assets(?:/|$)|slice(?:/|$)|showcase(?:/|$)|kits(?:/|$)|presence(?:/|$)|favicon\\.[^/]+$|robots\\.txt$|sitemap\\.xml$).*)",
       "destination": "/index.html"
     }

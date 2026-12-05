@@ -61,6 +61,15 @@ test("vercel.json sets expected Cache-Control policies by path prefix", () => {
   assert.equal(headerMap("/api/(.*)").get("cache-control"), "private, no-store");
 });
 
+test("vercel.json proxies /api to a placeholder origin, ahead of the SPA fallback", () => {
+  const apiIndex = config.rewrites.findIndex((r) => r.source === "/api/:path*");
+  const spaIndex = config.rewrites.findIndex((r) => r.destination === "/index.html");
+  assert.ok(apiIndex >= 0, "missing /api rewrite");
+  assert.ok(apiIndex < spaIndex, "/api rewrite must come before the SPA fallback");
+  // .invalid never resolves: an unrendered upload fails closed instead of proxying anywhere.
+  assert.equal(config.rewrites[apiIndex].destination, "https://nervix-api-origin.invalid/api/:path*");
+});
+
 test("vercel.json SPA fallback rewrite preserves static, API, presence, and metadata paths", () => {
   const spa = config.rewrites.find((r) => r.destination === "/index.html");
   assert.ok(spa, "missing SPA fallback rewrite to /index.html");

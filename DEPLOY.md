@@ -110,6 +110,36 @@ git -C <deploy-checkout> checkout --detach origin/main
 The same script rebuilds, migrates, reseeds (keeping visitor accounts) and
 restarts the agents. Funnel stays as it was.
 
+## Front end on Vercel
+
+The public domain serves the client from the Vercel project `nervix-world`,
+which has no Git integration: every deploy is a manual upload of the client
+that `install.sh` just built. `install.sh` does **not** update Vercel, so after
+an update the old client stays live until you do this.
+
+`app/vercel.json` proxies `/api/:path*` to a placeholder origin
+(`https://nervix-api-origin.invalid`), so this public repository never names
+the Funnel host. `scripts/deploy/vercel-config.mjs` renders the real file:
+it puts in the origin from `NERVIX_API_ORIGIN` and drops `framework` and
+`outputDirectory`, because the upload is the built `dist` itself. An upload
+of the unrendered file fails closed: `.invalid` never resolves.
+
+```sh
+stage=$(mktemp -d)
+rsync -a --exclude '*.br' --exclude '*.gz' <deploy-checkout>/app/dist/ "$stage/"
+NERVIX_API_ORIGIN=https://<funnel-host>:10000 \
+  node <deploy-checkout>/scripts/deploy/vercel-config.mjs "$stage"
+cd "$stage"
+vercel link --yes --project nervix-world --scope <vercel-team>
+rm -f .env.local   # link pulls project env; Vercel skips .env* on upload, but keep none
+vercel deploy --prod --yes --scope <vercel-team>
+```
+
+Check it: `https://<public-host>/` must reference the same
+`assets/index-*.js` as `<deploy-checkout>/app/dist/index.html`, and
+`curl https://<public-host>/api/casino/entry` must answer JSON. To undo,
+promote the previous deployment: `vercel promote <previous-url> --scope <vercel-team>`.
+
 ## Go/no-go: client addresses through the real Funnel
 
 Every per-client limit depends on tailscaled writing the visitor's address
