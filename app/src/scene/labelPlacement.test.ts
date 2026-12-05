@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as THREE from "three";
-import { LABEL_LAYER_ATTRIBUTE, LABEL_LAYER_CSS, labelPlacement, labelTransform } from "./labelPlacement.ts";
+import { LABEL_LAYER_ATTRIBUTE, LABEL_LAYER_CSS, LABEL_LAYER_Z_TOP, PLACE_LABEL_Z_RANGE, SPEECH_Z_RANGE, labelPlacement, labelTransform } from "./labelPlacement.ts";
 
 const camera = () => {
   const c = new THREE.PerspectiveCamera(55, 1280 / 720, 0.1, 100);
@@ -72,4 +72,17 @@ test("nearDistance leaves labels beyond it, and labels without it, exactly as be
   const near = at(0, 2, 9);
   assert.ok(labelPlacement(near, c, SIZE, plain).scale > labelPlacement(near, c, SIZE, { ...plain, nearDistance: 4 }).scale);
   assert.equal(labelPlacement(near, c, SIZE, { zIndexRange: [20, 0], nearDistance: 4 }).scale, 1, "no distance factor: scale stays 1");
+});
+
+test("a speech bubble stacks above every place label, near or far, and nearer bubbles above farther ones", () => {
+  const c = camera();
+  // The hostess speaks at the far end of the camera's range; a door sign sits right in front of the lens.
+  // Both ranges stay under the layer's top (the side panels sit one above it), and do not overlap.
+  assert.ok(Math.max(...SPEECH_Z_RANGE, ...PLACE_LABEL_Z_RANGE) <= LABEL_LAYER_Z_TOP);
+  assert.ok(SPEECH_Z_RANGE[1] > PLACE_LABEL_Z_RANGE[0]);
+  const farBubble = labelPlacement(at(0, 2, -89), c, SIZE, { zIndexRange: SPEECH_Z_RANGE });
+  const nearBubble = labelPlacement(at(0, 2, 5), c, SIZE, { zIndexRange: SPEECH_Z_RANGE });
+  const nearSign = labelPlacement(at(0, 2, 9.85), c, SIZE, { zIndexRange: PLACE_LABEL_Z_RANGE });
+  assert.ok(farBubble.zIndex > nearSign.zIndex, "a bubble across the room still covers a sign up close");
+  assert.ok(nearBubble.zIndex > farBubble.zIndex);
 });

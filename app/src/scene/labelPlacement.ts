@@ -76,5 +76,20 @@ export const labelTransform = (p: LabelPlacement) => `translate3d(${p.x}px,${p.y
  *   handler of its own (a door is entered through its 3D mesh, E or the pad), so a press on a
  *   label, shown or faded, goes to what is under it: the canvas or a control.
  */
+/**
+ * [nearest, farthest] z-index ranges inside the label layer (its own stacking context, under the HUD).
+ * Every label stays at or under LABEL_LAYER_Z_TOP (drei's default top; the side panels sit one above
+ * it). The top slice is the speech bubbles': a bubble always stacks above every place and door label
+ * (someone talking to you must never be covered by a sign across the room), nearer bubbles above
+ * farther ones.
+ */
+export const LABEL_LAYER_Z_TOP = 16777271;
+const SPEECH_Z_SPAN = 20;
+export const SPEECH_Z_RANGE: readonly [number, number] = Object.freeze([
+  LABEL_LAYER_Z_TOP,
+  LABEL_LAYER_Z_TOP - SPEECH_Z_SPAN,
+]) as readonly [number, number];
+export const PLACE_LABEL_Z_RANGE: readonly [number, number] = Object.freeze([SPEECH_Z_RANGE[1] - 1, 0]) as readonly [number, number];
+
 export const LABEL_LAYER_ATTRIBUTE = "data-world-labels";
 export const LABEL_LAYER_CSS = "position:absolute;top:0;left:0;width:0;height:0;z-index:0;pointer-events:none;";

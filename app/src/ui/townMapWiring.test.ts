@@ -95,7 +95,7 @@ test("the styles keep the panel in the column's flow, over the world's labels, a
   assert.doesNotMatch(sheet, /position:\s*(fixed|absolute)/);
   assert.match(sheet, /width:\s*min\(\d+px, calc\(100vw - 32px\)\)/, "never wider than the window less the column's margins");
   assert.match(sheet, /\.townmap__svg \{[^}]*width:\s*100%;[^}]*height:\s*auto;/);
-  const labelTop = Number(/DEFAULT_Z_RANGE[^=]*= Object\.freeze\(\[(\d+), 0\]\)/.exec(read("scene/WorldLabel.tsx"))?.[1]);
+  const labelTop = Number(/LABEL_LAYER_Z_TOP = (\d+);/.exec(read("scene/labelPlacement.ts"))?.[1]);
   assert.ok(labelTop > 1000);
   assert.equal(Number(/z-index:\s*(\d+);/.exec(sheet)?.[1]), labelTop + 1);
   assert.doesNotMatch(sheet, /animation|transition/, "nothing moves by itself, so reduced motion needs no rule");

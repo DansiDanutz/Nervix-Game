@@ -16,10 +16,10 @@ import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
-import { LABEL_LAYER_ATTRIBUTE, LABEL_LAYER_CSS, labelPlacement, labelTransform } from "./labelPlacement";
+import { LABEL_LAYER_ATTRIBUTE, LABEL_LAYER_CSS, PLACE_LABEL_Z_RANGE, labelPlacement, labelTransform } from "./labelPlacement";
 
 /** drei's default zIndexRange. */
-const DEFAULT_Z_RANGE: readonly [number, number] = Object.freeze([16777271, 0]) as readonly [number, number];
+const DEFAULT_Z_RANGE = PLACE_LABEL_Z_RANGE;
 
 export interface WorldLabelProps {
   readonly position: readonly [number, number, number];
