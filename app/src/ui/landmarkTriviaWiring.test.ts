@@ -90,8 +90,11 @@ test("photo mode hides the fact and the riddle with the cards they sit on", () =
   assert.match(read("ui/Hud.tsx"), /\{plaque\.open && <PlaqueCard plaque=\{plaque\.open\} onClose=\{plaque\.close\} \/>\}/);
 });
 
-test("no fixture merchant name in the files this feature touches", () => {
+test("no fixture merchant name in the files this feature touches", async () => {
+  const fixtures = new URL("../../../server/seed/fixtures/merchants.mjs", import.meta.url).href;
+  const { MERCHANTS } = (await import(fixtures)) as { MERCHANTS: readonly (readonly [string, string, string, boolean])[] };
+  assert.ok(MERCHANTS.length > 0);
   for (const rel of ["ui/LandmarkPlaque.tsx", "ui/TownGuideCard.tsx", "world/landmarkTrivia.ts"]) {
-    assert.doesNotMatch(read(rel), /Test Builder/, rel);
+    for (const [, , merchant] of MERCHANTS) assert.ok(!read(rel).includes(merchant), `${merchant} in ${rel}`);
   }
 });

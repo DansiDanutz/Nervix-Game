@@ -95,7 +95,7 @@ test("plain British English: no exclamation marks, nothing to gamble, no price a
   assert.doesNotMatch(text, /!/);
   assert.doesNotMatch(text, /\b(color|colors|center|centers|traveler|travelers|neighbor\w*|favorite\w*|gray|meter|meters)\b/i);
   assert.doesNotMatch(text, /\b(luck|lucky|coin|coins|bet|bets|betting|wager\w*|stake\w*|gambl\w*|win|wins|winnings|jackpot|prize\w*|reward\w*|money|chips?|odds|pay|price\w*)\b|[$€£]/i);
-  assert.doesNotMatch(text, /OpenPlayers|OpenPoker|Test Builder/i);
+  assert.doesNotMatch(text, /OpenPlayers|OpenPoker/i, "the casino is only ever the casino");
   const { MERCHANTS } = (await import(new URL("../../../server/seed/fixtures/merchants.mjs", import.meta.url).href)) as { MERCHANTS: readonly (readonly [string, string, string, boolean])[] };
   for (const [, , merchant] of MERCHANTS) assert.ok(!text.includes(merchant), `${merchant} is a fixture merchant`);
   for (const label of [TRIVIA_LABEL, RIDDLE_LABEL, RIDDLE_ANSWER_LABEL]) assert.doesNotMatch(label, /!/);
