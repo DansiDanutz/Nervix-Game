@@ -3,7 +3,7 @@
  * the side column's flow, like the District guide, but wider than the column on a desktop: the
  * street is three times as long as it is deep, and the drawing needs the width to be read.
  *
- * The z-index is one above the in-world labels (scene/WorldLabel.tsx DEFAULT_Z_RANGE), which
+ * The z-index is one above the in-world labels (scene/labelPlacement.ts LABEL_LAYER_Z_TOP), which
  * would otherwise lie over the drawing and take its clicks (see HandbookPanel.css).
  */
 .townmap.panel {

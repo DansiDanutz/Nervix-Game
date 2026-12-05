@@ -75,3 +75,13 @@
 .touchpad--fine:not(.touchpad--door) {
   display: none;
 }
+
+/*
+ * At a door, a mouse-and-keyboard player gets the right-hand actions only: the walking pad would lie
+ * over the chat field in the bottom-left corner, and the keyboard already walks. It keeps its space
+ * (visibility, not display), so the right-hand column stays where the open-source badge expects it.
+ */
+.touchpad--fine .touchpad__dpad {
+  visibility: hidden;
+  pointer-events: none;
+}

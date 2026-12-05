@@ -380,7 +380,7 @@ export function App() {
       {entered && place.kind === "plaza" && <TownGuideCard />}
 
       {/* Open-source link: before the side column, so the menu's panels draw over it; hidden inside a house. */}
-      {entered && !interior && <RepoBadge variant="corner" liftForPad={!!target && target.kind !== "exit"} />}
+      {entered && !interior && <RepoBadge variant="corner" liftForPad={!!target} />}
 
       <div className="app__side" style={!entered || interior ? { display: "none" } : undefined}>
         {debug ? (

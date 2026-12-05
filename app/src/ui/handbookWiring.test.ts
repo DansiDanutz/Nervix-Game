@@ -145,7 +145,7 @@ test("the styles keep focus visible, text wrapping and the panel in the side col
   assert.match(read("ui", "HandbookPanel.tsx"), /getComputedStyle\(top\.current\)\.position === "sticky" \? top\.current\.offsetHeight : JUMP_GAP_PX/);
   // In-world labels cannot lie over the panel: they all sit in one layer, a stacking context at z-index 0 that takes
   // no pointer and comes before the HUD in the page. So the panel needs no z-index above theirs, and sets none.
-  const labelTop = Number(/DEFAULT_Z_RANGE[^=]*= Object\.freeze\(\[(\d+), 0\]\)/.exec(read("scene", "WorldLabel.tsx"))?.[1]);
+  const labelTop = Number(/LABEL_LAYER_Z_TOP = (\d+);/.exec(read("scene", "labelPlacement.ts"))?.[1]);
   assert.ok(labelTop > 1000, `WorldLabel's top z-index was read: ${labelTop}`);
   const label = read("scene", "WorldLabel.tsx");
   assert.match(label, /layer\.style\.cssText = LABEL_LAYER_CSS;/);

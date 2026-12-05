@@ -35,3 +35,11 @@ test("touch styles live in their own file with touch-action none and a safe-area
   assert.match(css, /safe-area-inset-bottom/);
   assert.match(css, /\.touchpad--fine:not\(\.touchpad--door\)/, "desktop hides the pad by the pointer in use");
 });
+
+test("on a desktop door the walking pad never covers the chat field, and the badge clears every door pad", () => {
+  const css = read("TouchControls.css");
+  assert.match(css, /\.touchpad--fine \.touchpad__dpad \{[^}]*visibility:\s*hidden/);
+  // The pad shows whenever there is a target (Enter at a door, Exit inside): the corner badge lifts for both.
+  const app = readFileSync(join(UI, "..", "App.tsx"), "utf8");
+  assert.match(app, /<RepoBadge variant="corner" liftForPad=\{!!target\} \/>/);
+});
