@@ -19,6 +19,20 @@ Omit secrets. Record evidence, not intentions.
 | Email | Resend, from nervix.space | sends when `RESEND_API_KEY` is set, otherwise a labelled `devCode` |
 | Public demo | live | https://world.nervixpay.live, launchd + Tailscale Funnel, deployed from `12aaa77`; see `DEPLOY.md` |
 
+## More to read and do in the square, and phone and input repairs (2026-12-06)
+
+Seven PRs, each verified by the lead on its own branch merged with `main` (tsc, `pnpm test`, the script tests, check-world and the related E2E specs run one at a time) and merged after CI and `danslab-workflow qa-check`:
+
+- **#117 The Handbook catches up.** Two new sections, *Around the square* (emotes, walking tours, the fountain wish, the townsfolk, the notice board) and *Keepsakes* (the journal, postcards, the tally). 2,041 to 3,263 words, each chapter checked against the module it describes; a 260-word cap per chapter.
+- **#118 A livelier square.** Townsfolk lines 96 to 128 (a fourth per topic per role); guide tips 14 to 23 (F, M, 1 to 4, the wish, the Tally, Walks, Notices, Esc, E); `world/landmarkTrivia.ts` with three facts and a riddle for each of the seven landmarks. The plaque card shows the day's fact ("Did you know?"); the guide's card offers the day's riddle, its answer folded away.
+- **#119 Explorer firsts.** Twelve small first-time acts (the four emotes, a fountain wish, the map, a walking tour, the notice board, photo mode, a postcard kept, a door off the square, a word in the chat), kept in this browser (`nervix.explorerFirsts.v1`, a strict reader), shown in a menu panel and a short "A first: ..." toast. Nothing is recorded on arrival; it grants nothing.
+- **#120 The fountain card fits a phone after a wish.** It was cut by 42 px (31 after #118) at 390x844; the reply now takes the fact's room on an upright phone.
+- **#121 The guide's card clears the name chip on a phone on its side.** #118's riddle had grown it over the chip at 844x390; the riddle folds away there.
+- **#122 Phone layout.** The journal notice no longer covers the chat field; the compass caption shows at 375 px and narrower; Appearance, Privacy, Controls, Membership, Business passport and Build a shop fit the phone sheet with Close in reach; the side column scrolls an opened panel into view.
+- **#123 Input and route repairs.** Opening the chat now stops a click-to-move walk (the cause of "typing w moves the avatar": the spec's setup click had become a walk order in #106). The salon walk in `player-chat.spec.ts` takes the lane between the reception desk and the alcove pier, which #107's spawn move had put in the way; the collision itself is unchanged.
+
+Open, seen on unmodified `main` during this work and not changed here: `touch.spec.ts:99` (the OpenPoker Exit pad never appears), `mouse-steer.spec.ts:177` (0.41 to 0.46 rad against about 0.51), and the `world-houses` fixture-name scan, which finds "OpenPlayers" in five casino files; one, `salonDetailsModel.ts:24`, paints the fixture merchant's name on the sign when the house name is missing, and the hostess's "OpenPlayers chips" lines are copy for the owner to decide. The new salon route passed 13 of 14 runs; one stall at (6.55, 4.7) is unexplained.
+
 ## The casino salon: candlelight (2026-12-05)
 
 On `feat/casino-salon-design-6`. Client-side only (no GLB change). The layout is in `app/src/scene/salonGlowModel.ts`, which is pure and unit-tested, and `SalonGlow.tsx` renders it:
