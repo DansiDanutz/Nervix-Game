@@ -19,6 +19,10 @@ Omit secrets. Record evidence, not intentions.
 | Email | Resend, from nervix.space | sends when `RESEND_API_KEY` is set, otherwise a labelled `devCode` |
 | Public demo | live | https://world.nervixpay.live, launchd + Tailscale Funnel, deployed from `12aaa77`; see `DEPLOY.md` |
 
+## Casino floor, seats and the OpenPlayers return (2026-12-06)
+
+The salon keeps its two poker tables. Blender now also builds a slot bank (five cabinets, spinning reels, free play only), a tournament desk and chip trays (`blender/scripts/casino_floor_props.py`, `app/public/slice/casino_floor.glb`, `blender/scenes/casino_floor.blend`). A dealer and a host stand in the room on the hero idle, as does the receptionist (she was playing `idle_happy` alone, which left the body in its bind pose). Sitting still opens the table app; the server holds one player per seat (`POST /casino/seats/claim`) and stores that seat on the account (`PUT /me/return`, migration 035). Closing the app, or loading `?resume=seat`, puts the player back on that chair inside the salon. Openings that are not doors (street doors with no merchant, the café arches, the spare arcade bays, the salon inner doors and the gallery arches) are shut or railed. What OpenPlayers itself must do is in `docs/casino-openplayers-return.md`.
+
 ## The Market Corner, W7 (2026-12-06)
 
 The owner asked for a place where anyone can watch the free market tips SemeOS writes, plus a market summary, and chose three things: a public page for guests and the in-world spot for players; an open-air corner now; a 4-hour refresh. Six PRs, in the order the plan of record requires. Each was verified by the lead on its own branch merged with `main`, and merged after CI and `danslab-workflow qa-check`:

@@ -26,6 +26,8 @@ export type TableEvent =
   | { readonly type: "popupBlocked" }
   | { readonly type: "appClosed" }
   | { readonly type: "leaveTable" }
+  /** The server refused the seat. Back to roaming, with no return announcement. */
+  | { readonly type: "reject" }
   | { readonly type: "timeout" };
 
 export type TableOverlay = "none" | SeatedPhase | "playing" | "fade";
@@ -48,12 +50,14 @@ function launched(seatId: string, launch: LaunchOutcome, attempts: number): Tabl
 }
 
 function fromSeated(s: Extract<TableState, { kind: "seated" }>, e: TableEvent): TableState {
+  if (e.type === "reject") return ROAMING;
   if (e.type === "leaveTable") return returning(s.seatId, "leaveTable");
   // An unavailable app cannot be retried: only Leave table gets the player out.
   return e.type === "relaunch" && s.phase === "blocked" ? launched(s.seatId, e, s.attempts) : s;
 }
 
 function fromPlaying(s: Extract<TableState, { kind: "playing" }>, e: TableEvent): TableState {
+  if (e.type === "reject") return ROAMING;
   if (e.type === "appClosed") return returning(s.seatId, "appClosed");
   if (e.type === "popupBlocked") return blocked(s.seatId, 1);
   return e.type === "leaveTable" ? returning(s.seatId, "leaveTable") : s;

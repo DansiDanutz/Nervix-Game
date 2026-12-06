@@ -28,6 +28,7 @@ import { auditMethods } from "./store/audit.mjs";
 import { avatarMethods } from "./store/avatars.mjs";
 import { membershipMethods } from "./store/memberships.mjs";
 import { passportMethods } from "./store/passports.mjs";
+import { returnPointMethods } from "./store/return-point.mjs";
 
 const { Pool } = pg;
 
@@ -49,6 +50,7 @@ export const STORE_MODULES = Object.freeze({
   avatars: avatarMethods,
   memberships: membershipMethods,
   passports: passportMethods,
+  returnPoints: returnPointMethods,
 });
 
 export class PostgresStore {

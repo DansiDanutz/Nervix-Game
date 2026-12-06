@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "note": "Casino floor dressing inside the OpenPlayers salon. Runtime frame, metres: x east, z toward the entrance (Blender y = -z, Blender z = runtime y). Slots and the tournament desk are decorative. Seat occupancy is not in this file; it stays in openpoker_seats.json. Obstacles are axis-aligned boxes the player cannot walk through. A slot's yaw is the sitter convention (forward is -sin yaw, -cos yaw): -pi/2 faces +x, +pi/2 faces -x, pi faces +z.",
+  "slots": [
+    { "id": "slot_w1", "x": -5.85, "z": 3.05, "yaw": -1.570796 },
+    { "id": "slot_w2", "x": -5.85, "z": 3.9, "yaw": -1.570796 },
+    { "id": "slot_w3", "x": -5.85, "z": 4.75, "yaw": -1.570796 },
+    { "id": "slot_e1", "x": 6.05, "z": 3.35, "yaw": 1.570796 },
+    { "id": "slot_e2", "x": 6.05, "z": 4.2, "yaw": 1.570796 }
+  ],
+  "organiser": { "id": "tournament_desk", "x": 1.8, "z": 4.5, "yaw": 3.141593 },
+  "dealer": { "id": "dealer_hall_1", "tableId": "hall_table_1", "x": -3.6, "z": 5.55 },
+  "host": { "id": "tournament_host", "x": 1.8, "z": 3.82 },
+  "obstacles": [
+    { "id": "slot_w1", "minX": -6.2, "maxX": -5.5, "minZ": 2.69, "maxZ": 3.41 },
+    { "id": "slot_w2", "minX": -6.2, "maxX": -5.5, "minZ": 3.54, "maxZ": 4.26 },
+    { "id": "slot_w3", "minX": -6.2, "maxX": -5.5, "minZ": 4.39, "maxZ": 5.11 },
+    { "id": "slot_e1", "minX": 5.72, "maxX": 6.38, "minZ": 2.99, "maxZ": 3.71 },
+    { "id": "slot_e2", "minX": 5.72, "maxX": 6.38, "minZ": 3.84, "maxZ": 4.56 },
+    { "id": "tournament_desk", "minX": 0.95, "maxX": 2.65, "minZ": 4.15, "maxZ": 4.9 }
+  ]
+}

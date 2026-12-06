@@ -67,8 +67,13 @@ test("leaving the table while seated or playing starts the return", () => {
   assert.deepEqual(transition(playing, leave), expected);
 });
 
-test("closing the app while playing returns the player to the street", () => {
+test("closing the app while playing starts the return to that seat", () => {
   assert.deepEqual(transition(playing, { type: "appClosed" }), returningClosed);
+});
+
+test("a refused seat drops back to roaming with no return", () => {
+  assert.equal(transition(playing, { type: "reject" }), ROAMING);
+  assert.equal(transition(blocked, { type: "reject" }), ROAMING);
 });
 
 test("the return fade ends in roaming, marked as returned", () => {
@@ -94,6 +99,8 @@ test("events that do not apply keep the same state reference", () => {
     [returningClosed, { type: "leaveTable" }],
     [returningClosed, { type: "appClosed" }],
     [returningClosed, { type: "relaunch", outcome: "opened" }],
+    [returningClosed, { type: "reject" }],
+    [ROAMING, { type: "reject" }],
   ];
   for (const [state, event] of ignored) assert.equal(transition(state, event), state, `${state.kind} + ${event.type}`);
 });

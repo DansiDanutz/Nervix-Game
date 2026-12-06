@@ -4,9 +4,9 @@ import type { TableState } from "./tableSession.ts";
 export const SEAT_PROMPT = "Take a seat";
 /** The table-app button label, shared by the overlay and the blocked announcement. */
 export const OPEN_TABLE_APP = "Open the table app";
-export const returnAnnouncement = (venue: string): string => `Back on the street outside the ${venue}`;
+export const returnAnnouncement = (venue: string): string => `Back at your seat in the ${venue}`;
 
-export const PLAYING_ANNOUNCEMENT = "Seated at the poker table. The table app opened in its own window, close the app to return";
+export const PLAYING_ANNOUNCEMENT = "Seated at the poker table. The table app opened in its own window, close the app to return to this seat";
 export const BLOCKED_ANNOUNCEMENT = `The table app window did not open. Press ${OPEN_TABLE_APP}, or Leave table`;
 export const UNAVAILABLE_ANNOUNCEMENT = "The table app is not available right now. Press Leave table to return";
 

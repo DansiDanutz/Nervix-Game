@@ -1,5 +1,5 @@
 /**
- * Black-box route-key snapshot: every one of the 96 "METHOD /path" keys (66 before M3, 73 before M14-lite, 92 before W4, 94 before the casino reception, 95 before the Market Corner) is
+ * Black-box route-key snapshot: every one of the 101 "METHOD /path" keys (96 before the casino floor, plus the seat list, claim, release and the return point) is
  * served by the real server (in-memory mode, no database), and unknown keys
  * still get the router's 404. Runs the same before and after the F0 split.
  */
@@ -26,9 +26,9 @@ test.before(async () => {
 });
 test.after(() => server?.stop());
 
-test("the snapshot lists exactly 96 unique route keys", () => {
-  assert.equal(KEYS.length, 96);
-  assert.equal(new Set(KEYS).size, 96);
+test("the snapshot lists exactly 101 unique route keys", () => {
+  assert.equal(KEYS.length, 101);
+  assert.equal(new Set(KEYS).size, 101);
 });
 
 test("every snapshot route key is served (never the router 404)", async () => {

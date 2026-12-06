@@ -21,6 +21,9 @@ import { DevCamera } from "./devCamera";
 import { HouseDoors, type HouseDoor } from "./HouseDoors";
 import { InteriorRoom } from "./InteriorRoom";
 import { FacadeModel, SalonScene } from "./OpenPokerScene";
+import { CASINO_FLOOR } from "./casinoFloor";
+import { ClosedFrontage } from "./ClosedFrontage";
+import { SALON_INNER_OBSTACLE } from "./closedOpenings";
 import { SALON_FILL, salonCameraBlockers } from "./salonLook";
 import { ArrivalBoundary, ArrivalLighting, ArrivalProbe, ArrivalSquare } from "./ArrivalSquare";
 import { ArrivalAmbientOcclusion } from "./ArrivalAmbientOcclusion";
@@ -154,6 +157,7 @@ function PlazaWorld({ props, plaza, far, onArrivalFailed }: { props: SceneProps;
         </Suspense>
       )}
       <HouseDoors doors={[...props.directory.plazaDoors]} onDoorClick={props.onEnterHouse} blockout={false} />
+      <ClosedFrontage />
       <StreetHouses directory={props.directory} />
       {import.meta.env.DEV && <ArrivalProbe fountain={plaza.fountain} />}
     </>
@@ -201,7 +205,10 @@ export default function SceneView(props: SceneProps) {
   const arrival = plaza && !arrivalFailed ? layout?.plaza ?? null : null;
   const plazaBounds = layout?.plaza?.bounds ?? NO_ARRIVAL_BOUNDS;
   const bounds = place.kind === "house" ? ROOM_BOUNDS : venue ? layout.salon.bounds : plazaBounds;
-  const obstacles = venue ? layout.salon.obstacles : plaza ? layout?.plaza?.obstacles ?? [] : [];
+  const obstacles = useMemo(
+    () => (venue && layout ? [...layout.salon.obstacles, ...CASINO_FLOOR.obstacles, SALON_INNER_OBSTACLE] : plaza ? layout?.plaza?.obstacles ?? [] : []),
+    [venue, plaza, layout],
+  );
   // CT5: low plaza boxes (fountain basin, posts, benches) never pull the boom in; only walls do.
   const plazaLayout = plaza ? layout?.plaza ?? null : null;
   const cameraBlockers = useMemo(

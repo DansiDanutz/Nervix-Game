@@ -140,7 +140,8 @@ export function salonCameraBlockers(obstacles: readonly Box[], walls: readonly B
 export const RECEPTIONIST = Object.freeze({
   heroId: "a13_merchant",
   name: "Hostess",
-  clip: "idle_happy",
+  /** Standing clip. SkinnedAvatar plays this, and idle_happy only while she is talking. */
+  clip: "idle",
   /** Where she looks: the middle of the entrance, so a player coming in meets her eye. */
   faces: Object.freeze({ x: 0, z: 6.4 }),
   /** The camera comes this close (m) before she speaks; she falls silent again past `quietAt`. */

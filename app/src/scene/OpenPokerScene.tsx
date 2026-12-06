@@ -16,6 +16,8 @@ import { SunMotes, TableChampagne } from "./SalonAir";
 import { SalonGlow } from "./SalonGlow";
 import { RouletteDressing, SalonPaintings } from "./SalonArt";
 import { OpenPlayersSign, TableHands } from "./SalonDetails";
+import { CasinoFloor } from "./CasinoFloor";
+import { SALON_INNER_DOOR } from "./closedOpenings";
 import { SALON_EXIT_LABEL, SALON_FILL, SALON_SUN, SALON_WINDOW_GLOW, SALON_WINDOW_MATERIAL, salonCastsShadow } from "./salonLook";
 
 export const SALON_GLB = "/slice/nervix_openpoker_salon.glb";
@@ -77,6 +79,47 @@ function useSalonModel() {
   return model.root;
 }
 
+/** Stone rails across the three upper arches, so the gallery view is a balcony, not a door. */
+function GalleryRails() {
+  return (
+    <group name="salon_gallery_rails">
+      {[-4.4, 0, 4.4].map((x) => (
+        <group key={x} position={[x, 4.55, -8.75]}>
+          <mesh castShadow>
+            <boxGeometry args={[2.05, 0.08, 0.08]} />
+            <meshStandardMaterial color="#e6d7c3" roughness={0.7} />
+          </mesh>
+          {[-0.8, -0.4, 0, 0.4, 0.8].map((dx) => (
+            <mesh key={dx} position={[dx, -0.28, 0]}>
+              <boxGeometry args={[0.06, 0.5, 0.06]} />
+              <meshStandardMaterial color="#e6d7c3" roughness={0.7} />
+            </mesh>
+          ))}
+        </group>
+      ))}
+    </group>
+  );
+}
+
+/** Plum leaves pulled shut across the inner spade opening. The hall beyond is not a room. */
+function ShutInnerDoors() {
+  const leaf = SALON_INNER_DOOR.width / 2 - 0.04;
+  return (
+    <group name="salon_inner_doors_shut" position={[SALON_INNER_DOOR.x, 0, SALON_INNER_DOOR.z]}>
+      {[-1, 1].map((side) => (
+        <mesh key={side} position={[side * leaf / 2, 1.55, 0]} castShadow>
+          <boxGeometry args={[leaf, 3.05, 0.08]} />
+          <meshStandardMaterial color="#4a2030" roughness={0.55} />
+        </mesh>
+      ))}
+      <mesh position={[0, 3.12, 0]}>
+        <boxGeometry args={[SALON_INNER_DOOR.width, 0.08, 0.1]} />
+        <meshStandardMaterial color="#c99a52" metalness={0.6} roughness={0.35} />
+      </mesh>
+    </group>
+  );
+}
+
 /**
  * A17 salon from Blender. Lighting approximates the Blender render: warm sun from the left windows.
  * The salon's merchant door is labelled once, by HouseDoors (blockout) from SceneView; `houseLabel` is
@@ -128,14 +171,8 @@ export function SalonScene({
           color={CHANDELIER_LIGHT.colour}
         />
       ))}
-      {innerDoors && (
-        <WorldLabel position={[innerDoors.x, 3.2, innerDoors.z]} center distanceFactor={9}>
-          <div className="door-label" data-testid="label-poker-salon">
-            <strong>Poker Salon</strong>
-            <small>through the spade doors</small>
-          </div>
-        </WorldLabel>
-      )}
+      {innerDoors && <ShutInnerDoors />}
+      <GalleryRails />
       <SunPatches />
       <ExitDaylight x={exit.x} />
       <CofferedCeiling />
@@ -143,6 +180,7 @@ export function SalonScene({
       <CityVista />
       <OpenPlayersSign houseLabel={houseLabel} />
       <TableHands />
+      <CasinoFloor />
       <SalonPaintings />
       <RouletteDressing />
       <SunMotes />
