@@ -15,7 +15,12 @@ import {
   formatUsd,
   isBriefExpired,
   marketAsOf,
+  marketScreenModel,
   marketTime,
+  NO_TIPS,
+  SCREEN_LOADING,
+  SCREEN_NO_DATA,
+  SCREEN_SETUPS,
   outcomeText,
   recordText,
   regimeText,
@@ -88,10 +93,10 @@ test("a setup reads with its entry, stop, targets, R:R and max leverage", () => 
     "Risk to reward (R:R): 2.3",
     "Max leverage: 3x",
   ]);
-  assert.equal(setupLine(setup), "BTC SHORT  entry $52,100 to $52,200  stop $52,500  R:R 2.3  max 3x");
+  assert.equal(setupLine(setup), "BTC SHORT · entry $52,100 to $52,200 · stop $52,500 · R:R 2.3 · max 3x");
   const bare = { ...setup, entryLow: null, entryHigh: 0.5, riskReward: null, maxLeverage: null, conviction: null, timeframe: "" };
   assert.equal(setupLevels(bare)[0].value, "$0.5000");
-  assert.equal(setupLine(bare), "BTC SHORT  entry $0.5000  stop $52,500");
+  assert.equal(setupLine(bare), "BTC SHORT · entry $0.5000 · stop $52,500");
   assert.equal(setupTitle(bare), "BTC SHORT, no timeframe");
   assert.equal(outcomeText(null), "Outcome: not resolved yet");
   assert.equal(outcomeText({ status: "hit tp1", pnlPct: 2.5, realizedR: 1.2 }), "Outcome: hit tp1, +2.5%, 1.2R");
@@ -109,4 +114,63 @@ test("track record, freshness and the empty feed", () => {
   assert.equal(feedIsEmpty(null), true);
   assert.equal(feedIsEmpty(feedOf({ market: null, tips: null })), true);
   assert.equal(feedIsEmpty(PUBLISHED), false);
+});
+
+const COPY = { disclaimer: MARKET_ROOM.disclaimer, tipsScheduleHours: MARKET_ROOM.tipsScheduleHours };
+
+test("the screen says loading, then no data, and never leaves out the disclaimer", () => {
+  const loading = marketScreenModel(null, false, NOW, COPY);
+  assert.equal(loading.state, "loading");
+  assert.equal(loading.status, SCREEN_LOADING);
+  const none = marketScreenModel(null, true, NOW, COPY);
+  assert.equal(none.state, "no-data");
+  assert.equal(none.status, SCREEN_NO_DATA);
+  const emptyFeed = marketScreenModel(feedOf({ market: null, tips: null }), true, NOW, COPY);
+  assert.equal(emptyFeed.state, "no-data");
+  for (const m of [loading, none, emptyFeed]) {
+    assert.equal(m.disclaimer, MARKET_ROOM.disclaimer);
+    assert.deepEqual([m.headline, m.setups.length, m.market.length], ["", 0, 0]);
+  }
+  assert.notEqual(loading.key, none.key);
+});
+
+test("the published notes on the screen: expired brief labelled, top setups, the market column with its time", () => {
+  const m = marketScreenModel(PUBLISHED, true, NOW, COPY);
+  assert.ok(Object.isFrozen(m));
+  assert.equal(m.state, "notes");
+  assert.equal(m.tone, "expired");
+  assert.equal(m.status, "Latest tips (expired 4 Dec, 08:50 UTC): new tips come every 12 hours");
+  assert.equal(m.headline, latest.headline);
+  assert.equal(m.regime, "Regime: Risk off");
+  assert.deepEqual(m.setups, [setupLine(setup)]);
+  assert.deepEqual(m.market, ["Fear & Greed 13 (Extreme Fear)", "BTC $52,147 (-4.2% 24h)", "ETH $1,697 (n/a 24h)", "SOL $67.03 (-6.1% 24h)", "BTC dominance 55.1%"]);
+  assert.equal(m.marketAsOf, "Market as of 3 Dec, 21:00 UTC");
+  assert.equal(m.disclaimer, MARKET_ROOM.disclaimer);
+});
+
+test("a fresh brief is current, at most three setups show, and the key follows what is drawn", () => {
+  const raw = marketPayload(NOW, false) as any;
+  raw.tips.latest.setups = Array.from({ length: 5 }, (_, i) => ({ ...raw.tips.latest.setups[0], symbol: `C${i}` }));
+  const m = marketScreenModel(feedOf(raw), true, NOW, COPY);
+  assert.equal(m.tone, "current");
+  assert.match(m.status, /^Latest tips, as of /);
+  assert.equal(m.setups.length, SCREEN_SETUPS);
+  assert.equal(marketScreenModel(feedOf(raw), true, NOW + 60_000, COPY).key, m.key, "a minute later nothing drawn changed");
+  const expiredLater = marketScreenModel(feedOf(raw), true, Date.parse(raw.tips.latest.expiresAt), COPY);
+  assert.equal(expiredLater.tone, "expired");
+  assert.notEqual(expiredLater.key, m.key, "the expiry repaints the screen");
+});
+
+test("tips missing but the market there: the screen says so and still shows the market", () => {
+  const raw = structuredClone(MARKET_PAYLOAD) as any;
+  raw.tips = null;
+  const m = marketScreenModel(feedOf(raw), true, NOW, COPY);
+  assert.equal(m.state, "notes");
+  assert.equal(m.status, NO_TIPS);
+  assert.equal(m.market.length, 5);
+  const noMarket = structuredClone(MARKET_PAYLOAD) as any;
+  noMarket.market = null;
+  const n = marketScreenModel(feedOf(noMarket), true, NOW, COPY);
+  assert.deepEqual(n.market, ["Fear & Greed: no data"]);
+  assert.equal(n.marketAsOf, "Market: no data");
 });

@@ -112,11 +112,11 @@ export function setupLevels(setup: MarketSetup): readonly SetupLevel[] {
   ].map((l) => Object.freeze(l)));
 }
 
-/** One line for the big screen: "BTC SHORT  entry $52,100 to $52,200  stop $52,500  R:R 2.3  max 3x". */
+/** One line for the big screen: "BTC SHORT · entry $52,100 to $52,200 · stop $52,500 · R:R 2.3 · max 3x". */
 export function setupLine(setup: MarketSetup): string {
-  const rr = setup.riskReward === null ? "" : `  R:R ${setup.riskReward}`;
-  const lev = setup.maxLeverage === null ? "" : `  max ${setup.maxLeverage}x`;
-  return `${setup.symbol} ${setup.direction}  entry ${entryText(setup)}  stop ${formatUsd(setup.stopLoss)}${rr}${lev}`;
+  const rr = setup.riskReward === null ? [] : [`R:R ${setup.riskReward}`];
+  const lev = setup.maxLeverage === null ? [] : [`max ${setup.maxLeverage}x`];
+  return [`${setup.symbol} ${setup.direction}`, `entry ${entryText(setup)}`, `stop ${formatUsd(setup.stopLoss)}`, ...rr, ...lev].join(" · ");
 }
 
 export function outcomeText(outcome: MarketOutcome | null): string {
@@ -143,4 +143,66 @@ export function feedFreshness(feed: MarketFeed): string {
 /** True when the feed holds nothing to show: the views say "no data" instead. */
 export function feedIsEmpty(feed: MarketFeed | null): boolean {
   return !feed || (!feed.market && !feed.tips?.latest && (feed.tips?.earlier.length ?? 0) === 0);
+}
+
+/* ---------------------------------------------------------------------------
+ * The big screen's words (scene/marketScreenPaint.ts lays them out): the latest brief's status and
+ * headline, its top setups, and the market column, always with the disclaimer.
+ * ------------------------------------------------------------------------- */
+
+export type MarketScreenState = "loading" | "no-data" | "notes";
+export type MarketScreenTone = "current" | "expired" | "none";
+
+export interface MarketScreenModel {
+  /** Changes whenever anything drawn changes: the screen repaints on it. */
+  readonly key: string;
+  readonly state: MarketScreenState;
+  readonly status: string;
+  readonly tone: MarketScreenTone;
+  readonly headline: string;
+  readonly regime: string;
+  readonly setups: readonly string[];
+  readonly market: readonly string[];
+  readonly marketAsOf: string;
+  readonly disclaimer: string;
+}
+
+export interface MarketCopy {
+  readonly disclaimer: string;
+  readonly tipsScheduleHours: number;
+}
+
+/** The screen shows this many setups; the panel shows them all. */
+export const SCREEN_SETUPS = 3;
+export const SCREEN_LOADING = "Loading the market notes…";
+export const SCREEN_NO_DATA = "No market notes right now";
+export const NO_TIPS = "Tips: no data";
+
+function withKey(model: Omit<MarketScreenModel, "key">): MarketScreenModel {
+  return Object.freeze({ ...model, key: JSON.stringify(model) });
+}
+
+function marketColumn(market: MarketSnapshot | null): { market: readonly string[]; marketAsOf: string } {
+  if (!market) return { market: Object.freeze([fearGreedText(null)]), marketAsOf: "Market: no data" };
+  const lines = [fearGreedText(market), ...market.coins.map(coinText), dominanceText(market)];
+  return { market: Object.freeze(lines), marketAsOf: marketAsOf(market) };
+}
+
+export function marketScreenModel(feed: MarketFeed | null, loaded: boolean, nowMs: number, copy: MarketCopy): MarketScreenModel {
+  const empty = { headline: "", regime: "", setups: Object.freeze([]), market: Object.freeze([]), marketAsOf: "", disclaimer: copy.disclaimer };
+  if (!loaded) return withKey({ ...empty, state: "loading", status: SCREEN_LOADING, tone: "none" });
+  if (!feed || feedIsEmpty(feed)) return withKey({ ...empty, state: "no-data", status: SCREEN_NO_DATA, tone: "none" });
+  const latest = feed.tips?.latest ?? null;
+  const column = marketColumn(feed.market);
+  if (!latest) return withKey({ ...empty, ...column, state: "notes", status: NO_TIPS, tone: "none" });
+  return withKey({
+    ...empty,
+    ...column,
+    state: "notes",
+    status: briefTitle(latest, nowMs, copy.tipsScheduleHours),
+    tone: isBriefExpired(latest, nowMs) ? "expired" : "current",
+    headline: latest.headline,
+    regime: `Regime: ${regimeText(latest.regime)}`,
+    setups: Object.freeze(latest.setups.slice(0, SCREEN_SETUPS).map(setupLine)),
+  });
 }
