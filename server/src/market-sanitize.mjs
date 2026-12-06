@@ -32,6 +32,13 @@ export const MARKET_TEXT_LIMITS = Object.freeze({
   status: 40,
 });
 
+/**
+ * A string longer than max * this many UTF-16 units is cut to that length
+ * before any cleaning, so an oversized upstream string costs O(max), not
+ * O(its length). Generous for whitespace and marks; a cut is marked with "…".
+ */
+export const MARKET_TEXT_READ_FACTOR = 8;
+
 /** Most entries kept per list. */
 export const MARKET_COUNT_LIMITS = Object.freeze({ setups: 6, avoid: 6, watch: 6, sources: 8, earlier: 3 });
 
@@ -73,9 +80,14 @@ const percentInt = (value) => (Number.isInteger(value) && value >= 0 && value <=
 /** One line of plain text of at most `max` code points; "" for anything that is not a string. */
 export function cleanText(value, max) {
   if (typeof value !== "string") return "";
-  const flat = value.replace(INVISIBLE, "").replace(CONTROL, " ").replace(MARK_PILE, "$1").replace(WHITESPACE, " ").trim();
+  const readLimit = max * MARKET_TEXT_READ_FACTOR;
+  const cut = value.length > readLimit;
+  // A cut through a surrogate pair leaves a lone surrogate, which INVISIBLE removes.
+  const head = cut ? value.slice(0, readLimit) : value;
+  const flat = head.replace(INVISIBLE, "").replace(CONTROL, " ").replace(MARK_PILE, "$1").replace(WHITESPACE, " ").trim();
+  if (flat === "") return "";
   const chars = Array.from(flat);
-  if (chars.length <= max) return flat;
+  if (!cut && chars.length <= max) return flat;
   return `${chars.slice(0, max - 1).join("").trimEnd()}${ELLIPSIS}`;
 }
 

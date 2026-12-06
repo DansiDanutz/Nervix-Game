@@ -12,7 +12,7 @@ import {
   createMarketFeed, loadMarketFeedConfig, marketMaxAgeSeconds, MarketFeedConfigError,
   MARKET_DISCLAIMER, MARKET_FETCH_TIMEOUT_MS, MARKET_MAX_AGE_SECONDS, MARKET_REFRESH_MS, MARKET_RETRY_MS, MARKET_SOURCES,
 } from "../src/market-feed.mjs";
-import { MARKET_COUNT_LIMITS, MARKET_TEXT_LIMITS, cleanText, parseCoins, parseFearGreed, parseGlobal, parseTipsHistory } from "../src/market-sanitize.mjs";
+import { MARKET_COUNT_LIMITS, MARKET_TEXT_LIMITS, MARKET_TEXT_READ_FACTOR, cleanText, parseCoins, parseFearGreed, parseGlobal, parseTipsHistory } from "../src/market-sanitize.mjs";
 import { createFakeClock } from "./helpers/fakeClock.mjs";
 
 const TIPS = Object.freeze(JSON.parse(readFileSync(new URL("./fixtures/market-tips-history.json", import.meta.url), "utf8")));
@@ -238,6 +238,19 @@ test("combining marks are capped at 2 per base character, so a Zalgo headline st
   const { latest } = parseTipsHistory(tips);
   assert.equal(latest.headline, "B\u0301\u0301TC dumps");
   assert.equal(latest.setups[0].thesis, "t\u0336\u0336");
+});
+
+test("an oversized string is cut to max * 8 UTF-16 units before any cleaning, and the cap stays exact", () => {
+  assert.equal(MARKET_TEXT_READ_FACTOR, 8);
+  const max = MARKET_TEXT_LIMITS.thesis;
+  const huge = cleanText("x".repeat(10_000_000), max);
+  assert.equal(Array.from(huge).length, max);
+  assert.ok(huge.endsWith("…"));
+  const emoji = cleanText(`a${"😀".repeat(1_000_000)}`, 5);
+  assert.equal(emoji, "a😀😀😀…", "a pair split by the cut leaves no lone surrogate");
+  assert.equal(cleanText(`a${" ".repeat(max * 8)}b`, max), "a…", "text past the read limit is never read, and the cut is marked");
+  assert.equal(cleanText(`a${" ".repeat(max * 8 - 2)}b`, max), "a b", "up to the limit, everything is read");
+  assert.equal(cleanText("ㅤ".repeat(max * 8 + 1), max), "", "nothing visible stays empty, even when cut");
 });
 
 test("a required field that is empty after cleaning drops its item, as an empty headline does", () => {
