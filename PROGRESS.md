@@ -19,6 +19,36 @@ Omit secrets. Record evidence, not intentions.
 | Email | Resend, from nervix.space | sends when `RESEND_API_KEY` is set, otherwise a labelled `devCode` |
 | Public demo | live | https://world.nervixpay.live, launchd + Tailscale Funnel, deployed from `12aaa77`; see `DEPLOY.md` |
 
+## The Market Corner, W7 (2026-12-06)
+
+The owner asked for a place where anyone can watch the free market tips SemeOS writes, plus a market summary, and chose three things: a public page for guests and the in-world spot for players; an open-air corner now; a 4-hour refresh. Six PRs, in the order the plan of record requires. Each was verified by the lead on its own branch merged with `main`, and merged after CI and `danslab-workflow qa-check`:
+
+- **#125 Work order.** W7 in section 10.0, the `GET /market` row and threat T31 in `docs/architecture/world-platform.md`.
+- **#127 Contract.** `shared/contracts/market-room.json`, version 1, frozen. It holds:
+  - the payload caps: 14 text fields and 5 lists;
+  - the refresh and tips hours, and the disclaimer;
+  - the corner's placement: a 2.4 × 1.5 m screen at x 32.45, z -2.6 facing south, with four stools.
+  Its 17-test check covers colliders, doors, the guide's talk radius, the walkers and the arrival camera.
+- **#126 `GET /market`.** `server/src/market-feed.mjs` and `market-sanitize.mjs` read four keyless public sources once at boot and every 4 hours: the SemeOS tips history, alternative.me Fear & Greed, CoinGecko global and simple price.
+  - **Fetching:** an 8 s deadline, no redirects, byte caps, one refresh at a time, and the last good value kept per source with `stale: true`.
+  - **Sanitising:** only named fields are copied, and the tips' personal briefing is never read. Control characters and invisible characters are stripped, combining marks are capped, and every text and list is capped.
+  - **The route:** public and rate-limited, with `public, max-age=300` caching that never runs past the tips' expiry.
+  - **Review:** an independent security review found no critical or high issues, and its one medium and three low findings were fixed. `server/test/market-contract.test.mjs` pins the server's caps to the contract.
+- **#128 The corner.**
+  - The screen and stools are drawn in code and mount only after the player leaves the spawn.
+  - Sit with E, read with E or a click on the screen.
+  - A notes panel and a seated card.
+  - A public `#market` page from the landing page's "Market Corner: today's free tips" link.
+  - A strict client parser re-checks every cap.
+  - New E2E: `e2e/market-corner.spec.ts`.
+- **#129 Announce.** A town guide tip and a Handbook chapter. The chapter ends with the 1000-stars promise.
+- **This PR.** The README section with the star call, PROGRESS, STATUS, and W7 marked done.
+
+Open after W7:
+- **SemeOS hasn't published tips since 3 Dec 20:50Z,** so the corner shows the latest brief labelled as expired.
+- **The WebGL first-frame clarity gate is flaky on `main` too** (4 of 8 runs passed). Walkers' contact shadows cross `groundFar` at a timing-dependent moment. The fix (hold the walkers still for the capture, or mask them) needs a decision from the gate's owner.
+- **A Blender room is the owner's call at 1000 stars.**
+
 ## More to read and do in the square, and phone and input repairs (2026-12-06)
 
 Seven PRs, each verified by the lead on its own branch merged with `main` (tsc, `pnpm test`, the script tests, check-world and the related E2E specs run one at a time) and merged after CI and `danslab-workflow qa-check`:
