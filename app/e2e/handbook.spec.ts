@@ -21,12 +21,13 @@ const HEADINGS = [
   "Opening a business house",
   "The Lost Seals of the City",
   "Around the square",
+  "The Market Corner",
   "Keepsakes",
   "Questions people ask",
   "Glossary",
 ] as const;
 /** The chapters that caught the handbook up with the town: a section heading, and one of its chapter titles. */
-const NEW_CHAPTERS = [["Around the square", "Emotes"], ["Keepsakes", "Postcards"]] as const;
+const NEW_CHAPTERS = [["Around the square", "Emotes"], ["The Market Corner", "Sitting down and reading"], ["Keepsakes", "Postcards"]] as const;
 const ENTRY_TOTAL = HANDBOOK.sections.reduce((n, s) => n + s.entries.length, 0);
 const NONSENSE = "zzqx";
 /** Movement, turn, zoom, door, guide and chat keys, as one string typed into the search field. */

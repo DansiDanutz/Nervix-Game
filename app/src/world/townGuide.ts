@@ -99,6 +99,8 @@ export const GUIDE_TIPS: readonly GuideTip[] = Object.freeze([
     "`Esc` closes an open panel first. Inside a house or the casino, press it again to step back out onto the square."),
   tip("next-tip",
     "While we talk, press `E` or tap Next tip on this card, and you will hear something else worth knowing."),
+  tip("market-corner",
+    "The Market Corner, at the east end of the arrival street, has stools facing a big screen. Press `E` there to read SemeOS's free notes: for learning, not advice."),
 ]);
 
 /** The guide starts talking inside this ground distance to the player (m). */

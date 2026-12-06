@@ -59,7 +59,7 @@ const sentenceCount = (text: string) => (plainText(text).match(/[.?](?=\s|$)/g) 
 
 // --- Shape -----------------------------------------------------------------
 
-test("the ten sections are present, in order, under their headings", () => {
+test("the eleven sections are present, in order, under their headings", () => {
   assert.deepEqual(HANDBOOK.sections.map((s) => s.title), [
     "Getting around",
     "Who can do what",
@@ -68,6 +68,7 @@ test("the ten sections are present, in order, under their headings", () => {
     "Opening a business house",
     "The Lost Seals of the City",
     "Around the square",
+    "The Market Corner",
     "Keepsakes",
     "Questions people ask",
     "Glossary",
@@ -109,15 +110,15 @@ test("the handbook is frozen all the way down", () => {
   assert.throws(() => { (HANDBOOK.sections[0] as { title: string }).title = "x"; }, TypeError);
 });
 
-test("the text is 1,100 to 3,300 words, however the titles are counted", () => {
+test("the text is 1,100 to 3,600 words, however the titles are counted", () => {
   const all = handbookWordCount(HANDBOOK);
   const bodiesOnly = HANDBOOK.sections.reduce((n, s) => n + wordCount(s.intro ?? "") + s.entries.reduce((m, e) => m + wordCount(e.body), 0), 0);
   assert.ok(bodiesOnly >= 1100, `bodies and intros: ${bodiesOnly} words`);
   // The ceiling rose from 1,600 when the landmarks and the playable quest (W1) had to be explained, and from
   // 1,900 when the square gained things to do: plaques, the town map, the town guide's tips and the notice board,
   // and from 2,100 when the handbook caught up with the town: emotes, walks, the wish, the townsfolk, the
-  // journal, postcards and the tally each got a chapter of their own.
-  assert.ok(all <= 3300, `with every title: ${all} words`);
+  // journal, postcards and the tally each got a chapter of their own, and to 3,600 for the Market Corner's.
+  assert.ok(all <= 3600, `with every title: ${all} words`);
 });
 
 test("there are at least 12 questions (with headroom) and 14 glossary terms", () => {
@@ -755,4 +756,22 @@ test("the tally is as the handbook says: five lines and their titles, kept by th
   assert.equal(tallyNoticeText("walk-500"), "New in your tally: Stretched your legs");
   assert.match(body, /New in your tally/);
   assert.match(section("keepsakes").intro ?? "", /nothing/);
+});
+
+test("the Market Corner chapter says where it is, how to read, who can read, when it refreshes, and that it is not advice", () => {
+  const s = section("market-corner");
+  assert.equal(s.title, "The Market Corner");
+  const text = textOf(s);
+  assert.match(text, /east end of the arrival street/);
+  assert.match(text, /four stools/i);
+  assert.match(text, /press `E`|press E/i);
+  assert.match(text, /landing page/);
+  assert.match(text, /no sign-in/);
+  assert.match(text, /every 4 hours/);
+  assert.match(text, /every 12 hours/);
+  assert.match(text, /SemeOS/);
+  assert.match(text, /not financial advice/i);
+  assert.match(text, /first draft/);
+  assert.match(text, /1000 stars on GitHub/);
+  assert.match(text, /proper room/);
 });
