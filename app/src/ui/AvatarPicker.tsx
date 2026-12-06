@@ -1,4 +1,5 @@
 import { useEffect, useReducer, useRef, type KeyboardEvent } from "react";
+import { useKeepInColumn } from "./useKeepInColumn";
 import { api, ApiError, AVATAR_PRESETS, type AvatarPreset } from "../net/api";
 import { AVATAR_BODIES, DEFAULT_BODY } from "../net/api/avatar";
 import { INITIAL_PICKER, canSave, createPickerReducer, radioKeyTarget, radioTabIndex, type PickerState } from "./avatarPickerModel";
@@ -108,6 +109,9 @@ function BodyGrid({ state, onChoose }: { state: PickerState; onChoose: (id: stri
 /** Appearance picker: reads and writes the signed-in player's own preset and body (GET/PUT /me/avatar). */
 export function AvatarPicker({ onClose }: { onClose?: () => void }) {
   const [state, dispatch] = useReducer(reducer, INITIAL_PICKER);
+  // The side column scrolls (on a phone, the side sheet) and this opens below other rows: it is kept in view.
+  const root = useRef<HTMLElement>(null);
+  useKeepInColumn(root);
 
   useEffect(() => {
     if (state.status !== "loading") return;
@@ -132,7 +136,7 @@ export function AvatarPicker({ onClose }: { onClose?: () => void }) {
   }
 
   return (
-    <section className="panel avatar-picker" aria-label="Appearance" data-testid="avatar-picker" data-saved-preset={state.saved ?? ""} data-saved-body={state.savedBody ?? ""}>
+    <section ref={root} className="panel avatar-picker" aria-label="Appearance" data-testid="avatar-picker" data-saved-preset={state.saved ?? ""} data-saved-body={state.savedBody ?? ""}>
       <header className="panel__head">
         <strong>Appearance</strong>
         <span className="panel__tag">{state.status === "saving" ? "saving" : "preset"}</span>

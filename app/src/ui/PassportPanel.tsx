@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useKeepInColumn } from "./useKeepInColumn";
 import { call } from "../net/api/http";
 import { passportEndpoints, type OwnerPassport, type PartKind } from "../net/api/passport";
 import { draftCatalogueEndpoints } from "../net/api/draftCatalogue";
@@ -193,6 +194,9 @@ export function PassportPanel({ userId, onClose, onOpenMembership }: { userId: s
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState<Action | null>(null);
   const title = useRef<HTMLHeadingElement>(null);
+  // The side column scrolls (on a phone, the side sheet) and this opens below other rows: it is kept in view.
+  const root = useRef<HTMLElement>(null);
+  useKeepInColumn(root);
   useEscapeLayer(true, onClose);
 
   useEffect(() => title.current?.focus(), []);
@@ -228,7 +232,7 @@ export function PassportPanel({ userId, onClose, onOpenMembership }: { userId: s
   const owner = load.state === "ready" ? load.owner : null;
   const overall = owner ? overallView(owner.passport) : null;
   return (
-    <section className="panel passport" role="dialog" aria-modal="false" aria-labelledby={TITLE_ID}
+    <section ref={root} className="panel passport" role="dialog" aria-modal="false" aria-labelledby={TITLE_ID}
       data-testid="passport-panel" data-state={load.state} aria-busy={busy}>
       <header className="panel__head">
         <h2 id={TITLE_ID} ref={title} tabIndex={-1} className="passport__title">Business passport</h2>

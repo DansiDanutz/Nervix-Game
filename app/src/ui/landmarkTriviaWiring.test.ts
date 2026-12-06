@@ -51,6 +51,24 @@ test("on an upright phone the fountain's card keeps its fact and its wish withou
   assert.match(rule(css, ".plaque__text"), /line-height: 1\.55;/);
 });
 
+test("on an upright phone a wish's reply takes the fact's room, so the card still shows whole", () => {
+  // The phone card keeps to the sheet's room (about 460 px tall at 390 x 844) and lets the pointer
+  // through, so anything cut off could not be scrolled to: e2e/fountain-wish.spec.ts measures it.
+  const css = read("ui/LandmarkPlaque.css");
+  const phone = /\n@media \(max-width: 480px\) \{\n  \.plaque \{([\s\S]*?)\n\}\n/.exec(css)?.[1] ?? "";
+  assert.match(phone, /\n  \.plaque:has\(\.wish__reply\) \.plaque__trivia \{\n    display: none;\n  \}/);
+  // Only there: on a wider screen the fact stays beside the reply.
+  assert.doesNotMatch(rule(css, ".plaque__trivia"), /display/);
+  assert.equal(css.match(/\.plaque:has\(\.wish__reply\)/g)?.length, 1);
+  // The reply's own lines sit as close as the plaque's on that phone.
+  const wish = read("ui/FountainWish.css");
+  const wishPhone = /\n@media \(max-width: 480px\) \{\n([\s\S]*?)\n\}\n/.exec(wish)?.[1] ?? "";
+  assert.match(wishPhone, /\.wish \{\s*gap: 4px;\s*padding-top: 8px;/);
+  assert.match(wishPhone, /\.wish__reply \{\s*line-height: 1\.4;/);
+  assert.match(rule(wish, ".wish__reply"), /line-height: 1\.55;/);
+  assert.doesNotMatch(wish, /transition|animation/);
+});
+
 test("the town guide offers the riddle of the day, with its answer folded away", () => {
   const ui = read("ui/TownGuideCard.tsx");
   assert.match(ui, /import \{ RIDDLE_ANSWER_LABEL, RIDDLE_LABEL, riddleFor, triviaDay \} from "\.\.\/world\/landmarkTrivia";/);
@@ -81,6 +99,20 @@ test("the answer is a finger's target in a card that otherwise lets drags throug
   // The card's own entrance stays the only motion, and only where reduced motion is not asked for.
   assert.equal(css.match(/transition|animation:/g)?.length, 1);
   assert.match(css, /@media \(prefers-reduced-motion: no-preference\) \{\n  \.town-guide \{\n    animation:/);
+});
+
+test("a phone on its side folds the riddle away: under the name chip there is no room for it", () => {
+  // At 844 x 390 the card keeps to the sheet's room, whose top row is the name chip; with the
+  // riddle it would grow over the chip (e2e/phone-menu.spec.ts). Elsewhere the riddle stays.
+  const css = read("ui/TownGuideCard.css");
+  const landscape = "@media (max-height: 500px) and (min-width: 560px) and (max-width: 900px), (max-height: 500px) and (min-width: 560px) and (pointer: coarse) {";
+  const blocks = css.split(landscape).slice(1).map((rest) => rest.slice(0, rest.indexOf("\n}\n")));
+  assert.equal(blocks.length, 2, "the card's own landscape block, and the riddle's at the end of the file");
+  assert.doesNotMatch(blocks[0], /town-guide__riddle/, "the card's own block is left as it was");
+  assert.match(blocks[1], /^\n  \.town-guide__riddle \{\n    display: none;\n  \}$/);
+  assert.ok(css.trimEnd().endsWith(`${landscape}${blocks[1]}\n}`), "a block of its own at the end of the file");
+  assert.doesNotMatch(rule(css, ".town-guide__riddle"), /display/);
+  assert.equal(css.match(/\.town-guide__riddle \{/g)?.length, 2);
 });
 
 test("photo mode hides the fact and the riddle with the cards they sit on", () => {

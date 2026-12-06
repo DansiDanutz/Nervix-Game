@@ -723,11 +723,37 @@ body,
   .app__side > .membership,
   .app__side > .passport,
   .app__side > .deed,
+  .app__side > .panel.avatar-picker,
+  .app__side > .panel.privacy-settings,
+  .app__side > .panel.control-settings,
   .app__side > .panel.handbook,
   .app__side > .panel.journal,
   .app__side > .panel.notices,
   .app__side > .panel.townmap {
     max-height: 100%;
+  }
+
+  /*
+   * The panels with a Close row at their foot scroll inside themselves on a short sheet, and keep
+   * that row in view over what scrolls under it; each brings itself whole into the sheet as it
+   * opens (ui/useKeepInColumn.ts). Their rows keep their height rather than squash.
+   */
+  .app__side > .panel:is(.avatar-picker, .privacy-settings, .control-settings, .membership, .passport, .deed) {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  .app__side > .panel:is(.avatar-picker, .privacy-settings, .control-settings, .membership, .passport, .deed) > * {
+    flex-shrink: 0;
+  }
+
+  .app__side > .panel:is(.avatar-picker, .privacy-settings, .control-settings, .membership, .passport, .deed) > .panel__row:last-child {
+    position: sticky;
+    bottom: -12px;
+    margin: 0 -12px -12px;
+    padding: 8px 12px 12px;
+    border-radius: 0 0 14px 14px;
+    background: #fff;
   }
 
   /* The town map is wider than the column on a desktop; here it takes the sheet's width and no more. */

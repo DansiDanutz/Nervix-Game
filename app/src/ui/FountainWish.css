@@ -52,3 +52,14 @@
   font-size: 12px;
   opacity: 0.8;
 }
+
+/* A phone held upright: the reply's lines sit as close as the plaque's (ui/LandmarkPlaque.css). */
+@media (max-width: 480px) {
+  .wish {
+    gap: 4px;
+    padding-top: 8px;
+  }
+  .wish__reply {
+    line-height: 1.4;
+  }
+}

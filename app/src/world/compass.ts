@@ -97,6 +97,33 @@ export function shortName(name: string): string {
   return name.replace(ARTICLE, "");
 }
 
+/**
+ * Up to this window width (px) the caption sits beside the band instead of under it, in two short
+ * lines (ui/CompassStrip.css has the same breakpoint): under it the strip would end too low.
+ */
+export const COMPACT_CAPTION_MAX_PX = 375;
+
+/** A distance and an eight-wind direction, as world/bearing.ts whereFrom writes them: "25 m south-west". */
+const DISTANCE_AND_WIND = /^(\d+ m) (north|south|east|west)(?:-(north|south|east|west))?$/;
+
+/** The caption's two parts: the destination's name and where it lies. */
+export interface CompassCaption {
+  name: string;
+  where: string;
+}
+
+/**
+ * The caption's words for a window `viewportPx` wide: in full ("The Fountain", "15 m west"), or on
+ * the narrowest phones without the article and with the wind as its letters ("Fountain", "15 m W").
+ * The distance itself is never shortened. A window not measured yet (0) gets the full words.
+ */
+export function compassCaption(name: string, where: string, viewportPx: number): CompassCaption {
+  if (!(viewportPx > 0 && viewportPx <= COMPACT_CAPTION_MAX_PX)) return { name, where };
+  const parts = DISTANCE_AND_WIND.exec(where);
+  const wind = parts ? [parts[2], parts[3]].filter(Boolean).map((w) => w.charAt(0).toUpperCase()).join("") : "";
+  return { name: shortName(name), where: parts ? `${parts[1]} ${wind}` : where };
+}
+
 export interface CompassTools {
   distanceTo: (marker: Marker, x: number, z: number) => number;
   whereFrom: (distance: number, dx: number, dz: number) => string;

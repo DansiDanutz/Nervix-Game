@@ -4,6 +4,7 @@ import type { BoardContext } from "../features/panelContext";
 import { whereFrom } from "../world/bearing";
 import { NOTICE_COPY, errandLine, noticeFor, openHouseRows, type ErrandTools, type OpenHousesTools } from "../world/noticeBoard";
 import { QUEST_DONE_LINE, questRows } from "../world/questFlow";
+import { recordExplorerFirst } from "../shell/explorerFirstsStore";
 import { markNoticeRead } from "./useNoticeRead";
 import "./NoticeBoardPanel.css";
 
@@ -58,8 +59,8 @@ export interface NoticeBoardProps {
  * The town notice board: today's notice, the merchant houses open in the square and the quest's
  * next step (world/noticeBoard.ts decides all three). A side panel like its neighbours: it sits in
  * the side column, scrolls inside itself and leaves walking active. Opening it marks today's
- * notice read. Focus moves to the heading on open and back to the opener on close; Esc closes it
- * before it would leave a place.
+ * notice read (and, the first time, an explorer first). Focus moves to the heading on open and
+ * back to the opener on close; Esc closes it before it would leave a place.
  */
 export function NoticeBoardPanel({ board, onClose, returnFocus }: NoticeBoardProps) {
   const headingId = useId();
@@ -72,6 +73,7 @@ export function NoticeBoardPanel({ board, onClose, returnFocus }: NoticeBoardPro
   const errand = errandLine(quest, ERRAND_TOOLS);
 
   useEffect(() => markNoticeRead(), []);
+  useEffect(() => recordExplorerFirst("notices"), []);
   useEffect(() => {
     heading.current?.focus({ preventScroll: true });
     return () => returnRef.current?.()?.focus();
