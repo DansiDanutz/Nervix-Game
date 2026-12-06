@@ -165,7 +165,7 @@ const SQUARE = section("square", "Around the square", "Fountain Square has more 
 
 const MARKET_CORNER = section("market-corner", "The Market Corner", "The Market Corner is an open-air spot at the east end of the arrival street on Fountain Square. Four stools face a big screen that shows free market notes written by SemeOS: trading tips, the Fear & Greed reading, and BTC, ETH and SOL.", [
   ["read", "Sitting down and reading",
-    "Walk up to a stool and press `E`, or click it, to sit; the screen is in front of you. Press `E` or click the screen to open the full notes in a panel, and press `Esc` to close it. The tips are new every 12 hours, when SemeOS writes them, and the market readings refresh every 4 hours. These are free notes for learning and are not financial advice. Trading can lose you money, so do your own research."],
+    "Walk up to a stool and press `E` (on a phone, tap Take a seat) to sit; the screen is in front of you. Press `E` or click the screen to open the full notes in a panel, and press `Esc` to close it. The tips are new every 12 hours, when SemeOS writes them, and the market readings refresh every 4 hours. These are free notes for learning and are not financial advice. Trading can lose you money, so do your own research."],
   ["guests", "Reading without an account",
     "Guests can read the same notes with no sign-in: the landing page has a Market Corner link to a public page that shows them. The corner is a first draft. If the project reaches 1000 stars on GitHub, it will get a proper room."],
 ]);
