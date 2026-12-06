@@ -170,7 +170,15 @@
   overflow-wrap: anywhere;
 }
 
+/* The head stays at the top of the page as it scrolls: the way back is always in reach on a phone. */
 .market-page__head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  margin: -16px -16px 0;
+  padding: 16px 16px 8px;
+  border-radius: 16px 16px 0 0;
+  background: #fffdf8;
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
@@ -208,15 +216,20 @@
   font-size: 17px;
 }
 
-/* Seated at the corner (ui/MarketSeatCard.tsx): low and centred like the poker table's card. */
+/*
+ * Seated at the corner (ui/MarketSeatCard.tsx): at the bottom centre, in the slot of the nearby
+ * prompt and the town guide's card (ui/TownGuideCard.css), above the hints and the chat field.
+ * Seated, there is no prompt, and the guide stands out of reach of the stools
+ * (world/marketCornerSpot.test.ts), so none of them show together.
+ */
 .market-seat-card {
-  position: fixed;
+  position: absolute;
   left: 50%;
-  bottom: max(24px, calc(env(safe-area-inset-bottom) + 24px));
+  bottom: 96px;
   transform: translateX(-50%);
   box-sizing: border-box;
   width: min(380px, calc(100vw - 32px));
-  z-index: 45;
+  z-index: 17;
   padding: 12px 14px;
   border-radius: 16px;
   background: #fffdf8;
@@ -262,4 +275,29 @@
 .market-seat-card :focus-visible {
   outline: 2px solid var(--plum, #5b3a5e);
   outline-offset: 2px;
+}
+
+/* A landmark just added to the journal has its line in this slot for a few seconds (JournalPanel.css): the card waits above it. */
+.app:has(.journal-notice__text) .market-seat-card {
+  bottom: 226px;
+}
+
+@media (min-width: 1000px) {
+  .app:has(.journal-notice__text) .market-seat-card {
+    bottom: 154px;
+  }
+}
+
+/* Touch: the pad owns the bottom band and the chat box sits on it (PlayerChat.css); the card sits above both. */
+@media not ((hover: hover) and (pointer: fine)) {
+  .market-seat-card {
+    bottom: calc(max(16px, env(safe-area-inset-bottom)) + 3 * 48px + 2 * 6px + 8px + 52px);
+  }
+}
+
+/* On a phone the open menu is a sheet over the street: the card gives way to it, and E and Esc still work. */
+@media (max-width: 900px), (pointer: coarse) {
+  .app:has(.app__menu[aria-expanded="true"]) .market-seat-card {
+    display: none;
+  }
 }

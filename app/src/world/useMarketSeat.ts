@@ -46,17 +46,29 @@ export function useMarketSeat(placeKind: Place["kind"], effects: MarketSeatEffec
     announcer.announce(MARKET_SEATED_ANNOUNCEMENT);
   }, []);
 
-  const stand = useCallback(() => {
+  /** Whether the next stand is read out: the player's own, not one forced by leaving the square. */
+  const readStand = useRef(false);
+  const release = useCallback((announce: boolean) => {
     if (!seatRef.current) return;
     seatRef.current = null;
+    readStand.current = announce;
     setSeat(null);
-    announcer.announce(MARKET_STOOD_ANNOUNCEMENT);
   }, []);
+  const stand = useCallback(() => release(true), [release]);
 
-  // The corner is on the square: a seat never outlasts it.
+  // The corner is on the square: a seat never outlasts it. The place announcement says where they are.
   useEffect(() => {
-    if (placeKind !== "plaza") stand();
-  }, [placeKind, stand]);
+    if (placeKind !== "plaza") release(false);
+  }, [placeKind, release]);
+
+  // Read after the commit that stands the player up. Effects run children first, so this follows the
+  // live region's own (ui/LiveRegion.tsx), which offers the stool again in the same commit: the
+  // stand is what is heard, not lost under the offer.
+  useEffect(() => {
+    if (seat || !readStand.current) return;
+    readStand.current = false;
+    announcer.announce(MARKET_STOOD_ANNOUNCEMENT);
+  }, [seat]);
 
   useEffect(() => {
     if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).__nervixMarketSeat = seat?.id ?? null;

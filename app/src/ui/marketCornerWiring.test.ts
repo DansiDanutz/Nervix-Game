@@ -62,7 +62,12 @@ test("the seats use the casino's seated mechanics: a plaza target, locked walkin
   assert.match(app, /<MarketSeatCard seated=\{market\.seat !== null\} onRead=\{openMarketPanel\} onStand=\{market\.stand\} \/>/);
   const seat = read("world", "useMarketSeat.ts");
   assert.doesNotMatch(seat, /casinoAdmission|seatAllowed|window\.open|tableApp/, "no chip check and no popup");
-  assert.match(seat, /if \(placeKind !== "plaza"\) stand\(\);/);
+  // Leaving the square stands the player up quietly: the place announcement says where they are.
+  assert.match(seat, /if \(placeKind !== "plaza"\) release\(false\);/);
+  // Standing is read after the commit that stands the player up. Effects run children first, so it
+  // follows the live region's own (ui/LiveRegion.tsx), which offers the stool again in that commit.
+  assert.match(seat, /const stand = useCallback\(\(\) => release\(true\), \[release\]\);/);
+  assert.match(seat, /announcer\.announce\(MARKET_STOOD_ANNOUNCEMENT\);\n\s*\}, \[seat\]\);/);
   assert.match(read("shell", "HintStack.tsx"), /target\.kind === "seat" \|\| target\.kind === "market-seat" \? "Take a seat"/);
 });
 
@@ -83,7 +88,9 @@ test("the tips open as a registered side panel: from the menu, the screen, E at 
 
 test("the panel is a named region with real headings that takes focus, gives it back and closes on Esc", () => {
   const panel = read("ui", "MarketPanel.tsx");
-  assert.match(panel, /<section className="panel market" aria-labelledby=\{headingId\} data-testid="market-panel">/);
+  assert.match(panel, /<section ref=\{root\} className="panel market" aria-labelledby=\{headingId\} data-testid="market-panel">/);
+  // On a phone the sheet scrolls to show all of it, as it opens and again as the notes load.
+  assert.match(panel, /const root = useRef<HTMLElement>\(null\);\n\s*useKeepInColumn\(root\);/);
   assert.doesNotMatch(panel, /aria-modal|role="dialog"/, "a side panel like its neighbours: the world keeps running");
   assert.match(panel, /<h2 id=\{headingId\} ref=\{heading\} tabIndex=\{-1\}/);
   assert.match(panel, /aria-label="Close market notes"/);

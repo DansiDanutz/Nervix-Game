@@ -97,13 +97,15 @@ test("reaching a different seat announces again; the same seat stays quiet", () 
 const MARKET_SEAT = { id: "market-seat-1", x: 30.62, z: 1.62, yaw: -0.409174 };
 const MARKET_TARGET: Target = { kind: "market-seat", seat: MARKET_SEAT, label: "Market Corner" };
 
-test("a Market Corner seat in reach reads as taking a seat there; each seat is its own target", () => {
+test("a Market Corner seat in reach reads as taking a seat there; the row of stools is read once", () => {
   assert.equal(targetAnnouncement(MARKET_TARGET), MARKET_SEAT_TARGET_ANNOUNCEMENT);
   assert.equal(MARKET_SEAT_TARGET_ANNOUNCEMENT, "Take a seat at the Market Corner, E");
   const at = worldFocus(PLAZA, MARKET_TARGET);
-  assert.equal(at.targetKey, "market-seat:market-seat-1");
+  assert.equal(at.targetKey, "market-seat");
+  assert.equal(nextAnnouncement(worldFocus(PLAZA, null), at), MARKET_SEAT_TARGET_ANNOUNCEMENT);
+  // Walking along the stools, the nearest one changes but the offer does not: nothing new is read.
   const next = worldFocus(PLAZA, { ...MARKET_TARGET, seat: { ...MARKET_SEAT, id: "market-seat-2" } });
-  assert.equal(nextAnnouncement(at, next), MARKET_SEAT_TARGET_ANNOUNCEMENT);
+  assert.equal(nextAnnouncement(at, next), null);
 });
 
 test("sitting says how to read the tips and how to stand; standing says so", () => {

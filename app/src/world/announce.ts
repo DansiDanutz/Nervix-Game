@@ -40,7 +40,9 @@ function placeKeyOf(place: Place): string {
 function targetKeyOf(t: Target | null): string | null {
   if (!t) return null;
   if (t.kind === "house") return `house:${t.door.id}`;
-  return t.kind === "seat" || t.kind === "market-seat" ? `${t.kind}:${t.seat.id}` : `${t.kind}:${t.label}`;
+  // The Market Corner's stools are one offer: walking along the row is not a new one at each stool.
+  if (t.kind === "market-seat") return t.kind;
+  return t.kind === "seat" ? `seat:${t.seat.id}` : `${t.kind}:${t.label}`;
 }
 
 export function worldFocus(place: Place, target: Target | null): WorldFocus {
