@@ -212,6 +212,20 @@ Add `--drop-db` to also drop `nervix_world_demo`. Logs are kept.
   built from an empty environment: the merchant assistant answers with the
   offline `localProvider` from approved knowledge and the catalogue, and speech
   is captions only (no synthesized voice of any kind).
+- **Market Corner feed (on by default).** `GET /market` serves free SemeOS
+  trading tips and a market summary to everyone, with no sign-in. The API
+  itself reads four public sources that need no key: the SemeOS tips history
+  on `raw.githubusercontent.com`, Fear & Greed on `api.alternative.me`, and
+  the global market and BTC/ETH/SOL prices on `api.coingecko.com`. It does
+  this once at boot and then every 4 hours; after a failed attempt the next is
+  due in 15 minutes and is started by the next request. Nothing from a
+  visitor's request goes into these fetches, and browsers never call the hosts
+  (CSP `connect-src 'self'`). Each fetch has an 8 s deadline, follows no
+  redirect and has a byte cap, and every field is sanitised before it is
+  served (`server/src/market-sanitize.mjs`). A failing source keeps its last
+  good value and the answer says `stale: true`. To turn every fetch off, set
+  `MARKET_FEED_ENABLED=0` in the API plist: `GET /market` then answers with no
+  data and the disclaimer.
 - **No fixture sessions.** The seed creates no session and deletes every
   `sess_fixture*` row; the session resolver also refuses any `sess_fixture*` id
   for HTTP and presence, so the ids published in this repository are dead.
@@ -298,6 +312,8 @@ and any self-hosted run that is not the public demo.
 | `NERVIX_MEMBERSHIP_*`, `NERVIX_PUBLIC_DEMO_MEMBERSHIP_DAYS` | plan defaults | Membership prices and windows (`server/src/membership-config.mjs`; listed in `world-platform.md` 2.1). An invalid value stops the server at startup. |
 | `NERVIX_PASSPORT_RECHECK_HOURS`, `NERVIX_PASSPORT_AUTO_APPROVE`, `NERVIX_PASSPORT_OFFER_NEEDS_DESCRIPTION`, `NERVIX_PASSPORT_ALLOW_RESUBMIT`, `NERVIX_PASSPORT_CHECK_INTERVAL_SECONDS`, `NERVIX_PASSPORT_RESUBMIT_COOLDOWN_HOURS` | 24, `0`, `1`, `1`, 60, 24 | Business Passport defaults (`server/src/passport-config.mjs`, `world-platform.md` 7A): re-check interval, manual admin approval, offer needs a description, a rejected passport may be resubmitted, owner check budget, and how long a rejection holds when nothing changed (a changed part input resubmits at once). An invalid value stops the server at startup. The re-check itself is `node server/scripts/passport-recheck.mjs` (no scheduler is installed). |
 | `NERVIX_API_MAX_CONNECTIONS`, `NERVIX_API_MAX_CONNECTIONS_PER_ADDRESS` | 1024, 64 | Open connections the API accepts, in all and per socket address (`server/src/connection-cap.mjs`, threat T30); these apply in the public demo too. Presence sockets are counted in both, so the total must be at least `PRESENCE_MAX_CONNECTIONS` (400) plus 64: raise it together with the presence cap. A connection past a cap is closed unanswered, and refusals are logged as counts, at most one line a minute. Loopback is not counted per address, so **behind the local proxy, where every client arrives from `127.0.0.1`, the per-address cap does not apply**: only the total does, and the proxy's own limits (see "Connection limits" above) are what stop one client. The per-address key is the whole address, so on an API reached directly a client with an IPv6 /64 can rotate past it. An invalid value stops the server at startup. |
+| `MARKET_FEED_ENABLED` | `1` | `0` turns the Market Corner feed off (`server/src/market-feed.mjs`): no outbound fetch, and `GET /market` answers with no data. Applies in the public demo too. Any value other than `0` or `1` stops the server at startup. |
+| `MARKET_TIPS_URL`, `MARKET_FEAR_GREED_URL`, `MARKET_GLOBAL_URL`, `MARKET_COINS_URL` | the fixed source URLs (`MARKET_SOURCES` in `server/src/market-feed.mjs`) | Point one source elsewhere, for example a fork's own tips history. Each must be an https URL on that source's own host (`raw.githubusercontent.com`, `api.alternative.me`, `api.coingecko.com` for both CoinGecko parts), with no port and no user name or password. Anything else stops the server at startup, and the error names the variable, never the value. |
 | `NERVIX_PASSPORT_NERVIXPAY_LOOKUP` | `off` | `live` lets the passport confirm a NervixPay merchant id through the NervixPay API (needs live payments too). With live payments and `off`, every NervixPay part fails closed; without live payments the deterministic demo adapter is used (ids starting `demo_` exist). |
 
 - **Boot guard (`startupRefusal`).** A non-loopback `HOST` is refused unless
@@ -342,6 +358,7 @@ and any self-hosted run that is not the public demo.
 | API answers `421 untrusted_host` | a devCode run only serves loopback Host names; use `localhost`/`127.0.0.1`, or configure email (see the `HOST` section) |
 | Sign-in answers `403 devcode_local_only` | a devCode run serves sign-in only to this machine; open the app on `localhost`/`127.0.0.1` without another proxy in front, or configure `RESEND_API_KEY` |
 | Sign-in answers `503 client_unattributed` | tailscaled is not sending `X-Forwarded-For`; see Go/no-go above |
+| Market Corner shows no data, or `stale: true` | `grep 'market feed' ~/Library/Logs/nervix-world-demo/api.err.log`: each failed source logs `market feed: <part> failed (<code>)`, for example `timeout`, `http_429`, `too_large`, `off_shape` or `ENOTFOUND`; `curl -s http://127.0.0.1:28811/api/market` shows `refreshedAt` and `nextRefreshAt` |
 | Agent status | `launchctl print gui/$(id -u)/com.nervix.world.demo-api` |
 | Funnel status | `tailscale funnel status` |
 | Local health | `curl -s http://127.0.0.1:28811/api/health` and `curl -s -H 'Cookie: nervix_session=sess_fixture_admin' http://127.0.0.1:28811/api/me` (must say `signed_out`) |
