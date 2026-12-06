@@ -25,7 +25,7 @@ Playable merchant city slice. You arrive on Fountain Square, walk the district, 
 
 ## The Market Corner: free market notes, open to everyone
 
-At the east end of the arrival street, a big screen shows free market notes written by SemeOS: the latest trading tips, the Fear & Greed reading, and BTC, ETH and SOL. Sit on one of the stools and press `E` to read the notes in full. Guests need no account: the landing page's **Market Corner** link opens the same notes. The server refreshes everything every 4 hours, and SemeOS writes new tips every 12 hours. These are free notes for learning, not financial advice.
+At the east end of the arrival street, a big screen shows free market notes written by SemeOS: the latest trading tips, the Fear & Greed reading, and BTC, ETH and SOL. Sit on one of the stools and press `E` to read the notes in full. Guests need no account: the landing page's **Market Corner** link opens the same notes. The server checks for new tips every 30 minutes and refreshes the market numbers every 4 hours, and SemeOS writes new tips every 12 hours. These are free notes for learning, not financial advice.
 
 **The corner is a first draft. If Nervix World reaches 1000 stars on GitHub, we will build it a proper room.** If you like it, [star the repository](https://github.com/DansiDanutz/Nervix-Game).
 

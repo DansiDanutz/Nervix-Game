@@ -216,9 +216,14 @@ Add `--drop-db` to also drop `nervix_world_demo`. Logs are kept.
   trading tips and a market summary to everyone, with no sign-in. The API
   itself reads four public sources that need no key: the SemeOS tips history
   on `raw.githubusercontent.com`, Fear & Greed on `api.alternative.me`, and
-  the global market and BTC/ETH/SOL prices on `api.coingecko.com`. It does
-  this once at boot and then every 4 hours; after a failed attempt the next is
-  due in 15 minutes and is started by the next request. Nothing from a
+  the global market and BTC/ETH/SOL prices on `api.coingecko.com`. It reads
+  all four once at boot, then checks the tips every 30 minutes (SemeOS
+  publishes about every 12 hours, so a new brief reaches the corner within half
+  an hour, with no deploy or restart) and the market data every 4 hours. Each
+  source has its own due time, and one that fails is retried alone 15 minutes
+  later, started by the next request or the 30-minute tick. In the answer,
+  `nextRefreshAt` is the sooner of those due times (normally the tips' next
+  check) and `market.asOf` is the market data's own age. Nothing from a
   visitor's request goes into these fetches, and browsers never call the hosts
   (CSP `connect-src 'self'`). Each fetch has an 8 s deadline, follows no
   redirect and has a byte cap, and every field is sanitised before it is
