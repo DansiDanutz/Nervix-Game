@@ -183,3 +183,44 @@ export function occupiedMarketSeats(room: MarketRoom, players: readonly Position
 export function screenInReach(room: MarketRoom, x: number, z: number): boolean {
   return Math.hypot(room.screen.x - x, room.screen.z - z) <= room.screenReach;
 }
+
+interface Point3 {
+  readonly x: number;
+  readonly y: number;
+  readonly z: number;
+}
+
+/** A third-person camera for a player at `at` looking along `yaw` (player/cameraRig.ts thirdPersonFrame, passed in). */
+export type FrameAt = (at: Positioned, yaw: number) => { readonly camera: Point3; readonly target: Point3 };
+
+/** How far right of the camera's centre line `point` is, in radians (negative: to the left). */
+export function bearingInFrame(frame: ReturnType<FrameAt>, point: Positioned): number {
+  const fx = frame.target.x - frame.camera.x;
+  const fz = frame.target.z - frame.camera.z;
+  const length = Math.hypot(fx, fz);
+  const [ux, uz] = [fx / length, fz / length];
+  const rx = point.x - frame.camera.x;
+  const rz = point.z - frame.camera.z;
+  // Screen-right is forward turned a quarter to the right: (-forward.z, forward.x).
+  return Math.atan2(rx * -uz + rz * ux, rx * ux + rz * uz);
+}
+
+/** Turning the look also swings the camera round the player, so the turn is found in a few passes. */
+const CENTRE_STEPS = 24;
+const CENTRED_RAD = 1e-7;
+
+/**
+ * The look yaw for a player seated at `seat`: the over-the-shoulder camera puts the screen in the
+ * middle of the view, so a phone held upright shows all of it. The figure itself still faces the
+ * screen (seat.yaw); only the camera turns, by what the shoulder offset costs (under 20 degrees).
+ */
+export function seatedLookYaw(seat: MarketSeat, screen: Positioned, frameAt: FrameAt): number {
+  let yaw = seat.yaw;
+  for (let i = 0; i < CENTRE_STEPS; i++) {
+    const off = bearingInFrame(frameAt(seat, yaw), screen);
+    if (!Number.isFinite(off)) return seat.yaw;
+    if (Math.abs(off) < CENTRED_RAD) break;
+    yaw -= off;
+  }
+  return yaw;
+}

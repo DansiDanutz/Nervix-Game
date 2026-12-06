@@ -15,6 +15,7 @@ import {
   formatUsd,
   isBriefExpired,
   marketAsOf,
+  marketCapText,
   marketScreenModel,
   marketTime,
   NO_TIPS,
@@ -79,6 +80,8 @@ test("the market summary lines", () => {
   assert.equal(dominanceText(m), "BTC dominance 55.1%");
   assert.equal(dominanceText(null), "BTC dominance: no data");
   assert.equal(marketAsOf(m), "Market as of 3 Dec, 21:00 UTC");
+  assert.equal(marketCapText(m), "Total market cap n/a (-11.6% 24h)");
+  assert.equal(marketCapText({ ...m, totalMarketCapUsd: 1.823e12, marketCapChange24hPct: 2 }), "Total market cap $1.82T (+2.0% 24h)");
   assert.equal(regimeText("RISK_OFF"), "Risk off");
   assert.equal(regimeText(""), "Not given");
 });

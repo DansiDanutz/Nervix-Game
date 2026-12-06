@@ -3,7 +3,16 @@ import assert from "node:assert/strict";
 import type { Place } from "../scene/slice.ts";
 import type { Target } from "./targets.ts";
 import type { HouseDoor } from "../scene/HouseDoors.ts";
-import { createAnnouncer, nextAnnouncement, placeAnnouncement, targetAnnouncement, worldFocus } from "./announce.ts";
+import {
+  createAnnouncer,
+  MARKET_SEAT_TARGET_ANNOUNCEMENT,
+  MARKET_SEATED_ANNOUNCEMENT,
+  MARKET_STOOD_ANNOUNCEMENT,
+  nextAnnouncement,
+  placeAnnouncement,
+  targetAnnouncement,
+  worldFocus,
+} from "./announce.ts";
 
 const door = { id: "bld_openplayers", label: "OpenPlayers", propertyId: "prop_openplayers" } as unknown as HouseDoor;
 const PLAZA: Place = { kind: "plaza" };
@@ -82,4 +91,22 @@ test("reaching a different seat announces again; the same seat stays quiet", () 
   assert.equal(nextAnnouncement(worldFocus(SALON, null), at), "Take a seat at the poker table, E");
   assert.equal(nextAnnouncement(at, worldFocus(SALON, SEAT_TARGET)), null);
   assert.equal(nextAnnouncement(at, worldFocus(SALON, other)), "Take a seat at the poker table, E");
+});
+
+/* The Market Corner on the square: its seats, and sitting and standing there. */
+const MARKET_SEAT = { id: "market-seat-1", x: 30.62, z: 1.62, yaw: -0.409174 };
+const MARKET_TARGET: Target = { kind: "market-seat", seat: MARKET_SEAT, label: "Market Corner" };
+
+test("a Market Corner seat in reach reads as taking a seat there; each seat is its own target", () => {
+  assert.equal(targetAnnouncement(MARKET_TARGET), MARKET_SEAT_TARGET_ANNOUNCEMENT);
+  assert.equal(MARKET_SEAT_TARGET_ANNOUNCEMENT, "Take a seat at the Market Corner, E");
+  const at = worldFocus(PLAZA, MARKET_TARGET);
+  assert.equal(at.targetKey, "market-seat:market-seat-1");
+  const next = worldFocus(PLAZA, { ...MARKET_TARGET, seat: { ...MARKET_SEAT, id: "market-seat-2" } });
+  assert.equal(nextAnnouncement(at, next), MARKET_SEAT_TARGET_ANNOUNCEMENT);
+});
+
+test("sitting says how to read the tips and how to stand; standing says so", () => {
+  assert.equal(MARKET_SEATED_ANNOUNCEMENT, "Seated at the Market Corner, facing the screen. E reads the tips, Esc stands up.");
+  assert.equal(MARKET_STOOD_ANNOUNCEMENT, "You stand up from the Market Corner.");
 });

@@ -188,3 +188,15 @@ export const SQUARE_ACTIVITIES: readonly SquareActivity[] = Object.freeze([
     builtIn: "ui/HandbookPanel.tsx",
   }),
 ]);
+
+/**
+ * The Market Corner's public page (#market, ui/MarketPublicPage.tsx): a link of its own under the
+ * square's activities, not an eighth activity. Guests read the same notes as the in-world panel.
+ */
+export const MARKET_PAGE = Object.freeze({
+  link: "Market Corner: today's free tips",
+  linkNote: "Free market notes from SemeOS, with Fear & Greed and the BTC, ETH and SOL prices. Read them here with no sign-in.",
+  title: "Market Corner: today's free tips",
+  lead: "The notes shown on the big screen at the Market Corner on Fountain Square. Sign in and walk there to sit and watch.",
+  close: "Back to Nervix World",
+});

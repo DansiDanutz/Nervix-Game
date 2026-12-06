@@ -2,12 +2,15 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
+  bearingInFrame,
   MARKET_ROOM,
   MARKET_ROOM_SOURCE,
   nearestFreeMarketSeat,
   occupiedMarketSeats,
   parseMarketRoom,
   screenInReach,
+  seatedLookYaw,
+  type FrameAt,
 } from "./marketRoom.ts";
 
 const CONTRACT = JSON.parse(readFileSync(new URL("../../../shared/contracts/market-room.json", import.meta.url), "utf8"));
@@ -82,4 +85,30 @@ test("the parser refuses a contract of another version or with a broken seat", (
   const noScreen = structuredClone(CONTRACT);
   noScreen.corner.screen.width = -1;
   assert.throws(() => parseMarketRoom(noScreen), /screen/);
+});
+
+test("bearings: ahead is 0, right is positive, left negative", () => {
+  const frame = { camera: { x: 0, y: 2, z: 0 }, target: { x: 0, y: 2, z: -6 } };
+  assert.equal(bearingInFrame(frame, { x: 0, z: -5 }), 0);
+  assert.ok(Math.abs(bearingInFrame(frame, { x: 5, z: -5 }) - Math.PI / 4) < 1e-12, "east is right when facing north");
+  assert.ok(bearingInFrame(frame, { x: -1, z: -5 }) < 0);
+});
+
+test("the seated look turns a camera with a shoulder offset until the screen is in the middle", () => {
+  const SHOULDER = 1.3;
+  const BACK = 3;
+  // A camera behind the player and off to their right, gazing parallel to their facing (cameraRig.ts).
+  const frameAt: FrameAt = (at, yaw) => {
+    const f = forward(yaw);
+    const right = { x: -f.z, z: f.x };
+    const camera = { x: at.x - f.x * BACK + right.x * SHOULDER, y: 2, z: at.z - f.z * BACK + right.z * SHOULDER };
+    return { camera, target: { x: camera.x + f.x * 6, y: 2, z: camera.z + f.z * 6 } };
+  };
+  for (const seat of MARKET_ROOM.seats) {
+    const before = bearingInFrame(frameAt(seat, seat.yaw), MARKET_ROOM.screen);
+    assert.ok(before < -0.1, `${seat.id}: the shoulder offset puts the screen to the left (${before.toFixed(3)})`);
+    const yaw = seatedLookYaw(seat, MARKET_ROOM.screen, frameAt);
+    assert.ok(Math.abs(bearingInFrame(frameAt(seat, yaw), MARKET_ROOM.screen)) < 1e-4, seat.id);
+    assert.ok(yaw > seat.yaw && yaw - seat.yaw < 0.3, `${seat.id}: a small turn to the left`);
+  }
 });

@@ -79,6 +79,11 @@ export function dominanceText(market: MarketSnapshot | null): string {
   return pct === null ? `BTC dominance: ${NO_DATA}` : `BTC dominance ${pct.toFixed(1)}%`;
 }
 
+/** "Total market cap $1.82T (-11.6% 24h)". */
+export function marketCapText(market: MarketSnapshot): string {
+  return `Total market cap ${formatMarketCap(market.totalMarketCapUsd)} (${formatPct(market.marketCapChange24hPct)} 24h)`;
+}
+
 export function marketAsOf(market: MarketSnapshot): string {
   return `Market as of ${marketTime(market.asOf)}`;
 }

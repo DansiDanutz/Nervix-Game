@@ -83,7 +83,7 @@ export function isZoomResetKey(e: KeyEventLike): boolean {
   return keyName(e) === "z";
 }
 
-export type ShellAction = "toggle-guide" | "close-panels" | "close-guide" | "leave-place" | "activate-target" | "collect-seal" | "leave-table" | "toggle-postcard" | "emote" | "read-plaque" | "toggle-map" | "next-tip";
+export type ShellAction = "toggle-guide" | "close-panels" | "close-guide" | "leave-place" | "activate-target" | "collect-seal" | "leave-table" | "toggle-postcard" | "emote" | "read-plaque" | "toggle-map" | "next-tip" | "open-market";
 
 /** The emote keys, in the order of world/emotes.ts EMOTES (1 wave, 2 bow, 3 cheer, 4 thank you); keys.test.ts holds the two lists together. */
 export const EMOTE_KEYS: readonly string[] = Object.freeze(["1", "2", "3", "4"]);
@@ -97,6 +97,8 @@ export interface ShellKeyInput extends KeyEventLike {
   readonly canCollectSeal: boolean;
   /** Sitting at a poker table (table app seat flow): Esc leaves the table, world keys are off. */
   readonly seated?: boolean;
+  /** The seat is at the Market Corner: E and Enter also open the tips (world/useMarketSeat.ts). */
+  readonly marketSeated?: boolean;
   /** Standing at the town guide, who is giving a tip (world/townGuide.ts). */
   readonly guideTalking?: boolean;
   /** A landmark's plaque is on offer where the player stands (world/plaques.ts). */
@@ -127,13 +129,19 @@ function useOrAsk(key: string, input: ShellKeyInput): readonly ShellAction[] {
   return used.length === 0 && key === "e" && !input.repeat && input.guideTalking ? only("next-tip") : used;
 }
 
+/** Seated at the Market Corner, E or Enter opens the tips (never Enter on a focused button, never auto-repeat). */
+function seatedActions(key: string, input: ShellKeyInput): readonly ShellAction[] {
+  if (!input.marketSeated || input.repeat || (key !== "e" && key !== "enter")) return NONE;
+  return key === "enter" && isActivatableTarget(input.target) ? NONE : only("open-market");
+}
+
 /** What one shell keydown does: G guide, P postcard, 1 to 4 emotes, F plaque, M map, Esc panels → guide → leave, E/Enter doors, E seals, E the guide's next tip. */
 export function shellKeyActions(input: ShellKeyInput): readonly ShellAction[] {
   if (isTypingTarget(input.target)) return NONE;
   if (input.metaKey || input.ctrlKey || input.altKey) return NONE;
   const key = keyName(input);
   if (key === "escape") return escapeActions(input);
-  if (input.seated) return NONE;
+  if (input.seated) return seatedActions(key, input);
   if (key === "g") return input.repeat ? NONE : only("toggle-guide");
   // W5: P turns photo mode on and off; Esc leaves it as an escape layer (ui/PostcardMode.tsx).
   if (key === "p") return input.repeat ? NONE : only("toggle-postcard");

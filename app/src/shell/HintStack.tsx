@@ -6,7 +6,7 @@ import { useControlSettings } from "../ui/useControlSettings";
 
 function promptOf(target: Target): string {
   if (target.kind === "exit") return "Return to the plaza";
-  return target.kind === "seat" ? "Take a seat" : `Enter ${target.label}`;
+  return target.kind === "seat" || target.kind === "market-seat" ? "Take a seat" : `Enter ${target.label}`;
 }
 
 /** One stacked hint region: the place/controls hint and the privacy note never overlap. */
