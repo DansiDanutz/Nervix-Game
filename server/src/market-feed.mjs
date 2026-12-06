@@ -8,19 +8,20 @@
  * tips are checked every MARKET_TIPS_REFRESH_MS (30 min), so a brief SemeOS
  * publishes (about every 12 h) reaches the corner within half an hour instead of
  * waiting for the market data; Fear & Greed and the two CoinGecko parts keep
- * MARKET_REFRESH_MS (4 h). start() fetches every part once at boot, then ticks
- * every 30 min on one unref'd timer; a tick fetches only the parts that are due,
- * so every eighth tick carries the market parts along. A request that arrives
- * after a part's due time, while no refresh is running, starts a refresh of the
- * due parts in the background and is answered at once with what the feed has.
- * One refresh runs at a time: the timer, a due request and refresh() share it,
- * and a tick that finds one running waits for it, then fetches whatever is due.
- * Each source is one part with its own last good value; a failed part keeps that
- * value and the answer says stale: true. That part alone is due again in
- * MARKET_RETRY_MS (a tick or a request starts the retry), so a boot with the
- * network down recovers and one flaky source is not hammered with the others.
- * A due time counts from the start of the attempt, so a tick never lands just
- * before it and skips a whole period.
+ * MARKET_REFRESH_MS (4 h). start() fetches every part once at boot, then runs one
+ * unref'd timer every MARKET_TICK_MS (1 min) that only looks at the due times (no
+ * network) and fetches the parts that are due, so every eighth 30 min check
+ * carries the market parts along. The timer follows the due times, not a fixed
+ * grid: a retry or a request that fetches off the 30 min beat moves the next
+ * check with it, and a part is fetched within one tick of its due time. A
+ * request that arrives after a part's due time, while no refresh is running,
+ * starts a refresh of the due parts in the background and is answered at once
+ * with what the feed has. One refresh runs at a time: the timer, a due request
+ * and refresh() share it, and a part that comes due meanwhile waits for the next
+ * tick. Each source is one part with its own last good value; a failed part
+ * keeps that value and the answer says stale: true. That part alone is due again
+ * in MARKET_RETRY_MS, started by the timer even with no request, so a boot with
+ * the network down recovers and one flaky source is not hammered with the others.
  *
  * In the answer, refreshedAt is the last attempt in which any part succeeded and
  * nextRefreshAt is the sooner of the parts' due times: when the feed will next
@@ -49,8 +50,8 @@ const KIB = 1024;
 export const MARKET_REFRESH_MS = 4 * 60 * MINUTE_MS;
 /** How often the SemeOS tips are checked (SemeOS publishes about every 12 h); the market data keeps MARKET_REFRESH_MS. */
 export const MARKET_TIPS_REFRESH_MS = 30 * MINUTE_MS;
-/** A timer tick counts a part as due this much early: timers can wake a hair before the wall clock reaches the due time. */
-export const MARKET_TICK_SLACK_MS = 1_000;
+/** How often the timer looks for parts that are due (no network): a part is fetched within one tick of its due time. */
+export const MARKET_TICK_MS = MINUTE_MS;
 export const MARKET_RETRY_MS = 15 * MINUTE_MS;
 export const MARKET_FETCH_TIMEOUT_MS = 8_000;
 /** How long a browser may keep one answer; never past the latest tips' expiry (marketMaxAgeSeconds). */
@@ -248,10 +249,9 @@ const NEVER_TRIED = Object.freeze(Object.fromEntries(PARTS.map((part) => [part, 
 
 /**
  * { view, refresh, idle, start }. `view()` is GET /market's body; `start()`
- * refreshes every part now, then ticks every MARKET_TIPS_REFRESH_MS to fetch
- * the parts that are due, and returns the stop function; `refresh()` fetches
- * every part, or returns the running refresh (it never rejects); `idle()`
- * settles when none runs.
+ * refreshes every part now, then every MARKET_TICK_MS fetches the parts that are
+ * due, and returns the stop function; `refresh()` fetches every part, or
+ * returns the running refresh (it never rejects); `idle()` settles when none runs.
  */
 export function createMarketFeed({
   config = loadMarketFeedConfig(),
@@ -298,15 +298,10 @@ export function createMarketFeed({
     return inflight;
   }
 
-  /** Starts a refresh of the parts due now, or within `slackMs`; nothing when none is. */
-  function refreshDue(slackMs = 0) {
-    const due = dueParts(clock.now() + slackMs);
+  /** Starts a refresh of the parts due now; nothing when none is, and nothing beside one that is running. */
+  function refreshDue() {
+    const due = dueParts(clock.now());
     return due.length > 0 ? refresh(due) : Promise.resolve();
-  }
-
-  /** The timer's tick: after the refresh in flight, if any, so what came due meanwhile is not lost and never runs beside it. */
-  function tick() {
-    void (inflight ? inflight.then(() => refreshDue(MARKET_TICK_SLACK_MS)) : refreshDue(MARKET_TICK_SLACK_MS));
   }
 
   function view() {
@@ -326,12 +321,8 @@ export function createMarketFeed({
   function start() {
     if (!config.enabled) return () => {};
     void refresh();
-    return every(clock, MARKET_TIPS_REFRESH_MS, tick);
+    return every(clock, MARKET_TICK_MS, () => void refreshDue());
   }
 
-  async function idle() {
-    while (inflight) await inflight;
-  }
-
-  return Object.freeze({ view, refresh, idle, start });
+  return Object.freeze({ view, refresh, idle: () => inflight ?? Promise.resolve(), start });
 }
