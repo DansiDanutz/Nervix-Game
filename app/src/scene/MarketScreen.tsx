@@ -5,9 +5,11 @@
  * plaques, every collider and the arrival camera's view (shared/contracts/districts/market-room.test.mjs).
  *
  * The screen is an unlit plane with a canvas texture (scene/marketScreenPaint.ts), repainted when
- * what it shows changes. No lights are added. Nothing mounts until the arrival square has been
- * drawn, so the first untouched frame is exactly as before (AGENTS.md). A deliberate click on the
- * screen from within reach opens the tips (the side panel); farther away it does nothing.
+ * what it shows changes. No lights are added. Nothing mounts until the player has started
+ * exploring (App.tsx passes onOpenMarket only then) and the arrival square has been drawn, so the
+ * untouched arrival, and with it the first-frame gate, is exactly as before (AGENTS.md): no
+ * request, no paint, no mesh. A deliberate click on the screen from within reach opens the tips
+ * (the side panel); farther away it does nothing.
  */
 import { useEffect, useLayoutEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import type { ThreeEvent } from "@react-three/fiber";
@@ -19,6 +21,7 @@ import { MARKET_ROOM, screenInReach, type MarketSeat } from "../world/marketRoom
 import { marketScreenModel, type MarketScreenModel } from "../world/marketNotes";
 import { useMarketFeed, useMinuteClock } from "../world/useMarketFeed";
 import { playerState } from "../player/playerState";
+import { TEXTURE_ANISOTROPY } from "../render/textureAnisotropy";
 import { groundYAt } from "../player/groundHeight";
 
 const FRAME = { border: 0.07, depth: 0.08, colour: "#1d232b", roughness: 0.55, metalness: 0.35 } as const;
@@ -26,7 +29,6 @@ const POST = { radius: 0.05, inset: 0.25, colour: "#2a3038" } as const;
 const STOOL = { radius: 0.2, height: 0.45, colour: "#6b4a2e", top: "#3c2a1c" } as const;
 /** The face sits just proud of the frame so the two never z-fight. */
 const FACE_Z = FRAME.depth / 2 + 0.004;
-const TEXTURE_ANISOTROPY = 4;
 
 /** DEV only: window.__nervixMarketScreen for e2e/market-corner.spec.ts (what the screen shows, and how often it was painted). */
 export interface MarketScreenProbe {

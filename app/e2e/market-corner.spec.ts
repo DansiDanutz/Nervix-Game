@@ -1,7 +1,7 @@
 import { test, expect, type Locator, type Page } from "@playwright/test";
 import { freshPose, worldReady } from "./helpers/frames";
 import { MARKET_PAYLOAD, marketPayload } from "./helpers/marketFixture";
-import { signUpThroughGate } from "./helpers/newVisitor";
+import { signUpThroughGate, walkOffSpawn } from "./helpers/newVisitor";
 import { layout, player, walkRoute } from "./helpers/sliceWalk";
 import { expectSpawned } from "./helpers/spawn";
 import type { MarketScreenProbe } from "../src/scene/MarketScreen";
@@ -13,8 +13,9 @@ import { MARKET_ROOM } from "../src/world/marketRoom";
  * served by page.route from a trimmed copy of the published history (helpers/marketFixture.ts), so
  * the spec needs no feed and never reaches one.
  *
- * 1. A brand-new visitor signs up: on the untouched arrival the corner is behind the camera. They
- *    walk to the middle stool, sit with E, and the whole screen is in view, painted with the notes
+ * 1. A brand-new visitor signs up: on the untouched arrival there is no corner and no request for
+ *    the notes (the first-frame gate sees the arrival as it was). After the first steps the corner
+ *    is drawn behind the camera. They walk to the middle stool, sit with E, and the whole screen is in view, painted with the notes
  *    (its latest brief expired). A click on the screen opens the side panel: the disclaimer, the
  *    headline, the setup and the expired label. The panel keeps to the sheet at 390×844 and
  *    320×568, where the seated card gives way to it. Esc closes the panel, E opens it again, Esc
@@ -24,7 +25,7 @@ import { MARKET_ROOM } from "../src/world/marketRoom";
  *    both phone sizes with the way back always in view; the close button and Esc put the page
  *    away, and the address alone opens it.
  * 3. Off-shape payloads and a failed request show "no data" on the page, never a crash.
- * 4. In the world, an off-shape payload paints "no data" on the screen and in the panel.
+ * 4. In the world, after the first steps, an off-shape payload paints "no data" on the screen and in the panel.
  *
  * Reads the DEV probes __nervixPlayer, __nervixScene (where the screen is against the camera),
  * __nervixMarketSeat and __nervixMarketScreen (scene/MarketScreen.tsx). The rules are unit-tested
@@ -37,6 +38,8 @@ const TEST_TIMEOUT_MS = 240_000;
 const SCREEN_WAIT_MS = 30_000;
 /** The seat teleport lands on a later frame, and the camera eases to the screen. */
 const SEAT_WAIT_MS = 20_000;
+/** How long the untouched arrival is watched. */
+const ARRIVAL_WATCH_MS = 1_500;
 /** Stop this close to the stool (m): nearer to it than to its neighbours, 0.93 m away. */
 const STOOL_REACH_M = 0.45;
 const SEAT_EPS_M = 0.05;
@@ -206,9 +209,20 @@ test("a visitor walks to the Market Corner, sits facing the screen and reads the
   await enterWorld(page, "marketcorner");
   await recordAnnouncements(page);
 
-  await test.step("on the untouched arrival the corner is behind the camera, its screen painted with the notes", async () => {
+  await test.step("on the untouched arrival there is no corner and nothing is fetched for it", async () => {
+    const spawn = await freshPose(page);
+    await page.waitForTimeout(ARRIVAL_WATCH_MS);
+    expect(await screenView(page), "no screen in the scene").toBeNull();
+    expect(await screenProbe(page), "nothing painted").toBeNull();
+    expect(hits.count, "no request for the notes").toBe(0);
+    const still = await freshPose(page);
+    expect({ x: still.x, z: still.z }, "the arrival was watched with no input").toEqual({ x: spawn.x, z: spawn.z });
+  });
+
+  await test.step("after the first steps the corner is drawn behind the camera, its screen painted with the notes", async () => {
+    await walkOffSpawn(page);
     await expect.poll(() => screenView(page), { timeout: SCREEN_WAIT_MS, message: "the screen was never drawn" }).not.toBeNull();
-    expect((await screenView(page))!.ahead, "behind the arrival camera, so not in the first frame").toBeLessThan(-1);
+    expect((await screenView(page))!.ahead, "behind the camera, still facing the way the visitor arrived").toBeLessThan(-1);
     await expect.poll(async () => (await screenProbe(page))?.state, { timeout: SCREEN_WAIT_MS }).toBe("notes");
     const screen = (await screenProbe(page))!;
     expect(screen.tone, "the published brief has expired").toBe("expired");
@@ -386,6 +400,7 @@ test("in the world an off-shape payload paints no data on the screen and in the 
   const seen = watchPage(page);
   await serveMarket(page, { tips: { latest: 3 }, market: null });
   await enterWorld(page, "marketnodata");
+  await walkOffSpawn(page);
   await expect.poll(async () => (await screenProbe(page))?.state, { timeout: SCREEN_WAIT_MS }).toBe("no-data");
   const screen = (await screenProbe(page))!;
   expect(screen.tone).toBe("none");

@@ -30,6 +30,11 @@ test("every word is rendered as text: no markup, no outside host, and nothing of
 });
 
 test("the corner is drawn in the plaza world, never in the first frame, with an unlit screen and no new lights", () => {
+  // Not before the untouched arrival is over (AGENTS.md): no request, no paint and no mesh until the
+  // player has walked off the spawn, like the emote bar, the landmark prompts and the compass strip.
+  const app = read("App.tsx");
+  assert.match(app, /onOpenMarket=\{exploring \? openMarketPanel : undefined\}/);
+  assert.equal((app.match(/onOpenMarket=/g) ?? []).length, 1, "the scene gets the corner one way only");
   const scene = read("scene", "SceneView.tsx");
   assert.match(scene, /import \{ MarketScreen \} from "\.\/MarketScreen";/);
   assert.match(scene, /\{props\.onOpenMarket && <MarketScreen onOpen=\{props\.onOpenMarket\} \/>\}/);
@@ -38,6 +43,8 @@ test("the corner is drawn in the plaza world, never in the first frame, with an 
   assert.match(corner, /return drawn \? <Corner onOpen=\{onOpen\} \/> : null;/);
   assert.match(corner, /<meshBasicMaterial map=\{texture\} toneMapped=\{false\} \/>/);
   assert.doesNotMatch(corner, /<(point|spot|directional|ambient|hemisphere|rectArea)Light/, "no runtime lights");
+  // Sampled at the world's one shared level (render/textureAnisotropy.ts), set on its own texture only.
+  assert.match(corner, /t\.anisotropy = TEXTURE_ANISOTROPY;/);
   // A click opens the tips only when deliberate (not the end of a look drag) and from within reach.
   assert.match(corner, /if \(!isDeliberateClick\(e\.delta\)\) return;/);
   assert.match(corner, /if \(screenInReach\(MARKET_ROOM, p\.x, p\.z\)\) onOpenRef\.current\(\);/);
@@ -82,7 +89,7 @@ test("the tips open as a registered side panel: from the menu, the screen, E at 
   assert.match(feature, /className="app__account"/);
   const app = read("App.tsx");
   assert.match(app, /setMenuCommand\(\(prev\) => \(\{ open: true, panelId: MARKET_PANEL_ID, key: \(prev\?\.key \?\? 0\) \+ 1 \}\)\);/);
-  assert.match(app, /onOpenMarket=\{openMarketPanel\}/);
+  assert.match(app, /onOpenMarket=\{exploring \? openMarketPanel : undefined\}/);
   assert.match(read("input", "useShellKeys.ts"), /else if \(action === "open-market"\) k\.openMarket\?\.\(\);/);
 });
 

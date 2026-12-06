@@ -342,7 +342,8 @@ export function App() {
           locked={seated}
           paused={table.paused}
           seated={seatedAt ?? market.seat}
-          onOpenMarket={openMarketPanel}
+          // The Market Corner waits until the player has started exploring: the first untouched frame is as it was (AGENTS.md).
+          onOpenMarket={exploring ? openMarketPanel : undefined}
         />
       </Suspense>}
 
