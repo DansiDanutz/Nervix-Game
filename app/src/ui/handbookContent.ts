@@ -33,7 +33,7 @@ export interface Handbook {
 /** The server's access levels in rank order (server/src/entitlement.mjs LEVELS). */
 export const ACCESS_LEVELS = Object.freeze(["signed_out", "explore", "browse", "build"] as const);
 
-/** The ten headings, in the order the panel shows them. */
+/** The eleven headings, in the order the panel shows them. */
 export const SECTION_TITLES = Object.freeze([
   "Getting around",
   "Who can do what",
@@ -42,6 +42,7 @@ export const SECTION_TITLES = Object.freeze([
   "Opening a business house",
   "The Lost Seals of the City",
   "Around the square",
+  "The Market Corner",
   "Keepsakes",
   "Questions people ask",
   "Glossary",
@@ -162,6 +163,13 @@ const SQUARE = section("square", "Around the square", "Fountain Square has more 
     "Notices, in the menu, is the square's board. Today's notice is one of 31 short notes from the clerk, turned over with the calendar, and it is marked new today until you open it; your browser remembers that you have. The notes are small news of the square: repairs, gardens, swallows and lost property. Many of them name a landmark, so a notice is also a gentle hint about where to walk next. Under it, Open houses lists the merchant houses whose doors stand open right now, nearest first, with where each lies from you. While the quest has a step to go, Your errand repeats it, so the board doubles as a reminder when you come back after a break. Look in when you arrive each day: the note is never the same two days running."],
 ]);
 
+const MARKET_CORNER = section("market-corner", "The Market Corner", "The Market Corner is an open-air spot at the east end of the arrival street on Fountain Square. Four stools face a big screen that shows free market notes written by SemeOS: trading tips, the Fear & Greed reading, and BTC, ETH and SOL.", [
+  ["read", "Sitting down and reading",
+    "Walk up to a stool and press `E`, or click it, to sit; the screen is in front of you. Press `E` or click the screen to open the full notes in a panel, and press `Esc` to close it. The tips are new every 12 hours, when SemeOS writes them, and the market readings refresh every 4 hours. These are free notes for learning and are not financial advice. Trading can lose you money, so do your own research."],
+  ["guests", "Reading without an account",
+    "Guests can read the same notes with no sign-in: the landing page has a Market Corner link to a public page that shows them. The corner is a first draft. If the project reaches 1000 stars on GitHub, it will get a proper room."],
+]);
+
 const KEEPSAKES = section("keepsakes", "Keepsakes", "Three things keep a record of your time in the town. They are keepsakes and nothing more: nothing is granted for them, and they unlock nothing.", [
   ["journal", "The journal",
     "Journal, in the menu, lists the landmarks of District 01. Walk up to one and it is added, with a short notice that says so and the date beside it in the list; those you have still to find read Not found yet. The list is kept with your account, so it is there on your next visit, on this device or another. That needs you signed in: signed out, the panel asks you to sign in to keep a journal, and you can sign in from the same menu. The journal fills itself as you walk, so the guide's bearings and the quest are the quickest way to round it out."],
@@ -224,5 +232,5 @@ const GLOSSARY = section("glossary", "Glossary", null, [
 
 export const HANDBOOK: Handbook = Object.freeze({
   title: "Traveller's Handbook",
-  sections: Object.freeze([GETTING_AROUND, ACCESS, PLACES, PEOPLE, BUSINESS, QUEST, SQUARE, KEEPSAKES, QUESTIONS, GLOSSARY]),
+  sections: Object.freeze([GETTING_AROUND, ACCESS, PLACES, PEOPLE, BUSINESS, QUEST, SQUARE, MARKET_CORNER, KEEPSAKES, QUESTIONS, GLOSSARY]),
 });
