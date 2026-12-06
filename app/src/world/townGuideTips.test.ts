@@ -318,7 +318,7 @@ test("townsfolk point the way every second time, and privacy has the two switche
 
 /** The tips added for a livelier town, in the order they join the rotation (after the first fourteen). */
 const NEWER_TIPS: readonly string[] = Object.freeze([
-  "plaque-key", "town-map", "emotes", "fountain-wish", "tally", "walking-tours", "notices", "close-panels", "next-tip",
+  "plaque-key", "town-map", "emotes", "fountain-wish", "tally", "walking-tours", "notices", "close-panels", "next-tip", "market-corner",
 ]);
 
 test("the newer tips join the end of the rotation, so the first tips keep their turns", () => {
@@ -411,4 +411,13 @@ test("the next-tip tip names E and the card's Next tip button", () => {
   assert.match(src("ui", "TownGuideCard.tsx"), /Next tip <kbd aria-hidden="true">E<\/kbd>/);
   const tip = tipText("next-tip");
   assert.match(tip, /press `E` or tap Next tip/);
+});
+
+test("a tip points to the Market Corner and says its notes are free learning notes, not advice", () => {
+  const tip = tipText("market-corner");
+  assert.match(tip, /Market Corner/);
+  assert.match(tip, /east end of the arrival street/);
+  assert.match(tip, /press `E`/i);
+  assert.match(tip, /SemeOS/);
+  assert.match(tip, /for learning, not advice/);
 });
