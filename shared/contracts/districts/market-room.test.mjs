@@ -205,7 +205,8 @@ test("version 1 holds the brief's refresh hours, text and list limits", () => {
   assert.equal(contract.refresh_hours, 4);
   assert.equal(contract.tips_schedule_hours, 12);
   assert.deepEqual(contract.limits.text, {
-    headline: 160, summary: 600, zmarty: 600, thesis: 600, invalidation: 600, risks: 600, reason: 200, watch: 200, symbol: 12, label: 80,
+    headline: 160, summary: 600, zmarty: 600, thesis: 600, invalidation: 600, risks: 600, reason: 200, watch: 200, symbol: 12,
+    regime: 40, timeframe: 20, source: 80, fear_greed_label: 40, outcome_status: 40,
   });
   assert.deepEqual(contract.limits.lists, { setups: 6, avoid: 6, watch: 6, sources: 8, earlier: 3 });
   for (const n of [...Object.values(contract.limits.text), ...Object.values(contract.limits.lists)]) assert.ok(Number.isInteger(n) && n > 0);

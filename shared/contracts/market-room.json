@@ -19,7 +19,11 @@
       "reason": 200,
       "watch": 200,
       "symbol": 12,
-      "label": 80
+      "regime": 40,
+      "timeframe": 20,
+      "source": 80,
+      "fear_greed_label": 40,
+      "outcome_status": 40
     },
     "lists": {
       "setups": 6,
