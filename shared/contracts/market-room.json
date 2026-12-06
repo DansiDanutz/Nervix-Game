@@ -1,0 +1,54 @@
+{
+  "contract": "market-room",
+  "version": 1,
+  "frozen": true,
+  "note": "The Market Corner: an open-air corner of the arrival street where players sit facing a big screen of free market notes (SemeOS tips, Fear & Greed, BTC, ETH and SOL). The server serves the notes at GET /market and enforces every limit here; the client renders them as text only and trusts nothing either (app/src/world/marketRoom.ts is the client's pinned copy). Limits are maximum lengths in characters after control characters are stripped and whitespace collapsed, and maximum list lengths. Runtime frame as in districts/: x east, z south (runtime = (bx, bz, -by)), metres. The screen's yaw is atan2(outward_x, outward_z) of its outward normal, the district spec's convention. A seat's yaw is the sitter's look yaw, as in venues/openpoker_seats.json and the spawn: forward is (-sin yaw, -cos yaw). seat_reach_m is how close a player must stand to take a seat; screen_reach_m is how close to the screen's anchor a click on the screen opens the notes. The corner is drawn in code, provisionally, behind the arrival camera (districts/market-room.test.mjs). Change anything in a new version.",
+  "district": "nervix_city_district_01",
+  "route": "/market",
+  "source": "SemeOS Trading Commander",
+  "refresh_hours": 4,
+  "tips_schedule_hours": 12,
+  "limits": {
+    "text": {
+      "headline": 160,
+      "summary": 600,
+      "zmarty": 600,
+      "thesis": 600,
+      "invalidation": 600,
+      "risks": 600,
+      "reason": 200,
+      "watch": 200,
+      "symbol": 12,
+      "label": 80
+    },
+    "lists": {
+      "setups": 6,
+      "avoid": 6,
+      "watch": 6,
+      "sources": 8,
+      "earlier": 3
+    },
+    "symbol_pattern": "^[A-Z0-9]{1,12}$",
+    "directions": ["LONG", "SHORT", "WAIT"],
+    "coins": ["BTC", "ETH", "SOL"],
+    "score_range": [0, 100]
+  },
+  "disclaimer": "Free market notes for learning, written by SemeOS. Not financial advice: trading with leverage can lose more than you put in. Do your own research.",
+  "corner": {
+    "screen": {
+      "anchor": [32.45, 2.0, -2.6],
+      "outward": [0, 1],
+      "yaw": 0,
+      "width": 2.4,
+      "height": 1.5
+    },
+    "seats": [
+      { "id": "market-seat-1", "position": [30.62, 1.62], "yaw": -0.409174 },
+      { "id": "market-seat-2", "position": [31.55, 1.92], "yaw": -0.196544 },
+      { "id": "market-seat-3", "position": [32.48, 2.0], "yaw": 0.006522 },
+      { "id": "market-seat-4", "position": [33.4, 1.9], "yaw": 0.208056 }
+    ],
+    "seat_reach_m": 1.3,
+    "screen_reach_m": 8.0
+  }
+}
