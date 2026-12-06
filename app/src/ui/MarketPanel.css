@@ -1,0 +1,303 @@
+/*
+ * The Market Corner's notes: the side panel (ui/MarketPanel.tsx) and the public page guests open
+ * from the landing page (ui/MarketPublicPage.tsx) share the .market-notes body. The side panel
+ * uses the shared .panel look from styles.css and scrolls inside itself; on a phone the side
+ * column is a sheet, and styles.css caps the panel to it like the notice board.
+ */
+.panel.market {
+  max-height: min(72vh, calc(100vh - 330px));
+  max-height: min(72dvh, calc(100dvh - 330px));
+  min-width: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.market__title {
+  margin: 0;
+  font-size: inherit;
+  font-weight: 700;
+}
+
+.market-notes {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.market-notes p,
+.market-notes ul,
+.market-notes ol,
+.market-notes dl {
+  margin: 0;
+}
+
+.market-notes__disclaimer {
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: #fff4dc;
+  box-shadow: inset 3px 0 0 #c98a1b;
+  font-weight: 600;
+}
+
+.market-notes__fresh,
+.market-notes__asof,
+.market-notes__sources,
+.market-notes__regime {
+  font-size: 12px;
+  color: #5d5348;
+}
+
+.market-notes__part {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.market-notes__heading {
+  margin: 4px 0 0;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--plum, #5b3a5e);
+}
+
+/* An expired brief says so in words; the colour only repeats it. */
+.market-notes__heading.is-expired {
+  color: #8a4b00;
+}
+
+.market-notes__subheading {
+  margin: 6px 0 0;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--plum, #5b3a5e);
+}
+
+.market-notes__headline {
+  font-weight: 700;
+  font-size: 14px;
+}
+
+.market-notes__term {
+  font-weight: 600;
+}
+
+.market-notes__list,
+.market-notes__setups {
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.market-notes__setup {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: #f6efe2;
+}
+
+.market-notes__setup-title {
+  font-weight: 700;
+}
+
+.market-notes__levels {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 2px 10px;
+}
+
+.market-notes__level {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 6px;
+  min-width: 0;
+}
+
+.market-notes__level dt {
+  font-weight: 600;
+}
+
+.market-notes__level dd {
+  margin: 0;
+}
+
+.market-notes__outcome {
+  font-style: italic;
+}
+
+.market :focus-visible,
+.market-page :focus-visible {
+  outline: 2px solid var(--plum, #5b3a5e);
+  outline-offset: 2px;
+}
+
+/* The public page: the same notes over the landing page, readable at 320 px wide. */
+.market-page {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: rgba(24, 18, 14, 0.72);
+  padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+}
+
+.market-page__sheet {
+  box-sizing: border-box;
+  width: min(720px, 100%);
+  margin: 0 auto;
+  padding: 16px;
+  border-radius: 16px;
+  background: #fffdf8;
+  color: var(--ink, #2b2118);
+  font-size: 15px;
+  line-height: 1.55;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* The head stays at the top of the page as it scrolls: the way back is always in reach on a phone. */
+.market-page__head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  margin: -16px -16px 0;
+  padding: 16px 16px 8px;
+  border-radius: 16px 16px 0 0;
+  background: #fffdf8;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.market-page__title {
+  margin: 0;
+  font-size: 20px;
+  color: var(--plum, #5b3a5e);
+}
+
+.market-page__close {
+  min-height: 44px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--teal, #2f6f6a);
+  color: #fff;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.market-page__lead {
+  margin: 0;
+}
+
+.market-page .market-notes__heading {
+  font-size: 15px;
+}
+
+.market-page .market-notes__headline {
+  font-size: 17px;
+}
+
+/*
+ * Seated at the corner (ui/MarketSeatCard.tsx): at the bottom centre, in the slot of the nearby
+ * prompt and the town guide's card (ui/TownGuideCard.css), above the hints and the chat field.
+ * Seated, there is no prompt, and the guide stands out of reach of the stools
+ * (world/marketCornerSpot.test.ts), so none of them show together.
+ */
+.market-seat-card {
+  position: absolute;
+  left: 50%;
+  bottom: 96px;
+  transform: translateX(-50%);
+  box-sizing: border-box;
+  width: min(380px, calc(100vw - 32px));
+  z-index: 17;
+  padding: 12px 14px;
+  border-radius: 16px;
+  background: #fffdf8;
+  color: var(--ink, #2b2118);
+  box-shadow: 0 10px 32px rgba(43, 33, 24, 0.24);
+}
+
+.market-seat-card__title {
+  margin: 0 0 8px;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--plum, #5b3a5e);
+}
+
+.market-seat-card__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.market-seat-card__actions button {
+  flex: 1 1 140px;
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 12px;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.market-seat-card__read {
+  border: 0;
+  background: var(--teal, #2f6f6a);
+  color: #fff;
+}
+
+.market-seat-card__stand {
+  border: 1px solid rgba(43, 33, 24, 0.3);
+  background: transparent;
+  color: inherit;
+}
+
+.market-seat-card :focus-visible {
+  outline: 2px solid var(--plum, #5b3a5e);
+  outline-offset: 2px;
+}
+
+/* A landmark just added to the journal has its line in this slot for a few seconds (JournalPanel.css): the card waits above it. */
+.app:has(.journal-notice__text) .market-seat-card {
+  bottom: 226px;
+}
+
+@media (min-width: 1000px) {
+  .app:has(.journal-notice__text) .market-seat-card {
+    bottom: 154px;
+  }
+}
+
+/* Touch: the pad owns the bottom band and the chat box sits on it (PlayerChat.css); the card sits above both. */
+@media not ((hover: hover) and (pointer: fine)) {
+  .market-seat-card {
+    bottom: calc(max(16px, env(safe-area-inset-bottom)) + 3 * 48px + 2 * 6px + 8px + 52px);
+  }
+}
+
+/* On a phone the open menu is a sheet over the street: the card gives way to it, and E and Esc still work. */
+@media (max-width: 900px), (pointer: coarse) {
+  .app:has(.app__menu[aria-expanded="true"]) .market-seat-card {
+    display: none;
+  }
+}

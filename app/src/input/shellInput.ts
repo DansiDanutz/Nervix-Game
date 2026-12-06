@@ -6,8 +6,10 @@ export interface ShellState {
   readonly placeKind: string;
   readonly hasTarget: boolean;
   readonly canCollectSeal: boolean;
-  /** Sitting at a poker table. */
+  /** Sitting at a poker table, or at the Market Corner. */
   readonly seated?: boolean;
+  /** The seat is at the Market Corner. */
+  readonly marketSeated?: boolean;
   /** The town guide is giving the player a tip. */
   readonly guideTalking?: boolean;
   /** A landmark's plaque is on offer. */
@@ -27,6 +29,7 @@ export function shellInput(e: KeyEventLike, state: ShellState, stack: Pick<Escap
     hasTarget: state.hasTarget,
     canCollectSeal: state.canCollectSeal,
     seated: state.seated === true,
+    marketSeated: state.marketSeated === true,
     guideTalking: state.guideTalking === true,
     canReadPlaque: state.canReadPlaque === true,
   });

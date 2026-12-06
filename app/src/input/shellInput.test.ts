@@ -99,3 +99,10 @@ test("Esc with a plaque open closes the plaque and nothing else", () => {
   stack.push(() => undefined);
   assert.deepEqual(shellKeyActions(shellInput(esc(), state({ placeKind: "plaza", hasTarget: false, canReadPlaque: true }), stack)), ["close-panels"]);
 });
+
+test("seated at the Market Corner is passed through, and is off unless the shell says so", () => {
+  const input = shellInput({ key: "e", target: { tagName: "CANVAS" } }, state({ placeKind: "plaza", hasTarget: false, seated: true, marketSeated: true }), createEscapeStack());
+  assert.equal(input.marketSeated, true);
+  assert.deepEqual(shellKeyActions(input), ["open-market"]);
+  assert.equal(shellInput(esc(), state(), createEscapeStack()).marketSeated, false);
+});

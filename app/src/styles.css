@@ -716,7 +716,7 @@ body,
 
   /*
    * Panels that scroll inside themselves are never taller than the sheet. The Handbook, the
-   * Journal, the notice board and the town map set their desktop height on two classes in their own files, loaded
+   * Journal, the notice board, the Market Corner and the town map set their desktop height on two classes in their own files, loaded
    * after this one, so they are named by three here.
    */
   .app__side > .guide,
@@ -729,6 +729,7 @@ body,
   .app__side > .panel.handbook,
   .app__side > .panel.journal,
   .app__side > .panel.notices,
+  .app__side > .panel.market,
   .app__side > .panel.townmap {
     max-height: 100%;
   }

@@ -4,14 +4,18 @@ import { near, type Anchor, type Place, type SliceLayout } from "../scene/slice"
 import { nearCasinoEntrance } from "../player/groundHeight";
 import { VENUE_LABEL } from "./place";
 import { nearestFreeSeat, SEAT_SPEC, type Seat } from "./seats";
+import { MARKET_ROOM, nearestFreeMarketSeat, type MarketSeat } from "./marketRoom";
 
 export type Target =
   | { kind: "venue"; label: string }
   | { kind: "house"; door: HouseDoor; label: string }
   | { kind: "exit"; label: string }
-  | { kind: "seat"; seat: Seat; label: string };
+  | { kind: "seat"; seat: Seat; label: string }
+  /** A seat at the Market Corner on the square, facing its big screen (world/marketRoom.ts). */
+  | { kind: "market-seat"; seat: MarketSeat; label: string };
 
 export const POKER_TABLE_LABEL = "Poker table";
+export const MARKET_SEAT_LABEL = "Market Corner";
 const NO_SEATS_TAKEN: ReadonlySet<string> = new Set();
 
 /** The open merchant doors per place, labelled from the world directory (useWorldDirectory). */
@@ -33,7 +37,8 @@ function houseTargetNear(doors: readonly HouseDoor[], x: number, z: number, reac
 }
 
 /**
- * `occupied` holds the casino seats another player sits on: a taken seat is never offered.
+ * `occupied` holds the seats another player sits on (casino and Market Corner ids are distinct):
+ * a taken seat is never offered.
  */
 export function targetAt(
   place: Place, layout: SliceLayout | null, x: number, z: number, doors: OpenDoors, occupied: ReadonlySet<string> = NO_SEATS_TAKEN,
@@ -51,12 +56,16 @@ export function targetAt(
     return null;
   }
   if (nearCasinoEntrance(layout.facadeDoor, x, z)) return { kind: "venue", label: VENUE_LABEL };
-  return houseTargetNear(doors.plazaDoors, x, z, PLAZA_DOOR_REACH);
+  const house = houseTargetNear(doors.plazaDoors, x, z, PLAZA_DOOR_REACH);
+  if (house || !layout.plaza) return house;
+  // The Market Corner is drawn on the arrival square (scene/MarketScreen.tsx): its seats are offered there only.
+  const seat = nearestFreeMarketSeat(MARKET_ROOM, x, z, occupied);
+  return seat ? { kind: "market-seat", seat, label: MARKET_SEAT_LABEL } : null;
 }
 
 /** The place a target leads to, given where the player is now. A seat keeps the player where they are. */
 export function destinationOf(t: Target, current: Place): Place {
-  if (t.kind === "seat") return current;
+  if (t.kind === "seat" || t.kind === "market-seat") return current;
   if (t.kind === "venue") return { kind: "venue", id: "openpoker" };
   if (t.kind === "house") return { kind: "house", door: t.door, from: current.kind === "venue" ? "openpoker" : "plaza" };
   return { kind: "plaza" };
