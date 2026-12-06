@@ -5,7 +5,7 @@ import type { Marker } from "../scene/marker";
 import { nearestMarker } from "../scene/marker";
 import { touch, touchPad, withTouch } from "../net/input";
 import { useDragLook } from "../input/useDragLook";
-import { bindHeldKeys, EMPTY_KEYS, isZoomResetKey } from "../input/keys";
+import { bindHeldKeys, EMPTY_KEYS, isTypingTarget, isZoomResetKey } from "../input/keys";
 import { bindPinchZoom } from "../input/pinchZoom";
 import { bindPointerLockLook } from "../input/pointerLockLook";
 import { clipVelocity, driveClock, driveFrom, frameDelta, frameTime, groundSpeed, STILL, targetSpeed, travelStep, turnYaw, type Velocity } from "../input/movement";
@@ -361,6 +361,8 @@ export function PlayerController({
     // Until the world is drawn time passes but nobody walks (no empty-world walk, no banked motion).
     // Seated at a poker table the player stays put as well.
     const held = holdsWalking(waitForWorld, arrivalDrawn.get(), locked);
+    // A text field holding the keyboard (the chat after T) stops a click-walk: typing never moves the avatar.
+    const typing = isTypingTarget(document.activeElement);
     clock.current?.advance(now, (drive, dt) => {
       simMs.current += dt * 1000;
       if (held) {
@@ -383,7 +385,7 @@ export function PlayerController({
 
       const from = { x: g.position.x, z: g.position.z };
       let targetVel: Velocity;
-      if (shouldCancelClickWalk({ drive, locked, seated, held })) {
+      if (shouldCancelClickWalk({ drive, locked, seated, held, typing })) {
         clearWalkTarget();
         const dir = moveVector(drive.forward, drive.strafe, look.current.yaw);
         const speed = targetSpeed(drive);

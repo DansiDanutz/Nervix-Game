@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { freshPose, worldReady } from "./frames";
 import { expectSpawned } from "./spawn";
-import { SALON_FRONT_OF_DESK } from "./walk";
+import { SALON_DESK_PIER_LANE, SALON_FRONT_OF_DESK } from "./walk";
 
 /**
  * Keyboard-and-mouse walking for slice specs: sign in with a fixture cookie,
@@ -190,8 +190,10 @@ export async function enterOpenPlayersFromOpenPokerDoor(page: Page, L: Layout) {
     await page.waitForTimeout(1500);
     // The salon teleport can land after "venue" under load: plan the route from the salon spawn, not the plaza pose.
     await expect.poll(async () => atSalonSpawn(await player(page), L), { timeout: SALON_WAIT_MS }).toBe(true);
-    // Round the front of the reception desk (the spawn stands beside it), then around the tables and pillars.
+    // Round the front of the reception desk (the spawn stands beside it), east through the lane between the
+    // desk and the alcove pier (the planner finds no corner round the pier there), then around the tables.
     await walkTo(page, SALON_FRONT_OF_DESK.x, SALON_FRONT_OF_DESK.z, 0.5);
+    for (const wp of SALON_DESK_PIER_LANE) await walkTo(page, wp.x, wp.z, 0.5);
     await walkRoute(page, L.salon.openplayers_door.x, L.salon.openplayers_door.z, 1.4, L.salon.obstacles ?? []);
     await expect(page.getByTestId("place-hint")).toContainText("Enter OpenPlayers");
     await page.keyboard.press("Enter");

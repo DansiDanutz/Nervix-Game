@@ -155,6 +155,18 @@ test("shouldCancelClickWalk cancels on manual movement, locked, seated, or world
   assert.equal(shouldCancelClickWalk({ drive: idle, held: true }), true);
 });
 
+test("shouldCancelClickWalk stops a click-walk while a text field holds the keyboard (the chat after T)", () => {
+  const idle = { forward: 0, strafe: 0 };
+  assert.equal(shouldCancelClickWalk({ drive: idle, typing: true }), true);
+  assert.equal(shouldCancelClickWalk({ drive: idle, typing: false }), false);
+});
+
+test("PlayerController hands the focused element's typing state to the click-walk cancel rule every frame", () => {
+  const src = readFileSync(new URL("./PlayerController.tsx", import.meta.url), "utf8");
+  assert.match(src, /const typing = isTypingTarget\(document\.activeElement\);/);
+  assert.match(src, /shouldCancelClickWalk\(\{[^}]*\btyping\b[^}]*\}\)/);
+});
+
 test("classifyClickWalkHits preserves door/product clicks and ignores player, ring, hidden and sky dome", () => {
   const playerGroup: HitObjectLike = { name: "player" };
   const playerMesh: HitObjectLike = { name: "body", parent: playerGroup };

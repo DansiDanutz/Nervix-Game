@@ -143,6 +143,19 @@ export async function walkToTestBuilderDoor(page: Page, L: Layout) {
  */
 export const SALON_FRONT_OF_DESK: Readonly<Pt> = Object.freeze({ x: 0.6, z: 4.4 });
 
+/**
+ * From the front of the desk, the way east to the OpenPlayers door is one lane: between the reception
+ * desk (z up to 3.35) and the alcove arch's front pier (alcove_plate_pier_front, x 4.2..4.8, z 4.5..5.0,
+ * a column behind it). A player's centre (radius 0.35) clears both only at z 3.70..4.15 there; a straight
+ * walk at the pier's west face from higher up pins the player in the corner of pier and column. So the
+ * walk enters the lane level from the west and leaves it east of the pier, held a little toward the desk,
+ * whose long face slides the player on east instead of stopping it.
+ */
+export const SALON_DESK_PIER_LANE: readonly Readonly<Pt>[] = Object.freeze([
+  Object.freeze({ x: 3.0, z: 3.88 }),
+  Object.freeze({ x: 5.6, z: 3.88 }),
+]);
+
 export async function walkIntoOpenPoker(page: Page, L: Layout) {
   const fx = L.facade_door.x + Math.sin(L.facade_door.yaw ?? 0) * 2;
   const fz = L.facade_door.z + Math.cos(L.facade_door.yaw ?? 0) * 2;
