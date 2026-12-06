@@ -29,7 +29,7 @@ The owner asked for a place where anyone can watch the free market tips SemeOS w
   - the refresh and tips hours, and the disclaimer;
   - the corner's placement: a 2.4 × 1.5 m screen at x 32.45, z -2.6 facing south, with four stools.
   Its 17-test check covers colliders, doors, the guide's talk radius, the walkers and the arrival camera.
-- **#126 `GET /market`.** `server/src/market-feed.mjs` and `market-sanitize.mjs` read four keyless public sources once at boot and every 4 hours: the SemeOS tips history, alternative.me Fear & Greed, CoinGecko global and simple price.
+- **#126 `GET /market`.** `server/src/market-feed.mjs` and `market-sanitize.mjs` read four keyless public sources once at boot and then each on its own schedule (the tips every 30 minutes since 2026-12-06, the market data every 4 hours): the SemeOS tips history, alternative.me Fear & Greed, CoinGecko global and simple price.
   - **Fetching:** an 8 s deadline, no redirects, byte caps, one refresh at a time, and the last good value kept per source with `stale: true`.
   - **Sanitising:** only named fields are copied, and the tips' personal briefing is never read. Control characters and invisible characters are stripped, combining marks are capped, and every text and list is capped.
   - **The route:** public and rate-limited, with `public, max-age=300` caching that never runs past the tips' expiry.

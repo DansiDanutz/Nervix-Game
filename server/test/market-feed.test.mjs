@@ -1,8 +1,9 @@
 /**
  * The Market Corner feed (GET /market's data): four public sources fetched
- * server-side, sanitised to the spec's shape, refreshed at boot and every 4 h,
- * with the last good value kept per part. A fake clock and an injected fetch
- * only: no real network.
+ * server-side, sanitised to the spec's shape, with the last good value kept per
+ * part. The SemeOS tips are checked every 30 min, the market data every 4 h, each
+ * part on its own due time. A fake clock and an injected fetch only: no real
+ * network.
  */
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -11,6 +12,7 @@ import { readFileSync } from "node:fs";
 import {
   createMarketFeed, fetchMarketPart, loadMarketFeedConfig, marketMaxAgeSeconds, MarketFeedConfigError,
   MARKET_DISCLAIMER, MARKET_FETCH_TIMEOUT_MS, MARKET_MAX_AGE_SECONDS, MARKET_REFRESH_MS, MARKET_RETRY_MS, MARKET_SOURCES,
+  MARKET_TICK_SLACK_MS, MARKET_TIPS_REFRESH_MS,
 } from "../src/market-feed.mjs";
 import { MARKET_COUNT_LIMITS, MARKET_TEXT_LIMITS, MARKET_TEXT_READ_FACTOR, cleanText, parseCoins, parseFearGreed, parseGlobal, parseTipsHistory } from "../src/market-sanitize.mjs";
 import { createFakeClock } from "./helpers/fakeClock.mjs";
@@ -28,7 +30,28 @@ const PART_OF_URL = new Map(Object.entries(MARKET_SOURCES).map(([part, source]) 
 const TOP_KEYS = ["disclaimer", "market", "nextRefreshAt", "refreshedAt", "stale", "tips"];
 const SETUP_KEYS = ["conviction", "direction", "entryHigh", "entryLow", "invalidation", "maxLeverage", "outcome", "riskReward", "risks", "stopLoss", "symbol", "thesis", "timeframe", "tp1", "tp2"];
 
+const ALL_PARTS = Object.freeze(["coins", "fearGreed", "global", "tips"]);
+const MARKET_PARTS = Object.freeze(["coins", "fearGreed", "global"]);
+const FRESH_BRIEF_AT = Date.parse("2026-12-03T21:10:00.000Z");
+
 const clone = (value) => structuredClone(value);
+const iso = (ms) => new Date(ms).toISOString();
+/** The parts fetched by calls[from..], sorted: what one attempt asked for. */
+const partsOf = (calls, from = 0) => calls.slice(from).map((call) => call.part).sort();
+/** The fixture's history with one newer brief on top, as after SemeOS publishes. */
+function tipsWithNewBrief(headline) {
+  const tips = clone(TIPS);
+  tips.updatedAt = iso(FRESH_BRIEF_AT);
+  tips.briefs.unshift({ ...tips.briefs[0], generatedAt: iso(FRESH_BRIEF_AT), expiresAt: iso(FRESH_BRIEF_AT + 12 * 60 * 60_000), headline });
+  return tips;
+}
+/** Moves the clock one tips period at a time and lets each refresh finish, like a server left running. */
+async function runFor(feed, clock, ms) {
+  for (let left = ms; left > 0; left -= MARKET_TIPS_REFRESH_MS) {
+    clock.advance(Math.min(MARKET_TIPS_REFRESH_MS, left));
+    await feed.idle();
+  }
+}
 const jsonResponse = (payload, init = {}) => new Response(JSON.stringify(payload), { status: 200, headers: { "content-type": "application/json" }, ...init });
 const refused = () => { throw new TypeError("fetch failed"); };
 /** Every string anywhere in `value`. */
@@ -60,7 +83,7 @@ function harness(answer, { env = {}, clock = createFakeClock(T0), timeoutMs = 20
   return { feed, clock, logs, calls: up.calls };
 }
 
-test("the sources are the spec's fixed https URLs, with an 8 s deadline and a 4 h cadence", () => {
+test("the sources are the spec's fixed https URLs, with an 8 s deadline, a 30 min tips cadence and a 4 h market cadence", () => {
   assert.deepEqual(Object.fromEntries(Object.entries(MARKET_SOURCES).map(([part, s]) => [part, s.url])), {
     tips: "https://raw.githubusercontent.com/DansiDanutz/DansLab/data/trading-tips/trading-tips-history.json",
     fearGreed: "https://api.alternative.me/fng/?limit=1",
@@ -69,7 +92,12 @@ test("the sources are the spec's fixed https URLs, with an 8 s deadline and a 4 
   });
   assert.equal(MARKET_FETCH_TIMEOUT_MS, 8_000);
   assert.equal(MARKET_REFRESH_MS, 4 * 60 * 60_000);
-  assert.ok(MARKET_RETRY_MS < MARKET_REFRESH_MS);
+  assert.equal(MARKET_TIPS_REFRESH_MS, 30 * 60_000);
+  assert.equal(MARKET_REFRESH_MS % MARKET_TIPS_REFRESH_MS, 0, "every market refresh lands on a tips tick");
+  assert.ok(MARKET_RETRY_MS < MARKET_TIPS_REFRESH_MS && MARKET_TIPS_REFRESH_MS < MARKET_REFRESH_MS);
+  assert.ok(MARKET_TICK_SLACK_MS > 0 && MARKET_TICK_SLACK_MS < MARKET_RETRY_MS);
+  assert.equal(MARKET_SOURCES.tips.everyMs, MARKET_TIPS_REFRESH_MS);
+  for (const part of MARKET_PARTS) assert.equal(MARKET_SOURCES[part].everyMs, MARKET_REFRESH_MS, part);
   assert.deepEqual(MARKET_COUNT_LIMITS, { setups: 6, avoid: 6, watch: 6, sources: 8, earlier: 3 });
   assert.equal(MARKET_TEXT_LIMITS.headline, 160);
   for (const key of ["summary", "zmarty", "thesis", "invalidation", "risks"]) assert.equal(MARKET_TEXT_LIMITS[key], 600, key);
@@ -122,7 +150,7 @@ test("happy path: every part is fetched once, sanitised and served in the spec's
   const view = feed.view();
   assert.deepEqual(Object.keys(view).sort(), TOP_KEYS);
   assert.equal(view.refreshedAt, new Date(T0).toISOString());
-  assert.equal(view.nextRefreshAt, new Date(T0 + MARKET_REFRESH_MS).toISOString());
+  assert.equal(view.nextRefreshAt, new Date(T0 + MARKET_TIPS_REFRESH_MS).toISOString(), "the sooner of the parts' due times");
   assert.equal(view.stale, false);
   assert.equal(view.disclaimer, MARKET_DISCLAIMER);
   assert.deepEqual(view.market, {
@@ -474,64 +502,222 @@ test("expired follows the server clock against the kept expiresAt, with no new d
   await feed.idle();
 });
 
-test("never two refreshes at once: refresh, the timer and a due request share the one in flight", async () => {
-  const releases = [];
-  const { feed, clock, calls } = harness((part) => new Promise((resolve) => releases.push(() => resolve(serve(GOOD)(part)))));
+test("never two refreshes at once: refresh, the timer and a due request share the one in flight, and what comes due meanwhile runs after it, alone", async () => {
+  const held = [];
+  const { feed, clock, calls } = harness((part) => new Promise((resolve) => held.push(() => resolve(serve(GOOD)(part)))));
+  const releaseAll = () => held.splice(0).forEach((release) => release());
   const stop = feed.start();
   const again = feed.refresh();
   feed.view();
-  clock.advance(MARKET_REFRESH_MS);
+  clock.advance(MARKET_TIPS_REFRESH_MS);
   feed.view();
   assert.equal(calls.length, 4, "only the boot refresh is running");
-  for (const release of releases) release();
+  releaseAll();
   await again;
+  assert.deepEqual(partsOf(calls, 4), ["tips"], "the timer's tick is not lost: the tips came due mid-flight and are fetched once the boot refresh is over");
+  feed.view();
+  void feed.refresh();
+  clock.advance(1);
+  feed.view();
+  assert.equal(calls.length, 5, "that refresh is shared too");
+  releaseAll();
   await feed.idle();
+  assert.equal(calls.length, 5);
   assert.equal(feed.view().stale, false);
-  assert.equal(calls.length, 4);
   stop();
 });
 
-test("start refreshes once at boot, then every 4 h on an unref'd timer; stop clears it", async () => {
+test("start refreshes everything once at boot, then ticks on one unref'd timer at the tips cadence; stop clears it", async () => {
   const { feed, clock, calls } = harness(serve(GOOD));
   const stop = feed.start();
   await feed.idle();
-  assert.equal(calls.length, 4);
-  assert.equal(clock.pending(), 1);
-  clock.advance(MARKET_REFRESH_MS - 1);
+  assert.deepEqual(partsOf(calls), ALL_PARTS);
+  assert.equal(clock.pending(), 1, "one timer, not one per part");
+  clock.advance(MARKET_TIPS_REFRESH_MS - 1);
   await feed.idle();
   assert.equal(calls.length, 4);
   clock.advance(1);
   await feed.idle();
-  assert.equal(calls.length, 8);
+  assert.deepEqual(partsOf(calls, 4), ["tips"], "the tick fetches only what is due");
   stop();
   assert.equal(clock.pending(), 0);
 
   let unref = 0;
   const handle = { unref: () => { unref += 1; } };
-  const realish = { now: () => T0, setInterval: () => handle, clearInterval: () => {} };
+  const periods = [];
+  const realish = { now: () => T0, setInterval: (_fn, ms) => { periods.push(ms); return handle; }, clearInterval: () => {} };
   const timed = harness(serve(GOOD), { clock: realish });
   timed.feed.start();
   await timed.feed.idle();
-  assert.equal(unref, 1, "the 4 h timer never holds the process open");
+  assert.equal(unref, 1, "the timer never holds the process open");
+  assert.deepEqual(periods, [MARKET_TIPS_REFRESH_MS]);
 });
 
-test("a request after nextRefreshAt starts one refresh in the background and is answered at once", async () => {
+test("a timer that wakes a hair before the due time still refreshes what is due, but not one that is minutes early", async () => {
+  let now = T0;
+  let tick = null;
+  const clock = { now: () => now, setInterval: (fn) => { tick = fn; return { unref() {} }; }, clearInterval() {} };
+  const { feed, calls } = harness(serve(GOOD), { clock });
+  feed.start();
+  await feed.idle();
+  now = T0 + MARKET_TIPS_REFRESH_MS - MARKET_TICK_SLACK_MS - 1;
+  tick();
+  await feed.idle();
+  assert.equal(calls.length, 4, "beyond the slack it is not due");
+  now = T0 + MARKET_TIPS_REFRESH_MS - MARKET_TICK_SLACK_MS;
+  tick();
+  await feed.idle();
+  assert.deepEqual(partsOf(calls, 4), ["tips"], "within the slack it is due");
+  assert.equal(feed.view().nextRefreshAt, iso(now + MARKET_TIPS_REFRESH_MS), "the next due time counts from this attempt's start, so ticks never drift past it");
+});
+
+test("fresh tips reach the feed within the tips cadence, long before the market data is due", async () => {
+  const bodies = { ...GOOD };
+  const { feed, clock, calls } = harness(serve(bodies));
+  const stop = feed.start();
+  await feed.idle();
+  assert.equal(feed.view().tips.latest.headline, TIPS.briefs[0].headline);
+  bodies.tips = tipsWithNewBrief("Fresh brief");
+  bodies.coins = { bitcoin: { usd: 99999, usd_24h_change: 1 } };
+  clock.advance(MARKET_TIPS_REFRESH_MS);
+  await feed.idle();
+  assert.deepEqual(partsOf(calls, 4), ["tips"]);
+  const view = feed.view();
+  assert.equal(view.tips.latest.headline, "Fresh brief");
+  assert.equal(view.tips.latest.generatedAt, iso(FRESH_BRIEF_AT));
+  assert.equal(view.market.coins[0].priceUsd, 43587, "the market data waits for its own 4 h");
+  assert.equal(view.market.asOf, iso(T0), "and says how old it is");
+  assert.equal(view.refreshedAt, iso(T0 + MARKET_TIPS_REFRESH_MS));
+  assert.equal(view.stale, false);
+  stop();
+});
+
+test("the market data is fetched every 4 h, in the same attempt as the tips; in between, only the tips", async () => {
+  const { feed, clock, calls } = harness(serve(GOOD));
+  const stop = feed.start();
+  await feed.idle();
+  assert.deepEqual(partsOf(calls), ALL_PARTS);
+  const rounds = MARKET_REFRESH_MS / MARKET_TIPS_REFRESH_MS;
+  for (let round = 1; round <= rounds; round += 1) {
+    const before = calls.length;
+    clock.advance(MARKET_TIPS_REFRESH_MS);
+    await feed.idle();
+    assert.deepEqual(partsOf(calls, before), round === rounds ? ALL_PARTS : ["tips"], `round ${round}`);
+  }
+  assert.equal(feed.view().market.asOf, iso(T0 + MARKET_REFRESH_MS));
+  stop();
+});
+
+test("nextRefreshAt is the sooner of the parts' due times: the tips' 30 min, not the market's 4 h", async () => {
+  const { feed, clock } = harness(serve(GOOD));
+  assert.equal(feed.view().nextRefreshAt, null, "nothing has been tried yet");
+  await feed.idle();
+  assert.equal(feed.view().nextRefreshAt, iso(T0 + MARKET_TIPS_REFRESH_MS));
+  clock.advance(MARKET_TIPS_REFRESH_MS);
+  feed.view();
+  await feed.idle();
+  assert.equal(feed.view().nextRefreshAt, iso(T0 + 2 * MARKET_TIPS_REFRESH_MS), "it moves with each tips refresh");
+  assert.equal(feed.view().refreshedAt, iso(T0 + MARKET_TIPS_REFRESH_MS));
+});
+
+test("a failed tips fetch keeps the last good tips, says stale, retries only the tips after MARKET_RETRY_MS, and leaves the market alone", async () => {
+  let tipsUp = true;
+  const { feed, clock, calls, logs } = harness((part) => (part === "tips" && !tipsUp ? new Response("secret body text", { status: 503 }) : serve(GOOD)(part)));
+  const stop = feed.start();
+  await feed.idle();
+  const good = feed.view();
+  tipsUp = false;
+  clock.advance(MARKET_TIPS_REFRESH_MS);
+  await feed.idle();
+  assert.deepEqual(logs, ["market feed: tips failed (http_503)"]);
+  const stale = feed.view();
+  assert.equal(stale.stale, true);
+  assert.deepEqual(stale.tips, good.tips, "the last good tips are still served");
+  assert.deepEqual(stale.market, good.market);
+  assert.equal(stale.refreshedAt, good.refreshedAt, "nothing succeeded in that attempt");
+  assert.equal(stale.nextRefreshAt, iso(T0 + MARKET_TIPS_REFRESH_MS + MARKET_RETRY_MS), "a failed part is retried sooner than its cadence");
+
+  const before = calls.length;
+  clock.advance(MARKET_RETRY_MS - 1);
+  feed.view();
+  assert.equal(calls.length, before, "not due yet");
+  clock.advance(1);
+  feed.view();
+  await feed.idle();
+  assert.deepEqual(partsOf(calls, before), ["tips"], "a request after the retry time retries the failed part only");
+  assert.equal(feed.view().stale, true);
+  assert.equal(logs.length, 2);
+
+  tipsUp = true;
+  clock.advance(MARKET_RETRY_MS);
+  feed.view();
+  await feed.idle();
+  const healed = feed.view();
+  assert.equal(healed.stale, false);
+  assert.equal(healed.refreshedAt, iso(T0 + 2 * MARKET_TIPS_REFRESH_MS));
+  assert.equal(healed.nextRefreshAt, iso(T0 + 3 * MARKET_TIPS_REFRESH_MS));
+  assert.ok(!logs.join("\n").match(/https?:|secret body|githubusercontent/), "no URL or body is logged");
+  stop();
+});
+
+test("a failed market part is retried on its own and says stale, while the tips keep their 30 min cadence", async () => {
+  let coinsUp = true;
+  const { feed, clock, calls, logs } = harness((part) => (part === "coins" && !coinsUp ? refused() : serve(GOOD)(part)));
+  const stop = feed.start();
+  await feed.idle();
+  await runFor(feed, clock, MARKET_REFRESH_MS - MARKET_TIPS_REFRESH_MS);
+  const before = calls.length;
+  coinsUp = false;
+  clock.advance(MARKET_TIPS_REFRESH_MS);
+  await feed.idle();
+  assert.deepEqual(partsOf(calls, before), ALL_PARTS, "the market is due, with the tips");
+  assert.deepEqual(logs, ["market feed: coins failed (network)"]);
+  const T4 = T0 + MARKET_REFRESH_MS;
+  const stale = feed.view();
+  assert.equal(stale.stale, true);
+  assert.equal(stale.market.coins[0].priceUsd, 43587, "the last good coins are kept");
+  assert.equal(stale.market.asOf, iso(T0), "asOf is the oldest of the parts shown: the coins, last fetched at boot");
+  assert.equal(stale.refreshedAt, iso(T4), "the tips and the other market parts did succeed");
+  assert.equal(stale.nextRefreshAt, iso(T4 + MARKET_RETRY_MS), "the failed coins come due before the tips' next 30 min");
+
+  const afterFailure = calls.length;
+  clock.advance(MARKET_RETRY_MS);
+  feed.view();
+  await feed.idle();
+  assert.deepEqual(partsOf(calls, afterFailure), ["coins"], "only the failed part is retried");
+
+  coinsUp = true;
+  clock.advance(MARKET_RETRY_MS);
+  await feed.idle();
+  assert.equal(feed.view().stale, false);
+  assert.equal(feed.view().market.asOf, iso(T4), "the coins heal in the tips' tick, so the oldest market part is now the 4 h attempt's");
+  stop();
+});
+
+test("a request after nextRefreshAt starts one refresh of only the due parts in the background and is answered at once", async () => {
   let round = 1;
-  const { feed, clock, calls } = harness((part) => serve(round === 1 ? GOOD : { ...GOOD, coins: { bitcoin: { usd: 99999, usd_24h_change: 1 } } })(part));
+  const { feed, clock, calls } = harness((part) => serve(round === 1 ? GOOD : { ...GOOD, tips: tipsWithNewBrief("Fresh brief"), coins: { bitcoin: { usd: 99999, usd_24h_change: 1 } } })(part));
   assert.equal(feed.view().nextRefreshAt, null, "nothing has been tried yet");
   await feed.idle();
   assert.equal(calls.length, 4, "the first request starts the first refresh");
-  clock.advance(MARKET_REFRESH_MS - 1);
+  clock.advance(MARKET_TIPS_REFRESH_MS - 1);
   feed.view();
   assert.equal(calls.length, 4, "not due yet");
   clock.advance(1);
   round = 2;
   const answered = feed.view();
-  assert.equal(answered.market.coins.length, 3, "answered with what it had");
-  assert.equal(calls.length, 8);
+  assert.equal(answered.tips.latest.headline, TIPS.briefs[0].headline, "answered with what it had");
+  assert.deepEqual(partsOf(calls, 4), ["tips"], "the market parts are not due");
   feed.view();
-  assert.equal(calls.length, 8, "the refresh in flight is shared");
+  assert.equal(calls.length, 5, "the refresh in flight is shared");
   await feed.idle();
+  assert.equal(feed.view().tips.latest.headline, "Fresh brief");
+  assert.equal(feed.view().market.coins.length, 3, "the market data is untouched");
+
+  clock.advance(MARKET_REFRESH_MS - MARKET_TIPS_REFRESH_MS);
+  feed.view();
+  await feed.idle();
+  assert.deepEqual(partsOf(calls, 5), ALL_PARTS, "at 4 h the market is due too, in the same attempt");
   assert.deepEqual(feed.view().market.coins, [{ symbol: "BTC", priceUsd: 99999, change24hPct: 1 }]);
 });
 
