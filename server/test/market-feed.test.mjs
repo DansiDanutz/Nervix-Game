@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
 import {
-  createMarketFeed, loadMarketFeedConfig, marketMaxAgeSeconds, MarketFeedConfigError,
+  createMarketFeed, fetchMarketPart, loadMarketFeedConfig, marketMaxAgeSeconds, MarketFeedConfigError,
   MARKET_DISCLAIMER, MARKET_FETCH_TIMEOUT_MS, MARKET_MAX_AGE_SECONDS, MARKET_REFRESH_MS, MARKET_RETRY_MS, MARKET_SOURCES,
 } from "../src/market-feed.mjs";
 import { MARKET_COUNT_LIMITS, MARKET_TEXT_LIMITS, MARKET_TEXT_READ_FACTOR, cleanText, parseCoins, parseFearGreed, parseGlobal, parseTipsHistory } from "../src/market-sanitize.mjs";
@@ -363,6 +363,26 @@ test("an upstream error status, an oversized body and a refused connection are f
     "market feed: tips failed (http_503)",
   ]);
   assert.ok(!logs.join("\n").match(/https?:|secret body|githubusercontent|coingecko|alternative/));
+});
+
+test("an error status or a declared oversize body is cancelled unread, so the connection is let go", async () => {
+  const cases = [
+    ["http_503", { status: 503 }],
+    ["too_large", { headers: { "content-length": String(MARKET_SOURCES.tips.maxBytes + 1) } }],
+  ];
+  for (const [code, init] of cases) {
+    let cancelled = 0;
+    let pulled = 0;
+    const body = new ReadableStream({
+      pull(controller) { pulled += 1; controller.enqueue(new TextEncoder().encode("{}")); },
+      cancel() { cancelled += 1; },
+    });
+    const fetchImpl = async () => new Response(body, init);
+    await assert.rejects(fetchMarketPart("tips", { fetchImpl, timeoutMs: 200 }), (e) => e.code === code);
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(cancelled, 1, `${code}: the body is cancelled`);
+    assert.ok(pulled <= 1, `${code}: the body is not read`);
+  }
 });
 
 test("a hung fetch times out within the deadline, and so does a body that never arrives", async () => {

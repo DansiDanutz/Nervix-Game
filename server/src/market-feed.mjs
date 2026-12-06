@@ -124,9 +124,17 @@ export const offlineFetch = async () => {
   throw new MarketFetchError("offline");
 };
 
+/** Lets go of a body that will not be read, so its connection is released instead of left streaming. */
+const discardBody = (res) => {
+  res.body?.cancel?.().catch(() => {});
+};
+
 /** The body as text, refusing more than `maxBytes` before it is all held. */
 async function readCapped(res, maxBytes) {
-  if (Number(res.headers?.get?.("content-length")) > maxBytes) throw new MarketFetchError("too_large");
+  if (Number(res.headers?.get?.("content-length")) > maxBytes) {
+    discardBody(res);
+    throw new MarketFetchError("too_large");
+  }
   const reader = res.body?.getReader?.();
   if (!reader) {
     const text = await res.text();
@@ -157,7 +165,10 @@ export async function fetchMarketPart(part, { url = MARKET_SOURCES[part].url, fe
     const res = await fetchImpl(url, init).catch((error) => {
       throw isAbort(error) ? error : networkError(error);
     });
-    if (!res.ok) throw new MarketFetchError(`http_${Number(res.status)}`);
+    if (!res.ok) {
+      discardBody(res);
+      throw new MarketFetchError(`http_${Number(res.status)}`);
+    }
     const text = await readCapped(res, maxBytes);
     let body;
     try {
