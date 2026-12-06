@@ -103,6 +103,20 @@ test("PUT /me/return stores the contract pose for the session user and GET reads
   await assert.rejects(routes["PUT /me/return"]({ seatId: T1 }, params(null)), (e) => e.code === "unauthorized");
 });
 
+test("a player the hostess has not admitted cannot hold a seat", async () => {
+  const holds = createSeatHolds(() => 1);
+  holds.claim("usr_a", "t1_s90");
+  const routes = createCasinoRoutes({
+    ...ctxWith({ tok_a: { id: "usr_a" } }, holds),
+    casinoEntryConfig: { minimum: 1000, demoChips: 0 },
+  });
+  await assert.rejects(
+    routes["POST /casino/seats/claim"]({ seatId: "t1_s30" }, params("tok_a")),
+    (e) => e.name === "not_admitted",
+  );
+  assert.deepEqual(holds.list(), [], "the refused claim also drops any chair they already held");
+});
+
 test("seat writes are budgeted per client", async () => {
   const routes = createCasinoRoutes(ctxWith({ tok_a: { id: "usr_a" } }, createSeatHolds(() => 1)));
   for (let i = 0; i < CASINO_SEAT_RATE.burst; i += 1) {

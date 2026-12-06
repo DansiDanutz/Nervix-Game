@@ -152,11 +152,28 @@ def carpet(mats, slots, side):
     return cube(f"casino_carpet_{side}", (0.9, length, 0.02), loc, mats["carpet"])
 
 
+MANAGED = "NERVIX_MANAGED"
+
+
+def _layer(root, name):
+    if root.name == name:
+        return root
+    for child in root.children:
+        found = _layer(child, name)
+        if found:
+            return found
+    return None
+
+
 def build():
+    """A fresh file. Automation fills only NERVIX_MANAGED; it never opens the district blend."""
     bpy.ops.wm.read_factory_settings(use_empty=True)
+    managed = bpy.data.collections.new(MANAGED)
+    bpy.context.scene.collection.children.link(managed)
     col = bpy.data.collections.new("CASINO_FLOOR")
-    bpy.context.scene.collection.children.link(col)
-    bpy.context.view_layer.active_layer_collection = bpy.context.view_layer.layer_collection.children["CASINO_FLOOR"]
+    managed.children.link(col)
+    active = _layer(bpy.context.view_layer.layer_collection, "CASINO_FLOOR")
+    bpy.context.view_layer.active_layer_collection = active
 
     mats = {
         "cabinet": material("cf_cabinet", (0.08, 0.035, 0.05), 0.35, 0.15),

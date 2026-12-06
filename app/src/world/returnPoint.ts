@@ -83,8 +83,24 @@ export function seatPending(storage: KeyValue): boolean {
   return storage.getItem(PENDING_KEY) === "1";
 }
 
-/** The same-browser copy, only when this load asked to resume. */
-export function resumePose(search: string, storage: KeyValue): SeatReturn | null {
-  if (!resumeFromSearch(search)) return null;
-  return readSeatReturn(storage);
+export interface BootResume {
+  /** The page was opened with ?resume=seat, whether or not this browser has a copy. */
+  readonly asked: boolean;
+  /** The browser copy, when this load asked to resume and one is stored. */
+  readonly pose: SeatReturn | null;
+}
+
+/**
+ * Resume is the URL. The browser copy is optional: a missing localStorage
+ * still means the account should be asked.
+ */
+export function bootResume(search: string, storage: KeyValue): BootResume {
+  if (!resumeFromSearch(search)) return Object.freeze({ asked: false, pose: null });
+  let pose: SeatReturn | null = null;
+  try {
+    pose = readSeatReturn(storage);
+  } catch {
+    pose = null;
+  }
+  return Object.freeze({ asked: true, pose });
 }

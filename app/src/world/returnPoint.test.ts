@@ -7,8 +7,8 @@ import {
   markSeatPending,
   parseSeatReturn,
   readSeatReturn,
+  bootResume,
   resumeFromSearch,
-  resumePose,
   seatPending,
   seatReturn,
   withReturnQuery,
@@ -59,8 +59,9 @@ test("the browser copy round-trips, and resume reads it only with the param", ()
   assert.equal(readSeatReturn(store), null);
   writeSeatReturn(store, seatReturn(seat));
   assert.equal(readSeatReturn(store)?.seatId, seat.id);
-  assert.equal(resumePose("", store), null);
-  assert.equal(resumePose("?resume=seat", store)?.seatId, seat.id);
+  assert.deepEqual(bootResume("", store), { asked: false, pose: null });
+  assert.deepEqual(bootResume("?resume=seat", memory()), { asked: true, pose: null });
+  assert.equal(bootResume("?resume=seat", store).pose?.seatId, seat.id);
   markSeatPending(store);
   assert.equal(seatPending(store), true);
   clearSeatPending(store);

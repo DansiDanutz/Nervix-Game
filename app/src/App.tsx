@@ -38,7 +38,7 @@ import { destinationOf, targetAt, type Target } from "./world/targets";
 import { occupiedSeats, SEAT_SPEC, type Seat } from "./world/seats";
 import { useTableSession } from "./world/useTableSession";
 import {
-  clearSeatPending, markSeatPending, readSeatReturn, resumePose, seatPending, seatReturn, writeSeatReturn,
+  bootResume, clearSeatPending, markSeatPending, readSeatReturn, resumeFromSearch, seatPending, seatReturn, writeSeatReturn,
   type SeatReturn,
 } from "./world/returnPoint";
 import { actionLabelOf, activationOf, sitDown } from "./world/seatActivation";
@@ -107,24 +107,26 @@ export function App() {
   const footprints = useSyncExternalStore(landmarkFootprints.subscribe, landmarkFootprints.get);
   const position = useRef({ x: 0, z: 0 });
   const getPosition = useCallback(() => position.current, []);
-  // A return from the table app (?resume=seat) starts in the salon, on that seat. Any other visit starts on the plaza.
-  const bootReturn = useRef<SeatReturn | null | undefined>(undefined);
-  if (bootReturn.current === undefined) {
+  // ?resume=seat asks the account, even when this browser has no copy of the seat.
+  const boot = useRef<ReturnType<typeof bootResume> | undefined>(undefined);
+  if (boot.current === undefined) {
     try {
-      bootReturn.current = resumePose(window.location.search, window.localStorage);
+      boot.current = bootResume(window.location.search, window.localStorage);
     } catch {
-      bootReturn.current = null;
+      let asked = false;
+      try { asked = resumeFromSearch(window.location.search); } catch { asked = false; }
+      boot.current = { asked, pose: null };
     }
   }
   useState(() => {
-    if (bootReturn.current) placeStore.set(OPENPOKER);
+    if (boot.current?.pose) placeStore.set(OPENPOKER);
     else resetPlace();
   });
   const place = usePlace();
   const hintsSettled = useHintsSettled(entered, placeKey(place));
   const [layout, setLayout] = useState<SliceLayout | null>(null);
   const [layoutError, setLayoutError] = useState<string | null>(null);
-  const [spawn, setSpawn] = useState<Anchor>(bootReturn.current ?? district.spawn);
+  const [spawn, setSpawn] = useState<Anchor>(boot.current?.pose ?? district.spawn);
   const [heldSeat, setHeldSeat] = useState<string | null>(null);
   const [serverSeats, setServerSeats] = useState<ReadonlySet<string>>(new Set());
   const [nearTarget, setTarget] = useState<Target | null>(null);
@@ -164,7 +166,7 @@ export function App() {
       .then((l) => {
         setLayout(l);
         // Arrive where the Blender camera study put the street spawn, when exported.
-        if (!bootReturn.current) setSpawn(streetSpawn(l, district.spawn));
+        if (!boot.current?.pose) setSpawn(streetSpawn(l, district.spawn));
       })
       .catch((e: Error) => setLayoutError(e.message));
   }, [district]);
@@ -260,12 +262,18 @@ export function App() {
       setHeldSeat(null);
       return;
     }
-    const beat = window.setInterval(() => { void api.claimSeat(heldSeat).catch(() => undefined); }, 20_000);
+    const lost = (error: unknown) => {
+      if (!(error instanceof ApiError) || (error.code !== "seat_taken" && error.code !== "not_admitted")) return;
+      table.abandon();
+      setHeldSeat(null);
+      setDeskNotice(error.code === "seat_taken" ? SEAT_TAKEN : SEAT_REFUSAL);
+    };
+    const beat = window.setInterval(() => { void api.claimSeat(heldSeat).catch(lost); }, 20_000);
     return () => window.clearInterval(beat);
-  }, [heldSeat, table.seatId]);
-  // ?resume=seat: the account's seat wins over the browser copy once the session is known.
+  }, [heldSeat, table.seatId, table.abandon]);
+  // ?resume=seat asks the account even when this browser has no saved copy.
   useEffect(() => {
-    if (!bootReturn.current || !session?.userId) return;
+    if (!boot.current?.asked || !session?.userId) return;
     let stop = false;
     void api.myReturn().then((pose) => {
       if (stop || !pose) return;

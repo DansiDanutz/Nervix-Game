@@ -47,6 +47,11 @@ export function createCasinoRoutes(ctx) {
       seatLimit(clientKey(params));
       const user = await resolveUser(ctx, params);
       if (!user) throw signedOut();
+      const entry = decideCasinoEntry(user, config);
+      if (!entry.admitted) {
+        holds.release(user.id);
+        throw new SeatError("not_admitted", "check in at reception before taking a seat");
+      }
       const seatId = seatIdOf(body);
       const held = holds.claim(user.id, seatId);
       if (!held) throw new SeatError("seat_taken", "that seat is taken");

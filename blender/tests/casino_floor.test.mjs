@@ -20,6 +20,7 @@ function gltf(buf) {
 }
 
 test("the casino floor script is reproducible and stays under 400 lines", () => {
+  assert.match(script, /NERVIX_MANAGED/);
   assert.match(script, /casino_floor\.json/);
   assert.match(script, /nervix_city_district_01/, "it must name the file it refuses to open");
   assert.ok(script.split("\n").length < 400);
