@@ -308,12 +308,44 @@
 
 /*
  * The narrowest phones: the badge stacks, the Menu button is 50px lower, and the strip has to end
- * in the top two fifths of a 640px screen. So it is the band alone, one line 40px tall. The
- * caption under it (the destination and how far) is not drawn; the strip's spoken name carries the
- * same words (CompassStrip.tsx aria-label), and the destination keeps its gold mark or arrow.
+ * in the top two fifths of a 640px screen. So it is one row 40px tall: the caption (the destination
+ * and how far) sits beside the band instead of under it, in two short lines, the name without its
+ * article and the distance with the wind as its letters (world/compass.ts compassCaption, which
+ * has this breakpoint as COMPACT_CAPTION_MAX_PX). A long name gives way; the distance never does.
  */
 @media (max-width: 375px) {
+  .compass {
+    flex-direction: row;
+    align-items: stretch;
+    gap: 4px;
+  }
+
+  .compass__band {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+
   .compass__caption {
+    flex: none;
+    max-width: 40%;
+    gap: 6px;
+    padding: 4px 9px 4px 8px;
+    border-radius: 10px;
+    line-height: 13px;
+  }
+
+  .compass__words {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+
+  .compass__name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .compass__between {
     display: none;
   }
 }

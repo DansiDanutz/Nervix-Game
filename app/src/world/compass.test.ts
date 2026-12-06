@@ -2,8 +2,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  CARDINALS, DEFAULT_CHAR_DEG, GUIDE_PIP, SPOKEN_INTERVAL_MS, STRIP_FOV_DEG, TICK_STEP_DEG,
-  angleDelta, arrowSide, bearingTo, compassView, headingFromYaw, labelCharDeg, shortName, spokenWaitMs, stripX,
+  CARDINALS, COMPACT_CAPTION_MAX_PX, DEFAULT_CHAR_DEG, GUIDE_PIP, SPOKEN_INTERVAL_MS, STRIP_FOV_DEG, TICK_STEP_DEG,
+  angleDelta, arrowSide, bearingTo, compassCaption, compassView, headingFromYaw, labelCharDeg, shortName, spokenWaitMs, stripX,
   type CompassTools,
 } from "./compass.ts";
 import { LANDMARKS, landmarkMarkers } from "./landmarks.ts";
@@ -402,4 +402,30 @@ test("the next stop keeps its label after the quest's destination and before wha
   const stopOnly = touring(pose, null, "casino", 12).pips.filter((p) => p.labelled).map((p) => p.id);
   assert.ok(stopOnly.includes("casino"), "then the tour's stop");
   assert.ok(withStop.length >= 1);
+});
+
+test("the caption is in full down to 376px wide, and shortened on the narrowest phones", () => {
+  // The CSS breakpoint the caption moves beside the band at (ui/CompassStrip.css), and the same number here.
+  assert.equal(COMPACT_CAPTION_MAX_PX, 375);
+  const full = { name: "The Fountain", where: "15 m west" };
+  assert.deepEqual(compassCaption("The Fountain", "15 m west", 1280), full);
+  assert.deepEqual(compassCaption("The Fountain", "15 m west", COMPACT_CAPTION_MAX_PX + 1), full);
+  // No article, and the wind as its letters: the distance itself is never shortened.
+  assert.deepEqual(compassCaption("The Fountain", "15 m west", COMPACT_CAPTION_MAX_PX), { name: "Fountain", where: "15 m W" });
+  assert.deepEqual(compassCaption("The Compass Rose", "120 m south-west", 320), { name: "Compass Rose", where: "120 m SW" });
+  assert.deepEqual(compassCaption("The Café", "here", 320), { name: "Café", where: "here" });
+  // A window not measured yet (0) gets the full caption, as before this rule.
+  assert.deepEqual(compassCaption("The Fountain", "15 m west", 0), full);
+});
+
+test("every wind the caption can name has its short form, and nothing else is touched", () => {
+  const winds = [["north", "N"], ["north-east", "NE"], ["east", "E"], ["south-east", "SE"], ["south", "S"], ["south-west", "SW"], ["west", "W"], ["north-west", "NW"]] as const;
+  for (const [long, short] of winds) assert.equal(compassCaption("Guide", `25 m ${long}`, 320).where, `25 m ${short}`, long);
+  // Every wind whereFrom gives is one of them.
+  for (let deg = 0; deg < 360; deg += 15) {
+    const rad = (deg * Math.PI) / 180;
+    const where = whereFrom(40, Math.sin(rad), -Math.cos(rad));
+    assert.match(compassCaption("Guide", where, 320).where, /^40 m (N|NE|E|SE|S|SW|W|NW)$/, where);
+  }
+  assert.equal(compassCaption("Guide", "somewhere west", 320).where, "somewhere west");
 });

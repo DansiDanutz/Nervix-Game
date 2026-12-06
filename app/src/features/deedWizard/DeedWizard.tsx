@@ -5,6 +5,7 @@
  * server's publishBlocker. A labelled dialog: focus moves in on open, Esc closes.
  */
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useKeepInColumn } from "../../ui/useKeepInColumn";
 import { call } from "../../net/api/http";
 import { THEMES, deedEndpoints, type Deed, type DeedCalls, type StreetPlot, type Theme } from "../../net/api/deed";
 import { useEscapeLayer } from "../../input/useEscapeLayer";
@@ -163,6 +164,9 @@ export function DeedWizard({ district, onClose, onOpenPassport, onOpenMembership
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const title = useRef<HTMLHeadingElement>(null);
+  // The side column scrolls (on a phone, the side sheet) and this opens below other rows: it is kept in view.
+  const root = useRef<HTMLElement>(null);
+  useKeepInColumn(root);
   useEscapeLayer(true, onClose);
   useEffect(() => title.current?.focus(), []);
 
@@ -199,7 +203,7 @@ export function DeedWizard({ district, onClose, onOpenPassport, onOpenMembership
   const locked = deed ? draftLocked(deed) : true;
   const save = (draft: Parameters<DeedCalls["saveDraft"]>[1]) => run(() => deeds.saveDraft(propertyId, draft));
   return (
-    <section className="panel deed" role="dialog" aria-modal="false" aria-labelledby={TITLE_ID}
+    <section ref={root} className="panel deed" role="dialog" aria-modal="false" aria-labelledby={TITLE_ID}
       data-testid="deed-panel" data-state={load.state} aria-busy={busy}>
       <header className="panel__head">
         <h2 id={TITLE_ID} ref={title} tabIndex={-1} className="deed__title">Build your shop</h2>

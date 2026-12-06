@@ -134,3 +134,15 @@
     bottom: 108px;
   }
 }
+
+/*
+ * Touch below 1000px: the chat field sits on the pad at the slot's own height (PlayerChat.css), so
+ * the notice goes to the foot of the side sheet's room instead (styles.css --sheet-bottom: the top
+ * of the chat field upright, the pad's bottom row on a phone on its side), 12px above it. The town
+ * guide's card and the pointer to it keep above this slot (TownGuideCard.css, GuidePointer.css).
+ */
+@media (max-width: 999px) and (not ((hover: hover) and (pointer: fine))) {
+  .journal-notice {
+    bottom: calc(var(--sheet-bottom) + 12px);
+  }
+}

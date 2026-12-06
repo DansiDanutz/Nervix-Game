@@ -4,14 +4,16 @@
  *
  * Where it sits (explorer-firsts.spec.ts measures it at 1280x720, 390x844 and 320x568): a little
  * above the middle, and never higher than 8px under the compass strip at its tallest (its band,
- * 40px, and the destination line under it, 63px in all), which on a phone hangs 8px under the
- * Menu button (ui/CompassStrip.css). That keeps it above the chat box, the journal's notice and
- * the landmark prompt at the bottom. It draws over the side sheet (z-index 21 on a phone), the chat
+ * 40px, and the destination line under it, 63px in all; on the narrowest phones the line sits
+ * beside the band, so 40px), which on a phone hangs 8px under the Menu button (ui/CompassStrip.css).
+ * That keeps it above the chat box, the journal's notice and the landmark prompt at the bottom. It draws over the side sheet (z-index 21 on a phone), the chat
  * box (20) and the cards in the middle, so the line can be read while a panel is open; it is gone in
  * six seconds. On a 568px-tall touch phone a chat log of several lines grows up into the same band.
  */
 .explorer-first-toast {
-  --first-under-compass: calc(var(--menu-top, 108px) + var(--menu-height, 44px) + 8px + 63px + 8px);
+  /* The compass strip's depth at its tallest: the band and the destination line under it. */
+  --first-compass-depth: 63px;
+  --first-under-compass: calc(var(--menu-top, 108px) + var(--menu-height, 44px) + 8px + var(--first-compass-depth) + 8px);
   position: absolute;
   left: 50%;
   top: max(45%, var(--first-under-compass));
@@ -40,6 +42,17 @@
   from {
     opacity: 0;
     transform: translateY(-6px);
+  }
+}
+
+/*
+ * The narrowest phones: the compass strip is one 40px row, its destination line beside the band
+ * (ui/CompassStrip.css, the same breakpoint). The line starts that much higher, which keeps it
+ * above the journal's notice where a touch phone docks it over the chat field (JournalPanel.css).
+ */
+@media (max-width: 375px) {
+  .explorer-first-toast {
+    --first-compass-depth: 40px;
   }
 }
 

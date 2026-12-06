@@ -69,19 +69,31 @@ test("on the phone layout the strip sits under the Menu button, and on the narro
   assert.match(css, /@media \(max-width: 900px\), \(pointer: coarse\) and \(max-width: 999px\) \{\n  \.app \.compass,\n  \.app:not\(:has\(\.name-chip\)\) \.compass \{\n    top: calc\(var\(--menu-top\) \+ var\(--menu-height\) \+ 8px\);/);
   assert.match(read("styles.css"), /--menu-top: calc\(env\(safe-area-inset-top, 0px\) \+ 108px\);\s*--menu-height: 44px;/);
   assert.match(read("ui/NameChip.css"), /@media \(max-width: 900px\), \(pointer: coarse\) \{\n  \.name-chip \{\n    position: fixed;\n    top: var\(--menu-top\);/);
-  // Up to 375px wide the Menu button is 50px lower: the strip is the 40px band alone, so it ends by 256px on a 640px screen.
-  assert.match(css, /@media \(max-width: 375px\) \{\n  \.compass__caption \{\n    display: none;\n  \}\n\}/);
+  // Up to 375px wide the Menu button is 50px lower: the strip is one 40px row, so it ends by 256px on a 640px screen.
+  // The caption is drawn there too (it used to be left out), beside the band in the same row, never under it.
+  const narrow = css.slice(css.indexOf("@media (max-width: 375px) {"), css.indexOf("@media (max-height: 500px)"));
+  assert.match(narrow, /^@media \(max-width: 375px\) \{\n  \.compass \{\n    flex-direction: row;\n    align-items: stretch;/);
+  assert.match(narrow, /\.compass__band \{\n    flex: 1 1 0;\n    min-width: 0;/);
+  assert.match(narrow, /\.compass__caption \{\n    flex: none;/);
+  assert.doesNotMatch(narrow, /\.compass__(caption|words|where) \{[^}]*display: none/, "the caption and its distance are not left out");
+  assert.doesNotMatch(narrow, /font-size/, "the caption keeps its 11px type");
+  assert.match(rule(css, ".compass__caption"), /font-size: 11px;/);
+  assert.match(narrow, /\.compass__between \{\n    display: none;/, "two lines: the separator gives way, the words do not");
   assert.match(rule(css, ".compass__band"), /height: 40px;/);
   const menuTopNarrow = Number(/@media \(max-width: 375px\) \{\s*:root \{\s*--menu-top: calc\(env\(safe-area-inset-top, 0px\) \+ (\d+)px\);/.exec(read("styles.css"))?.[1]);
   assert.ok(menuTopNarrow + 44 + 8 + 40 <= 640 * 0.4, `the strip ends at ${menuTopNarrow + 92}px`);
-  // The rule comes after the caption's own, or that one would win.
-  assert.ok(css.indexOf("@media (max-width: 375px) {\n  .compass__caption {") > css.indexOf("\n.compass__caption {"));
+  // The rule comes after the strip's and the caption's own, or those would win.
+  assert.ok(css.indexOf("@media (max-width: 375px) {\n  .compass {") > css.indexOf("\n.compass__caption {"));
+  // The words shorten at the same width (world/compass.ts), and the distance is never left out.
+  assert.match(read("world/compass.ts"), /export const COMPACT_CAPTION_MAX_PX = 375;/);
   // A phone on its side: the band alone, in the top row between the wordmark and the Seals pill, clear of the chat field and the pad.
   assert.match(css, /\(max-height: 500px\) and \(min-width: 560px\) and \(max-width: 999px\) and \(pointer: coarse\) \{\n  \.app \.compass,\n  \.app:not\(:has\(\.name-chip\)\) \.compass \{\n    top: calc\(env\(safe-area-inset-top, 0px\) \+ 16px\);\n    left: 286px;\n    right: calc\(max\(16px, env\(safe-area-inset-right\)\) \+ 88px \+ 12px\);\n  \}\n  \.compass__caption \{\n    display: none;/);
   // The caption was never the spoken part: the strip's own name says where the destination lies.
   const strip = read("ui/CompassStrip.tsx");
   assert.match(strip, /className="compass" role="img" aria-label=\{spoken\}/);
   assert.match(strip, /<p className="compass__caption" aria-hidden="true"/);
+  assert.match(strip, /const caption = wanted \? compassCaption\(wanted\.name, wanted\.where, viewportPx\) : null;/);
+  assert.match(strip, /<span className="compass__name">\{caption\.name\}<\/span>\s*<span className="compass__between"> · <\/span>\s*<span className="compass__where">\{caption\.where\}<\/span>/);
   // It steps aside for a landmark's plaque, and on a short screen for the town guide's card.
   assert.match(css, /@media \(max-width: 999px\) \{[^@]*\.app:has\(\.plaque\) \.compass,/);
   assert.match(css, /@media \(max-width: 999px\) and \(max-height: 600px\) \{\n  \.app:has\(\.town-guide\) \.compass \{\n    display: none;/);
