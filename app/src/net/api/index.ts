@@ -14,6 +14,8 @@ import { metaEndpoints } from "./meta";
 import { profileEndpoints } from "./profile";
 import { journalEndpoints } from "./journal";
 import { casinoEndpoints } from "./casino";
+import { marketEndpoints } from "./market";
+import { MARKET_ROOM } from "../../world/marketRoom";
 
 export { ApiError, BASE, type Call } from "./http";
 export type { Me } from "./auth";
@@ -22,6 +24,7 @@ export type * from "./types";
 export { parseWorldHouses, type WorldHouse } from "./world";
 export type { RepoMeta } from "./meta";
 export type { CasinoEntry } from "./casino";
+export type * from "./market";
 
 export const api = Object.freeze({
   ...authEndpoints(call),
@@ -38,4 +41,5 @@ export const api = Object.freeze({
   ...profileEndpoints(call),
   ...journalEndpoints(call),
   ...casinoEndpoints(call),
+  ...marketEndpoints(call, MARKET_ROOM.limits),
 });
