@@ -13,6 +13,7 @@
   "GET /catalog",
   "GET /health",
   "GET /houses/:propertyId",
+  "GET /market",
   "GET /me",
   "GET /me/avatar",
   "GET /me/deed",

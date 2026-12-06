@@ -8,7 +8,7 @@ import { EventEmitter } from "node:events";
 import { readFileSync } from "node:fs";
 import { PassThrough } from "node:stream";
 
-import { SECURITY_HEADERS, send } from "../src/routes/http.mjs";
+import { SECURITY_HEADERS, httpResponse, send, statusAndBody } from "../src/routes/http.mjs";
 import { createRequestHandler } from "../src/routes/dispatch.mjs";
 import { createContext } from "../src/routes/context.mjs";
 import { createRoutes } from "../src/routes/index.mjs";
@@ -100,6 +100,33 @@ test("dispatcher emits Cache-Control: private, no-store on success, 404, 415 and
     assert.equal(res.statusCode, expectedStatus, `${reqOpts.method} ${reqOpts.url}`);
     assert.equal(res.headers["cache-control"], "private, no-store", `${reqOpts.method} ${reqOpts.url}`);
   }
+});
+
+test("only a handler that opts in through httpResponse replaces Cache-Control, and only for that answer", async () => {
+  const routes = {
+    "GET /shared": async () => httpResponse(200, { same: "for everyone" }, { cacheControl: "public, max-age=300" }),
+    "GET /plain": async () => httpResponse(200, { ok: true }),
+    "GET /refused": async () => { throw new AccessError("too many requests, retry shortly", "cap_reached"); },
+  };
+  const handler = createRequestHandler(routes);
+  const answer = async (url) => {
+    const res = fakeRes();
+    await handler(fakeReq({ url, headers: { host: "localhost" } }), res);
+    return res;
+  };
+  const shared = await answer("/shared");
+  assert.equal(shared.statusCode, 200);
+  assert.equal(shared.headers["cache-control"], "public, max-age=300");
+  assert.equal(shared.headers["x-content-type-options"], "nosniff");
+  assert.equal(shared.headers["referrer-policy"], "strict-origin");
+  assert.deepEqual(JSON.parse(shared.text()), { same: "for everyone" });
+  for (const [url, status] of [["/plain", 200], ["/refused", 429], ["/missing", 404]]) {
+    const res = await answer(url);
+    assert.equal(res.statusCode, status, url);
+    assert.equal(res.headers["cache-control"], "private, no-store", url);
+  }
+  assert.deepEqual(statusAndBody(httpResponse(201, { a: 1 })), [201, { a: 1 }, null]);
+  assert.deepEqual(statusAndBody({ a: 1 }), [200, { a: 1 }]);
 });
 
 // ---------- 2. Session & logout cookie Secure flags ----------

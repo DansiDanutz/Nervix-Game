@@ -1,0 +1,486 @@
+{
+  "version": 1,
+  "updatedAt": "2026-12-03T20:50:29.936Z",
+  "source": "SemeOS Trading Commander (Mac Studio)",
+  "scheduleHours": 12,
+  "siteUrl": "https://danslab.vercel.app/history",
+  "summary": {
+    "totalBriefs": 7,
+    "totalTips": 11,
+    "actionableTips": 8,
+    "samanthaSpokenCount": 7,
+    "winRatePct": null,
+    "avgR": null,
+    "totalR": 0,
+    "resolvedCount": 0,
+    "openCount": 0,
+    "bestProvider": "Venice Uncensored (OpenRouter)"
+  },
+  "scorecard": null,
+  "briefs": [
+    {
+      "id": "brief-b4790ceb",
+      "generatedAt": "2026-12-03T20:50:29.899Z",
+      "expiresAt": "2026-12-04T08:50:29.899Z",
+      "intervalHours": 12,
+      "providerUsed": "Venice Uncensored (OpenRouter)",
+      "modelUsed": "cognitivecomputations/dolphin-mistral-24b-venice-edition",
+      "fallbackUsed": false,
+      "marketRegime": "RISK_OFF",
+      "headline": "BTC leads broad crypto sell-off amid extreme fear; Zmarty signals bearish across assets.",
+      "macroSummary": "Market cap dropped 11.6% in 24h, BTC dominance at 55.1%. Fear & Greed index at 13 (Extreme Fear). BTC funding rates slightly positive, OI down 0.6%. Ethereum leads TVL, followed by Solana and Base.",
+      "zmartySynthesis": "Zmarty signals are overwhelmingly bearish, with BTC, XRP, and BNB showing strong short biases. ZEC is the only asset with a bullish signal, but it's an outlier in the current regime.",
+      "avoidList": [
+        {
+          "symbol": "DOGE",
+          "reason": "crowded funding / choppy structure"
+        },
+        {
+          "symbol": "ETH",
+          "reason": "overcrowded funding / weak structure"
+        }
+      ],
+      "next12hChecklist": [
+        "Monitor BTC funding rates for potential short squeeze.",
+        "Watch for any significant changes in BTC dominance.",
+        "Check for any shifts in Zmarty signals, especially for ZEC."
+      ],
+      "sourcesUsed": [
+        "Alternative.me Fear & Greed",
+        "CoinGecko Global",
+        "DefiLlama TVL",
+        "mempool.space BTC Fees",
+        "Zmarty Smart Signals",
+        "Hyperliquid Perps"
+      ],
+      "samanthaBriefing": {
+        "status": "spoken",
+        "announcedAt": "2026-12-03T20:50:29.899Z",
+        "en": "SAMANTHA-SENTINEL a private spoken note for the owner",
+        "ro": "SAMANTHA-SENTINEL ro"
+      },
+      "setups": [
+        {
+          "id": "brief-b4790ceb:BTC:SHORT",
+          "briefId": "brief-b4790ceb",
+          "generatedAt": "2026-12-03T20:50:29.899Z",
+          "expiresAt": "2026-12-04T08:50:29.899Z",
+          "intervalHours": 12,
+          "providerUsed": "Venice Uncensored (OpenRouter)",
+          "modelUsed": "cognitivecomputations/dolphin-mistral-24b-venice-edition",
+          "marketRegime": "RISK_OFF",
+          "symbol": "BTC",
+          "direction": "SHORT",
+          "conviction": 78,
+          "timeframe": "12h",
+          "entryLow": 52100,
+          "entryHigh": 52200,
+          "stopLoss": 52500,
+          "tp1": 51000,
+          "tp2": 50000,
+          "riskReward": 2.3,
+          "maxLeverage": 3,
+          "invalidation": "4H close above 52500",
+          "thesis": "BTC shows strong bearish signals with Zmarty, RSI at 30.3 (4h), and funding rates slightly positive. Historical patterns support short bias.",
+          "risks": "Potential short squeeze if funding rates turn negative.",
+          "zmartyConfirm": "Zmarty score 10, bearish bias, and strong confluence score of 24.",
+          "snapshotPrice": 52146.7,
+          "outcome": null
+        }
+      ]
+    },
+    {
+      "id": "brief-13583e42",
+      "generatedAt": "2026-12-03T08:49:32.599Z",
+      "expiresAt": "2026-12-03T20:49:32.599Z",
+      "intervalHours": 12,
+      "providerUsed": "Venice Uncensored (OpenRouter)",
+      "modelUsed": "cognitivecomputations/dolphin-mistral-24b-venice-edition",
+      "fallbackUsed": false,
+      "marketRegime": "RISK_OFF",
+      "headline": "Bearish momentum across major coins with Zmarty signals aligning for short-term downside.",
+      "macroSummary": "Extreme fear grips the market with BTC dominance at 56.97%. BTC fast fee is 6 sats/vB. Ethereum leads TVL with $35.25B, followed by Solana and Base. Funding is negative across most venues, indicating bearish sentiment. Open interest is mixed, with some coins seeing increases and others decreases.",
+      "zmartySynthesis": "Zmarty signals are predominantly bearish, with BTC and SOL showing strong short-term downside potential. Historical pattern matches also suggest short-term bearishness for ETH and XRP.",
+      "avoidList": [
+        {
+          "symbol": "DOGE",
+          "reason": "crowded funding / choppy structure"
+        }
+      ],
+      "next12hChecklist": [
+        "Monitor 4H close for SOL to confirm or invalidate the short setup.",
+        "Watch for any significant changes in funding rates across venues.",
+        "Keep an eye on BTC dominance for any shifts in market sentiment."
+      ],
+      "sourcesUsed": [
+        "Alternative.me Fear & Greed",
+        "CoinGecko Global",
+        "DefiLlama TVL",
+        "mempool.space BTC Fees",
+        "Zmarty Smart Signals",
+        "Hyperliquid Perps"
+      ],
+      "samanthaBriefing": {
+        "status": "spoken",
+        "announcedAt": "2026-12-03T08:49:32.599Z",
+        "en": "SAMANTHA-SENTINEL a private spoken note for the owner",
+        "ro": "SAMANTHA-SENTINEL ro"
+      },
+      "setups": [
+        {
+          "id": "brief-13583e42:SOL:SHORT",
+          "briefId": "brief-13583e42",
+          "generatedAt": "2026-12-03T08:49:32.599Z",
+          "expiresAt": "2026-12-03T20:49:32.599Z",
+          "intervalHours": 12,
+          "providerUsed": "Venice Uncensored (OpenRouter)",
+          "modelUsed": "cognitivecomputations/dolphin-mistral-24b-venice-edition",
+          "marketRegime": "RISK_OFF",
+          "symbol": "SOL",
+          "direction": "SHORT",
+          "conviction": 75,
+          "timeframe": "12h",
+          "entryLow": 67.03,
+          "entryHigh": 67.5,
+          "stopLoss": 69.29,
+          "tp1": 64.5,
+          "tp2": 62,
+          "riskReward": 2.2,
+          "maxLeverage": 3,
+          "invalidation": "4H close above 69.29",
+          "thesis": "SOL is showing strong bearish signals with Zmarty and confluence scores indicating downside. Historical patterns also support short-term bearishness.",
+          "risks": "Potential for a short squeeze if funding rates turn positive.",
+          "zmartyConfirm": "Zmarty signals and confluence scores are aligned with the bearish thesis.",
+          "snapshotPrice": 67.03,
+          "outcome": null
+        }
+      ]
+    },
+    {
+      "id": "brief-9cc2ff79",
+      "generatedAt": "2026-12-02T20:44:19.772Z",
+      "expiresAt": "2026-12-03T08:44:19.772Z",
+      "intervalHours": 12,
+      "providerUsed": "Venice Uncensored (OpenRouter)",
+      "modelUsed": "cognitivecomputations/dolphin-mistral-24b-venice-edition",
+      "fallbackUsed": false,
+      "marketRegime": "TRENDING_DOWN",
+      "headline": "BTC and XRP show strong bearish signals, avoid crowded DOGE.",
+      "macroSummary": "Market in 'Extreme Fear' with BTC dominance at 57.58%. BTC and XRP exhibit strong bearish patterns, while DOGE shows crowded funding. OI changes are mixed, with BTC and ETH seeing slight increases.",
+      "zmartySynthesis": "Zmarty signals are bearish for BTC and XRP, with BTC's score at 22 and XRP's at 28, aligning with their historical pattern matches.",
+      "avoidList": [
+        {
+          "symbol": "DOGE",
+          "reason": "crowded funding / choppy structure"
+        }
+      ],
+      "next12hChecklist": [
+        "Monitor BTC and XRP for potential short entries within the specified ranges.",
+        "Watch for any unexpected reversals in the market that could invalidate the short setups.",
+        "Keep an eye on the 4H close levels for BTC and XRP to confirm or invalidate the trades."
+      ],
+      "sourcesUsed": [
+        "Alternative.me Fear & Greed",
+        "CoinGecko Global",
+        "DefiLlama TVL",
+        "mempool.space BTC Fees",
+        "Zmarty Smart Signals",
+        "Hyperliquid Perps"
+      ],
+      "samanthaBriefing": {
+        "status": "spoken",
+        "announcedAt": "2026-12-02T20:44:19.772Z",
+        "en": "SAMANTHA-SENTINEL a private spoken note for the owner",
+        "ro": "SAMANTHA-SENTINEL ro"
+      },
+      "setups": [
+        {
+          "id": "brief-9cc2ff79:BTC:SHORT",
+          "briefId": "brief-9cc2ff79",
+          "generatedAt": "2026-12-02T20:44:19.772Z",
+          "expiresAt": "2026-12-03T08:44:19.772Z",
+          "intervalHours": 12,
+          "providerUsed": "Venice Uncensored (OpenRouter)",
+          "modelUsed": "cognitivecomputations/dolphin-mistral-24b-venice-edition",
+          "marketRegime": "TRENDING_DOWN",
+          "symbol": "BTC",
+          "direction": "SHORT",
+          "conviction": 78,
+          "timeframe": "12h",
+          "entryLow": 59500,
+          "entryHigh": 59700,
+          "stopLoss": 60300,
+          "tp1": 58500,
+          "tp2": 57500,
+          "riskReward": 2.2,
+          "maxLeverage": 3,
+          "invalidation": "4H close above 60300",
+          "thesis": "BTC shows a strong bearish pattern with Zmarty score of 22 and confluence score of 39, indicating a high probability of further downside.",
+          "risks": "Potential for a short squeeze if the market reverses unexpectedly.",
+          "zmartyConfirm": "Zmarty's bearish signal aligns with the historical pattern, reinforcing the short bias.",
+          "snapshotPrice": 59675.6,
+          "outcome": null
+        },
+        {
+          "id": "brief-9cc2ff79:XRP:SHORT",
+          "briefId": "brief-9cc2ff79",
+          "generatedAt": "2026-12-02T20:44:19.772Z",
+          "expiresAt": "2026-12-03T08:44:19.772Z",
+          "intervalHours": 12,
+          "providerUsed": "Venice Uncensored (OpenRouter)",
+          "modelUsed": "cognitivecomputations/dolphin-mistral-24b-venice-edition",
+          "marketRegime": "TRENDING_DOWN",
+          "symbol": "XRP",
+          "direction": "SHORT",
+          "conviction": 75,
+          "timeframe": "12h",
+          "entryLow": 0.94,
+          "entryHigh": 0.945,
+          "stopLoss": 0.96,
+          "tp1": 0.92,
+          "tp2": 0.9,
+          "riskReward": 2.3,
+          "maxLeverage": 3,
+          "invalidation": "4H close above 0.96",
+          "thesis": "XRP has a strong bearish pattern, especially on the 1h timeframe, with a Zmarty score of 28 and a confluence score of 40, suggesting a high probability of a downside move.",
+          "risks": "Potential for a short squeeze if the market reverses unexpectedly.",
+          "zmartyConfirm": "Zmarty's bearish signal aligns with the historical pattern, reinforcing the short bias.",
+          "snapshotPrice": 0.942,
+          "outcome": null
+        }
+      ]
+    },
+    {
+      "id": "brief-88f2ce5c",
+      "generatedAt": "2026-12-02T08:39:25.212Z",
+      "expiresAt": "2026-12-02T20:39:25.212Z",
+      "intervalHours": 12,
+      "providerUsed": "Venice Uncensored (OpenRouter)",
+      "modelUsed": "cognitivecomputations/dolphin-mistral-24b-venice-edition",
+      "fallbackUsed": false,
+      "marketRegime": "RISK_OFF",
+      "headline": "Bearish sentiment dominates as BTC and ETH lead declines, with Zmarty signals suggesting caution.",
+      "macroSummary": "Extreme fear grips the market with a 12 on the fear-greed index. BTC dominance is high at 57.73%, and the market cap has dropped 1.77% in 24h. Ethereum leads TVL with $36.36B, followed by Solana and Base. Funding rates are mixed, with BTC and ETH showing positive rates, while SOL and AVAX have negative rates. OI changes are negative for most assets, indicating bearish positioning.",
+      "zmartySynthesis": "Zmarty signals are neutral across all assets, with no strong tips, suggesting a cautious approach. Confluence scores are mostly bullish, but the overall market sentiment is bearish.",
+      "avoidList": [
+        {
+          "symbol": "BTC",
+          "reason": "Negative OI change and mixed funding rates"
+        },
+        {
+          "symbol": "ETH",
+          "reason": "Negative OI change and mixed funding rates"
+        },
+        {
+          "symbol": "AVAX",
+          "reason": "Negative OI change and mixed funding rates"
+        }
+      ],
+      "next12hChecklist": [
+        "Monitor BTC and ETH for potential further declines.",
+        "Watch for any significant changes in funding rates and OI.",
+        "Stay cautious and avoid taking large positions due to neutral Zmarty signals."
+      ],
+      "sourcesUsed": [
+        "Alternative.me Fear & Greed",
+        "CoinGecko Global",
+        "DefiLlama TVL",
+        "mempool.space BTC Fees",
+        "Zmarty Smart Signals",
+        "Hyperliquid Perps"
+      ],
+      "samanthaBriefing": {
+        "status": "spoken",
+        "announcedAt": "2026-12-02T08:39:25.212Z",
+        "en": "SAMANTHA-SENTINEL a private spoken note for the owner",
+        "ro": "SAMANTHA-SENTINEL ro"
+      },
+      "setups": [
+        {
+          "id": "brief-88f2ce5c:BNB:WAIT",
+          "briefId": "brief-88f2ce5c",
+          "generatedAt": "2026-12-02T08:39:25.212Z",
+          "expiresAt": "2026-12-02T20:39:25.212Z",
+          "intervalHours": 12,
+          "providerUsed": "Venice Uncensored (OpenRouter)",
+          "modelUsed": "cognitivecomputations/dolphin-mistral-24b-venice-edition",
+          "marketRegime": "RISK_OFF",
+          "symbol": "BNB",
+          "direction": "WAIT",
+          "conviction": 60,
+          "timeframe": "12h",
+          "entryLow": 569.9,
+          "entryHigh": 569.9,
+          "stopLoss": 552.8,
+          "tp1": 598.39,
+          "tp2": 615.49,
+          "riskReward": 1.67,
+          "maxLeverage": 2,
+          "invalidation": "No clear invalidation level",
+          "thesis": "BNB shows a short bias on 1d timeframe, but Zmarty signals are neutral, suggesting a wait-and-see approach.",
+          "risks": "Potential for further downside if market sentiment worsens.",
+          "zmartyConfirm": "Zmarty signals are neutral, not confirming the short bias.",
+          "snapshotPrice": 569.9,
+          "outcome": null
+        },
+        {
+          "id": "brief-88f2ce5c:DOGE:WAIT",
+          "briefId": "brief-88f2ce5c",
+          "generatedAt": "2026-12-02T08:39:25.212Z",
+          "expiresAt": "2026-12-02T20:39:25.212Z",
+          "intervalHours": 12,
+          "providerUsed": "Venice Uncensored (OpenRouter)",
+          "modelUsed": "cognitivecomputations/dolphin-mistral-24b-venice-edition",
+          "marketRegime": "RISK_OFF",
+          "symbol": "DOGE",
+          "direction": "WAIT",
+          "conviction": 60,
+          "timeframe": "12h",
+          "entryLow": 0.05978,
+          "entryHigh": 0.05978,
+          "stopLoss": 0.05799,
+          "tp1": 0.06277,
+          "tp2": 0.06456,
+          "riskReward": 1.67,
+          "maxLeverage": 2,
+          "invalidation": "No clear invalidation level",
+          "thesis": "DOGE has a strong short tip on 1d, but Zmarty signals are neutral, suggesting a wait-and-see approach.",
+          "risks": "Potential for further downside if market sentiment worsens.",
+          "zmartyConfirm": "Zmarty signals are neutral, not confirming the short bias.",
+          "snapshotPrice": 0.05978,
+          "outcome": null
+        },
+        {
+          "id": "brief-88f2ce5c:SOL:WAIT",
+          "briefId": "brief-88f2ce5c",
+          "generatedAt": "2026-12-02T08:39:25.212Z",
+          "expiresAt": "2026-12-02T20:39:25.212Z",
+          "intervalHours": 12,
+          "providerUsed": "Venice Uncensored (OpenRouter)",
+          "modelUsed": "cognitivecomputations/dolphin-mistral-24b-venice-edition",
+          "marketRegime": "RISK_OFF",
+          "symbol": "SOL",
+          "direction": "WAIT",
+          "conviction": 60,
+          "timeframe": "12h",
+          "entryLow": 73.15,
+          "entryHigh": 73.15,
+          "stopLoss": 70.96,
+          "tp1": 76.81,
+          "tp2": 79,
+          "riskReward": 1.67,
+          "maxLeverage": 2,
+          "invalidation": "No clear invalidation level",
+          "thesis": "SOL shows a short bias on multiple timeframes, but Zmarty signals are neutral, suggesting a wait-and-see approach.",
+          "risks": "Potential for further downside if market sentiment worsens.",
+          "zmartyConfirm": "Zmarty signals are neutral, not confirming the short bias.",
+          "snapshotPrice": 73.15,
+          "outcome": null
+        }
+      ]
+    },
+    {
+      "id": "brief-cb60d1c8",
+      "generatedAt": "2026-12-01T20:30:09.703Z",
+      "expiresAt": "2026-12-02T08:30:09.703Z",
+      "intervalHours": 12,
+      "providerUsed": "Venice Uncensored (OpenRouter)",
+      "modelUsed": "cognitivecomputations/dolphin-mistral-24b-venice-edition",
+      "fallbackUsed": false,
+      "marketRegime": "RISK_OFF",
+      "headline": "BTC and ETH show signs of recovery amid extreme fear, but caution advised due to mixed signals.",
+      "macroSummary": "The market is in a state of extreme fear with a fear and greed index of 12. BTC dominance is at 57.79%. Market cap has increased by 0.67% in the last 24 hours. Ethereum leads in TVL, followed by Solana and Base. Funding rates are mixed, with some positive and some negative, indicating a balanced market sentiment.",
+      "zmartySynthesis": "Zmarty signals are absent, indicating a neutral stance. Historical pattern matches suggest a short bias for DOGE, SOL, and SUI, with strong tips on 1d for DOGE and 15m, 1d for SUI.",
+      "avoidList": [
+        {
+          "symbol": "DOGE",
+          "reason": "Strong short bias on 1d with a 5/5 ratio, indicating a potential downtrend."
+        },
+        {
+          "symbol": "SOL",
+          "reason": "Mixed signals with a short bias on 1d and a long bias on 30m, indicating uncertainty."
+        },
+        {
+          "symbol": "SUI",
+          "reason": "Strong short bias on 15m and 1d, indicating a potential downtrend."
+        }
+      ],
+      "next12hChecklist": [
+        "Monitor BTC's ability to hold above 60000 for confirmation of the long setup.",
+        "Watch for any significant changes in funding rates that could indicate a shift in market sentiment.",
+        "Keep an eye on the RSI to ensure it does not enter the overbought zone, which could invalidate the long setup."
+      ],
+      "sourcesUsed": [
+        "Alternative.me Fear & Greed",
+        "CoinGecko Global",
+        "DefiLlama TVL",
+        "mempool.space BTC Fees",
+        "Hyperliquid Perps"
+      ],
+      "samanthaBriefing": {
+        "status": "spoken",
+        "announcedAt": "2026-12-01T20:30:09.703Z",
+        "en": "SAMANTHA-SENTINEL a private spoken note for the owner",
+        "ro": "SAMANTHA-SENTINEL ro"
+      },
+      "setups": [
+        {
+          "id": "brief-cb60d1c8:BTC:LONG",
+          "briefId": "brief-cb60d1c8",
+          "generatedAt": "2026-12-01T20:30:09.703Z",
+          "expiresAt": "2026-12-02T08:30:09.703Z",
+          "intervalHours": 12,
+          "providerUsed": "Venice Uncensored (OpenRouter)",
+          "modelUsed": "cognitivecomputations/dolphin-mistral-24b-venice-edition",
+          "marketRegime": "RISK_OFF",
+          "symbol": "BTC",
+          "direction": "LONG",
+          "conviction": 70,
+          "timeframe": "12h",
+          "entryLow": 60000,
+          "entryHigh": 60500,
+          "stopLoss": 59500,
+          "tp1": 61500,
+          "tp2": 62500,
+          "riskReward": 2,
+          "maxLeverage": 3,
+          "invalidation": "4H close below 59500",
+          "thesis": "BTC shows signs of recovery with a bullish MACD bias and a 4.39% gain in the last 24 hours. The RSI is neutral, and funding rates are slightly positive, indicating a potential upward movement.",
+          "risks": "Market sentiment is in extreme fear, and the RSI is not yet in the overbought zone, indicating potential for further downside.",
+          "zmartyConfirm": "Zmarty signals are neutral, but historical patterns suggest a short bias, which may conflict with the long setup.",
+          "snapshotPrice": 60537.9,
+          "outcome": null
+        }
+      ]
+    }
+  ],
+  "tips": [
+    {
+      "id": "brief-b4790ceb:BTC:SHORT",
+      "briefId": "brief-b4790ceb",
+      "generatedAt": "2026-12-03T20:50:29.899Z",
+      "expiresAt": "2026-12-04T08:50:29.899Z",
+      "intervalHours": 12,
+      "providerUsed": "Venice Uncensored (OpenRouter)",
+      "modelUsed": "cognitivecomputations/dolphin-mistral-24b-venice-edition",
+      "marketRegime": "RISK_OFF",
+      "symbol": "BTC",
+      "direction": "SHORT",
+      "conviction": 78,
+      "timeframe": "12h",
+      "entryLow": 52100,
+      "entryHigh": 52200,
+      "stopLoss": 52500,
+      "tp1": 51000,
+      "tp2": 50000,
+      "riskReward": 2.3,
+      "maxLeverage": 3,
+      "invalidation": "4H close above 52500",
+      "thesis": "BTC shows strong bearish signals with Zmarty, RSI at 30.3 (4h), and funding rates slightly positive. Historical patterns support short bias.",
+      "risks": "Potential short squeeze if funding rates turn negative.",
+      "zmartyConfirm": "Zmarty score 10, bearish bias, and strong confluence score of 24.",
+      "snapshotPrice": 52146.7,
+      "outcome": null
+    }
+  ]
+}

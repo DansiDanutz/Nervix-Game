@@ -28,10 +28,11 @@ const LOCAL_ORIGIN = "http://localhost";
  * (http.mjs discardBody), so the client reads the answer and the connection
  * is reusable or closed. The same turn matters: on the tick after a response
  * finishes Node dumps a request nobody read, with no limit, and a dumped
- * request emits no data to count.
+ * request emits no data to count. `cacheControl` comes only from a handler's
+ * httpResponse (routes/http.mjs); errors never pass one.
  */
-const replier = (req, res) => (status, body) => {
-  send(res, status, body, { head: req.method === "HEAD" });
+const replier = (req, res) => (status, body, cacheControl = null) => {
+  send(res, status, body, { head: req.method === "HEAD", cacheControl });
   discardBody(req);
 };
 
