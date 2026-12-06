@@ -197,3 +197,14 @@
   outline: 3px solid var(--teal);
   outline-offset: 3px;
 }
+
+/*
+ * A phone on its side: the sheet's room is about 210px tall and the name chip is its top row, so
+ * the card with the riddle would grow over the chip. The riddle folds away there; the tip and the
+ * Next tip button keep the room, and an upright phone or a desktop still shows the riddle.
+ */
+@media (max-height: 500px) and (min-width: 560px) and (max-width: 900px), (max-height: 500px) and (min-width: 560px) and (pointer: coarse) {
+  .town-guide__riddle {
+    display: none;
+  }
+}

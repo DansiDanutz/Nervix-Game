@@ -21,7 +21,7 @@ import { RIDDLE_ANSWER_LABEL, RIDDLE_LABEL, riddleFor } from "../src/world/landm
  * 3. E and the card's button each bring the next tip, each read out once.
  * 4. The card offers the riddle of the day; its answer stays folded until asked for, and asking
  *    neither reads anything out nor moves the tips on.
- * 5. At 390 px wide the card stays inside the screen.
+ * 5. At 390 px wide the card stays inside the screen; on a phone on its side the riddle folds away.
  * 6. Walking away puts the card away; walking up again brings the next tip and the other greeting.
  *
  * Reads DEV probes and never changes game state: __nervixPlayer (walking), __nervixScene (where the
@@ -47,6 +47,8 @@ const ARRIVAL_WATCH_MS = 1_500;
 /** The guide steps at 10 Hz; headroom for a slow frame. */
 const STEP_WAIT_MS = 10_000;
 const PHONE = { width: 390, height: 844 };
+/** A phone on its side: no room for the riddle under the name chip (ui/TownGuideCard.css). */
+const LANDSCAPE = { width: 844, height: 390 };
 const TEST_TIMEOUT_MS = 240_000;
 
 const plain = (text: string) => text.replaceAll("`", "");
@@ -164,7 +166,7 @@ test("the town guide is out of the arrival frame, gives a tip when walked up to,
     expect((await probe(page))!.told, "asking for the answer is not asking for a tip").toBe(3);
   });
 
-  await test.step("at 390 px wide the card and its button stay inside the screen", async () => {
+  await test.step("at 390 px wide the card and its button stay inside the screen; on its side the riddle folds away", async () => {
     const desktop = page.viewportSize()!;
     await page.setViewportSize(PHONE);
     await expect(page.locator(CARD)).toBeVisible();
@@ -179,7 +181,13 @@ test("the town guide is out of the arrival frame, gives a tip when walked up to,
       return { card: card.scrollWidth - card.clientWidth, page: document.documentElement.scrollWidth - window.innerWidth };
     }, CARD);
     expect(overflow, "nothing spills sideways").toEqual({ card: 0, page: 0 });
+    await expect(page.locator(RIDDLE), "an upright phone has room for the riddle").toBeVisible();
+    await page.setViewportSize(LANDSCAPE);
+    await expect(page.locator(CARD)).toBeVisible();
+    await expect(page.locator(TIP)).toBeVisible();
+    await expect(page.locator(RIDDLE), "a phone on its side folds the riddle away").toBeHidden();
     await page.setViewportSize(desktop);
+    await expect(page.locator(RIDDLE), "and a desktop has it back").toBeVisible();
   });
 
   await test.step("walking away puts the card away; walking up again brings the next tip and the other greeting", async () => {
