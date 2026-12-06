@@ -34,6 +34,11 @@ test("the parsed room is frozen and carries the contract's seats, screen, reache
   assert.equal(MARKET_ROOM.tipsScheduleHours, 12);
   assert.equal(MARKET_ROOM.limits.text.headline, 160);
   assert.equal(MARKET_ROOM.limits.lists.setups, 6);
+  assert.deepEqual(
+    [MARKET_ROOM.limits.text.regime, MARKET_ROOM.limits.text.timeframe, MARKET_ROOM.limits.text.source, MARKET_ROOM.limits.text.fear_greed_label, MARKET_ROOM.limits.text.outcome_status],
+    [40, 20, 80, 40, 40],
+    "the server's own caps, field by field",
+  );
   assert.ok(MARKET_ROOM.limits.symbol.test("BTC") && !MARKET_ROOM.limits.symbol.test("btc"));
 });
 

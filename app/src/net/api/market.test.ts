@@ -168,8 +168,32 @@ test("text is cleaned: no control or bidi characters, single spaces, capped by c
   const latest = parseMarket(raw, L)?.tips?.latest;
   assert.equal(latest?.headline.length, L.text.headline);
   assert.equal(latest?.summary.length, L.text.summary);
-  assert.equal(latest?.setups[0].timeframe.length, L.text.label);
+  assert.equal(latest?.setups[0].timeframe.length, L.text.timeframe);
   assert.deepEqual({ ...latest?.setups[0].outcome }, { status: "hit tp1", pnlPct: 2.5, realizedR: null });
+});
+
+test("each short field has the server's own cap, and the required ones drop their item when empty", () => {
+  const raw = payload();
+  raw.market.fearGreed.label = "F".repeat(90);
+  raw.tips.latest.regime = "R".repeat(90);
+  raw.tips.latest.sources = ["S".repeat(120), "  ", "\u0007", "CoinGecko"];
+  raw.tips.latest.watch = ["", "watch BTC"];
+  raw.tips.earlier[0].regime = "E".repeat(90);
+  raw.tips.latest.setups[0].outcome = { status: "O".repeat(90), pnlPct: null, realizedR: null };
+  const feed = parseMarket(raw, L);
+  assert.equal(feed?.market?.fearGreed?.label.length, L.text.fear_greed_label);
+  assert.equal(feed?.tips?.latest?.regime.length, L.text.regime);
+  assert.deepEqual(feed?.tips?.latest?.sources.map((s) => s.length), [L.text.source, "CoinGecko".length], "empty sources are dropped");
+  assert.deepEqual(feed?.tips?.latest?.watch, ["watch BTC"], "an empty watch item is dropped");
+  assert.equal(feed?.tips?.earlier[0].regime.length, L.text.regime);
+  assert.equal(feed?.tips?.latest?.setups[0].outcome?.status.length, L.text.outcome_status);
+
+  const empty = payload();
+  empty.market.fearGreed.label = " ";
+  empty.tips.latest.setups[0].outcome = { status: "", pnlPct: 1, realizedR: 1 };
+  const bare = parseMarket(empty, L);
+  assert.equal(bare?.market?.fearGreed, null, "a Fear & Greed value with no label is no data");
+  assert.equal(bare?.tips?.latest?.setups[0].outcome, null, "an outcome with no status is no outcome");
 });
 
 test("times must be ISO instants; stale is true only when the server says exactly true", () => {

@@ -140,7 +140,7 @@ const symbolOf = (v: unknown, L: MarketLimits): string | null => (typeof v === "
 function parseFearGreed(raw: unknown, L: MarketLimits) {
   if (!isObj(raw)) return null;
   const value = Number.isInteger(raw.value) ? within(raw.value, L.scoreRange[0], L.scoreRange[1]) : null;
-  const label = cleanMarketText(raw.label, L.text.label);
+  const label = cleanMarketText(raw.label, L.text.fear_greed_label);
   return value !== null && label ? Object.freeze({ value, label }) : null;
 }
 
@@ -173,7 +173,7 @@ function parseSnapshot(raw: unknown, L: MarketLimits): MarketSnapshot | null {
 
 function parseOutcome(raw: unknown, L: MarketLimits): MarketOutcome | null {
   if (!isObj(raw)) return null;
-  const status = cleanMarketText(raw.status, L.text.label);
+  const status = cleanMarketText(raw.status, L.text.outcome_status);
   return status ? Object.freeze({ status, pnlPct: finite(raw.pnlPct), realizedR: finite(raw.realizedR) }) : null;
 }
 
@@ -181,7 +181,7 @@ function parseSetup(raw: unknown, L: MarketLimits): MarketSetup | null {
   if (!isObj(raw)) return null;
   const symbol = symbolOf(raw.symbol, L);
   const direction = typeof raw.direction === "string" && L.directions.includes(raw.direction) ? (raw.direction as MarketDirection) : null;
-  const timeframe = cleanMarketText(raw.timeframe, L.text.label);
+  const timeframe = cleanMarketText(raw.timeframe, L.text.timeframe);
   const thesis = cleanMarketText(raw.thesis, L.text.thesis);
   const invalidation = cleanMarketText(raw.invalidation, L.text.invalidation);
   const risks = cleanMarketText(raw.risks, L.text.risks);
@@ -219,12 +219,12 @@ function parseBrief(raw: unknown, L: MarketLimits): MarketBrief | null {
   const generatedAt = instant(raw.generatedAt);
   const expiresAt = instant(raw.expiresAt);
   const headline = nonEmpty(raw.headline, L.text.headline);
-  const regime = cleanMarketText(raw.regime, L.text.label);
+  const regime = cleanMarketText(raw.regime, L.text.regime);
   const summary = cleanMarketText(raw.summary, L.text.summary);
   const zmarty = cleanMarketText(raw.zmarty, L.text.zmarty);
   const avoid = list(raw.avoid, L.lists.avoid, (v) => parseAvoid(v, L));
   const watch = list(raw.watch, L.lists.watch, (v) => nonEmpty(v, L.text.watch));
-  const sources = list(raw.sources, L.lists.sources, (v) => nonEmpty(v, L.text.label));
+  const sources = list(raw.sources, L.lists.sources, (v) => nonEmpty(v, L.text.source));
   const setups = list(raw.setups, L.lists.setups, (v) => parseSetup(v, L));
   if (!generatedAt || !expiresAt || typeof raw.expired !== "boolean" || !headline) return null;
   if (regime === null || summary === null || zmarty === null || !avoid || !watch || !sources || !setups) return null;
@@ -235,7 +235,7 @@ function parseEarlier(raw: unknown, L: MarketLimits): MarketEarlier | null {
   if (!isObj(raw)) return null;
   const generatedAt = instant(raw.generatedAt);
   const headline = nonEmpty(raw.headline, L.text.headline);
-  const regime = cleanMarketText(raw.regime, L.text.label);
+  const regime = cleanMarketText(raw.regime, L.text.regime);
   return generatedAt && headline && regime !== null ? Object.freeze({ generatedAt, headline, regime }) : null;
 }
 
@@ -252,7 +252,7 @@ function parseRecord(raw: unknown): MarketRecord | null {
 
 function parseTips(raw: unknown, L: MarketLimits): MarketTips | null {
   if (!isObj(raw)) return null;
-  const source = nonEmpty(raw.source, L.text.label);
+  const source = nonEmpty(raw.source, L.text.source);
   const publishedAt = instant(raw.publishedAt);
   if (!source || !publishedAt) return null;
   return Object.freeze({

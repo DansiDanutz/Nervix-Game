@@ -29,7 +29,13 @@ export interface MarketScreenSpot {
 }
 
 export interface MarketLimits {
-  readonly text: Readonly<Record<"headline" | "summary" | "zmarty" | "thesis" | "invalidation" | "risks" | "reason" | "watch" | "symbol" | "label", number>>;
+  readonly text: Readonly<
+    Record<
+      | "headline" | "summary" | "zmarty" | "thesis" | "invalidation" | "risks" | "reason" | "watch" | "symbol"
+      | "regime" | "timeframe" | "source" | "fear_greed_label" | "outcome_status",
+      number
+    >
+  >;
   readonly lists: Readonly<Record<"setups" | "avoid" | "watch" | "sources" | "earlier", number>>;
   readonly symbol: RegExp;
   readonly directions: readonly string[];
@@ -65,7 +71,10 @@ export const MARKET_ROOM_SOURCE = {
   refresh_hours: 4,
   tips_schedule_hours: 12,
   limits: {
-    text: { headline: 160, summary: 600, zmarty: 600, thesis: 600, invalidation: 600, risks: 600, reason: 200, watch: 200, symbol: 12, label: 80 },
+    text: {
+      headline: 160, summary: 600, zmarty: 600, thesis: 600, invalidation: 600, risks: 600, reason: 200, watch: 200, symbol: 12,
+      regime: 40, timeframe: 20, source: 80, fear_greed_label: 40, outcome_status: 40,
+    },
     lists: { setups: 6, avoid: 6, watch: 6, sources: 8, earlier: 3 },
     symbol_pattern: "^[A-Z0-9]{1,12}$",
     directions: ["LONG", "SHORT", "WAIT"],
