@@ -4,13 +4,29 @@
  * shared by every visitor. The browser never calls these hosts (connect-src
  * 'self'); nothing from a visitor's request reaches them.
  *
- * Refresh: once at boot (start), then every 4 h on an unref'd timer. A request
- * that arrives after nextRefreshAt, while no refresh is running, starts one in
- * the background and is answered at once with what the feed has. One refresh
- * runs at a time: the timer, a due request and refresh() share it. Each source
- * is one part with its own last good value; a failed part keeps that value and
- * the answer says stale: true. After a failed attempt the next is due in
- * MARKET_RETRY_MS instead of 4 h, so a boot with the network down recovers.
+ * Refresh: every part has its own cadence and its own due time. The SemeOS
+ * tips are checked every MARKET_TIPS_REFRESH_MS (30 min), so a brief SemeOS
+ * publishes (about every 12 h) reaches the corner within half an hour instead of
+ * waiting for the market data; Fear & Greed and the two CoinGecko parts keep
+ * MARKET_REFRESH_MS (4 h). start() fetches every part once at boot, then ticks
+ * every 30 min on one unref'd timer; a tick fetches only the parts that are due,
+ * so every eighth tick carries the market parts along. A request that arrives
+ * after a part's due time, while no refresh is running, starts a refresh of the
+ * due parts in the background and is answered at once with what the feed has.
+ * One refresh runs at a time: the timer, a due request and refresh() share it,
+ * and a tick that finds one running waits for it, then fetches whatever is due.
+ * Each source is one part with its own last good value; a failed part keeps that
+ * value and the answer says stale: true. That part alone is due again in
+ * MARKET_RETRY_MS (a tick or a request starts the retry), so a boot with the
+ * network down recovers and one flaky source is not hammered with the others.
+ * A due time counts from the start of the attempt, so a tick never lands just
+ * before it and skips a whole period.
+ *
+ * In the answer, refreshedAt is the last attempt in which any part succeeded and
+ * nextRefreshAt is the sooner of the parts' due times: when the feed will next
+ * fetch anything, normally the tips' 30 min (null until the first attempt). It
+ * says nothing about the market data's own age: market.asOf and tips.publishedAt
+ * do.
  *
  * Every fetch runs under withDeadline (upstream-deadline.mjs), follows no
  * redirect and reads at most the source's maxBytes. Failures are logged as the
@@ -31,6 +47,10 @@ const MINUTE_MS = 60_000;
 const KIB = 1024;
 
 export const MARKET_REFRESH_MS = 4 * 60 * MINUTE_MS;
+/** How often the SemeOS tips are checked (SemeOS publishes about every 12 h); the market data keeps MARKET_REFRESH_MS. */
+export const MARKET_TIPS_REFRESH_MS = 30 * MINUTE_MS;
+/** A timer tick counts a part as due this much early: timers can wake a hair before the wall clock reaches the due time. */
+export const MARKET_TICK_SLACK_MS = 1_000;
 export const MARKET_RETRY_MS = 15 * MINUTE_MS;
 export const MARKET_FETCH_TIMEOUT_MS = 8_000;
 /** How long a browser may keep one answer; never past the latest tips' expiry (marketMaxAgeSeconds). */
@@ -47,6 +67,7 @@ export const MARKET_SOURCES = Object.freeze({
     env: "MARKET_TIPS_URL",
     host: "raw.githubusercontent.com",
     maxBytes: 4 * KIB * KIB,
+    everyMs: MARKET_TIPS_REFRESH_MS,
     parse: parseTipsHistory,
   }),
   fearGreed: Object.freeze({
@@ -54,6 +75,7 @@ export const MARKET_SOURCES = Object.freeze({
     env: "MARKET_FEAR_GREED_URL",
     host: "api.alternative.me",
     maxBytes: 64 * KIB,
+    everyMs: MARKET_REFRESH_MS,
     parse: parseFearGreed,
   }),
   global: Object.freeze({
@@ -61,6 +83,7 @@ export const MARKET_SOURCES = Object.freeze({
     env: "MARKET_GLOBAL_URL",
     host: "api.coingecko.com",
     maxBytes: 64 * KIB,
+    everyMs: MARKET_REFRESH_MS,
     parse: parseGlobal,
   }),
   coins: Object.freeze({
@@ -68,6 +91,7 @@ export const MARKET_SOURCES = Object.freeze({
     env: "MARKET_COINS_URL",
     host: "api.coingecko.com",
     maxBytes: 64 * KIB,
+    everyMs: MARKET_REFRESH_MS,
     parse: parseCoins,
   }),
 });
@@ -220,11 +244,14 @@ export function marketMaxAgeSeconds(view, now) {
 }
 
 const defaultLog = (line) => console.warn(line);
+const NEVER_TRIED = Object.freeze(Object.fromEntries(PARTS.map((part) => [part, null])));
 
 /**
  * { view, refresh, idle, start }. `view()` is GET /market's body; `start()`
- * refreshes now and every 4 h and returns the stop function; `refresh()`
- * returns the running refresh (it never rejects); `idle()` settles when none runs.
+ * refreshes every part now, then ticks every MARKET_TIPS_REFRESH_MS to fetch
+ * the parts that are due, and returns the stop function; `refresh()` fetches
+ * every part, or returns the running refresh (it never rejects); `idle()`
+ * settles when none runs.
  */
 export function createMarketFeed({
   config = loadMarketFeedConfig(),
@@ -235,26 +262,34 @@ export function createMarketFeed({
 } = {}) {
   let parts = Object.freeze(Object.fromEntries(PARTS.map((part) => [part, EMPTY_PART])));
   let refreshedAt = null; // last attempt in which any part succeeded (ms)
-  let nextRefreshAt = null; // null until the first attempt: due now
+  let dueAt = NEVER_TRIED; // per part: when it is next due (ms); null until its first attempt: due now
   let inflight = null;
 
-  async function attempt() {
-    const results = await Promise.allSettled(PARTS.map((part) => fetchMarketPart(part, { url: config.urls[part], fetchImpl, timeoutMs })));
+  const dueParts = (at) => PARTS.filter((part) => dueAt[part] === null || at >= dueAt[part]);
+  const nextRefreshAt = () => (PARTS.some((part) => dueAt[part] === null) ? null : Math.min(...PARTS.map((part) => dueAt[part])));
+  const reschedule = (targets, dueFor) => {
+    dueAt = Object.freeze({ ...dueAt, ...Object.fromEntries(targets.map((part, i) => [part, dueFor(part, i)])) });
+  };
+
+  async function attempt(targets) {
+    const startedAt = clock.now();
+    const results = await Promise.allSettled(targets.map((part) => fetchMarketPart(part, { url: config.urls[part], fetchImpl, timeoutMs })));
     const at = clock.now();
-    parts = Object.freeze(Object.fromEntries(PARTS.map((part, i) => [part, settlePart(parts[part], results[i], at)])));
+    const fresh = Object.fromEntries(targets.map((part, i) => [part, settlePart(parts[part], results[i], at)]));
+    parts = Object.freeze({ ...parts, ...fresh });
+    reschedule(targets, (part, i) => startedAt + (results[i].status === "fulfilled" ? MARKET_SOURCES[part].everyMs : MARKET_RETRY_MS));
     results.forEach((result, i) => {
-      if (result.status === "rejected") log(`market feed: ${PARTS[i]} failed (${failureCode(result.reason)})`);
+      if (result.status === "rejected") log(`market feed: ${targets[i]} failed (${failureCode(result.reason)})`);
     });
-    const failures = results.filter((result) => result.status === "rejected").length;
-    if (failures < PARTS.length) refreshedAt = at;
-    nextRefreshAt = at + (failures === 0 ? MARKET_REFRESH_MS : MARKET_RETRY_MS);
+    if (results.some((result) => result.status === "fulfilled")) refreshedAt = at;
   }
 
-  function refresh() {
+  function refresh(targets = PARTS) {
     if (!config.enabled) return Promise.resolve();
-    inflight ??= attempt()
+    inflight ??= attempt(targets)
       .catch((error) => {
-        nextRefreshAt = clock.now() + MARKET_RETRY_MS;
+        const retryAt = clock.now() + MARKET_RETRY_MS;
+        reschedule(targets, () => retryAt);
         log(`market feed: refresh failed (${failureCode(error)})`);
       })
       .finally(() => {
@@ -263,13 +298,24 @@ export function createMarketFeed({
     return inflight;
   }
 
+  /** Starts a refresh of the parts due now, or within `slackMs`; nothing when none is. */
+  function refreshDue(slackMs = 0) {
+    const due = dueParts(clock.now() + slackMs);
+    return due.length > 0 ? refresh(due) : Promise.resolve();
+  }
+
+  /** The timer's tick: after the refresh in flight, if any, so what came due meanwhile is not lost and never runs beside it. */
+  function tick() {
+    void (inflight ? inflight.then(() => refreshDue(MARKET_TICK_SLACK_MS)) : refreshDue(MARKET_TICK_SLACK_MS));
+  }
+
   function view() {
     const now = clock.now();
-    if (config.enabled && !inflight && (nextRefreshAt === null || now >= nextRefreshAt)) void refresh();
+    if (config.enabled && !inflight) void refreshDue();
     const stale = PARTS.some((part) => parts[part].failed && parts[part].value !== null);
     return Object.freeze({
       refreshedAt: iso(refreshedAt),
-      nextRefreshAt: iso(nextRefreshAt),
+      nextRefreshAt: iso(nextRefreshAt()),
       stale,
       market: marketView(parts),
       tips: tipsView(parts.tips.value, now),
@@ -280,8 +326,12 @@ export function createMarketFeed({
   function start() {
     if (!config.enabled) return () => {};
     void refresh();
-    return every(clock, MARKET_REFRESH_MS, () => void refresh());
+    return every(clock, MARKET_TIPS_REFRESH_MS, tick);
   }
 
-  return Object.freeze({ view, refresh, idle: () => inflight ?? Promise.resolve(), start });
+  async function idle() {
+    while (inflight) await inflight;
+  }
+
+  return Object.freeze({ view, refresh, idle, start });
 }
