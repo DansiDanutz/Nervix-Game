@@ -3,8 +3,8 @@
  *
  * Every upstream body is untrusted outside text shown to everyone, so each
  * parser copies only the fields the spec lists, by name, into new frozen
- * objects: text has control and invisible characters stripped, whitespace
- * collapsed and its length capped; lists are capped; numbers must be finite or
+ * objects: text has control and invisible characters stripped, piles of
+ * combining marks cut to two, whitespace collapsed and its length capped; lists are capped; numbers must be finite or
  * become null; symbols are [A-Z0-9]{1,12}; directions are LONG, SHORT or WAIT;
  * conviction is an integer from 0 to 100. Anything else in the body (the
  * owner-facing samanthaBriefing, provider and model names, ids) is never read.
@@ -48,8 +48,18 @@ const FEAR_GREED_DIGITS = /^\d{1,3}$/;
 const PERCENT_MAX = 100;
 /** Control characters (C0, DEL, C1) become a space, so words they separated stay apart. */
 const CONTROL = /\p{Cc}/gu;
-/** Invisible format characters (bidi overrides, zero-width) and lone surrogates are removed. */
-const INVISIBLE = /[\p{Cf}\p{Cs}]/gu;
+/**
+ * Removed outright: format characters (bidi overrides, zero-width), lone
+ * surrogates, private use, and characters that draw nothing or a blank but are
+ * not format characters: the Hangul fillers (U+115F, U+1160, U+3164, U+FFA0),
+ * the braille blank (U+2800), the combining grapheme joiner (U+034F), the
+ * Khmer inherent vowels (U+17B4, U+17B5), the Mongolian variation selectors
+ * and every variation selector (U+FE00-U+FE0F, U+E0100-U+E01EF).
+ */
+const INVISIBLE = /[\p{Cf}\p{Cs}\p{Co}\u115F\u1160\u3164\uFFA0\u2800\u034F\u17B4\u17B5\u180B-\u180D\u180F\uFE00-\uFE0F\u{E0100}-\u{E01EF}]/gu;
+/** At most this many combining marks follow a character; a longer pile (Zalgo text) keeps its first ones. */
+export const MAX_COMBINING_MARKS = 2;
+const MARK_PILE = new RegExp(`(\\p{M}{${MAX_COMBINING_MARKS}})\\p{M}+`, "gu");
 const WHITESPACE = /\s+/gu;
 const ELLIPSIS = "…";
 /** CoinGecko ids, in display order, and the symbol each is shown as. */
@@ -63,7 +73,7 @@ const percentInt = (value) => (Number.isInteger(value) && value >= 0 && value <=
 /** One line of plain text of at most `max` code points; "" for anything that is not a string. */
 export function cleanText(value, max) {
   if (typeof value !== "string") return "";
-  const flat = value.replace(INVISIBLE, "").replace(CONTROL, " ").replace(WHITESPACE, " ").trim();
+  const flat = value.replace(INVISIBLE, "").replace(CONTROL, " ").replace(MARK_PILE, "$1").replace(WHITESPACE, " ").trim();
   const chars = Array.from(flat);
   if (chars.length <= max) return flat;
   return `${chars.slice(0, max - 1).join("").trimEnd()}${ELLIPSIS}`;

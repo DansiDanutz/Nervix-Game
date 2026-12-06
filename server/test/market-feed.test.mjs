@@ -176,7 +176,7 @@ test("samanthaBriefing, provider, model and unlisted fields never reach the outp
 });
 
 test("text is stripped of control and invisible characters, whitespace collapsed, lengths and counts capped", async () => {
-  assert.equal(cleanText("\u0000 Buy\u0007\tBTC \n\n now‮​!\u0085 ", 50), "Buy BTC now!");
+  assert.equal(cleanText("\u0000 Buy\u0007\tBTC \n\n now\u202E\u200B!\u0085 ", 50), "Buy BTC now!");
   assert.equal(cleanText(42, 10), "");
   const capped = cleanText("x".repeat(700), 600);
   assert.equal(Array.from(capped).length, 600);
@@ -203,6 +203,57 @@ test("text is stripped of control and invisible characters, whitespace collapsed
   assert.equal(latest.sources.length, 8);
   assert.equal(latest.setups.length, 6);
   assert.ok(latest.setups.every((s) => Array.from(s.thesis).length === 600 && s.risks === "" && s.invalidation === "spaced out"));
+});
+
+/** Code points that render as nothing or as a blank but are not format characters (security review, item 1). */
+const BLANK_LOOKING = Object.freeze([
+  ["U+3164 Hangul filler", "\u3164"],
+  ["U+115F Hangul choseong filler", "\u115F"],
+  ["U+1160 Hangul jungseong filler", "\u1160"],
+  ["U+2800 braille blank", "\u2800"],
+  ["U+034F combining grapheme joiner", "\u034F"],
+  ...Array.from({ length: 16 }, (_, i) => [`U+FE0${i.toString(16).toUpperCase()} variation selector`, String.fromCodePoint(0xfe00 + i)]),
+  ["U+E000 private use", "\uE000"],
+  ["U+F8FF private use", "\uF8FF"],
+  ["U+F0000 supplementary private use A", "\u{F0000}"],
+  ["U+10FFFD supplementary private use B", "\u{10FFFD}"],
+]);
+
+test("blank-looking characters are stripped: Hangul fillers, braille blank, variation selectors, CGJ and private use", () => {
+  for (const [name, ch] of BLANK_LOOKING) {
+    assert.equal(cleanText(`B${ch}T${ch}C`, 20), "BTC", name);
+    assert.equal(cleanText(ch.repeat(5), 20), "", `${name} alone is empty`);
+  }
+  assert.equal(cleanText("\u3164 \u2800 \uE000 BTC", 20), "BTC", "blanks between spaces collapse away");
+});
+
+test("combining marks are capped at 2 per base character, so a Zalgo headline stays one line", () => {
+  const zalgo = `Z${"\u0301\u0336\u0352\u0489\u0310".repeat(12)}algo`;
+  assert.equal(cleanText(zalgo, 160), "Z\u0301\u0336algo");
+  assert.equal(cleanText("e\u0301 n\u0303 a\u0308\u0304", 20), "e\u0301 n\u0303 a\u0308\u0304", "real accents survive");
+  assert.equal(cleanText(`${"\u0301".repeat(9)}x`, 20), "\u0301\u0301x");
+  const tips = clone(TIPS);
+  tips.briefs[0].headline = `B${"\u0301".repeat(500)}TC dumps`;
+  tips.briefs[0].setups[0].thesis = `t${"\u0336".repeat(2000)}`;
+  const { latest } = parseTipsHistory(tips);
+  assert.equal(latest.headline, "B\u0301\u0301TC dumps");
+  assert.equal(latest.setups[0].thesis, "t\u0336\u0336");
+});
+
+test("a required field that is empty after cleaning drops its item, as an empty headline does", () => {
+  const blank = "\u3164\u2800\uFE0F\u034F\uE000";
+  const tips = clone(TIPS);
+  tips.briefs[0].headline = blank;
+  tips.briefs[1].next12hChecklist = [blank, "kept"];
+  tips.briefs[1].sourcesUsed = [blank, "CoinGecko Global"];
+  tips.briefs[1].setups = [{ ...TIPS.briefs[1].setups[0], outcome: { status: blank, pnlPct: 1, realizedR: 1 }, thesis: blank }];
+  const parsed = parseTipsHistory(tips);
+  assert.equal(parsed.latest.generatedAt, TIPS.briefs[1].generatedAt, "the blank-headline brief is dropped");
+  assert.deepEqual(parsed.latest.watch, ["kept"]);
+  assert.deepEqual(parsed.latest.sources, ["CoinGecko Global"]);
+  assert.equal(parsed.latest.setups[0].outcome, null);
+  assert.equal(parsed.latest.setups[0].thesis, "", "optional setup text stays as an empty string");
+  assert.equal(parseFearGreed({ data: [{ value: "8", value_classification: blank }] }), null);
 });
 
 test("numbers must be finite: NaN, Infinity, strings and objects become null, never a made-up value", () => {
