@@ -28,9 +28,12 @@ export interface ShellKeys {
   /** A seal can be recovered at the landmark in reach (shell/useQuestFlow), and how to do it. */
   canRecoverSeal: boolean;
   recoverSeal: () => void;
-  /** At a casino poker table: only Esc (leave the table) reaches the shell. */
+  /** At a casino poker table or the Market Corner: Esc leaves the seat; at the corner E also opens the tips. */
   seated: boolean;
   leaveTable: () => void;
+  /** Seated at the Market Corner (world/useMarketSeat.ts), and how to open its tips. */
+  marketSeated?: boolean;
+  openMarket?: () => void;
   /** A landmark's plaque is on offer (shell/usePlaque): F opens it, and closes it again. */
   canReadPlaque: boolean;
   readPlaque: () => void;
@@ -50,13 +53,14 @@ function run(action: ShellAction, k: ShellKeys, key: string) {
   // The map's open state is a store of its own (world/townMap.ts): M needs nothing passed in from the shell.
   else if (action === "toggle-map") townMapOpen.toggle();
   else if (action === "read-plaque") k.readPlaque();
+  else if (action === "open-market") k.openMarket?.();
 }
 
 /** One shell keydown, with what the shell knew at its last render. */
 function onShellKey(e: KeyboardEvent, k: ShellKeys) {
-  const { place, target, canRecoverSeal, seated, canReadPlaque } = k;
+  const { place, target, canRecoverSeal, seated, marketSeated, canReadPlaque } = k;
   // The guide is read as the key goes down: the canvas writes that store, and nothing here re-renders for it.
-  const state = { placeKind: place.kind, hasTarget: target !== null, canCollectSeal: canRecoverSeal, seated, guideTalking: townGuide.get().talking, canReadPlaque };
+  const state = { placeKind: place.kind, hasTarget: target !== null, marketSeated, canCollectSeal: canRecoverSeal, seated, guideTalking: townGuide.get().talking, canReadPlaque };
   const actions = shellKeyActions(shellInput(e, state, escapeLayers));
   if (consumesKey(actions)) e.preventDefault();
   actions.forEach((a) => run(a, k, keyName(e)));

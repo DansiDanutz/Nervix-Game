@@ -40,6 +40,10 @@ import { useTableSession } from "./world/useTableSession";
 import { actionLabelOf, activationOf, sitDown } from "./world/seatActivation";
 import { casinoAdmission, SEAT_REFUSAL, seatAllowed } from "./scene/receptionDesk";
 import { TableOverlay } from "./ui/TableOverlay";
+import { MarketSeatCard } from "./ui/MarketSeatCard";
+import { MARKET_ROOM, occupiedMarketSeats } from "./world/marketRoom";
+import { useMarketSeat } from "./world/useMarketSeat";
+import { MARKET_PANEL_ID } from "./features/marketPanel";
 import { sidePanels } from "./features/sidePanels";
 import type { ShellContext } from "./features/panelContext";
 import { useHintsSettled } from "./shell/useHintsSettled";
@@ -111,6 +115,10 @@ export function App() {
   const openAccountPanel = useCallback(() => {
     setMenuCommand((prev) => ({ open: true, panelId: "account", key: (prev?.key ?? 0) + 1 }));
   }, []);
+  // The Market Corner's tips: its screen, E at its seats and the seated card open the side panel.
+  const openMarketPanel = useCallback(() => {
+    setMenuCommand((prev) => ({ open: true, panelId: MARKET_PANEL_ID, key: (prev?.key ?? 0) + 1 }));
+  }, []);
   const [arrivalError, setArrivalError] = useState<string | null>(null);
   const interior = place.kind === "house" ? place.door : null;
   const directory = useWorldDirectory(layout, entered);
@@ -123,8 +131,8 @@ export function App() {
   // sendMove is a new function each render; the ref keeps sitAt (and the key handlers) stable.
   const sendMoveRef = useRef(sendMove);
   sendMoveRef.current = sendMove;
-  // Presence is place-scoped: in the casino these are the players who may hold a seat.
-  const occupied = useMemo(() => occupiedSeats(SEAT_SPEC, players), [players]);
+  // Presence is place-scoped: in the casino, or on the square at the Market Corner, these are the players who may hold a seat.
+  const occupied = useMemo(() => new Set([...occupiedSeats(SEAT_SPEC, players), ...occupiedMarketSeats(MARKET_ROOM, players)]), [players]);
 
   useEffect(() => {
     loadSliceLayout({ base: district.base, district: district.id })
@@ -172,6 +180,7 @@ export function App() {
   const seatedAt = useMemo(() => SEAT_SPEC.seats.find((s) => s.id === table.seatId) ?? null, [table.seatId]);
   // Presence hears the chair position at once: the controller sends nothing while seated.
   // The tables open only once the hostess's chip check (server-decided) has admitted this player.
+  const teleportToSeat = useCallback((s: { x: number; z: number; yaw: number }) => setTeleport((tp) => ({ x: s.x, z: s.z, yaw: s.yaw, key: (tp?.key ?? 0) + 1 })), []);
   const sitAt = useCallback((seat: Seat) => {
     if (!seatAllowed(casinoAdmission.get())) {
       setDeskNotice(SEAT_REFUSAL);
@@ -180,10 +189,13 @@ export function App() {
     setDeskNotice(null);
     sitDown(seat, {
       sit: table.sit,
-      teleport: (s) => setTeleport((tp) => ({ x: s.x, z: s.z, yaw: s.yaw, key: (tp?.key ?? 0) + 1 })),
+      teleport: teleportToSeat,
       sendMove: (x, z) => sendMoveRef.current(x, z),
     });
-  }, [table.sit]);
+  }, [table.sit, teleportToSeat]);
+  // The Market Corner's seats: the same seated lock, no app window and no chip check (world/useMarketSeat.ts).
+  const market = useMarketSeat(place.kind, { teleport: teleportToSeat, sendMove: (x, z) => sendMoveRef.current(x, z) });
+  const seated = table.locked || market.seat !== null;
 
   const go = useCallback(
     async (next: Place) => {
@@ -215,13 +227,14 @@ export function App() {
   const nameChip = showsNameChip({ needsName: profile.needsName, arrivalShotOver: exploring, cardOpen: profilePrompt !== null });
 
   const activate = useCallback((t: Target | null) => {
-    const action = activationOf(t, table.locked);
+    const action = activationOf(t, seated);
     if (action === "none" || !t) return;
     if (t.kind === "seat") sitAt(t.seat);
+    else if (t.kind === "market-seat") market.sit(t.seat);
     else void go(destinationOf(t, place));
-  }, [go, place, sitAt, table.locked]);
+  }, [go, place, sitAt, seated, market.sit]);
   // While seated no door, seat or exit is on offer (hints, touch pad, keys, announcements).
-  const target = table.locked ? null : nearTarget;
+  const target = seated ? null : nearTarget;
   const goPlaza = useCallback(() => void go(PLAZA), [go]);
   // M4: /h/<slug> opens that shop once the world is in.
   const deepLinkNotice = useDeepLink(entered && layout !== null, directory, go);
@@ -261,7 +274,8 @@ export function App() {
   useWorldKeys({
     session, nearby: landmark, quest, place, target, goPlaza, activate, toggleGuide, closeGuide,
     canRecoverSeal: questFlow.canRecover, recoverSeal: questFlow.recoverSeal,
-    seated: table.locked, leaveTable: table.leave,
+    seated, leaveTable: table.locked ? table.leave : market.stand,
+    marketSeated: market.seat !== null, openMarket: openMarketPanel,
     togglePostcard: photo.toggle,
     emote: pressEmoteKey,
     canReadPlaque: plaque.offer !== null, readPlaque: plaque.toggle,
@@ -325,9 +339,11 @@ export function App() {
           onEnterVenue={() => activate({ kind: "venue", label: VENUE_LABEL })}
           directory={directory}
           onArrivalError={setArrivalError}
-          locked={table.locked}
+          locked={seated}
           paused={table.paused}
-          seated={seatedAt}
+          seated={seatedAt ?? market.seat}
+          // The Market Corner waits until the player has started exploring: the first untouched frame is as it was (AGENTS.md).
+          onOpenMarket={exploring ? openMarketPanel : undefined}
         />
       </Suspense>}
 
@@ -338,12 +354,13 @@ export function App() {
       )}
       {interior && <InteriorCatalog door={interior} onHouse={houseSnapshot.set} />}
       {entered && <InteriorPanelHost ctx={shellCtx} />}
-      {entered && <PlayerChat enterFocuses={target === null && !table.locked}>
+      {entered && <PlayerChat enterFocuses={target === null && !seated}>
         {/* The emote buttons wait until the player has started exploring: the first untouched frame is as it was (AGENTS.md). */}
         {exploring && !table.locked && <EmoteBar />}
       </PlayerChat>}
       {entered && <HintStack place={place} target={target} settled={hintsSettled} />}
       {entered && <TableOverlay overlay={table.overlay} detail={table.unavailable} onOpen={table.retry} onLeave={table.leave} />}
+      {entered && <MarketSeatCard seated={market.seat !== null} onRead={openMarketPanel} onStand={market.stand} />}
       {entered && layoutBanner && <div className="app__notice" role="alert">{layoutBanner}</div>}
       {entered && arrivalError && place.kind === "plaza" && <div className="app__notice" role="alert">{arrivalError}</div>}
       {entered && deepLinkNotice && place.kind === "plaza" && <div className="app__notice" role="status" data-testid="deep-link-notice">{deepLinkNotice}</div>}

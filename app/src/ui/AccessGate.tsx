@@ -4,7 +4,10 @@ import { authThrownMessage, parseAuthChallenge, parseAuthVerify, type AuthMode }
 import { RepoBadge } from "./RepoBadge";
 import { LINK_REL } from "./repoBadgeModel";
 import { useRepoMeta } from "./useRepoMeta";
-import { ACCESS_TIERS, HERO_CAST, SHOWCASE_SCENES, SQUARE_ACTIVITIES, WORLD_HIGHLIGHTS } from "./accessGateContent";
+import { ACCESS_TIERS, HERO_CAST, MARKET_PAGE, SHOWCASE_SCENES, SQUARE_ACTIVITIES, WORLD_HIGHLIGHTS } from "./accessGateContent";
+import { MARKET_HASH } from "./marketRoute";
+import { useMarketRoute } from "./useMarketRoute";
+import { MarketPublicPage } from "./MarketPublicPage";
 import "./AccessGate.css";
 
 export function AccessGate({ onEnter }: { onEnter: () => void }) {
@@ -19,6 +22,8 @@ export function AccessGate({ onEnter }: { onEnter: () => void }) {
   const [navOpen, setNavOpen] = useState(false);
   const emailInputRef = useRef<HTMLInputElement>(null);
   const { url: repoUrl } = useRepoMeta();
+  // #market: the Market Corner's public page over the landing page, which is inert while it is open.
+  const market = useMarketRoute();
 
   const activeScene = SHOWCASE_SCENES[sceneIndex] ?? SHOWCASE_SCENES[0];
 
@@ -95,7 +100,8 @@ export function AccessGate({ onEnter }: { onEnter: () => void }) {
   }
 
   return (
-    <div className="gate">
+    <>
+    <div className="gate" inert={market.open}>
       <main aria-label="Welcome to Nervix World">
         <div className="gate__stage">
           <div className="gate__backdrop" aria-hidden="true">
@@ -377,6 +383,12 @@ export function AccessGate({ onEnter }: { onEnter: () => void }) {
                 </li>
               ))}
             </ul>
+            <p className="gate__market">
+              <a id="gate-market-link" href={MARKET_HASH} className="gate__link gate__link--emphasized gate__market-link" data-testid="gate-market-link">
+                {MARKET_PAGE.link}
+              </a>
+              <span className="gate__market-note">{MARKET_PAGE.linkNote}</span>
+            </p>
           </section>
 
           <section id="access" className="gate__section" aria-labelledby="gate-access-title">
@@ -456,5 +468,7 @@ export function AccessGate({ onEnter }: { onEnter: () => void }) {
         </div>
       </footer>
     </div>
+    {market.open && <MarketPublicPage onClose={market.close} returnFocus={() => document.getElementById("gate-market-link")} />}
+    </>
   );
 }

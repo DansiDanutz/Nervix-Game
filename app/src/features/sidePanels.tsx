@@ -16,6 +16,7 @@ import { postcardPanel } from "./postcardPanel";
 import { journalPanel } from "./journalPanel";
 import { noticeBoardPanel } from "./noticeBoardPanel";
 import { explorerFirstsPanel } from "./explorerFirstsPanel";
+import { marketPanel } from "./marketPanel";
 import { townMapPanel } from "./townMapPanel";
 import type { PanelContext, PanelFeature, PanelRegistry } from "./panelContext";
 
@@ -88,4 +89,6 @@ const withTownMap: PanelRegistry = register(withJournal, townMapPanel);
 /** The town notice board, under the journal (its `order`). */
 const withNoticeBoard: PanelRegistry = register(withTownMap, noticeBoardPanel);
 /** Explorer firsts, under the notice board (its `order`). */
-export const sidePanels: PanelRegistry = register(withNoticeBoard, explorerFirstsPanel);
+const withExplorerFirsts: PanelRegistry = register(withNoticeBoard, explorerFirstsPanel);
+/** The Market Corner's tips, under the explorer firsts (its `order`). */
+export const sidePanels: PanelRegistry = register(withExplorerFirsts, marketPanel);
