@@ -1,20 +1,24 @@
 /**
  * React side of the poker-seat flow: sitting opens the table app in its
  * own window (from the E/Enter or click handler, so the browser allows it),
- * watches until the player closes it, then fades back to the street outside
- * the casino. The game only keeps the window handle; sign-in happens in the app.
+ * watches until the player closes it, then fades back to that same seat.
+ * The game only keeps the window handle; sign-in happens in the app.
  */
 import { useCallback, useEffect, useReducer, useRef } from "react";
 import { attemptLaunch, closedEvent, type LaunchHandle, type LauncherDeps } from "./tableAppLauncher";
-import { tableAppUrl } from "./tableAppUrl";
-import { casinoExit, type Seat } from "./seats";
+import { tableAppLaunchUrl } from "./tableAppUrl";
+import { SEAT_SPEC, type Seat } from "./seats";
 import { ROAMING, locksInput, overlayOf, pausesWorld, returnFadeMs, seatOf, transition, unavailableReason, type TableOverlay } from "./tableSession";
 import { tableAnnouncement } from "./tableAnnounce";
 import { VENUE_LABEL } from "./place";
 import { announcer } from "./announce";
 import { useReducedMotion } from "../ui/useControlSettings";
 
-export type ExitPose = ReturnType<typeof casinoExit>;
+export interface SeatPose {
+  readonly x: number;
+  readonly z: number;
+  readonly yaw: number;
+}
 
 export interface TableSession {
   overlay: TableOverlay;
@@ -26,6 +30,8 @@ export interface TableSession {
   sit: (seat: Seat) => void;
   retry: () => void;
   leave: () => void;
+  /** Closes the app and unlocks without the return fade. Used when the server refuses the seat. */
+  abandon: () => void;
 }
 
 /** The game window going away or coming back: a hidden or covered tab throttles timers, so check on return too. */
@@ -49,8 +55,8 @@ const browserDeps: LauncherDeps = {
   watchGame,
 };
 
-/** `onReturn` moves the player to the casino exit on the street once the fade ends. */
-export function useTableSession(onReturn: (exit: ExitPose) => void): TableSession {
+/** `onReturn` puts the player back on the seat they were playing from, once the fade ends. */
+export function useTableSession(onReturn: (pose: SeatPose) => void): TableSession {
   const [state, dispatch] = useReducer(transition, ROAMING);
   const handle = useRef<LaunchHandle | null>(null);
   const reduced = useReducedMotion();
@@ -60,7 +66,7 @@ export function useTableSession(onReturn: (exit: ExitPose) => void): TableSessio
   /** Opens (or reattaches to) the app window inside the current gesture. */
   const launch = useCallback(() => {
     handle.current?.stop();
-    const attempt = attemptLaunch(tableAppUrl(), browserDeps, (how) => dispatch(closedEvent(how)), import.meta.env.DEV === true);
+    const attempt = attemptLaunch(tableAppLaunchUrl(window.location.href), browserDeps, (how) => dispatch(closedEvent(how)), import.meta.env.DEV === true);
     handle.current = attempt.handle;
     return attempt.launch;
   }, []);
@@ -74,20 +80,28 @@ export function useTableSession(onReturn: (exit: ExitPose) => void): TableSessio
     dispatch({ type: "leaveTable" });
   }, []);
 
+  const abandon = useCallback(() => {
+    handle.current?.close();
+    handle.current = null;
+    dispatch({ type: "reject" });
+  }, []);
+
   useEffect(() => {
     const text = tableAnnouncement(state, VENUE_LABEL);
     if (text) announcer.announce(text);
   }, [state]);
 
   const returning = state.kind === "returning";
+  const seatId = state.kind === "roaming" ? null : state.seatId;
   useEffect(() => {
-    if (!returning) return;
+    if (!returning || !seatId) return;
+    const seat = SEAT_SPEC.seats.find((s) => s.id === seatId);
     const id = window.setTimeout(() => {
-      onReturnRef.current(casinoExit());
+      if (seat) onReturnRef.current({ x: seat.x, z: seat.z, yaw: seat.yaw });
       dispatch({ type: "timeout" });
     }, returnFadeMs(reduced));
     return () => window.clearTimeout(id);
-  }, [returning, reduced]);
+  }, [returning, reduced, seatId]);
 
   useEffect(() => () => handle.current?.stop(), []);
 
@@ -100,5 +114,6 @@ export function useTableSession(onReturn: (exit: ExitPose) => void): TableSessio
     sit,
     retry,
     leave,
+    abandon,
   };
 }

@@ -70,7 +70,7 @@ export const GUIDE_TIPS: readonly GuideTip[] = Object.freeze([
   tip("casino-door",
     "The casino's tall doors are on the north side of the square. Press `E` or `Enter` at them; going inside needs a display name."),
   tip("poker-seat",
-    "In the casino, press `E` at a free seat to sit at one of the two poker tables. The table opens in its own window."),
+    "Press `E` in the casino to sit at one of the two poker tables. It opens in its own window and closing it returns you there."),
   tip("running",
     "Hold `Shift` while you walk to run. On a touch screen, tap Run on the pad: it stays on until you tap it again."),
   tip("zoom",

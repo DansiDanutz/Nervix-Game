@@ -21,6 +21,7 @@ import { DevCamera } from "./devCamera";
 import { HouseDoors, type HouseDoor } from "./HouseDoors";
 import { InteriorRoom } from "./InteriorRoom";
 import { FacadeModel, SalonScene } from "./OpenPokerScene";
+import { CASINO_FLOOR } from "./casinoFloor";
 import { SALON_FILL, salonCameraBlockers } from "./salonLook";
 import { ArrivalBoundary, ArrivalLighting, ArrivalProbe, ArrivalSquare } from "./ArrivalSquare";
 import { ArrivalAmbientOcclusion } from "./ArrivalAmbientOcclusion";
@@ -201,7 +202,10 @@ export default function SceneView(props: SceneProps) {
   const arrival = plaza && !arrivalFailed ? layout?.plaza ?? null : null;
   const plazaBounds = layout?.plaza?.bounds ?? NO_ARRIVAL_BOUNDS;
   const bounds = place.kind === "house" ? ROOM_BOUNDS : venue ? layout.salon.bounds : plazaBounds;
-  const obstacles = venue ? layout.salon.obstacles : plaza ? layout?.plaza?.obstacles ?? [] : [];
+  const obstacles = useMemo(
+    () => (venue && layout ? [...layout.salon.obstacles, ...CASINO_FLOOR.obstacles] : plaza ? layout?.plaza?.obstacles ?? [] : []),
+    [venue, plaza, layout],
+  );
   // CT5: low plaza boxes (fountain basin, posts, benches) never pull the boom in; only walls do.
   const plazaLayout = plaza ? layout?.plaza ?? null : null;
   const cameraBlockers = useMemo(

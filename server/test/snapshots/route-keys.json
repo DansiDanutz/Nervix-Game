@@ -10,6 +10,7 @@
   "GET /businesses/:id/catalog",
   "GET /campaigns",
   "GET /casino/entry",
+  "GET /casino/seats",
   "GET /catalog",
   "GET /health",
   "GET /houses/:propertyId",
@@ -21,6 +22,7 @@
   "GET /me/membership",
   "GET /me/passport",
   "GET /me/privacy",
+  "GET /me/return",
   "GET /memberships/plans",
   "GET /merchants/:merchantId/apps",
   "GET /merchants/:merchantId/knowledge",
@@ -65,6 +67,8 @@
   "POST /campaigns/:id/request-payment",
   "POST /campaigns/:id/resume",
   "POST /campaigns/:id/tick",
+  "POST /casino/seats/claim",
+  "POST /casino/seats/release",
   "POST /houses/:propertyId/listings",
   "POST /houses/:propertyId/publish",
   "POST /houses/:propertyId/unpublish",
@@ -94,5 +98,6 @@
   "POST /session",
   "POST /webhooks/nervixpay",
   "PUT /me/avatar",
-  "PUT /me/privacy"
+  "PUT /me/privacy",
+  "PUT /me/return"
 ]

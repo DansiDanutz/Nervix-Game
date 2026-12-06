@@ -14,11 +14,11 @@ interface Props {
 
 const COPY: Record<Exclude<Overlay, "none" | "fade">, { title: string; lead: string }> = {
   blocked: { title: "The table app window did not open", lead: "Your browser may have blocked it. Open it again, or leave the table." },
-  unavailable: { title: "The table app is not available right now", lead: "The poker app cannot be opened from this game build. Leave the table to go back to the street." },
-  playing: { title: `Playing at ${VENUE_LABEL} — close the app to return`, lead: "When you close the app window you are back on the street outside the casino." },
+  unavailable: { title: "The table app is not available right now", lead: "The poker app cannot be opened from this game build. Leave the table to stand up." },
+  playing: { title: `Playing at ${VENUE_LABEL} — close the app to return`, lead: "When you close the app window you are back at this seat." },
 };
 
-/** The card shown while seated at a casino poker table, and the fade back to the street. */
+/** The card shown while seated at a casino poker table, and the fade back onto that seat. */
 export function TableOverlay({ overlay, detail = null, onOpen, onLeave }: Props) {
   const primary = useRef<HTMLButtonElement>(null);
   useEffect(() => {

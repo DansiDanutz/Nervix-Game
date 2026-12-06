@@ -21,6 +21,12 @@
  *   closed contract list (seven), stores no text a visitor chose, moves no
  *   money and grants nothing, and carries its own per-client budget in every
  *   mode (routes/journal.mjs; the plan's threat table, T29);
+ * - casino seat holds and the table-app return point (POST /casino/seats/claim,
+ *   POST /casino/seats/release, PUT /me/return) are served unchanged. Review:
+ *   they write only the session user's own seat (one hold, coordinates taken
+ *   from the seat contract, a body userId ignored), move no money and grant
+ *   nothing. Slots in the salon are decorative. Holds are in-process and the
+ *   return row is one per user (routes/casino.mjs; threat table, T32);
  * - every other write route is listed in PUBLIC_DEMO_ALLOWED. A write route in
  *   none of the three lists makes applyPublicDemoPolicy throw, so a new route
  *   is never exposed to the internet by default (T9).
@@ -96,6 +102,9 @@ export const PUBLIC_DEMO_ALLOWED = Object.freeze([
   "PUT /me/privacy",
   "POST /progress",
   "POST /me/journal",
+  "POST /casino/seats/claim",
+  "POST /casino/seats/release",
+  "PUT /me/return",
   "POST /merchants/provision",
   "POST /merchants/:merchantId/products",
   "PATCH /merchants/:merchantId/agent",

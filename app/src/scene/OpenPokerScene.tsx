@@ -16,6 +16,7 @@ import { SunMotes, TableChampagne } from "./SalonAir";
 import { SalonGlow } from "./SalonGlow";
 import { RouletteDressing, SalonPaintings } from "./SalonArt";
 import { OpenPlayersSign, TableHands } from "./SalonDetails";
+import { CasinoFloor } from "./CasinoFloor";
 import { SALON_EXIT_LABEL, SALON_FILL, SALON_SUN, SALON_WINDOW_GLOW, SALON_WINDOW_MATERIAL, salonCastsShadow } from "./salonLook";
 
 export const SALON_GLB = "/slice/nervix_openpoker_salon.glb";
@@ -143,6 +144,7 @@ export function SalonScene({
       <CityVista />
       <OpenPlayersSign houseLabel={houseLabel} />
       <TableHands />
+      <CasinoFloor />
       <SalonPaintings />
       <RouletteDressing />
       <SunMotes />

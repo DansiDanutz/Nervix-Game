@@ -85,6 +85,7 @@ change.
 | 032 | `032_social_discovery.sql` | **reserved: M11** | Follows, guestbook, visits, ratings |
 | 033 | `033_creator_assets.sql` | **reserved: M12** | Creator Asset Market (`world-platform.md` §7B) |
 | 034 | `034_journal_entries.sql` | applied by W4 | The traveller's journal: `journal_entries` (`user_id` FK users ON DELETE CASCADE, `landmark_id` an id from `shared/contracts/landmarks.json`, shape-checked only, `found_at` default now and never updated, PK `(user_id, landmark_id)`). A keepsake: nothing may grant a reward or an entitlement from it (`world-platform.md` T29). Applied before 020, 023 and 027-033 on existing databases: see the out-of-order note above |
+| 035 | `035_world_return_points.sql` | applied | The seat a player returns to after the table app: `world_return_points` (`user_id` PK FK users ON DELETE CASCADE, `place` fixed to `openpoker`, `seat_id` shape-checked, `x`, `z`, `yaw` written by the server from `openpoker_seats.json`, `updated_at`). One row per user. No money and no reward (`world-platform.md` T32) |
 
 The file names for 016–020 and 023 onward are the planned names; the owner may
 refine the suffix but must keep the number. Items in the plan's "Later"
