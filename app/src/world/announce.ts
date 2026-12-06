@@ -6,11 +6,16 @@ import type { Place } from "../scene/slice";
 import type { Target } from "./targets";
 
 export const SEAT_TARGET_ANNOUNCEMENT = "Take a seat at the poker table, E";
+export const MARKET_SEAT_TARGET_ANNOUNCEMENT = "Take a seat at the Market Corner, E";
+/** Read when the player sits at the Market Corner (world/useMarketSeat.ts), and when they stand. */
+export const MARKET_SEATED_ANNOUNCEMENT = "Seated at the Market Corner, facing the screen. E reads the tips, Esc stands up.";
+export const MARKET_STOOD_ANNOUNCEMENT = "You stand up from the Market Corner.";
 
 /** What a door in reach offers: "Enter <venue>", "Enter <merchant name>", "Exit to Plaza". */
 export function targetAnnouncement(t: Target | null): string | null {
   if (!t) return null;
   if (t.kind === "seat") return SEAT_TARGET_ANNOUNCEMENT;
+  if (t.kind === "market-seat") return MARKET_SEAT_TARGET_ANNOUNCEMENT;
   return t.kind === "exit" ? `Exit to ${t.label}` : `Enter ${t.label}`;
 }
 
@@ -35,6 +40,8 @@ function placeKeyOf(place: Place): string {
 function targetKeyOf(t: Target | null): string | null {
   if (!t) return null;
   if (t.kind === "house") return `house:${t.door.id}`;
+  // The Market Corner's stools are one offer: walking along the row is not a new one at each stool.
+  if (t.kind === "market-seat") return t.kind;
   return t.kind === "seat" ? `seat:${t.seat.id}` : `${t.kind}:${t.label}`;
 }
 

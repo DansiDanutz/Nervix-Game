@@ -27,6 +27,7 @@ import { ArrivalAmbientOcclusion } from "./ArrivalAmbientOcclusion";
 import { arrivalCompile, canvasFrameloop } from "./arrivalCompile";
 import { Pedestrians } from "./Pedestrians";
 import { TownGuide } from "./TownGuide";
+import { MarketScreen } from "./MarketScreen";
 import { SealBeacons } from "./SealBeacons";
 import { ContactShadowSun } from "./ContactShadow";
 import { arrivalRig } from "./arrivalLighting";
@@ -63,6 +64,8 @@ export interface SceneProps {
   paused?: boolean;
   /** The seat the avatar sits on (lowered onto the chair, facing the table), or null when standing. */
   seated?: { yaw: number } | null;
+  /** Opens the Market Corner's tips: a click on the corner's big screen from within reach. */
+  onOpenMarket?: () => void;
 }
 
 const ROOM_BOUNDS = { minX: -5.6, maxX: 5.6, minZ: -4.2, maxZ: 4.2 };
@@ -142,6 +145,8 @@ function PlazaWorld({ props, plaza, far, onArrivalFailed }: { props: SceneProps;
       </ArrivalBoundary>
       <Pedestrians plaza={plaza} />
       <TownGuide plaza={plaza} />
+      {/* The Market Corner (world/marketRoom.ts): mounts only after the square is drawn, behind the arrival camera. */}
+      {props.onOpenMarket && <MarketScreen onOpen={props.onOpenMarket} />}
       <SealBeacons markers={props.markers} toward={plaza.fountain} />
       {layout && openPoker && (
         <Suspense fallback={null}>

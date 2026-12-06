@@ -285,3 +285,21 @@ test("an open plaque is a panel to Esc: it closes first, and the place is not le
   assert.deepEqual(shellKeyActions(shell({ key: "Escape", panelsOpen: true, canReadPlaque: true })), ["close-panels"]);
   assert.equal(consumesKey(["read-plaque"]), false);
 });
+
+/* The Market Corner: seated facing the big screen, E (or Enter) opens the tips and Esc stands up. */
+
+test("seated at the Market Corner, E and Enter open the tips; Esc stands up after any open panel", () => {
+  assert.deepEqual(shellKeyActions(shell({ key: "e", seated: true, marketSeated: true })), ["open-market"]);
+  assert.deepEqual(shellKeyActions(shell({ key: "Enter", seated: true, marketSeated: true })), ["open-market"]);
+  assert.deepEqual(shellKeyActions(shell({ key: "Escape", seated: true, marketSeated: true })), ["leave-table"]);
+  assert.deepEqual(shellKeyActions(shell({ key: "Escape", seated: true, marketSeated: true, panelsOpen: true })), ["close-panels"]);
+});
+
+test("seated at the Market Corner, nothing else fires: no repeat, no typing, no Enter on a button, no world keys", () => {
+  assert.deepEqual(shellKeyActions(shell({ key: "e", seated: true, marketSeated: true, repeat: true })), []);
+  assert.deepEqual(shellKeyActions(shell({ key: "e", seated: true, marketSeated: true, target: el("INPUT") })), []);
+  assert.deepEqual(shellKeyActions(shell({ key: "Enter", seated: true, marketSeated: true, target: el("BUTTON") })), []);
+  assert.deepEqual(shellKeyActions(shell({ key: "e", seated: true, marketSeated: true, metaKey: true })), []);
+  for (const key of ["g", "p", "1", "m", "f"]) assert.deepEqual(shellKeyActions(shell({ key, seated: true, marketSeated: true })), [], key);
+  assert.deepEqual(shellKeyActions(shell({ key: "e", marketSeated: true })), [], "standing, marketSeated alone means nothing");
+});
