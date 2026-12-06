@@ -14,6 +14,7 @@ import { publicDemoEnabled } from "../public-demo.mjs";
 import { loadMembershipConfig } from "../membership-config.mjs";
 import { loadCasinoEntryConfig } from "../casino-entry.mjs";
 import { testZoneWebsiteDeps } from "../passport-test-zone.mjs";
+import { createMarketFeed, loadMarketFeedConfig, offlineFetch } from "../market-feed.mjs";
 
 /** Public demo: paid providers, email and payments are built from an empty env, so they always fall back. */
 const NO_PROVIDERS = Object.freeze({});
@@ -49,16 +50,20 @@ export function createContext({ env = process.env } = {}) {
   const publicDemo = publicDemoEnabled(env);
   // Test runs only (E2E): the passport website check reads a zone file and never reaches the network.
   const testWebsite = testZoneWebsiteDeps(env);
+  const testMode = env.NODE_ENV === "test";
   return Object.freeze({
     publicDemo,
     // Test runs may name their demo session user (POST /session); nothing else may.
-    testMode: env.NODE_ENV === "test",
+    testMode,
     // Production and public-demo deployments always mark session cookies Secure.
     secureCookies: publicDemo || env.NODE_ENV === "production",
     db: createDb(env, publicDemo),
     // Validated once here; an invalid override stops startup (index.mjs).
     membershipConfig: loadMembershipConfig(env),
     casinoEntryConfig: loadCasinoEntryConfig(env),
+    // GET /market's feed. Built here, started by the entry point (index.mjs: boot refresh, then every 4 h).
+    // Its config is validated here too; test runs never reach the network.
+    market: createMarketFeed({ config: loadMarketFeedConfig(env), ...(testMode ? { fetchImpl: offlineFetch } : {}) }),
     registry: linkRegistry(env.WORLD_REGISTRY_URL),
     ...(testWebsite ? { passport: Object.freeze({ website: testWebsite }) } : {}),
   });

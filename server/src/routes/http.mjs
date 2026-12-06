@@ -1,6 +1,10 @@
 /** Low-level HTTP helpers shared by the dispatcher and route modules. */
 
-/** Sent on every API response: no MIME sniffing, no full URLs leaked in Referer, and never cached by shared proxies. */
+/**
+ * Sent on every API response: no MIME sniffing, no full URLs leaked in Referer, and never cached by shared proxies.
+ * The one exception is a handler that returns httpResponse(..., { cacheControl }) for an answer that is the same
+ * for every caller (GET /market); errors and every other answer keep `private, no-store`.
+ */
 export const SECURITY_HEADERS = Object.freeze({
   "x-content-type-options": "nosniff",
   "referrer-policy": "strict-origin",
@@ -13,18 +17,20 @@ const HTTP_RESPONSE = Symbol("httpResponse");
  * A handler result with its own status code. Handlers normally return a body
  * (sent as 200); a provider webhook must answer non-2xx on rejection, so it
  * returns httpResponse(status, body) and the dispatcher passes the status on.
+ * `cacheControl` replaces the default Cache-Control for this answer only.
  */
-export const httpResponse = (status, body) => Object.freeze({ [HTTP_RESPONSE]: true, status, body });
+export const httpResponse = (status, body, { cacheControl = null } = {}) => Object.freeze({ [HTTP_RESPONSE]: true, status, body, cacheControl });
 
-/** [status, body] for a handler result: an httpResponse keeps its status, anything else is 200. */
-export const statusAndBody = (result) => (result?.[HTTP_RESPONSE] ? [result.status, result.body] : [200, result]);
+/** [status, body, cacheControl] for a handler result: an httpResponse keeps its status, anything else is [200, body]. */
+export const statusAndBody = (result) => (result?.[HTTP_RESPONSE] ? [result.status, result.body, result.cacheControl] : [200, result]);
 
 export const JSON_CONTENT_TYPE = "application/json; charset=utf-8";
 
-export const send = (res, code, body, { head = false } = {}) => {
+export const send = (res, code, body, { head = false, cacheControl = null } = {}) => {
   // The client left (an upload aborted mid-body, a reset): there is nobody to answer.
   if (res.destroyed) return;
-  res.writeHead(code, { "content-type": JSON_CONTENT_TYPE, ...SECURITY_HEADERS });
+  const cache = cacheControl ? { "cache-control": cacheControl } : {};
+  res.writeHead(code, { "content-type": JSON_CONTENT_TYPE, ...SECURITY_HEADERS, ...cache });
   res.end(head ? undefined : JSON.stringify(body));
 };
 

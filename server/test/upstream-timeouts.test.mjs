@@ -11,6 +11,7 @@ import { remoteProvider, createProvider, createSpeechProvider } from "../src/pro
 import { createEmailer } from "../src/email.mjs";
 import { createLiveAdapter, NervixPayError } from "../src/nervixpay.live.mjs";
 import { UpstreamTimeoutError } from "../src/upstream-deadline.mjs";
+import { fetchMarketPart, MARKET_SOURCES } from "../src/market-feed.mjs";
 
 const TINY_TIMEOUT_MS = 20;
 /** Far above TINY_TIMEOUT_MS: a call still pending by then never had a deadline. */
@@ -94,6 +95,7 @@ const chat = (fetch) => remoteProvider({ baseUrl: MODEL_URL, apiKey: SECRET, fet
 const speech = (fetch) => createSpeechProvider({ SPEECH_BASE_URL: SPEECH_URL, SPEECH_KEY: SECRET }, { fetch, timeoutMs: TINY_TIMEOUT_MS });
 const emailer = (fetch) => createEmailer({ RESEND_API_KEY: SECRET }, { fetch, timeoutMs: TINY_TIMEOUT_MS });
 const payments = (fetch) => createLiveAdapter({ baseUrl: PAY_URL, agentToken: SECRET, fetch, timeoutMs: TINY_TIMEOUT_MS });
+const market = (part) => (fetch) => fetchMarketPart(part, { fetchImpl: fetch, timeoutMs: TINY_TIMEOUT_MS });
 
 /** [label, call made with an injected fetch, expected timeout error, whether a success reads the body]. */
 const SITES = Object.freeze([
@@ -102,6 +104,7 @@ const SITES = Object.freeze([
   ["email", (fetch) => emailer(fetch).send(EMAIL), UPSTREAM_TIMEOUT, false],
   ["nervixpay checkout", (fetch) => payments(fetch).createCheckout(ORDER), NERVIXPAY_TIMEOUT, true],
   ["nervixpay payment lookup", (fetch) => payments(fetch).getPayment("pay_1"), NERVIXPAY_TIMEOUT, true],
+  ...Object.keys(MARKET_SOURCES).map((part) => [`market ${part}`, market(part), UPSTREAM_TIMEOUT, true]),
 ]);
 
 for (const [label, run, expected, readsBody] of SITES) {
@@ -165,6 +168,14 @@ test("nervixpay: answering calls get a signal and return the upstream result", a
   const lookup = answeringFetch({ id: "pay_1", status: "paid" });
   assert.deepEqual(await payments(lookup.fetch).getPayment("pay_1"), { id: "pay_1", status: "paid" });
   assert.ok(lookup.calls[0].init.signal instanceof AbortSignal);
+});
+
+test("market: an answering fetch gets a signal, no redirects and only the source's fixed URL", async () => {
+  const { fetch, calls } = answeringFetch({ data: [{ value: "8", value_classification: "Extreme Fear" }] });
+  assert.deepEqual(await market("fearGreed")(fetch), { value: 8, label: "Extreme Fear" });
+  assert.equal(calls[0].url, MARKET_SOURCES.fearGreed.url);
+  assert.ok(calls[0].init.signal instanceof AbortSignal);
+  assert.equal(calls[0].init.redirect, "error");
 });
 
 test("a non-timeout upstream failure keeps its existing error", async () => {
