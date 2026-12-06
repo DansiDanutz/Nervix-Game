@@ -28,6 +28,7 @@ import { assertSafeStartup, listenHost, trustedHosts } from "./startup-guard.mjs
 import { loadMembershipConfig } from "./membership-config.mjs";
 import { loadPassportConfig } from "./passport-config.mjs";
 import { loadDeedConfig } from "./deed-config.mjs";
+import { loadMarketFeedConfig } from "./market-feed.mjs";
 
 const DEFAULT_PORT = 8787;
 const PORT = Number(process.env.PORT ?? DEFAULT_PORT);
@@ -46,6 +47,8 @@ try {
   loadDeedConfig(process.env);
   // And the caps on open connections, which must leave room for every presence socket.
   connections = loadConnectionConfig(process.env);
+  // And the Market Corner feed (on/off and the allowlisted source URLs).
+  loadMarketFeedConfig(process.env);
 } catch (error) {
   console.error(error.message);
   process.exit(1);
@@ -80,6 +83,8 @@ async function boot() {
     console.log(`loaded ${db.campaigns.length} campaigns from Postgres`);
   }
   server.listen(PORT, HOST, () => console.log(`nervix-world demo API on ${HOST}:${PORT} (demo=${DEMO_MODE}, publicDemo=${publicDemo})`));
+  // GET /market: one refresh now, then every 4 h on an unref'd timer (market-feed.mjs).
+  ctx.market.start();
 }
 
 boot().catch((error) => {
