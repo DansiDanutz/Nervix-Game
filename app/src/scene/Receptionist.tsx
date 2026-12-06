@@ -1,43 +1,27 @@
-import { Component, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { Component, useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useFrame } from "@react-three/fiber";
-import { useGLTF } from "@react-three/drei";
-import * as THREE from "three";
-import { AV2_KIT_DIR, dressHero, heroClips } from "../world3d/heroDress";
-import { useRimLight } from "../world3d/SkinnedAvatar";
+import { SkinnedAvatar, type LocomotionSource } from "../world3d/SkinnedAvatar";
 import { SpeechBubble } from "../world3d/SpeechBubble";
 import { ContactShadow } from "./ContactShadow";
 import { FIGURE_HEIGHT_M } from "../player/avatarShape";
+import { playerState } from "../player/playerState";
 import { RECEPTIONIST, receptionistSpeaks, yawToward } from "./salonLook";
 import { casinoAdmission, receptionLine, seatAllowed } from "./receptionDesk";
 import { api } from "../net/api";
+
+/** Still: the locomotion machine holds her on the idle clip, and idle_happy only while talking. */
+const STILL: LocomotionSource = Object.freeze({ current: Object.freeze({ x: 0, z: 0, tMs: 0 }) });
 
 type Spot = { x: number; z: number };
 
 /** The hostess behind the salon's reception desk: an AV2 hero on an idle loop who speaks the chip check's answer to a player who walks up. */
 function Hostess({ spot, onApproach }: { spot: Spot; onApproach: () => void }) {
-  const { scene, animations } = useGLTF(`${AV2_KIT_DIR}/${RECEPTIONIST.heroId}.glb`);
-  const dressed = useMemo(() => dressHero(scene), [scene]);
-  const clips = useMemo(() => heroClips(animations), [animations]);
-  const mixer = useMemo(() => new THREE.AnimationMixer(dressed.root), [dressed]);
   const speaking = useRef(false);
   const [speaks, setSpeaks] = useState(false);
   const desk = useSyncExternalStore(casinoAdmission.subscribe, casinoAdmission.get);
-  useRimLight(dressed.root, true);
-  useEffect(() => () => dressed.dispose(), [dressed]);
+  const heading = yawToward(spot, RECEPTIONIST.faces);
 
-  useEffect(() => {
-    const list = clips as THREE.AnimationClip[];
-    const clip = THREE.AnimationClip.findByName(list, RECEPTIONIST.clip) ?? THREE.AnimationClip.findByName(list, "idle");
-    if (!clip) return;
-    const action = mixer.clipAction(clip).play();
-    return () => {
-      action.stop();
-      mixer.uncacheRoot(dressed.root);
-    };
-  }, [clips, mixer, dressed]);
-
-  useFrame(({ camera }, delta) => {
-    mixer.update(Math.min(delta, 0.1));
+  useFrame(({ camera }) => {
     const next = receptionistSpeaks(Math.hypot(camera.position.x - spot.x, camera.position.z - spot.z), speaking.current);
     if (next === speaking.current) return;
     speaking.current = next;
@@ -46,10 +30,11 @@ function Hostess({ spot, onApproach }: { spot: Spot; onApproach: () => void }) {
   });
 
   return (
-    <primitive object={dressed.root} name="salon_receptionist" position={[spot.x, 0, spot.z]} rotation={[0, yawToward(spot, RECEPTIONIST.faces), 0]}>
+    <group name="salon_receptionist" position={[spot.x, 0, spot.z]}>
+      <SkinnedAvatar preset="burgundy" body={RECEPTIONIST.heroId} source={STILL} initialHeading={heading} listener={playerState.ref} rim />
       <ContactShadow height={FIGURE_HEIGHT_M} />
       {speaks && <SpeechBubble name={RECEPTIONIST.name} text={receptionLine(desk)} data-testid="receptionist-greeting" data-desk={desk.kind === "answered" ? desk.entry.status : desk.kind} />}
-    </primitive>
+    </group>
   );
 }
 

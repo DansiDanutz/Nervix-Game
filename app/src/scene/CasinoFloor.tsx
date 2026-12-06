@@ -6,14 +6,16 @@ import { Component, useEffect, useMemo, useRef, useState, type ReactNode } from 
 import { useFrame } from "@react-three/fiber";
 import { useGLTF } from "@react-three/drei";
 import * as THREE from "three";
-import { AV2_KIT_DIR, dressHero, heroClips } from "../world3d/heroDress";
+import { SkinnedAvatar, type LocomotionSource } from "../world3d/SkinnedAvatar";
 import { SpeechBubble } from "../world3d/SpeechBubble";
-import { useRimLight } from "../world3d/SkinnedAvatar";
 import { ContactShadow } from "./ContactShadow";
 import { WorldLabel } from "./WorldLabel";
 import { FIGURE_HEIGHT_M } from "../player/avatarShape";
+import { playerState } from "../player/playerState";
 import { yawToward } from "./salonLook";
 import { CASINO_FLOOR, reelSpeed } from "./casinoFloor";
+
+const STILL: LocomotionSource = Object.freeze({ current: Object.freeze({ x: 0, z: 0, tMs: 0 }) });
 
 export const CASINO_GLB = "/slice/casino_floor.glb";
 
@@ -58,23 +60,9 @@ function FloorNpc({
   faces: { x: number; z: number };
   testId: string;
 }) {
-  const { scene, animations } = useGLTF(`${AV2_KIT_DIR}/${heroId}.glb`);
-  const dressed = useMemo(() => dressHero(scene), [scene]);
-  const clips = useMemo(() => heroClips(animations), [animations]);
-  const mixer = useMemo(() => new THREE.AnimationMixer(dressed.root), [dressed]);
   const speaking = useRef(false);
   const [speaks, setSpeaks] = useState(false);
-  useRimLight(dressed.root, true);
-  useEffect(() => () => dressed.dispose(), [dressed]);
-  useEffect(() => {
-    const list = clips as THREE.AnimationClip[];
-    const clip = THREE.AnimationClip.findByName(list, "idle_happy") ?? THREE.AnimationClip.findByName(list, "idle");
-    if (!clip) return;
-    const action = mixer.clipAction(clip).play();
-    return () => { action.stop(); mixer.uncacheRoot(dressed.root); };
-  }, [clips, mixer, dressed]);
-  useFrame(({ camera }, delta) => {
-    mixer.update(Math.min(delta, 0.1));
+  useFrame(({ camera }) => {
     const distance = Math.hypot(camera.position.x - spot.x, camera.position.z - spot.z);
     const next = speaking.current ? distance < 5.2 : distance < 4.2;
     if (next === speaking.current) return;
@@ -82,10 +70,11 @@ function FloorNpc({
     setSpeaks(next);
   });
   return (
-    <primitive object={dressed.root} name={name} position={[spot.x, 0, spot.z]} rotation={[0, yawToward(spot, faces), 0]}>
+    <group name={name} position={[spot.x, 0, spot.z]}>
+      <SkinnedAvatar preset="linen" body={heroId} source={STILL} initialHeading={yawToward(spot, faces)} listener={playerState.ref} />
       <ContactShadow height={FIGURE_HEIGHT_M} />
       {speaks && <SpeechBubble name={name} text={line} data-testid={testId} />}
-    </primitive>
+    </group>
   );
 }
 
@@ -155,7 +144,7 @@ export function CasinoFloor() {
       <CasinoAmbience />
       <FloorBoundary>
         <FloorNpc spot={CASINO_FLOOR.dealer} heroId="a15_traveler" name="Dealer" faces={TABLE_ONE} testId="dealer-line" line="An open chair is yours. The table opens beside the game." />
-        <FloorNpc spot={CASINO_FLOOR.host} heroId="a14_cafe_keeper" name="Host" faces={ENTRANCE} testId="host-line" line="The board lists the open tables. One player to a chair." />
+        <FloorNpc spot={CASINO_FLOOR.host} heroId="ref3_artisan" name="Host" faces={ENTRANCE} testId="host-line" line="The board lists the open tables. One player to a chair." />
       </FloorBoundary>
       <WorldLabel position={[west.x, 2.15, west.z]} center distanceFactor={10}>
         <div className="door-label" data-testid="label-slots"><strong>Slots</strong><small>free play</small></div>
