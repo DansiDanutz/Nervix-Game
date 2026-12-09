@@ -10,6 +10,7 @@ import { useNearFade } from "./useNearFade";
 import { isDeliberateClick } from "./clickGuard";
 import { CASINO_EAST_PORTAL_DOOR } from "../player/groundHeight";
 import { Receptionist } from "./Receptionist";
+import { SalonCast } from "./SalonCast";
 import { ExitDaylight, SunPatches } from "./SunPatches";
 import { CityVista, CofferedCeiling, TableLamps } from "./SalonDecor";
 import { SunMotes, TableChampagne } from "./SalonAir";
@@ -129,7 +130,7 @@ export function SalonScene({
         />
       ))}
       {innerDoors && (
-        <WorldLabel position={[innerDoors.x, 3.2, innerDoors.z]} center distanceFactor={9}>
+        <WorldLabel position={[innerDoors.x, 3.2, innerDoors.z]} center distanceFactor={9} nearDistance={6} zIndexRange={[1, 2]}>
           <div className="door-label" data-testid="label-poker-salon">
             <strong>Poker Salon</strong>
             <small>through the spade doors</small>
@@ -149,6 +150,7 @@ export function SalonScene({
       <TableChampagne />
       <SalonGlow />
       {reception && <Receptionist spot={reception} />}
+      <SalonCast />
       <WorldLabel position={[exit.x, SALON_EXIT_LABEL.height, exit.z]} center distanceFactor={SALON_EXIT_LABEL.distanceFactor} nearDistance={SALON_EXIT_LABEL.nearDistance}>
         <div className="door-label">
           <strong>Plaza</strong>

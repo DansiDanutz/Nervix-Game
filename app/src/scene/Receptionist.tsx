@@ -8,6 +8,7 @@ import { SpeechBubble } from "../world3d/SpeechBubble";
 import { ContactShadow } from "./ContactShadow";
 import { FIGURE_HEIGHT_M } from "../player/avatarShape";
 import { RECEPTIONIST, receptionistSpeaks, yawToward } from "./salonLook";
+import { stepNpcYaw } from "./npcTurn";
 import { casinoAdmission, receptionLine, seatAllowed } from "./receptionDesk";
 import { api } from "../net/api";
 
@@ -21,24 +22,47 @@ function Hostess({ spot, onApproach }: { spot: Spot; onApproach: () => void }) {
   const mixer = useMemo(() => new THREE.AnimationMixer(dressed.root), [dressed]);
   const speaking = useRef(false);
   const [speaks, setSpeaks] = useState(false);
+  const baseYaw = useMemo(() => yawToward(spot, RECEPTIONIST.faces), [spot]);
+  const yawRef = useRef(baseYaw);
+  const actionsRef = useRef<{ idle?: THREE.AnimationAction; happy?: THREE.AnimationAction }>({});
   const desk = useSyncExternalStore(casinoAdmission.subscribe, casinoAdmission.get);
   useRimLight(dressed.root, true);
   useEffect(() => () => dressed.dispose(), [dressed]);
 
   useEffect(() => {
     const list = clips as THREE.AnimationClip[];
-    const clip = THREE.AnimationClip.findByName(list, RECEPTIONIST.clip) ?? THREE.AnimationClip.findByName(list, "idle");
-    if (!clip) return;
-    const action = mixer.clipAction(clip).play();
+    const idleClip = THREE.AnimationClip.findByName(list, "idle") ?? THREE.AnimationClip.findByName(list, RECEPTIONIST.clip);
+    const happyClip = THREE.AnimationClip.findByName(list, RECEPTIONIST.clip) ?? idleClip;
+    const idle = idleClip ? mixer.clipAction(idleClip) : undefined;
+    const happy = happyClip && happyClip !== idleClip ? mixer.clipAction(happyClip) : undefined;
+    idle?.play();
+    actionsRef.current = { idle, happy };
     return () => {
-      action.stop();
+      idle?.stop();
+      happy?.stop();
       mixer.uncacheRoot(dressed.root);
     };
   }, [clips, mixer, dressed]);
 
+  useEffect(() => {
+    const { idle, happy } = actionsRef.current;
+    if (!idle || !happy) return;
+    if (speaks) {
+      happy.reset().fadeIn(0.3).play();
+      idle.fadeOut(0.3);
+    } else {
+      idle.reset().fadeIn(0.45).play();
+      happy.fadeOut(0.45);
+    }
+  }, [speaks]);
+
   useFrame(({ camera }, delta) => {
-    mixer.update(Math.min(delta, 0.1));
+    const dt = Math.min(delta, 0.1);
+    mixer.update(dt);
     const next = receptionistSpeaks(Math.hypot(camera.position.x - spot.x, camera.position.z - spot.z), speaking.current);
+    const targetYaw = next ? yawToward(spot, { x: camera.position.x, z: camera.position.z }) : baseYaw;
+    yawRef.current = stepNpcYaw(yawRef.current, targetYaw, dt, 3.2);
+    dressed.root.rotation.y = yawRef.current;
     if (next === speaking.current) return;
     speaking.current = next;
     setSpeaks(next);
@@ -46,7 +70,7 @@ function Hostess({ spot, onApproach }: { spot: Spot; onApproach: () => void }) {
   });
 
   return (
-    <primitive object={dressed.root} name="salon_receptionist" position={[spot.x, 0, spot.z]} rotation={[0, yawToward(spot, RECEPTIONIST.faces), 0]}>
+    <primitive object={dressed.root} name="salon_receptionist" position={[spot.x, 0, spot.z]} rotation={[0, baseYaw, 0]}>
       <ContactShadow height={FIGURE_HEIGHT_M} />
       {speaks && <SpeechBubble name={RECEPTIONIST.name} text={receptionLine(desk)} data-testid="receptionist-greeting" data-desk={desk.kind === "answered" ? desk.entry.status : desk.kind} />}
     </primitive>
