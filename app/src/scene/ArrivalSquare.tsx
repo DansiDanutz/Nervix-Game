@@ -14,6 +14,8 @@ import {
   isMoodToggleKey,
   type DistrictMood,
 } from "./districtMood";
+import { atmosphereStyle, buildPlazaParticles } from "./plazaAtmosphere";
+import { isWindSwayNode, windPhaseFromName, windSwayAngle } from "./plazaWind";
 import { skyMaterial } from "./skyShader";
 import { sunDirection } from "./fountainWater";
 import { useArrivalMaterials } from "./arrivalMaterials";
@@ -117,6 +119,48 @@ export function ArrivalLighting({ lighting, far, bounds }: { lighting: PlazaLigh
   );
 }
 
+function PlazaAtmosphere({ mood }: { mood: DistrictMood }) {
+  const field = useMemo(() => buildPlazaParticles(72), []);
+  const style = atmosphereStyle(mood);
+  const geometry = useMemo(() => {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(field.basePositions), 3));
+    return g;
+  }, [field]);
+  const material = useMemo(
+    () =>
+      new THREE.PointsMaterial({
+        color: style.color,
+        size: style.size,
+        transparent: true,
+        opacity: style.opacity,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        sizeAttenuation: true,
+      }),
+    [style.color, style.opacity, style.size],
+  );
+  useEffect(() => () => geometry.dispose(), [geometry]);
+  useEffect(() => () => material.dispose(), [material]);
+  useFrame(({ clock }) => {
+    const t = clock.elapsedTime * style.driftSpeed;
+    const pos = geometry.getAttribute("position") as THREE.BufferAttribute;
+    const arr = pos.array as Float32Array;
+    const base = field.basePositions;
+    const phases = field.phases;
+    for (let i = 0; i < field.count; i++) {
+      const p = phases[i];
+      const idx = i * 3;
+      arr[idx] = base[idx] + Math.sin(t + p) * 0.35;
+      arr[idx + 1] = base[idx + 1] + Math.sin(t * 0.8 + p * 1.3) * 0.28;
+      arr[idx + 2] = base[idx + 2] + Math.cos(t * 0.9 + p * 0.7) * 0.35;
+    }
+    pos.needsUpdate = true;
+    material.opacity = style.opacity * (1 - style.pulseDepth * (0.5 + 0.5 * Math.sin(t * 2.2)));
+  });
+  return <points name="plaza_atmosphere" frustumCulled={false} geometry={geometry} material={material} />;
+}
+
 /** The Blender arrival square (A01), drawn exactly where Blender placed it (district frame). */
 export function ArrivalSquare({ plaza, base }: { plaza: PlazaLayout; base: string }) {
   const { scene } = usePrefetchedGLTF(arrivalUrl(base, plaza));
@@ -199,6 +243,23 @@ export function ArrivalSquare({ plaza, base }: { plaza: PlazaLayout; base: strin
   useLandmarkFootprints(root);
   // Nothing is drawn until the square's pipelines are compiled (arrivalCompile.ts).
   useArrivalPrecompile(root);
+  // Subtle Mediterranean breeze sway on banners, swags and hanging vines (zero extra draw calls).
+  const swayTargets = useMemo(() => {
+    const targets: { obj: THREE.Object3D; baseZ: number; phase: number }[] = [];
+    root.traverse((obj) => {
+      if (isWindSwayNode(obj.name)) {
+        targets.push({ obj, baseZ: obj.rotation.z, phase: windPhaseFromName(obj.name) });
+      }
+    });
+    return targets;
+  }, [root]);
+  useFrame(({ clock }) => {
+    if (!swayTargets.length) return;
+    const t = clock.elapsedTime;
+    for (const item of swayTargets) {
+      item.obj.rotation.z = item.baseZ + windSwayAngle(t, item.phase);
+    }
+  });
   // Walking waits until the square has been drawn once (arrivalReady.ts): the first drawn frame's
   // callback runs before that render, the second after it.
   const framesSeen = useRef(0);
@@ -211,6 +272,7 @@ export function ArrivalSquare({ plaza, base }: { plaza: PlazaLayout; base: strin
   return (
     <group name={ARRIVAL_ROOT}>
       <primitive object={root} />
+      {detail && <PlazaAtmosphere mood={mood} />}
     </group>
   );
 }
