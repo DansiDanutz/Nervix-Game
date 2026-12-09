@@ -299,14 +299,14 @@ def _base_materials(roof, hill, grain, ashlar_n):
         "flower_magenta": _flat("ar_flower_magenta", "#C2388F", 0.6, emit=0.15),
         "flower_violet": _flat("ar_flower_violet", "#9A5BC2", 0.6, emit=0.1),
         "flower_white": _flat("ar_flower_white", "#F3E6D8", 0.6),
-        "water": _sky_tinted(_flat("ar_water", "#1C7F8E", 0.3, emit=0.9, emit_hex="#2A9FB0")),
-        # Constant alpha (glTF carries it to the client): thin, partly transparent, softly emissive.
-        "water_fall": _flat("ar_water_fall", "#D2F2F2", 0.05, emit=0.6, emit_hex="#A6EAE6", alpha=0.65),
-        "water_foam": _flat("ar_water_foam", "#F2FCFC", 0.3, emit=0.6, emit_hex="#FFFFFF", alpha=0.85),
-        "glow": _flat("ar_lantern_glow", "#FFC77A", 0.4, emit=4.0, emit_hex="#FFA94A"),
-        "window_glow": _flat("ar_window_glow", "#E9A55A", 0.5, emit=1.6, emit_hex="#F2A45A"),
+        "water": _sky_tinted(_flat("ar_water", "#1A8B9C", 0.12, emit=0.55, emit_hex="#2AA8BA")),
+        # Constant alpha (glTF carries it to the client): thin, sparkling translucent water sheets.
+        "water_fall": _flat("ar_water_fall", "#DCF8F8", 0.04, emit=0.85, emit_hex="#B8F4F2", alpha=0.38),
+        "water_foam": _flat("ar_water_foam", "#F6FFFF", 0.25, emit=0.75, emit_hex="#FFFFFF", alpha=0.8),
+        "glow": _flat("ar_lantern_glow", "#FFD088", 0.35, emit=7.5, emit_hex="#FFB254"),
+        "window_glow": _flat("ar_window_glow", "#F2B266", 0.45, emit=3.2, emit_hex="#F7AF5C"),
         "window_dark": _flat("ar_window_dark", "#3A2A24", 0.4),
-        "interior": _flat("ar_interior_warm", "#7A4A2C", 0.7, emit=0.5, emit_hex="#C9782F"),
+        "interior": _flat("ar_interior_warm", "#8F5632", 0.65, emit=1.8, emit_hex="#E08C3A"),
         "cloth_cream": _flat("ar_cloth_cream", "#F1E3C6", 0.85),
         "blank_sign": _flat("ar_blank_sign", "#7A4A2A", 0.6),
     }

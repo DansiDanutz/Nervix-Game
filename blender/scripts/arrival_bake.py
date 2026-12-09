@@ -166,25 +166,79 @@ def bake(objs, size, samples, subset=None, fresh=True):
     scene.cycles.diffuse_bounces = 3
     scene.cycles.glossy_bounces = 1
     scene.cycles.transmission_bounces = 2
-    scene.cycles.transparent_max_bounces = 4
+    scene.cycles.transparent_max_bounces = 32
+    active_backend = "CPU"
     try:
         if os.environ.get("NERVIX_BAKE_DEVICE", "").upper() == "CPU":   # low-memory hosts: Metal ran out of memory
             raise KeyError("CPU requested")
+        req_dev = os.environ.get("NERVIX_BAKE_DEVICE", "").upper()
         prefs = bpy.context.preferences.addons["cycles"].preferences
-        prefs.compute_device_type = "METAL"
-        prefs.get_devices()
-        for d in prefs.devices:
-            d.use = True
-        scene.cycles.device = "GPU"
+        candidates = (req_dev,) if req_dev in {"OPTIX", "CUDA", "METAL"} else (
+            ("METAL",) if sys.platform == "darwin" else ("OPTIX", "CUDA", "METAL")
+        )
+        for backend in candidates:
+            try:
+                prefs.compute_device_type = backend
+                prefs.get_devices()
+            except (TypeError, ValueError, RuntimeError):
+                continue
+            gpus = [d for d in prefs.devices if getattr(d, "type", "") != "CPU"]
+            if gpus:
+                for d in prefs.devices:
+                    d.use = getattr(d, "type", "") != "CPU"
+                active_backend = backend
+                scene.cycles.device = "GPU"
+                break
+        else:
+            raise KeyError("no GPU device available")
     except (KeyError, TypeError, AttributeError):
         scene.cycles.device = "CPU"
-    for o in bpy.data.objects:
-        o.select_set(o in objs)
-    bpy.context.view_layer.objects.active = objs[0]
     mark_dynamic(objs)
-    print("BAKE_START", size, samples, scene.cycles.device, len(objs), file=sys.stderr, flush=True)
-    bpy.ops.object.bake(type="DIFFUSE", pass_filter={"DIRECT", "INDIRECT"}, uv_layer=LM_UV, margin=1,
-                        margin_type="EXTEND", use_clear=fresh, target="IMAGE_TEXTURES")
+    print("BAKE_START", size, samples, scene.cycles.device, active_backend, len(objs), file=sys.stderr, flush=True)
+    if len(objs) > 1 and os.environ.get("NERVIX_BAKE_PER_OBJECT", "") != "1":
+        # Join a temporary copy of all static bake targets into one mesh so Cycles builds the
+        # OptiX/CUDA BVH and runs the full-atlas margin pass once instead of N separate times.
+        prev_hide = {o: o.hide_render for o in objs}
+        clone_names = []
+        proxy_name = None
+        try:
+            for o in bpy.data.objects:
+                o.select_set(False)
+            first = None
+            for o in objs:
+                c = o.copy()
+                c.data = o.data.copy()
+                c.hide_render = False
+                scene.collection.objects.link(c)
+                c.select_set(True)
+                clone_names.append(c.name)
+                if first is None:
+                    first = c
+                o.hide_render = True
+            bpy.context.view_layer.objects.active = first
+            bpy.ops.object.convert(target="MESH")
+            bpy.ops.object.join()
+            proxy = bpy.context.view_layer.objects.active
+            proxy.name = "_nervix_bake_proxy"
+            proxy_name = proxy.name
+            bpy.ops.object.bake(type="DIFFUSE", pass_filter={"DIRECT", "INDIRECT"}, uv_layer=LM_UV, margin=1,
+                                margin_type="EXTEND", use_clear=fresh, target="IMAGE_TEXTURES")
+        finally:
+            for name in ([proxy_name] if proxy_name else []) + clone_names:
+                obj = bpy.data.objects.get(name)
+                if obj is not None:
+                    odata = obj.data
+                    bpy.data.objects.remove(obj, do_unlink=True)
+                    if odata is not None and odata.users == 0:
+                        bpy.data.meshes.remove(odata)
+            for o, h in prev_hide.items():
+                o.hide_render = h
+    else:
+        for o in bpy.data.objects:
+            o.select_set(o in objs)
+        bpy.context.view_layer.objects.active = objs[0]
+        bpy.ops.object.bake(type="DIFFUSE", pass_filter={"DIRECT", "INDIRECT"}, uv_layer=LM_UV, margin=1,
+                            margin_type="EXTEND", use_clear=fresh, target="IMAGE_TEXTURES")
     del objs_all
     return img
 

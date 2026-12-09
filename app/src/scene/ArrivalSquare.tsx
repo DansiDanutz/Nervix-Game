@@ -1,10 +1,19 @@
-import { Component, useEffect, useMemo, useRef, type ReactNode } from "react";
+import { Component, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import { usePrefetchedGLTF } from "../loading/usePrefetchedGLTF";
 import { districtAssetUrl, type PlazaLayout, type PlazaLighting } from "./slice";
 import { useLitClone } from "./metalReflection";
 import { arrivalRig } from "./arrivalLighting";
+import {
+  DEFAULT_NIGHT_LIGHTMAP_INTENSITY,
+  NIGHT_BACKGROUND,
+  NIGHT_LIGHTMAP_FILE,
+  districtMoodStore,
+  festivalNightRig,
+  isMoodToggleKey,
+  type DistrictMood,
+} from "./districtMood";
 import { skyMaterial } from "./skyShader";
 import { sunDirection } from "./fountainWater";
 import { useArrivalMaterials } from "./arrivalMaterials";
@@ -55,8 +64,18 @@ function SkyDome({ fogFar, far, reach }: { fogFar: number; far: number; reach: n
  * and outside Suspense so the first frame is already lit.
  */
 export function ArrivalLighting({ lighting, far, bounds }: { lighting: PlazaLighting; far: number; bounds: Footprint }) {
-  const { background } = lighting;
-  const rig = arrivalRig(lighting);
+  const [mood, setMood] = useState<DistrictMood>(() => districtMoodStore.get());
+  useEffect(() => districtMoodStore.subscribe(setMood), []);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (isMoodToggleKey(e as unknown as Parameters<typeof isMoodToggleKey>[0])) districtMoodStore.toggle();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+  const background = mood === "night" ? NIGHT_BACKGROUND : lighting.background;
+  const dayRig = arrivalRig(lighting);
+  const rig = mood === "night" ? festivalNightRig(dayRig) : dayRig;
   const { sun, fog } = rig;
   // The quality tier sets the shadow map size; a new size needs a new map (three reallocates it).
   const shadowMap = useQuality().settings.shadowMapSize;
@@ -74,7 +93,7 @@ export function ArrivalLighting({ lighting, far, bounds }: { lighting: PlazaLigh
       <color attach="background" args={[background]} />
       <fog attach="fog" args={[fog.color, fog.near, fog.far]} />
       {/* Sized from the exported fog range, like the camera far plane (SceneView), not the graded fog. */}
-      <SkyDome fogFar={lighting.fog.far} far={far} reach={cameraReach(bounds)} />
+      {mood === "golden" && <SkyDome fogFar={lighting.fog.far} far={far} reach={cameraReach(bounds)} />}
       <hemisphereLight args={[rig.hemisphere.sky, rig.hemisphere.ground, rig.hemisphere.intensity]} />
       <directionalLight position={rig.fill.position} color={rig.fill.color} intensity={rig.fill.intensity} />
       <directionalLight
@@ -117,6 +136,65 @@ export function ArrivalSquare({ plaza, base }: { plaza: PlazaLayout; base: strin
     sunColor: sun.color,
     detail,
   });
+  // Dual-lightmap Festival Night swap (N key or ?mood=night): loads ar_lightmap_night.jpg on demand.
+  const [mood, setMood] = useState<DistrictMood>(() => districtMoodStore.get());
+  useEffect(() => districtMoodStore.subscribe(setMood), []);
+  const nightTexRef = useRef<THREE.Texture | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    const applyLightmap = (tex: THREE.Texture | null, isNight: boolean) => {
+      root.traverse((obj) => {
+        if (!(obj instanceof THREE.Mesh)) return;
+        const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+        for (const m of mats) {
+          if (!m || !("lightMap" in m)) continue;
+          const lmMat = m as THREE.MeshBasicMaterial | THREE.MeshStandardMaterial;
+          if (!lmMat.lightMap && !lmMat.userData._dayLightMap) continue;
+          if (!lmMat.userData._dayLightMap && lmMat.lightMap) {
+            lmMat.userData._dayLightMap = lmMat.lightMap;
+            lmMat.userData._dayLightMapIntensity = lmMat.lightMapIntensity;
+          }
+          if (isNight && tex) {
+            lmMat.lightMap = tex;
+            lmMat.lightMapIntensity = DEFAULT_NIGHT_LIGHTMAP_INTENSITY;
+            lmMat.needsUpdate = true;
+          } else if (!isNight && lmMat.userData._dayLightMap) {
+            lmMat.lightMap = lmMat.userData._dayLightMap as THREE.Texture;
+            lmMat.lightMapIntensity = (lmMat.userData._dayLightMapIntensity as number) ?? 1;
+            lmMat.needsUpdate = true;
+          }
+        }
+      });
+    };
+    if (mood === "golden") {
+      applyLightmap(null, false);
+      return;
+    }
+    if (nightTexRef.current) {
+      applyLightmap(nightTexRef.current, true);
+      return;
+    }
+    const loader = new THREE.TextureLoader();
+    loader.load(districtAssetUrl(base, NIGHT_LIGHTMAP_FILE), (tex) => {
+      if (cancelled) {
+        tex.dispose();
+        return;
+      }
+      tex.flipY = false;
+      tex.channel = 1;
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.needsUpdate = true;
+      nightTexRef.current = tex;
+      applyLightmap(tex, true);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [base, mood, root]);
+  useEffect(() => () => {
+    nightTexRef.current?.dispose();
+    nightTexRef.current = null;
+  }, []);
   // The guide's landmarks are placed from the objects in this export (world/landmarks.ts).
   useLandmarkFootprints(root);
   // Nothing is drawn until the square's pipelines are compiled (arrivalCompile.ts).
