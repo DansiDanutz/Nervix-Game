@@ -18,6 +18,7 @@ import { noticeBoardPanel } from "./noticeBoardPanel";
 import { explorerFirstsPanel } from "./explorerFirstsPanel";
 import { marketPanel } from "./marketPanel";
 import { townMapPanel } from "./townMapPanel";
+import { districtMoodPanel } from "./districtMoodPanel";
 import type { PanelContext, PanelFeature, PanelRegistry } from "./panelContext";
 
 const MenuButton = ({ label, onClick }: { label: string; onClick: () => void }) => (
@@ -91,4 +92,6 @@ const withNoticeBoard: PanelRegistry = register(withTownMap, noticeBoardPanel);
 /** Explorer firsts, under the notice board (its `order`). */
 const withExplorerFirsts: PanelRegistry = register(withNoticeBoard, explorerFirstsPanel);
 /** The Market Corner's tips, under the explorer firsts (its `order`). */
-export const sidePanels: PanelRegistry = register(withExplorerFirsts, marketPanel);
+const withMarket: PanelRegistry = register(withExplorerFirsts, marketPanel);
+/** Golden Hour <-> Festival Night toggle (N does the same), under Postcard (its `order`). */
+export const sidePanels: PanelRegistry = register(withMarket, districtMoodPanel);
