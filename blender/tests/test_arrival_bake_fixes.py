@@ -81,6 +81,12 @@ class BakeDeviceOverrideTest(unittest.TestCase):
         fallback = " ".join(ast.unparse(s) for h in dev_try.handlers for s in h.body)
         self.assertIn("scene.cycles.device = 'CPU'", fallback)
 
+    def test_supports_nvidia_optix_and_cuda_backends(self) -> None:
+        src = ast.unparse(self.fn).replace("'", '"')
+        self.assertIn('"OPTIX"', src)
+        self.assertIn('"CUDA"', src)
+        self.assertIn('"METAL"', src)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -25,7 +25,7 @@
     {
       "id": "nervix_openpoker_salon",
       "file": "nervix_openpoker_salon.glb",
-      "bytes": 9113072,
+      "bytes": 9111168,
       "frame": "salon_local",
       "placement_blender": [
         0.0,
@@ -41,8 +41,8 @@
     {
       "id": "nervix_arrival_square",
       "file": "nervix_arrival_square.glb",
-      "bytes": 20149392,
-      "triangles": 278660,
+      "bytes": 20163308,
+      "triangles": 278738,
       "frame": "district",
       "placement_runtime": [
         0.0,
@@ -54,10 +54,10 @@
         "mode": "lightmap",
         "texcoord": 1,
         "texture": 68,
-        "scale": 1.92689,
+        "scale": 2.03622,
         "encoding": "srgb",
         "size": 2048,
-        "samples": 48,
+        "samples": 256,
         "materials": 40,
         "primitives": 505,
         "semantics": "final = albedo * srgb_decode(texel) * scale; occlusionTexture carries the same atlas for clients without lightmap support"

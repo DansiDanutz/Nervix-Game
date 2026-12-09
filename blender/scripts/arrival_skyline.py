@@ -12,11 +12,11 @@ from arrival_props import gable_roof_x
 
 ARCH_X = -44.0
 AQUEDUCT_X = -72.0
-TEMPLE = (-132.0, 36.5)   # on a sunlit shoulder right of centre, cleanly clear of the HUD pill & directly above the waterfall
+TEMPLE = (-132.0, 22.0)   # sunlit summit rotunda cleanly framed above the waterfall and left of the casino dome
 HILL_SHOULDER = (-132.0, 40.0)   # keeps hill_height bit-identical at the town edge (lightmap UV hash)
 HILL_X0 = -50.0
 HILL_SLOPE = 0.65
-SKY_CAMERA_STRENGTH = 1.1   # what the camera sees
+SKY_CAMERA_STRENGTH = 1.28  # luminous golden-hour sky for the camera
 SKY_LIGHT_STRENGTH = 0.72   # ambient fill (shipped A01 value; lower reddens the street sky band)
 ARCH_ATTIC_TOP = 8.0        # end gate stays under the fountain crown in the spawn frame
 
@@ -108,10 +108,10 @@ def _aqueduct(kit, m):
                        base + 8.4, base + 9.4)
 
 
-def _temple(kit, m, sc=0.52):
+def _temple(kit, m, sc=0.72):
     """Domed rotunda landmark (A01/A12 hilltop) nestled inside the spawn viewport above the falls."""
     tx, ty = TEMPLE
-    z = hill_height(tx, ty) - 7.5
+    z = hill_height(tx, ty) - 3.5
     g = "landmark_temple"
 
     def p(prof):
@@ -254,26 +254,28 @@ def build_world(name="ArrivalWorld"):
     cramp = nt.nodes.new("ShaderNodeValToRGB")
     nt.links.new(tc.outputs["Generated"], sep.inputs["Vector"])
     nt.links.new(sep.outputs["Z"], ramp.inputs["Fac"])
-    stops = [(0.0, "#FFD9A0"), (0.08, "#FFCDA0"), (0.18, "#F9C2AA"), (0.3, "#DDC8D8"), (0.45, "#AFCBEB"),
-             (0.8, "#8DB7E8")]
+    stops = [(0.0, "#FFE0A8"), (0.07, "#FFD0A0"), (0.16, "#F7BFA8"), (0.28, "#DFC2D8"), (0.44, "#A9C9EC"),
+             (0.8, "#7FAEE6")]
     el = ramp.color_ramp.elements
     while len(el) < len(stops):
         el.new(0.5)
     for e, (pos, hx) in zip(el, stops):
         e.position = pos
         e.color = (*_lin(hx), 1.0)
-    noise.inputs["Scale"].default_value = 3.0
-    noise.inputs["Detail"].default_value = 4.0
+    noise.inputs["Scale"].default_value = 4.6
+    noise.inputs["Detail"].default_value = 6.0
+    if "Roughness" in noise.inputs:
+        noise.inputs["Roughness"].default_value = 0.62
     tc_obj = tc.outputs["Generated"]
     nt.links.new(tc_obj, noise.inputs["Vector"])
     nt.links.new(noise.outputs["Fac"], cramp.inputs["Fac"])
-    cramp.color_ramp.elements[0].position = 0.55
+    cramp.color_ramp.elements[0].position = 0.48
     cramp.color_ramp.elements[0].color = (0, 0, 0, 1)
-    cramp.color_ramp.elements[1].position = 0.75
+    cramp.color_ramp.elements[1].position = 0.68
     cramp.color_ramp.elements[1].color = (1, 1, 1, 1)
     nt.links.new(cramp.outputs["Color"], mix.inputs["Factor"])
     nt.links.new(ramp.outputs["Color"], mix.inputs[6])
-    mix.inputs[7].default_value = (*_lin("#FFE1C6"), 1.0)
+    mix.inputs[7].default_value = (*_lin("#FFEAD0"), 1.0)
     nt.links.new(mix.outputs[2], bg.inputs["Color"])
     bg.inputs["Strength"].default_value = SKY_CAMERA_STRENGTH
     amb = nt.nodes.new("ShaderNodeBackground")
