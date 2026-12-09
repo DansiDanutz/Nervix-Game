@@ -1,14 +1,14 @@
 import { test, expect, type Page } from "@playwright/test";
 import { layout, placeOf, player, signInAs, walkIntoOpenPoker, walkTo } from "./helpers/walk";
-import { casinoExit, SEAT_SPEC } from "../src/world/seats";
+import { SEAT_SPEC } from "../src/world/seats";
 import { CLOSE_GRACE_MS } from "../src/world/tableAppLauncher";
 import { BLOCKED_ANNOUNCEMENT, PLAYING_ANNOUNCEMENT } from "../src/world/tableAnnounce";
 
 /**
  * The casino seat flow: take a seat at a casino poker table, the table app
  * (OpenPlayers in production) opens in its own window (a stub here: VITE_TABLE_APP_URL
- * in playwright.config.ts), and closing it lands the player on the street
- * outside the casino. The real https://dangg.live is never contacted.
+ * in playwright.config.ts), and closing it leaves the player on that same
+ * seat. The real https://dangg.live is never contacted.
  */
 const VISITOR = "sess_fixture_visitor";
 const STUB_URL = "https://openplayers.e2e.test/play";
@@ -17,8 +17,7 @@ const SEAT = SEAT_SPEC.seats.find((s) => s.id === "t2_s330")!;
 const STAND = { x: -2.25, z: 1.75 };
 /** At most 0.79 + 0.45 = 1.24 m from the seat: inside the 1.3 m seat reach wherever walkTo stops. */
 const STAND_REACH = 0.45;
-const EXIT = casinoExit();
-const RETURN_LINE = "Back on the street outside the OpenPlayers Casino";
+const RETURN_LINE = "Back at your seat in the OpenPlayers Casino";
 const overlay = (page: Page) => page.getByTestId("table-overlay");
 const liveRegion = (page: Page) => page.getByTestId("live-region");
 const seatGap = (p: { x: number; z: number }) => Math.hypot(p.x - SEAT.x, p.z - SEAT.z);
@@ -43,14 +42,11 @@ async function walkToSeat(page: Page) {
   await expect(page.getByTestId("place-hint")).toContainText("Take a seat");
 }
 
-async function expectBackOnStreet(page: Page) {
-  await expect.poll(() => placeOf(page), { timeout: 10_000 }).toBe("plaza");
+async function expectBackAtSeat(page: Page) {
+  await expect.poll(() => placeOf(page), { timeout: 10_000 }).toBe("venue");
   await expect(liveRegion(page)).toContainText(RETURN_LINE);
   await expect(overlay(page)).toHaveCount(0);
-  await expect.poll(async () => {
-    const p = await player(page);
-    return p ? Math.hypot(p.x - EXIT.x, p.z - EXIT.z) : Infinity;
-  }).toBeLessThan(0.5);
+  await expectOnSeat(page);
 }
 
 /** The seat teleport lands on a later frame: poll until the player sits on the chair, facing the table. */
@@ -64,7 +60,9 @@ async function expectOnSeat(page: Page) {
 
 /** The app window lands on the stub, opened with the handle kept (no noopener) so the game can close it. */
 async function expectAppWindow(popup: Page) {
-  await popup.waitForURL(STUB_URL);
+  await popup.waitForURL((url) => url.href.startsWith(STUB_URL));
+  const back = new URL(new URL(popup.url()).searchParams.get("return") ?? "http://invalid");
+  expect(back.searchParams.get("resume")).toBe("seat");
   expect(await popup.evaluate(() => window.name)).toBe("openplayers");
   expect(await popup.evaluate(() => window.opener !== null)).toBe(true);
 }
@@ -93,18 +91,18 @@ test("E at a free seat sits facing the table and opens the table app in its own 
   await popup.close();
 });
 
-test("closing the table app returns the player to the street outside the casino", async ({ page }) => {
+test("closing the table app returns the player to the same seat", async ({ page }) => {
   test.setTimeout(240_000);
   const realHits = await stubTableApp(page);
   await walkToSeat(page);
   const popup = await sitWith(page, "Enter");
   await pastCloseGrace(page);
   await popup.close();
-  await expectBackOnStreet(page);
+  await expectBackAtSeat(page);
   expect(realHits).toEqual([]);
 });
 
-test("Esc while seated leaves the table, closes the app window and returns to the street", async ({ page }) => {
+test("Esc while seated leaves the table, closes the app window and stands back at the seat", async ({ page }) => {
   test.setTimeout(240_000);
   const realHits = await stubTableApp(page);
   await walkToSeat(page);
@@ -112,7 +110,7 @@ test("Esc while seated leaves the table, closes the app window and returns to th
   await page.bringToFront();
   await page.keyboard.press("Escape");
   await expect.poll(() => popup.isClosed()).toBe(true);
-  await expectBackOnStreet(page);
+  await expectBackAtSeat(page);
   expect(realHits).toEqual([]);
 });
 
@@ -160,7 +158,7 @@ test("a blocked window keeps the player seated and still, and Open the table app
   await expect(page.getByTestId("leave-table")).toBeVisible();
   await page.getByTestId("leave-table").click();
   await expect.poll(() => popup.isClosed()).toBe(true);
-  await expectBackOnStreet(page);
+  await expectBackAtSeat(page);
   expect(realHits).toEqual([]);
 });
 

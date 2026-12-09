@@ -31,12 +31,16 @@ import { resolveDistrict } from "./scene/districts";
 import { missingArrivalMessage } from "./scene/arrivalMissing";
 import { usePresence } from "./net/presence";
 import { useEmoteKey } from "./net/presenceEmoteStore";
-import { api, type Session } from "./net/api";
+import { api, ApiError, type Session } from "./net/api";
 import { PLAZA, VENUE_LABEL, placeKey, placeStore, resetPlace, type Place } from "./world/place";
 import { usePlace } from "./world/usePlace";
 import { destinationOf, targetAt, type Target } from "./world/targets";
 import { occupiedSeats, SEAT_SPEC, type Seat } from "./world/seats";
 import { useTableSession } from "./world/useTableSession";
+import {
+  bootResume, clearSeatPending, markSeatPending, readSeatReturn, resumeFromSearch, seatPending, seatReturn, writeSeatReturn,
+  type SeatReturn,
+} from "./world/returnPoint";
 import { actionLabelOf, activationOf, sitDown } from "./world/seatActivation";
 import { casinoAdmission, SEAT_REFUSAL, seatAllowed } from "./scene/receptionDesk";
 import { TableOverlay } from "./ui/TableOverlay";
@@ -72,6 +76,9 @@ const ArrivalPreload = lazy(() => import("./loading/ArrivalPreload"));
 /** Walking this far from the arrival spawn ends the arrival shot (quest card and name chip appear). */
 const EXPLORE_DISTANCE = 1.0;
 const SIGN_IN_REQUIRED = "Sign in to step inside businesses.";
+const SEAT_TAKEN = "That seat is taken.";
+const SEAT_HOLD_FAILED = "Could not hold that seat. Try again in a moment.";
+const OPENPOKER: Place = Object.freeze({ kind: "venue", id: "openpoker" });
 const NO_SESSION: Session = { userId: "", displayName: "", role: "player", demo: true };
 /** No points of interest: inside a house or the salon, and on a plaza with no arrival square. */
 const NO_MARKERS: Marker[] = [];
@@ -100,12 +107,28 @@ export function App() {
   const footprints = useSyncExternalStore(landmarkFootprints.subscribe, landmarkFootprints.get);
   const position = useRef({ x: 0, z: 0 });
   const getPosition = useCallback(() => position.current, []);
-  useState(resetPlace); // once per mount, before the first read of the place
+  // ?resume=seat asks the account, even when this browser has no copy of the seat.
+  const boot = useRef<ReturnType<typeof bootResume> | undefined>(undefined);
+  if (boot.current === undefined) {
+    try {
+      boot.current = bootResume(window.location.search, window.localStorage);
+    } catch {
+      let asked = false;
+      try { asked = resumeFromSearch(window.location.search); } catch { asked = false; }
+      boot.current = { asked, pose: null };
+    }
+  }
+  useState(() => {
+    if (boot.current?.pose) placeStore.set(OPENPOKER);
+    else resetPlace();
+  });
   const place = usePlace();
   const hintsSettled = useHintsSettled(entered, placeKey(place));
   const [layout, setLayout] = useState<SliceLayout | null>(null);
   const [layoutError, setLayoutError] = useState<string | null>(null);
-  const [spawn, setSpawn] = useState<Anchor>(district.spawn);
+  const [spawn, setSpawn] = useState<Anchor>(boot.current?.pose ?? district.spawn);
+  const [heldSeat, setHeldSeat] = useState<string | null>(null);
+  const [serverSeats, setServerSeats] = useState<ReadonlySet<string>>(new Set());
   const [nearTarget, setTarget] = useState<Target | null>(null);
   const [teleport, setTeleport] = useState<{ x: number; z: number; key: number; yaw?: number } | null>(null);
   const [authError, setAuthError] = useState<string | null>(null);
@@ -132,14 +155,18 @@ export function App() {
   const sendMoveRef = useRef(sendMove);
   sendMoveRef.current = sendMove;
   // Presence is place-scoped: in the casino, or on the square at the Market Corner, these are the players who may hold a seat.
-  const occupied = useMemo(() => new Set([...occupiedSeats(SEAT_SPEC, players), ...occupiedMarketSeats(MARKET_ROOM, players)]), [players]);
+  const occupied = useMemo(() => {
+    const taken = new Set([...occupiedSeats(SEAT_SPEC, players), ...occupiedMarketSeats(MARKET_ROOM, players), ...serverSeats]);
+    if (heldSeat) taken.delete(heldSeat);
+    return taken;
+  }, [players, serverSeats, heldSeat]);
 
   useEffect(() => {
     loadSliceLayout({ base: district.base, district: district.id })
       .then((l) => {
         setLayout(l);
         // Arrive where the Blender camera study put the street spawn, when exported.
-        setSpawn(streetSpawn(l, district.spawn));
+        if (!boot.current?.pose) setSpawn(streetSpawn(l, district.spawn));
       })
       .catch((e: Error) => setLayoutError(e.message));
   }, [district]);
@@ -162,9 +189,12 @@ export function App() {
     [place, layout, exploring, spawn, directory, occupied],
   );
 
-  /** Changes place with no business check: a door that already passed it, or the return from a poker table. */
+  /** Changes place with no business check: a door that already passed it, or a return into the salon. */
   const moveTo = useCallback((next: Place, at?: Anchor) => {
     if (!layout) return;
+    if (next.kind === "plaza") {
+      try { clearSeatPending(window.sessionStorage); } catch { /* private mode */ }
+    }
     pendingDoorRef.current = null;
     setAuthError(null);
     setDeskNotice(null);
@@ -175,8 +205,11 @@ export function App() {
     setNearby(null);
     placeStore.set(next);
   }, [layout, place]);
-  // Poker seat: the table app opens in its own window; closing it (or Leave table) lands on the street outside.
-  const table = useTableSession(useCallback((exit: Anchor) => moveTo(PLAZA, exit), [moveTo]));
+  // Poker seat: the table app opens in its own window; closing it (or Leave table) stands you back on that seat.
+  const table = useTableSession(useCallback((pose: Anchor) => {
+    try { clearSeatPending(window.sessionStorage); } catch { /* private mode */ }
+    setTeleport((tp) => ({ x: pose.x, z: pose.z, yaw: pose.yaw, key: (tp?.key ?? 0) + 1 }));
+  }, []));
   const seatedAt = useMemo(() => SEAT_SPEC.seats.find((s) => s.id === table.seatId) ?? null, [table.seatId]);
   // Presence hears the chair position at once: the controller sends nothing while seated.
   // The tables open only once the hostess's chip check (server-decided) has admitted this player.
@@ -186,14 +219,95 @@ export function App() {
       setDeskNotice(SEAT_REFUSAL);
       return;
     }
+    const from = { x: position.current.x, z: position.current.z };
     setDeskNotice(null);
+    // The window has to open inside this gesture. The server claim follows; a refusal closes it.
     sitDown(seat, {
       sit: table.sit,
       teleport: teleportToSeat,
       sendMove: (x, z) => sendMoveRef.current(x, z),
     });
-  }, [table.sit, teleportToSeat]);
+    void api.claimSeat(seat.id).then(() => {
+      const pose = seatReturn(seat);
+      try {
+        writeSeatReturn(window.localStorage, pose);
+        markSeatPending(window.sessionStorage);
+      } catch { /* private mode: the account row is the copy that survives */ }
+      setHeldSeat(seat.id);
+      void api.saveReturn(seat.id).catch(() => undefined);
+    }).catch((error: unknown) => {
+      table.abandon();
+      setHeldSeat(null);
+      setTeleport((tp) => ({ x: from.x, z: from.z, key: (tp?.key ?? 0) + 1 }));
+      setDeskNotice(error instanceof ApiError && error.code === "seat_taken" ? SEAT_TAKEN : SEAT_HOLD_FAILED);
+    });
+  }, [table.sit, table.abandon, teleportToSeat]);
   // The Market Corner's seats: the same seated lock, no app window and no chip check (world/useMarketSeat.ts).
+  // Server seat list, while in the salon. Our own hold is not "taken" for us.
+  useEffect(() => {
+    if (place.kind !== "venue") return;
+    let stop = false;
+    const pull = () => {
+      void api.casinoSeats().then((ids) => { if (!stop) setServerSeats(new Set(ids)); }).catch(() => undefined);
+    };
+    pull();
+    const id = window.setInterval(pull, 3000);
+    return () => { stop = true; window.clearInterval(id); };
+  }, [place.kind]);
+  // Heartbeat while the server accepted the seat; leaving releases it.
+  useEffect(() => {
+    if (!heldSeat) return;
+    if (table.seatId !== heldSeat) {
+      void api.releaseSeat().catch(() => undefined);
+      setHeldSeat(null);
+      return;
+    }
+    const lost = (error: unknown) => {
+      if (!(error instanceof ApiError) || (error.code !== "seat_taken" && error.code !== "not_admitted")) return;
+      table.abandon();
+      setHeldSeat(null);
+      setDeskNotice(error.code === "seat_taken" ? SEAT_TAKEN : SEAT_REFUSAL);
+    };
+    const beat = window.setInterval(() => { void api.claimSeat(heldSeat).catch(lost); }, 20_000);
+    return () => window.clearInterval(beat);
+  }, [heldSeat, table.seatId, table.abandon]);
+  // ?resume=seat asks the account even when this browser has no saved copy.
+  useEffect(() => {
+    if (!boot.current?.asked || !session?.userId) return;
+    let stop = false;
+    void api.myReturn().then((pose) => {
+      if (stop || !pose) return;
+      placeStore.set(OPENPOKER);
+      setSpawn({ x: pose.x, z: pose.z, yaw: pose.yaw });
+      setTeleport((tp) => ({ x: pose.x, z: pose.z, yaw: pose.yaw, key: (tp?.key ?? 0) + 1 }));
+    }).catch(() => undefined);
+    return () => { stop = true; };
+  }, [session?.userId]);
+  // The return URL is one-shot. A later refresh stays wherever the player walked.
+  useEffect(() => {
+    if (!window.location.search.includes("resume=")) return;
+    const url = new URL(window.location.href);
+    if (url.searchParams.get("resume") !== "seat") return;
+    url.searchParams.delete("resume");
+    window.history.replaceState(null, "", `${url.pathname}${url.search}${url.hash}`);
+  }, []);
+  // The game tab coming back while a seat is still pending, and we are no longer in the salon.
+  useEffect(() => {
+    const onFocus = () => {
+      let pending = false;
+      try { pending = seatPending(window.sessionStorage); } catch { return; }
+      if (!pending || placeStore.get().kind === "venue") return;
+      let pose: SeatReturn | null = null;
+      try { pose = readSeatReturn(window.localStorage); } catch { return; }
+      if (!pose) return;
+      placeStore.set(OPENPOKER);
+      setSpawn({ x: pose.x, z: pose.z, yaw: pose.yaw });
+      setTeleport((tp) => ({ x: pose.x, z: pose.z, yaw: pose.yaw, key: (tp?.key ?? 0) + 1 }));
+      try { clearSeatPending(window.sessionStorage); } catch { /* private mode */ }
+    };
+    window.addEventListener("focus", onFocus);
+    return () => window.removeEventListener("focus", onFocus);
+  }, []);
   const market = useMarketSeat(place.kind, { teleport: teleportToSeat, sendMove: (x, z) => sendMoveRef.current(x, z) });
   const seated = table.locked || market.seat !== null;
 

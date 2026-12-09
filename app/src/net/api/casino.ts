@@ -7,6 +7,7 @@
  * never as admission. No runtime imports: unit-tested with Node type stripping.
  */
 import type { Call } from "./http";
+import { parseSeatReturn, type SeatReturn } from "../../world/returnPoint.ts";
 
 export type CasinoEntryStatus = "admitted" | "short" | "sign_in";
 
@@ -36,6 +37,26 @@ export function parseCasinoEntry(body: unknown): CasinoEntry | null {
   return Object.freeze({ status, chips: chips as number | null, minimum, demo: demo !== false });
 }
 
+const seatId = (v: unknown): v is string => typeof v === "string" && /^[a-z0-9_]{1,40}$/.test(v);
+
+/** Seat ids the server says are taken. Anything else in the body is dropped. */
+export function parseSeatList(body: unknown): readonly string[] {
+  if (typeof body !== "object" || body === null) return Object.freeze([]);
+  const seats = (body as { seats?: unknown }).seats;
+  if (!Array.isArray(seats)) return Object.freeze([]);
+  return Object.freeze(seats.filter(seatId));
+}
+
+export function parseReturnPoint(body: unknown): SeatReturn | null {
+  if (typeof body !== "object" || body === null) return null;
+  return parseSeatReturn((body as { return?: unknown }).return);
+}
+
 export const casinoEndpoints = (call: Call) => ({
   casinoEntry: async (): Promise<CasinoEntry | null> => parseCasinoEntry(await call<unknown>("/casino/entry")),
+  casinoSeats: async (): Promise<readonly string[]> => parseSeatList(await call<unknown>("/casino/seats")),
+  claimSeat: (seatId: string) => call<{ seatId: string }>("/casino/seats/claim", { seatId }),
+  releaseSeat: () => call<{ released: boolean }>("/casino/seats/release", {}),
+  myReturn: async (): Promise<SeatReturn | null> => parseReturnPoint(await call<unknown>("/me/return")),
+  saveReturn: (id: string) => call<{ return: SeatReturn | null }>("/me/return", { seatId: id }, "PUT"),
 });
