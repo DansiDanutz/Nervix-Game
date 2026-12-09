@@ -194,51 +194,79 @@ def bake(objs, size, samples, subset=None, fresh=True):
     except (KeyError, TypeError, AttributeError):
         scene.cycles.device = "CPU"
     mark_dynamic(objs)
+    # V3: subtle warm lantern/bounce lights under the shaded cafe pergola, house entry & back arcade
+    # so the baked lightmap carries A01's warm golden interior glow (removed immediately after bake).
+    temp_lights = []
+    if os.environ.get("NERVIX_BAKE_WARM_BOUNCE", "1") != "0":
+        for lname, loc, energy, color, radius in (
+            ("_bake_cafe_1", (-4.5, -9.0, 3.1), 160.0, (1.0, 0.72, 0.38), 0.9),
+            ("_bake_cafe_2", (3.5, -9.0, 3.1), 160.0, (1.0, 0.72, 0.38), 0.9),
+            ("_bake_house_entry", (15.0, -4.8, 2.9), 120.0, (1.0, 0.74, 0.42), 0.8),
+            ("_bake_arcade_1", (-20.0, 0.0, 3.8), 150.0, (1.0, 0.70, 0.36), 1.1),
+            ("_bake_arcade_2", (-35.0, 0.0, 3.8), 140.0, (1.0, 0.70, 0.36), 1.1),
+        ):
+            ld = bpy.data.lights.new(lname, "POINT")
+            ld.energy = energy
+            ld.color = color
+            ld.shadow_soft_size = radius
+            lo = bpy.data.objects.new(lname, ld)
+            lo.location = loc
+            scene.collection.objects.link(lo)
+            temp_lights.append((lo.name, ld.name))
     print("BAKE_START", size, samples, scene.cycles.device, active_backend, len(objs), file=sys.stderr, flush=True)
-    if len(objs) > 1 and os.environ.get("NERVIX_BAKE_PER_OBJECT", "") != "1":
-        # Join a temporary copy of all static bake targets into one mesh so Cycles builds the
-        # OptiX/CUDA BVH and runs the full-atlas margin pass once instead of N separate times.
-        prev_hide = {o: o.hide_render for o in objs}
-        clone_names = []
-        proxy_name = None
-        try:
+    try:
+        if len(objs) > 1 and os.environ.get("NERVIX_BAKE_PER_OBJECT", "") != "1":
+            # Join a temporary copy of all static bake targets into one mesh so Cycles builds the
+            # OptiX/CUDA BVH and runs the full-atlas margin pass once instead of N separate times.
+            prev_hide = {o: o.hide_render for o in objs}
+            clone_names = []
+            proxy_name = None
+            try:
+                for o in bpy.data.objects:
+                    o.select_set(False)
+                first = None
+                for o in objs:
+                    c = o.copy()
+                    c.data = o.data.copy()
+                    c.hide_render = False
+                    scene.collection.objects.link(c)
+                    c.select_set(True)
+                    clone_names.append(c.name)
+                    if first is None:
+                        first = c
+                    o.hide_render = True
+                bpy.context.view_layer.objects.active = first
+                bpy.ops.object.convert(target="MESH")
+                bpy.ops.object.join()
+                proxy = bpy.context.view_layer.objects.active
+                proxy.name = "_nervix_bake_proxy"
+                proxy_name = proxy.name
+                bpy.ops.object.bake(type="DIFFUSE", pass_filter={"DIRECT", "INDIRECT"}, uv_layer=LM_UV, margin=1,
+                                    margin_type="EXTEND", use_clear=fresh, target="IMAGE_TEXTURES")
+            finally:
+                for name in ([proxy_name] if proxy_name else []) + clone_names:
+                    obj = bpy.data.objects.get(name)
+                    if obj is not None:
+                        odata = obj.data
+                        bpy.data.objects.remove(obj, do_unlink=True)
+                        if odata is not None and odata.users == 0:
+                            bpy.data.meshes.remove(odata)
+                for o, h in prev_hide.items():
+                    o.hide_render = h
+        else:
             for o in bpy.data.objects:
-                o.select_set(False)
-            first = None
-            for o in objs:
-                c = o.copy()
-                c.data = o.data.copy()
-                c.hide_render = False
-                scene.collection.objects.link(c)
-                c.select_set(True)
-                clone_names.append(c.name)
-                if first is None:
-                    first = c
-                o.hide_render = True
-            bpy.context.view_layer.objects.active = first
-            bpy.ops.object.convert(target="MESH")
-            bpy.ops.object.join()
-            proxy = bpy.context.view_layer.objects.active
-            proxy.name = "_nervix_bake_proxy"
-            proxy_name = proxy.name
+                o.select_set(o in objs)
+            bpy.context.view_layer.objects.active = objs[0]
             bpy.ops.object.bake(type="DIFFUSE", pass_filter={"DIRECT", "INDIRECT"}, uv_layer=LM_UV, margin=1,
                                 margin_type="EXTEND", use_clear=fresh, target="IMAGE_TEXTURES")
-        finally:
-            for name in ([proxy_name] if proxy_name else []) + clone_names:
-                obj = bpy.data.objects.get(name)
-                if obj is not None:
-                    odata = obj.data
-                    bpy.data.objects.remove(obj, do_unlink=True)
-                    if odata is not None and odata.users == 0:
-                        bpy.data.meshes.remove(odata)
-            for o, h in prev_hide.items():
-                o.hide_render = h
-    else:
-        for o in bpy.data.objects:
-            o.select_set(o in objs)
-        bpy.context.view_layer.objects.active = objs[0]
-        bpy.ops.object.bake(type="DIFFUSE", pass_filter={"DIRECT", "INDIRECT"}, uv_layer=LM_UV, margin=1,
-                            margin_type="EXTEND", use_clear=fresh, target="IMAGE_TEXTURES")
+    finally:
+        for obj_name, light_name in temp_lights:
+            lo = bpy.data.objects.get(obj_name)
+            if lo is not None:
+                bpy.data.objects.remove(lo, do_unlink=True)
+            ld = bpy.data.lights.get(light_name)
+            if ld is not None and ld.users == 0:
+                bpy.data.lights.remove(ld)
     del objs_all
     return img
 
