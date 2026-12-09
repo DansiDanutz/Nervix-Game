@@ -19,6 +19,7 @@ import { explorerFirstsPanel } from "./explorerFirstsPanel";
 import { marketPanel } from "./marketPanel";
 import { townMapPanel } from "./townMapPanel";
 import { districtMoodPanel } from "./districtMoodPanel";
+import { districtShowcasePanel } from "./districtShowcasePanel";
 import type { PanelContext, PanelFeature, PanelRegistry } from "./panelContext";
 
 const MenuButton = ({ label, onClick }: { label: string; onClick: () => void }) => (
@@ -94,4 +95,6 @@ const withExplorerFirsts: PanelRegistry = register(withNoticeBoard, explorerFirs
 /** The Market Corner's tips, under the explorer firsts (its `order`). */
 const withMarket: PanelRegistry = register(withExplorerFirsts, marketPanel);
 /** Golden Hour <-> Festival Night toggle (N does the same), under Postcard (its `order`). */
-export const sidePanels: PanelRegistry = register(withMarket, districtMoodPanel);
+const withMood: PanelRegistry = register(withMarket, districtMoodPanel);
+/** Open Shops directory & NervixPay merchant conversion CTA on Fountain Square. */
+export const sidePanels: PanelRegistry = register(withMood, districtShowcasePanel);
