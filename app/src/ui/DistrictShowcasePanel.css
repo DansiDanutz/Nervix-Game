@@ -1,0 +1,122 @@
+.district-showcase {
+  width: min(320px, calc(100vw - 24px));
+  max-height: min(68vh, 460px);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border-radius: 14px;
+  background: rgba(25, 20, 18, 0.92);
+  color: #f6ecd9;
+  border: 1px solid rgba(234, 192, 88, 0.35);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.42);
+  backdrop-filter: blur(10px);
+}
+
+.district-showcase__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.district-showcase__title {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 700;
+  color: #ffd98a;
+}
+
+.district-showcase__close {
+  min-width: 32px;
+  min-height: 32px;
+  border-radius: 8px;
+  border: 1px solid rgba(246, 236, 217, 0.25);
+  background: transparent;
+  color: #f6ecd9;
+  cursor: pointer;
+}
+
+.district-showcase__search {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(246, 236, 217, 0.22);
+  background: rgba(255, 255, 255, 0.08);
+  color: #f6ecd9;
+  font-size: 0.9rem;
+}
+
+.district-showcase__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow-y: auto;
+}
+
+.district-showcase__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 10px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(234, 192, 88, 0.16);
+}
+
+.district-showcase__name {
+  font-weight: 600;
+  font-size: 0.92rem;
+}
+
+.district-showcase__meta {
+  font-size: 0.78rem;
+  color: #d8c7a8;
+}
+
+.district-showcase__badge {
+  font-size: 0.72rem;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(63, 174, 158, 0.24);
+  color: #9bf0e4;
+  white-space: nowrap;
+}
+
+.district-showcase__empty {
+  margin: 4px 0;
+  font-size: 0.86rem;
+  color: #d8c7a8;
+}
+
+.district-showcase__cta {
+  margin-top: 2px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(246, 236, 217, 0.14);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.district-showcase__cta-hint {
+  margin: 0;
+  font-size: 0.78rem;
+  color: #d8c7a8;
+}
+
+.district-showcase__cta-btn {
+  width: 100%;
+  padding: 9px 12px;
+  border-radius: 10px;
+  border: none;
+  background: linear-gradient(135deg, #e0a846, #c97d2e);
+  color: #1a120d;
+  font-weight: 700;
+  font-size: 0.88rem;
+  cursor: pointer;
+}
