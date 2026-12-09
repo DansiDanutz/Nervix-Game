@@ -38,6 +38,7 @@ def parse_args():
     p.add_argument("--samples", type=int, default=48)
     p.add_argument("--width", type=int, default=1280)
     p.add_argument("--height", type=int, default=720)
+    p.add_argument("--night", action="store_true", help="render the fly-through in Festival Night mood")
     return p.parse_args(argv)
 
 
@@ -64,6 +65,9 @@ def main():
     args = parse_args()
     scene = bpy.context.scene
     isolate()
+    if args.night:
+        import arrival_bake_night  # noqa: E402
+        arrival_bake_night.apply_festival_night_lighting()
     scene.render.engine = "CYCLES"
     prefs = bpy.context.preferences.addons["cycles"].preferences
     prefs.compute_device_type = "OPTIX"
@@ -96,7 +100,8 @@ def main():
 
     eyes = [w[0] for w in WAYPOINTS]
     targets = [w[1] for w in WAYPOINTS]
-    out_dir = os.path.join(EVIDENCE_DIR, "runpod", "flythrough_frames")
+    sub = "flythrough_night_frames" if args.night else "flythrough_frames"
+    out_dir = os.path.join(EVIDENCE_DIR, "runpod", sub)
     os.makedirs(out_dir, exist_ok=True)
 
     for idx in range(args.frames):

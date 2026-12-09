@@ -3,7 +3,7 @@
   "version": 1,
   "district": "nervix_city_district_01",
   "blender_version": "5.3.0",
-  "input_sha256": "392993725915d5bae9df9e081c70d14e552c8451abe3a19b8adb3220911c0080",
+  "input_sha256": "d24296263f6b93bc296cb1631c6fda1699c9bf9b63c3396e97628e042e21fef0",
   "inputs": [
     {
       "path": "app/public/kits/k1/k1_pedestrian.glb",
@@ -31,7 +31,7 @@
     },
     {
       "path": "blender/scripts/arrival_bake.py",
-      "sha256": "095f0c0f01436c4b6c4a47003e4a2f59b15b240a9e0b38fdad38a852c30c55df"
+      "sha256": "cd393d04721351069b841eb40bef77df60a3dc362443d7e4bcd6500aaeb6ebac"
     },
     {
       "path": "blender/scripts/arrival_casino.py",
@@ -75,7 +75,7 @@
     },
     {
       "path": "blender/scripts/arrival_materials.py",
-      "sha256": "807821113ac19592f01c544dfec558505096e95ed8233601fa973902489f8218"
+      "sha256": "ee2f21e318652dddbcb44c095109241a8a098b822ca3528dc1a1a4f3d3ecaf4a"
     },
     {
       "path": "blender/scripts/arrival_matlib.py",
@@ -335,19 +335,19 @@
     },
     {
       "path": "blender/textures/arrival/ar_lightmap.jpg",
-      "sha256": "de2a798b3ae77849a4c254de8703319a9cc28a842cc87b0b6c03e4fc7932153e"
+      "sha256": "a658f82a62ff4c8858a2609d1378fd17987bfdce4e205293e9f51bc21eb8129f"
     },
     {
       "path": "blender/textures/arrival/ar_lightmap.json",
-      "sha256": "efe2ff6ada59bc4841302431a78d8cf33d81cadc877cd5b966547bccad906057"
+      "sha256": "c3c2404ae9dcc9da2bbc1df5f369f95d14988b08f15ce54deaebcbb0a8aca1a0"
     },
     {
       "path": "blender/textures/arrival/ar_lightmap_night.jpg",
-      "sha256": "b15089853610e5518c8fdb6dc58d3d16b77a54fa8a8b211e58fab0f3cca4773c"
+      "sha256": "8529c6f4c446a4dedcbe67dce2a783ed4d0f1c67ec69681795b5f669b82d4179"
     },
     {
       "path": "blender/textures/arrival/ar_lightmap_night.json",
-      "sha256": "21eae1b7eb9c62506f9a7508e8d514b4bf6ce78afa132922edbdaae0f9b0e3b1"
+      "sha256": "d4b725a9a6a6852ee0bc680a071e8804b2e2aa55b484bde92937fbdb5577f68d"
     },
     {
       "path": "blender/textures/arrival/ar_pale_pavers.png",
@@ -513,13 +513,13 @@
   "outputs": [
     {
       "path": "app/public/slice/manifest.json",
-      "sha256": "40a433859e658494495dd15dcd73b4e5d4fb2df485ff9a98f6e54de781440cc9",
-      "bytes": 69073
+      "sha256": "b455400693f1cd8e99e3b7baf6fa4026fc454f9c8001bd327fa8cf38e5aa28e6",
+      "bytes": 69072
     },
     {
       "path": "app/public/slice/nervix_arrival_square.glb",
-      "sha256": "d76f90d66bbb752e3930f55a480e38b7bec99e19739716806797fd4fb919689e",
-      "bytes": 20163308
+      "sha256": "f3f0d7211dab0c4e80571b0a1057f5c48c9b3e2b92f12d956706baa49f8b8151",
+      "bytes": 20182996
     },
     {
       "path": "app/public/slice/nervix_openpoker_facade.glb",

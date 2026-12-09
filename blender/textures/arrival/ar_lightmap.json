@@ -1,12 +1,12 @@
 {
   "image": "ar_lightmap.jpg",
-  "image_sha256": "de2a798b3ae77849a4c254de8703319a9cc28a842cc87b0b6c03e4fc7932153e",
+  "image_sha256": "a658f82a62ff4c8858a2609d1378fd17987bfdce4e205293e9f51bc21eb8129f",
   "size": 2048,
   "samples": 256,
   "parts": 1,
-  "scale": 2.03622,
+  "scale": 2.0412,
   "encoding": "srgb",
-  "coverage": 0.219,
+  "coverage": 0.22,
   "objects": [
     "arcade_arches",
     "arcade_banners",

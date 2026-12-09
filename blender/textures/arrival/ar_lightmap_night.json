@@ -2,11 +2,11 @@
   "mode": "festival_night",
   "size": 2048,
   "samples": 256,
-  "scale": 5.5027,
+  "scale": 5.5257,
   "encoding": "srgb",
   "coverage": 0.2118,
   "uv_sha256": "57cf944181d4e53f8e69c47e06058bfdfe1e28d12db724f4befb1c3dd91878c7",
-  "image_sha256": "b15089853610e5518c8fdb6dc58d3d16b77a54fa8a8b211e58fab0f3cca4773c",
+  "image_sha256": "8529c6f4c446a4dedcbe67dce2a783ed4d0f1c67ec69681795b5f669b82d4179",
   "objects": [
     "arcade_arches",
     "arcade_banners",
