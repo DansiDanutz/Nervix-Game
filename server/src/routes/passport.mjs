@@ -120,7 +120,7 @@ function ownerRoutes(ctx) {
         throw new PassportError("nervixpay_in_use", 409, "this NervixPay account is linked to another merchant");
       }
       owner.deps.limitNetwork(`passport:${owner.merchant.id}`);
-      const found = await owner.deps.accounts.lookup(id);
+      const found = await owner.deps.accounts.lookup(id, owner.user.id);
       if (!found.ok) return httpResponse(UNPROCESSABLE, { error: "nervixpay_not_found", detail: found.detail });
       const at = iso(owner.deps.now());
       const saved = await saveEdit(owner, (current) => ({

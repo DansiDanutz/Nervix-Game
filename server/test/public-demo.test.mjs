@@ -104,7 +104,7 @@ test("the guard refuses NODE_ENV=test, live payments, every paid key and the tes
     assert.ok(reasons.some((r) => r.startsWith(name)), name);
     assert.ok(!reasons.join().includes("x-secret-value"), "values are never echoed");
   }
-  assert.deepEqual([...FORBIDDEN_ENV].sort(), ["AGENT_MODEL_KEY", "NERVIXPAY_AGENT_TOKEN", "NERVIXPAY_BASE_URL", "NERVIXPAY_WEBHOOK_SECRET", "NERVIX_WORLD_TEST_SUBSCRIBER", "RESEND_API_KEY", "SPEECH_KEY"]);
+  assert.deepEqual([...FORBIDDEN_ENV].sort(), ["AGENT_MODEL_KEY", "NERVIXPAY_AGENT_TOKEN", "NERVIXPAY_BASE_URL", "NERVIXPAY_WEBHOOK_SECRET", "NERVIX_WORLD_FOUNDING_MERCHANTS", "NERVIX_WORLD_TEST_SUBSCRIBER", "RESEND_API_KEY", "SPEECH_KEY"]);
 });
 
 test("the guard requires DATABASE_URL naming a database that contains 'demo'", () => {

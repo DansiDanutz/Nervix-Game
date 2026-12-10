@@ -293,9 +293,10 @@ export async function unpublishHouse(store, { propertyId, userId }) {
 /** Open shops that went through the publish route (published_by set; legacy seeded houses are not re-checked). */
 export async function listOpenedShops(store, limit = 500) {
   const { rows } = await store.pool.query(
-    `SELECT id, owner_id, merchant_id FROM properties
-      WHERE stage = 'open' AND published_by IS NOT NULL AND merchant_id IS NOT NULL ORDER BY id LIMIT $1`, [limit]);
-  return Object.freeze(rows.map((r) => Object.freeze({ propertyId: r.id, ownerId: r.owner_id, merchantId: r.merchant_id })));
+    `SELECT p.id, p.owner_id, p.merchant_id, u.email_verified AND u.profile_completed AS owner_verified
+       FROM properties p JOIN users u ON u.id = p.owner_id
+      WHERE p.stage = 'open' AND p.published_by IS NOT NULL AND p.merchant_id IS NOT NULL ORDER BY p.id LIMIT $1`, [limit]);
+  return Object.freeze(rows.map((r) => Object.freeze({ propertyId: r.id, ownerId: r.owner_id, merchantId: r.merchant_id, ownerVerified: r.owner_verified })));
 }
 
 /** Closes one open house for `cause` (the standing sweep), audited. Returns whether it closed. */
@@ -355,10 +356,11 @@ export async function saveDeedDraft(store, { propertyId, merchantId, slug, name,
  * the grant's transaction `q`. The id is stable per user, so a retry is a no-op.
  */
 export async function ensureMemberMerchant(q, userId, merchantId) {
-  await q.query(
+  const { rowCount } = await q.query(
     `INSERT INTO merchants (id, owner_id, business_type, name, created_via)
      SELECT $2, u.id, 'merchant', left(coalesce(nullif(trim(u.display_name), ''), 'New shop'), 80), 'membership'
        FROM users u
       WHERE u.id = $1 AND NOT EXISTS (SELECT 1 FROM merchants m WHERE m.owner_id = $1)
      ON CONFLICT (id) DO NOTHING`, [userId, merchantId]);
+  return rowCount === 1;
 }

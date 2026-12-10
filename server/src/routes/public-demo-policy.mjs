@@ -59,6 +59,7 @@ export const PUBLIC_DEMO_DISABLED = Object.freeze([
   "POST /admin/passports/:merchantId/reject",
   // M4 Deed flow: holding a plot, writing the draft and opening a shop need a
   // real merchant membership and passport, which the public demo never grants.
+  "POST /me/deed/founding-merchant",
   "POST /plots/:plotId/hold",
   "DELETE /plots/:plotId/hold",
   "PATCH /houses/:propertyId/draft",

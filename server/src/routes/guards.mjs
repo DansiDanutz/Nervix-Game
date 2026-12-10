@@ -1,5 +1,6 @@
 /** Session identity and authority guards. Identity always comes from the session. */
 
+import { pilotFor } from "../founding-merchants.mjs";
 import { resolveLevel, AccessError } from "../entitlement.mjs";
 import { authorizeMerchantEdit, authorizePublish } from "../house-authority.mjs";
 import { isFixtureSessionId } from "../public-demo.mjs";
@@ -16,14 +17,17 @@ import { cookie } from "./http.mjs";
  * M3) onto a new user object as `memberships`, so resolveLevel stays
  * synchronous (plan section 2.2).
  */
-export async function resolveUser({ db, publicDemo = false }, params) {
+export async function resolveUser(ctx, params) {
+  const { db, publicDemo = false } = ctx;
   const token = (params.req.headers.authorization ?? "").replace(/^Bearer /i, "").trim()
     || cookie(params.req, "nervix_session");
   if (!token || !db.store) return null;
   if (publicDemo && isFixtureSessionId(token)) return null;
   const user = await db.store.getSession(token);
-  if (!user || typeof db.store.listMembershipRows !== "function") return user;
-  return { ...user, memberships: await db.store.listMembershipRows(user.id) };
+  if (!user) return null;
+  const founding = pilotFor(ctx).has(user.id) ? { foundingMerchant: true } : {};
+  if (typeof db.store.listMembershipRows !== "function") return { ...user, ...founding };
+  return { ...user, ...founding, memberships: await db.store.listMembershipRows(user.id) };
 }
 
 /** The authenticated caller and their eligibility level, from the session only. */
@@ -81,7 +85,7 @@ export async function requireAdmin(ctx, params) {
  */
 export async function publishContext(ctx, params, propertyId) {
   const edit = await deedHouseContext(ctx, params, propertyId);
-  const standing = await standingOf(ctx, { memberships: edit.user?.memberships, merchantId: edit.merchant?.id ?? null });
+  const standing = await standingOf(ctx, { memberships: edit.user?.memberships, ownerId: edit.user?.id, ownerVerified: edit.user?.emailVerified, merchantId: edit.merchant?.id ?? null });
   const placement = await placementOf(ctx.db.store, edit.house);
   return { ...edit, ...standing, placement };
 }

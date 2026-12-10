@@ -52,7 +52,7 @@ export function resolveLevel({ user, subscription = subscriptionState(user) }) {
   if (!user) return LEVELS.SIGNED_OUT;
   if (!user.profileCompleted && !user.emailVerified) return LEVELS.EXPLORE;
   if (!user.profileCompleted) return LEVELS.EXPLORE;
-  return subscription.active ? LEVELS.BUILD : LEVELS.BROWSE;
+  return subscription.active || (user.emailVerified === true && user.foundingMerchant === true) ? LEVELS.BUILD : LEVELS.BROWSE;
 }
 
 export function atLeast(level, required) {

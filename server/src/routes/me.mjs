@@ -27,7 +27,7 @@ export async function readMe(ctx, params) {
     emailVerified: user?.emailVerified ?? false,
     profileCompleted: user?.profileCompleted ?? false,
     level,
-    subscription: { active: level === "build", source },
+    subscription: { active: subscription.active && level === "build", source },
   };
 }
 

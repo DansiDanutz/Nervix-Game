@@ -100,3 +100,9 @@ From the [plan of record](docs/architecture/world-platform.md#100-plan-of-record
 9. **World content follow-ups:** a modelled seal instead of a plain medallion; landmark anchors in the district spec once C lands; the Handbook does not yet cover emotes, the Tally, the wish or walking tours. (The bubble size cap landed in #82.)
 10. **Mobile:** 30 fps on phones is a target, not a gate (D14).
 11. **Live services need keys:** NervixPay credentials, `RESEND_API_KEY`, an agent model provider. All are absent by design in the public demo.
+
+## Founding merchant pilot
+
+An optional, privately configured cohort can claim a World storefront
+without a World subscription. See [the operator runbook](server/FOUNDING-MERCHANTS.md).
+This is an implementation branch, not evidence that the pilot is live.
