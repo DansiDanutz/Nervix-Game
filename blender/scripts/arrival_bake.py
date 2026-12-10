@@ -53,7 +53,10 @@ SKIP_PREFIX = ("sky_", "mountains", "hillside", "far_ridge", "hill_", "ground_fa
 PERCENTILE = 99.5
 # The bake lights with the scene sun as built (the shipped A01 sun, build_arrival_slice.SUN_*), no gain.
 WELD = 0.0005             # metres
-ISLAND_MARGIN = 0.0008     # 1.64 px gap at 2048 so margin=1 bleed never crosses onto neighbouring islands
+# Experimental E0 recovery: restore Step 4 packing density while retaining the
+# Step 5 one-pixel bake dilation until the rebuilt UV layout is visually reviewed.
+# A fresh bake is required; never reuse the previous atlas with these UVs.
+ISLAND_MARGIN = 0.0003
 
 
 def parse_args():
