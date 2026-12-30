@@ -1,6 +1,6 @@
 # Nervix World reference gallery
 
-A01 sets the street arrival composition. A02–A15 guide city assets and people. A16–A18 guide OpenPoker and OpenPlayers. The four original concept sheets and alternate roulette design are retained separately. Verify with `shasum -a 256 -c SHA256SUMS` from this folder.
+A01 sets the street arrival composition. A02–A15 guide city assets and people. A16–A18 guide OpenPoker and OpenPlayers. N01–N07 are surface and plant pictures for the café corner (`blender/scripts/corner_textures.py`). The four original concept sheets and alternate roulette design are retained separately. Verify with `shasum -a 256 -c SHA256SUMS` from this folder.
 
 ### A01-plaza
 
@@ -93,3 +93,27 @@ A01 sets the street arrival composition. A02–A15 guide city assets and people.
 ### ref4-cafe-interior
 
 ![ref4-cafe-interior](ref4-cafe-interior.png)
+
+### N01-limestone-wall
+
+![N01-limestone-wall](N01-limestone-wall.png)
+
+### N02-plaster
+
+![N02-plaster](N02-plaster.png)
+
+### N03-roof-tiles
+
+![N03-roof-tiles](N03-roof-tiles.png)
+
+### N04-teal-canvas
+
+![N04-teal-canvas](N04-teal-canvas.png)
+
+### N06-bougainvillea
+
+![N06-bougainvillea](N06-bougainvillea.png)
+
+### N07-olive-branches
+
+![N07-olive-branches](N07-olive-branches.png)

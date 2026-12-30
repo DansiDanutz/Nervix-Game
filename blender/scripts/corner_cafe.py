@@ -10,18 +10,17 @@ import os
 import sys
 
 import bpy
-from mathutils import Matrix, Vector
+from mathutils import Vector
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from corner_kit import Model, arch, corner_materials, place  # noqa: E402
+from corner_plants import tree, vine  # noqa: E402
+from corner_roof import BACK, CENTRE_Y, DECK, EAVE_Z, FRONT, HALF_W, RISE, roof  # noqa: E402
 
-FRONT, BACK, HALF_W, WALL_H, WALL_T = -2.0, 2.2, 3.1, 3.5, 0.4
+WALL_H, WALL_T = 3.5, 0.4
 DOOR = (-1.85, 1.45, 1.75)   # x, width, spring height
 COUNTER = (1.15, 3.0, 1.62)
-DECK = 0.22
-EAVE_X, EAVE_Y, EAVE_Z, RISE = 3.65, 2.75, 3.55, 1.75
-CENTRE_Y = (FRONT + BACK) / 2
 
 
 def walls(m):
@@ -49,62 +48,6 @@ def voussoirs(m, x, width, spring, base, deep):
     for side in (-1, 1):
         for i in range(courses):
             m.box((x + side * (width / 2 + deep / 2), FRONT + 0.05, DECK + base + high * (i + 0.5)), (deep, 0.34, high - 0.02), "trim", bevel=0.03)
-
-
-def tile(m, matrix, kind, length=0.46, radius=0.125):
-    """One barrel tile: a half pipe, wider at its lower end."""
-    import bmesh
-    from corner_kit import to_mesh
-    bm = bmesh.new()
-    rows = []
-    for y, r in ((0, radius), (length, radius * 0.8)):
-        rows.append([[bm.verts.new((rr * math.cos(a), y, rr * math.sin(a))) for a in (math.pi * i / 8 for i in range(9))] for rr in (r, r - 0.03)])
-    (o0, i0), (o1, i1) = rows
-    for i in range(8):
-        for quad in ((o0[i], o0[i + 1], o1[i + 1], o1[i]), (i0[i], i1[i], i1[i + 1], i0[i + 1]), (o0[i], i0[i], i0[i + 1], o0[i + 1])):
-            bm.faces.new(quad)
-    return m.add(to_mesh(bm), kind, matrix, smooth=True)
-
-
-def roof(m):
-    """A hipped roof: four faces of barrel tiles, each course cut at the hips, and ridge tiles over the hips."""
-    z0 = DECK + EAVE_Z
-    ridge = EAVE_X - EAVE_Y
-    corners = [(-EAVE_X, -EAVE_Y), (EAVE_X, -EAVE_Y), (EAVE_X, EAVE_Y), (-EAVE_X, EAVE_Y)]
-    tops = [(-ridge, 0), (ridge, 0), (ridge, 0), (-ridge, 0)]
-    mesh = bpy.data.meshes.new("deck")
-    verts = [(x, y + CENTRE_Y, z0 - 0.03) for x, y in corners] + [(-ridge, CENTRE_Y, z0 + RISE - 0.03), (ridge, CENTRE_Y, z0 + RISE - 0.03)]
-    mesh.from_pydata(verts, [], [(0, 1, 5, 4), (1, 2, 5), (2, 3, 4, 5), (3, 0, 4), (3, 2, 1, 0)])
-    m.add(mesh, "tile_c")
-    slope = math.atan2(RISE, EAVE_Y)
-    run = math.hypot(RISE, EAVE_Y)
-    for turn, half in ((0, EAVE_X), (math.pi / 2, EAVE_Y), (math.pi, EAVE_X), (-math.pi / 2, EAVE_Y)):
-        depth = EAVE_Y if half == EAVE_X else EAVE_X - ridge
-        face = Matrix.Translation((0, CENTRE_Y, z0)) @ Matrix.Rotation(turn, 4, "Z")
-        out = EAVE_Y if half == EAVE_X else EAVE_X
-        columns = round(half * 2 / 0.27)
-        for c in range(columns):
-            x = -half + (c + 0.5) * 2 * half / columns
-            limit = min(1.0, (half - abs(x)) / depth)  # where this column meets the hip
-            for row in range(math.ceil(limit * run / 0.36)):
-                s = row * 0.36
-                jitter = m.random.uniform
-                at = Matrix.Translation((x, -out + s * math.cos(slope) - 0.04, s * math.sin(slope) + 0.035 + jitter(-0.008, 0.012)))
-                tilt = Matrix.Rotation(slope - 0.06 + jitter(-0.02, 0.02), 4, "X") @ Matrix.Rotation(jitter(-0.03, 0.03), 4, "Z")
-                tile(m, face @ at @ tilt, m.random.choice(("tile_a", "tile_a", "tile_b", "tile_c")))
-    for (cx, cy), (tx, ty) in zip(corners, tops):
-        low, high = Vector((cx, cy + CENTRE_Y, z0 + 0.12)), Vector((tx, ty + CENTRE_Y, z0 + RISE + 0.12))
-        along = high - low
-        steps = round(along.length / 0.38)
-        turn = along.to_track_quat("Y", "Z").to_matrix().to_4x4()
-        for i in range(steps):
-            tile(m, Matrix.Translation(low + along * (i / steps)) @ turn, m.random.choice(("tile_a", "tile_b")), 0.5, 0.16)
-    for i in range(13):  # teal rafter ends under the front eave
-        m.box((-3.3 + i * 0.55, FRONT - 0.3, z0 - 0.16), (0.16, 0.75, 0.2), "teal", bevel=0.03)
-    for side in (-1, 1):
-        for i in range(8):
-            m.box((side * (HALF_W + 0.22), FRONT + 0.2 + i * 0.55, z0 - 0.16), (0.6, 0.16, 0.2), "teal", bevel=0.03)
-    m.box((0, -EAVE_Y + CENTRE_Y + 0.04, z0 - 0.03), (EAVE_X * 2, 0.09, 0.13), "teal")
 
 
 def cupola(m):
@@ -196,7 +139,7 @@ def counter(m):
 def awning(m):
     x, width = COUNTER[0], 3.3
     high, low, reach = DECK + 3.08, DECK + 2.42, 1.35
-    scallops, per = 13, 6
+    scallops, per = 13, 4 if m.lite else 6
     columns = scallops * per
     verts, faces = [], []
     for i in range(columns + 1):
@@ -212,7 +155,7 @@ def awning(m):
             faces.append((a, a + 1, a + 11, a + 10))
     mesh = bpy.data.meshes.new("awning")
     mesh.from_pydata(verts, [], faces)
-    cloth = m.add(mesh, "teal", smooth=True)
+    cloth = m.add(mesh, "canvas" if m.lite else "teal", smooth=True)
     cloth.modifiers.new("cloth", "SOLIDIFY").thickness = 0.025
     m.tube([verts[i * 10 + 9] for i in range(columns + 1)], 0.017, "cream")
     m.tube([(x - width / 2 - 0.08, FRONT - reach, low), (x + width / 2 + 0.08, FRONT - reach, low)], 0.03, "wood")
@@ -239,48 +182,6 @@ def sign(m):
         m.tube([cup + Vector((dx + 0.025 * math.sin(t * 6), 0, 0.13 + t * 0.2)) for t in (i / 10 for i in range(11))], 0.014, "cream")
 
 
-def leaves(m, points, spread, kinds, size):
-    """Leaves share two meshes, so thousands cost little."""
-    for kind in kinds:
-        key = f"leaf_{kind}"
-        if key not in bpy.data.meshes:
-            mesh = bpy.data.meshes.new(key)
-            mesh.from_pydata([(0, 0, 0), (0.42, 0.35, 0.08), (0.36, 0.7, 0.06), (0, 1, -0.08), (-0.36, 0.7, 0.06), (-0.42, 0.35, 0.08), (0, 0.5, -0.03)], [],
-                             [(0, 1, 6), (1, 2, 6), (2, 3, 6), (3, 4, 6), (4, 5, 6), (5, 0, 6)])
-            mesh.materials.append(m.materials[kind])
-    r = m.random
-    for p in points:
-        at = Vector(p) + Vector([r.gauss(0, spread) for _ in range(3)])
-        s = size * r.uniform(0.7, 1.3)
-        m.add(bpy.data.meshes[f"leaf_{r.choice(kinds)}"], None, place(at, (r.uniform(-2.4, -0.7), r.uniform(-0.6, 0.6), r.uniform(-1.3, 1.3))) @ Matrix.Scale(s, 4), smooth=True)
-
-
-def vine(m):
-    r = m.random
-    eave = DECK + EAVE_Z - 0.12
-    front = [(-3.4 + r.random() * 3.3, FRONT - 0.32, eave - abs(r.gauss(0, 0.12))) for _ in range(620)]
-    strands = []
-    for x, drop, count in ((-3.35, 2.2, 230), (-3.05, 1.3, 130), (-2.75, 0.8, 80), (-0.55, 1.0, 100), (-0.3, 0.6, 60), (3.25, 1.7, 160)):
-        path = [(x + 0.06 * math.sin(t * 9), FRONT - 0.2, eave - t * drop) for t in (k / 12 for k in range(13))]
-        m.tube(path, 0.012, "wood")
-        strands += [(x + 0.06 * math.sin(t * 9), FRONT - 0.22, eave - t * drop) for t in (r.random() for _ in range(count))]
-    side = [(-HALF_W - 0.2, FRONT + r.random() * 3.2, eave - abs(r.gauss(0, 0.45))) for _ in range(420)]
-    leaves(m, front + strands + side, 0.07, ("leaf_a", "leaf_b"), 0.15)
-
-
-def tree(m, x, y, base):
-    m.lathe((x, y, base), [(0.2, 0), (0.25, 0.04), (0.35, 0.25), (0.36, 0.38), (0.27, 0.54), (0.3, 0.58), (0.33, 0.62), (0.27, 0.64), (0.25, 0.58), (0.02, 0.57)], "clay", steps=32)
-    r = m.random
-    tips = []
-    for i in range(11):
-        a, lean = i * 2.4, r.uniform(0.15, 0.42)
-        tip = Vector((x + lean * math.cos(a), y + lean * math.sin(a), base + r.uniform(1.05, 1.55)))
-        start = Vector((x, y, base + 0.55))
-        m.tube([start, start.lerp(tip, 0.5) + Vector((0, 0, 0.08)), tip], 0.013, "wood")
-        tips += [start.lerp(tip, t) for t in (r.uniform(0.35, 1.05) for _ in range(42))]
-    leaves(m, tips, 0.055, ("olive",), 0.12)
-
-
 def chair(m, x, y, facing):
     base = place((x, y, DECK), (0, 0, facing))
     def path(points, radius=0.022, kind="cane"):
@@ -297,8 +198,8 @@ def chair(m, x, y, facing):
         px = -0.24 + i * 0.48 / 14
         path([(px, 0.25, 0.47), (px * 1.02, 0.29, 0.68 + 0.26 * math.sqrt(max(0, 1 - (px / 0.27) ** 2)))], 0.006)
     m.lathe(base @ Vector((0, 0, 0.42)), [(0.25, 0), (0.28, 0.02), (0.28, 0.05), (0.2, 0.06)], "cane")
-    m.lathe(base @ Vector((0, 0, 0.47)), [(0.22, 0), (0.265, 0.03), (0.265, 0.06), (0.2, 0.1), (0.02, 0.11)], "teal")
-    m.box(base @ Vector((0, 0.2, 0.7)), (0.32, 0.09, 0.28), "teal", (-0.15, 0, facing), 0.04)
+    m.lathe(base @ Vector((0, 0, 0.47)), [(0.22, 0), (0.265, 0.03), (0.265, 0.06), (0.2, 0.1), (0.02, 0.11)], "canvas" if m.lite else "teal")
+    m.box(base @ Vector((0, 0.2, 0.7)), (0.32, 0.09, 0.28), "canvas" if m.lite else "teal", (-0.15, 0, facing), 0.04)
 
 
 def table(m, x, y):

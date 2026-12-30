@@ -1,6 +1,6 @@
 """The corner look test: the A05 cafe, a simple A02 fountain and A03 paving, in three lights from one camera.
 
-    blender --background --factory-startup --python blender/scripts/corner_scene.py -- <out-dir> [samples] [percent]
+    blender --background --factory-startup --python blender/scripts/corner_scene.py -- <out-dir> [samples] [percent] [mood]
 
 Writes corner-afternoon.png, corner-dusk.png and corner-night.png (1920x1080 at 100 percent).
 Opens and saves no .blend file. Every material is a procedural placeholder.
@@ -16,11 +16,14 @@ from mathutils import Matrix, Vector
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import corner_cafe  # noqa: E402
+import corner_plants  # noqa: E402
+import corner_roof  # noqa: E402
 from corner_kit import Model, arch, corner_materials, material, place  # noqa: E402
 
 FOUNTAIN = (6.3, -7.6)
 POOL_R = 2.5
 RINGS_TO = 5.6
+LITE_X, LITE_Y = (-13, 17), (-16, 5.3)  # the paved area kept for the game
 DECK_CENTRE, DECK_RADII = (0.1, -1.0), (5.02, 3.92)
 LAMPS = ((-5.4, -7.4), (11.6, -2.6), (8.9, -11.6))  # the first and last stand just outside the picture
 
@@ -55,6 +58,8 @@ def scene_materials():
     made["blossom"] = material("corner_blossom", (0.50, 0.07, 0.42), 0.6, vary=0.35, scale=9)
     made["cypress"] = material("corner_cypress", (0.045, 0.085, 0.03), 0.9, vary=0.4, scale=5, bump=0.8)
     made["hill"] = material("corner_hill", (0.20, 0.19, 0.12), 1.0, vary=0.4, scale=0.4)
+    for kind in ("roof", "canvas", "plaster", "fan_paving", "bougainvillea", "olive_branch"):  # painted by corner_export.py
+        made[kind] = material(f"corner_{kind}", (0.5, 0.5, 0.5))
     return {**corner_materials(), **made}
 
 
@@ -70,6 +75,14 @@ class Stones:
         n = len(verts)
         cx, cy = (sum(c[i] for c in corners) / 4 for i in (0, 1))
         top = height + self.model.random.uniform(-0.007, 0.007)
+        if self.model.lite:
+            if not (LITE_X[0] < cx < LITE_X[1] and LITE_Y[0] < cy < LITE_Y[1]):
+                return
+            verts += [(x, y, 0.012) for x, y in corners]
+            verts += [(cx + (x - cx) * inset, cy + (y - cy) * inset, top) for x, y in corners]
+            faces += [(n + i, n + (i + 1) % 4, n + 4 + (i + 1) % 4, n + 4 + i) for i in range(4)]
+            faces.append((n + 4, n + 5, n + 6, n + 7))
+            return
         verts += [(x, y, 0) for x, y in corners]
         verts += [(cx + (x - cx) * 0.97, cy + (y - cy) * 0.97, top * 0.65) for x, y in corners]
         verts += [(cx + (x - cx) * inset, cy + (y - cy) * inset, top) for x, y in corners]
@@ -81,7 +94,33 @@ class Stones:
         for kind, (verts, faces) in self.parts.items():
             mesh = bpy.data.meshes.new(kind)
             mesh.from_pydata(verts, [], faces)
-            self.model.add(mesh, kind)
+            self.model.add(mesh, kind, smooth=self.model.lite)
+            if self.model.lite:  # flat tops, sides that round away: a worn edge without extra triangles
+                mesh.normals_split_custom_set_from_vertices([self.normal(verts, i) for i in range(len(verts))])
+
+    @staticmethod
+    def normal(verts, i):
+        if i % 8 > 3:
+            return 0, 0, 1
+        base = i - i % 8
+        x, y = (verts[i][k] - sum(verts[base + c][k] for c in range(4)) / 4 for k in (0, 1))
+        return Vector((x, y, 0.1)).normalized()
+
+
+def field(m, hole):
+    """The painted fan paving as one flat sheet with a round hole for the fountain's rings."""
+    fx, fy = FOUNTAIN
+    corners = [math.atan2(y - fy, x - fx) for x in LITE_X for y in LITE_Y]
+    angles = sorted([2 * math.pi * i / 96 - math.pi for i in range(96)] + corners)
+    verts = []
+    for a in angles:
+        c, s = math.cos(a), math.sin(a)
+        reach = min(((LITE_X[c > 0] - fx) / c if abs(c) > 1e-9 else math.inf), ((LITE_Y[s > 0] - fy) / s if abs(s) > 1e-9 else math.inf))
+        verts += [(fx + hole * c, fy + hole * s, 0.03), (fx + reach * c, fy + reach * s, 0.03)]
+    n = len(angles)
+    mesh = bpy.data.meshes.new("field")
+    mesh.from_pydata(verts, [], [(2 * i, 2 * i + 1, 2 * ((i + 1) % n) + 1, 2 * ((i + 1) % n)) for i in range(n)])
+    m.add(mesh, "fan_paving")
 
 
 def paving(m):
@@ -102,6 +141,10 @@ def paving(m):
             corners = [(fx + k * math.cos(a), fy + k * math.sin(a)) for k, a in ((radius + 0.01, a0), (radius + deep - 0.01, a0), (radius + deep - 0.01, a1), (radius + 0.01, a1))]
             stones.add(corners, "burgundy" if ring in (3, 4) else "cob_light" if band else r.choice(colours))
         ring, radius = ring + 1, radius + deep
+    if m.lite:
+        field(m, radius - 0.03)
+        stones.finish()
+        return
     row, y = 0, -20.0
     while y < 11:
         x = -18.0 + (row % 2) * 0.17
@@ -119,6 +162,7 @@ def paving(m):
 
 def ring_solid(m, profile, kind, steps=96, lobes=0, depth=0.0, start=0.0, sweep=2 * math.pi, bevel=0.0):
     """A closed (radius, height) profile swept round the fountain; `lobes` flutes its outer edge."""
+    steps = max(2, steps // 2) if m.lite else steps
     closed = sweep >= 2 * math.pi
     rows = steps if closed else steps + 1
     fx, fy = FOUNTAIN
@@ -185,7 +229,7 @@ def fountain(m):
                 m.tube([(fx + (edge + far * math.sqrt(t)) * math.cos(b), fy + (edge + far * math.sqrt(t)) * math.sin(b), high - (high - low) * t * t) for t in (k / 14 for k in range(15))], r.uniform(0.006, 0.014), "stream")
             for _ in range(22 if low < 1 else 6):
                 b, k, s = a + r.gauss(0, 0.05), edge + reach + r.gauss(0, 0.07), r.uniform(0.012, 0.04)
-                m.lathe((fx + k * math.cos(b), fy + k * math.sin(b), low - s * 0.4), [(0.3, 0), (0.9, 0.4), (0.9, 0.9), (0.3, 1.3)], "foam", steps=7, scale=s)
+                m.lathe((fx + k * math.cos(b), fy + k * math.sin(b), low - s * 0.4), [(0.3, 0), (0.9, 0.6), (0.3, 1.3)] if m.lite else [(0.3, 0), (0.9, 0.4), (0.9, 0.9), (0.3, 1.3)], "foam", steps=7, scale=s)
 
 
 def pool_lights():
@@ -202,11 +246,14 @@ def pool_lights():
 
 
 def flowers(m, x, y, base, spread):
+    if m.lite:
+        corner_plants.bunch(m, "bougainvillea", corner_plants.BOUGAINVILLEA, (x, y, base - 0.16), 18, (spread * 1.9, spread * 2.5))
+        return
     r = m.random
     cloud = lambda n, grow: [(x + spread * grow * math.sin(p) * math.cos(a), y + spread * grow * math.sin(p) * math.sin(a), base + spread * 0.95 * grow * math.cos(p))
                              for p, a in ((math.acos(r.uniform(-0.1, 1)), r.uniform(0, 6.283)) for _ in range(n))]
-    corner_cafe.leaves(m, cloud(170, 0.85), 0.04, ("leaf_a", "leaf_b"), 0.13)
-    corner_cafe.leaves(m, cloud(330, 1.0), 0.05, ("blossom",), 0.085)
+    corner_plants.leaves(m, cloud(170, 0.85), 0.04, ("leaf_a", "leaf_b"), 0.13)
+    corner_plants.leaves(m, cloud(330, 1.0), 0.05, ("blossom",), 0.085)
 
 
 def planters(m):
@@ -238,10 +285,14 @@ def backdrop(m):
     m.box((start + bays * 1.7, y, 4.68), (bays * 3.4 + 0.3, 0.9, 0.2), "trim")
     for i in range(round(bays * 3.4 / 0.27)):
         for k in range(4):
-            corner_cafe.tile(m, Matrix.Translation((start + 0.1 + i * 0.27, y - 0.55 + k * 0.36, 4.82 + k * 0.13)) @ Matrix.Rotation(0.3, 4, "X"), m.random.choice(("tile_a", "tile_b", "tile_c")))
+            corner_roof.tile(m, Matrix.Translation((start + 0.1 + i * 0.27, y - 0.55 + k * 0.36, 4.82 + k * 0.13)) @ Matrix.Rotation(0.3, 4, "X"), m.random.choice(("tile_a", "tile_b", "tile_c")))
     for i in range(bays):
         corner_cafe.lantern(m, (start + 1.7 + i * 3.4, y + 0.9, 2.2), 1.3)
-    m.box((-14, 4.6, 1.5), (18, 0.6, 3.0), "stone", bevel=0)
+    m.box((-14, 4.6, 1.5), (18, 0.6, 3.0), "plaster" if m.lite else "stone", bevel=0)
+    if m.lite:  # bougainvillea spilling over the garden wall
+        for i in range(26):
+            at = (-13.5 + i * 0.4 + m.random.uniform(-0.2, 0.2), 4.2, 2.95 + m.random.uniform(-0.25, 0.15))
+            m.card("bougainvillea", corner_plants.BOUGAINVILLEA[i % 3], place(at, (m.random.uniform(0.2, 0.9), m.random.uniform(-0.5, 0.5), 0)), m.random.uniform(1.2, 1.9))
     m.box((-14, 4.6, 3.08), (18.2, 0.85, 0.18), "trim")
     for x, y, high in ((-7.2, 6.6, 6.6), (-9.0, 7.4, 7.6), (-12.4, 6.8, 6.2), (4.6, 8.8, 7.4), (18.5, 10.5, 8.2), (22, 11, 7.0)):
         m.lathe((x, y, 0), [(0.15, 0), (0.55, 0.8), (0.78, 2.2), (0.66, 4.0), (0.3, 5.6), (0.02, 6.4)], "cypress", steps=18, scale=high / 6.4)
@@ -298,10 +349,8 @@ def use_gpu(scene, samples):
     scene.cycles.sample_clamp_indirect = 6
 
 
-def main(folder, samples, percent):
-    bpy.ops.wm.read_factory_settings(use_empty=True)
-    scene = bpy.context.scene
-    m = Model("corner_scene", scene_materials())
+def build(lite=False):
+    m = Model("corner_scene", scene_materials(), lite=lite)
     corner_cafe.build(m)
     paving(m)
     fountain(m)
@@ -309,6 +358,12 @@ def main(folder, samples, percent):
     planters(m)
     street_lamps(m)
     backdrop(m)
+    return m
+
+
+def set_the_stage(samples, percent):
+    """The one camera, the sun and the render settings; returns the sun."""
+    scene = bpy.context.scene
     scene.world = bpy.data.worlds.new("corner")
     scene.world.use_nodes = True
     sun = bpy.data.objects.new("sun", bpy.data.lights.new("sun", "SUN"))
@@ -323,14 +378,28 @@ def main(folder, samples, percent):
     scene.render.resolution_x, scene.render.resolution_y, scene.render.resolution_percentage = 1920, 1080, percent
     scene.render.use_persistent_data = True
     scene.view_settings.view_transform, scene.view_settings.look = "AgX", "AgX - Punchy"
-    print(f"corner_scene triangles={corner_cafe.triangles()} objects={len(bpy.data.objects)}")
+    return sun
+
+
+def render_moods(folder, sun, only=None, prefix="corner"):
+    scene = bpy.context.scene
     base_energy = {lamp: lamp.energy for lamp in bpy.data.lights if lamp.type == "POINT"}
     for name, mood in MOODS.items():
+        if only and name != only:
+            continue
         set_mood(scene, sun, base_energy, mood)
-        scene.render.filepath = os.path.join(os.path.abspath(folder), f"corner-{name}.png")
+        scene.render.filepath = os.path.join(os.path.abspath(folder), f"{prefix}-{name}.png")
         bpy.ops.render.render(write_still=True)
+
+
+def main(folder, samples, percent, only=None):
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    build()
+    sun = set_the_stage(samples, percent)
+    print(f"corner_scene triangles={corner_cafe.triangles()} objects={len(bpy.data.objects)}")
+    render_moods(folder, sun, only)
 
 
 if __name__ == "__main__":
     argv = sys.argv[sys.argv.index("--") + 1:]
-    main(argv[0], int(argv[1]) if len(argv) > 1 else 128, int(argv[2]) if len(argv) > 2 else 100)
+    main(argv[0], int(argv[1]) if len(argv) > 1 else 128, int(argv[2]) if len(argv) > 2 else 100, argv[3] if len(argv) > 3 else None)

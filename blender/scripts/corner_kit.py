@@ -1,6 +1,7 @@
 """Shapes and materials for the A05/A02/A03 corner models (corner_cafe.py). Metres, z up, front at -y."""
 
 import math
+import os
 import random
 
 import bmesh
@@ -8,12 +9,16 @@ import bpy
 from mathutils import Euler, Matrix, Vector
 
 ARC_STEPS = 24
+SHEET_SHAPE = 1.5  # the plant sheets are half as wide again as they are high
 
 
 class Model:
-    """Builds objects into one collection. All randomness comes from one seeded generator, so a rebuild is identical."""
+    """Builds objects into one collection. All randomness comes from one seeded generator, so a rebuild is identical.
 
-    def __init__(self, name, materials, seed=5):
+    `lite` builds the same layout with fewer triangles, for the game export (corner_export.py)."""
+
+    def __init__(self, name, materials, seed=5, lite=False):
+        self.lite = lite
         self.collection = bpy.data.collections.new(name)
         bpy.context.scene.collection.children.link(self.collection)
         self.materials = materials
@@ -33,7 +38,7 @@ class Model:
                 polygon.use_smooth = True
         if bevel:
             mod = obj.modifiers.new("edge", "BEVEL")
-            mod.width, mod.segments, mod.limit_method = bevel, 2, "ANGLE"
+            mod.width, mod.segments, mod.limit_method = bevel, 1 if self.lite else 2, "ANGLE"
         return obj
 
     def box(self, centre, size, material, rot=(0, 0, 0), bevel=0.02):
@@ -44,6 +49,7 @@ class Model:
 
     def lathe(self, base, profile, material, rot=(0, 0, 0), steps=24, scale=1.0):
         """`profile`: (radius, height) pairs, bottom to top."""
+        steps = max(6, round(steps * 0.6)) if self.lite else steps
         bm = bmesh.new()
         rings = [[bm.verts.new((r * scale * math.cos(a), r * scale * math.sin(a), z * scale))
                   for a in (2 * math.pi * i / steps for i in range(steps))] for r, z in profile]
@@ -58,7 +64,7 @@ class Model:
 
     def tube(self, points, radius, material, cyclic=False):
         curve = bpy.data.curves.new("tube", "CURVE")
-        curve.dimensions, curve.bevel_depth, curve.bevel_resolution, curve.use_fill_caps = "3D", radius, 3, True
+        curve.dimensions, curve.bevel_depth, curve.bevel_resolution, curve.use_fill_caps = "3D", radius, 3 if not self.lite else int(radius > 0.015), True
         spline = curve.splines.new("POLY")
         spline.points.add(len(points) - 1)
         for p, co in zip(spline.points, points):
@@ -79,6 +85,21 @@ class Model:
         return self.add(curve, material, matrix @ Matrix.Rotation(math.pi / 2, 4, "X"))
 
 
+    def card(self, kind, box, matrix, height, bend=0.12):
+        """A painted cut-out standing on its stem. `box`: left, bottom, right, top of the branch in its sheet, 0 to 1."""
+        left, low, right, top = box
+        wide = height * (right - left) / (top - low) * SHEET_SHAPE
+        rows = 3
+        verts = [((c - 0.5) * wide, bend * height * (r / rows) ** 2, height * r / rows) for r in range(rows + 1) for c in (0, 1)]
+        mesh = bpy.data.meshes.new("card")
+        mesh.from_pydata(verts, [], [(2 * r, 2 * r + 1, 2 * r + 3, 2 * r + 2) for r in range(rows)])
+        picture = mesh.uv_layers.new(name="UVMap").data
+        for loop in mesh.loops:
+            r, c = divmod(loop.vertex_index, 2)
+            picture[loop.index].uv = (left + (right - left) * c, low + (top - low) * r / rows)
+        return self.add(mesh, kind, matrix, smooth=True)
+
+
 def to_mesh(bm):
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     mesh = bpy.data.meshes.new("part")
@@ -96,6 +117,38 @@ def arch(x, width, spring, base=0.0, grow=0.0):
     r = width / 2 + grow
     head = [(x + r * math.cos(a), spring + r * math.sin(a)) for a in (math.pi * i / ARC_STEPS for i in range(ARC_STEPS + 1))]
     return [(x + r, base), *head, (x - r, base)]
+
+
+PICTURES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "assets", "references")
+
+
+def painted(name, file, metres, rough=0.85, saturation=0.8, value=0.85, bump=0.6):
+    """A painted, tiling picture laid over upright walls that face x or y; one repeat covers `metres`."""
+    mat = bpy.data.materials.new(name)
+    mat.use_nodes = True
+    nodes, links = mat.node_tree.nodes, mat.node_tree.links
+    shader = nodes["Principled BSDF"]
+    shader.inputs["Roughness"].default_value = rough
+    where, size, picture = nodes.new("ShaderNodeNewGeometry"), nodes.new("ShaderNodeVectorMath"), nodes.new("ShaderNodeTexImage")
+    split, across, join = nodes.new("ShaderNodeSeparateXYZ"), nodes.new("ShaderNodeMath"), nodes.new("ShaderNodeCombineXYZ")
+    size.operation = "SCALE"
+    size.inputs["Scale"].default_value = 1 / metres
+    picture.image = bpy.data.images.load(os.path.abspath(os.path.join(PICTURES, file)))
+    grade, relief = nodes.new("ShaderNodeHueSaturation"), nodes.new("ShaderNodeBump")
+    grade.inputs["Saturation"].default_value, grade.inputs["Value"].default_value = saturation, value
+    relief.inputs["Strength"].default_value, relief.inputs["Distance"].default_value = bump, 0.03
+    links.new(where.outputs["Position"], size.inputs[0])
+    links.new(size.outputs[0], split.inputs[0])
+    links.new(split.outputs["X"], across.inputs[0])
+    links.new(split.outputs["Y"], across.inputs[1])
+    links.new(across.outputs[0], join.inputs["X"])
+    links.new(split.outputs["Z"], join.inputs["Y"])
+    links.new(join.outputs[0], picture.inputs["Vector"])
+    links.new(picture.outputs["Color"], grade.inputs["Color"])
+    links.new(grade.outputs["Color"], shader.inputs["Base Color"])
+    links.new(picture.outputs["Color"], relief.inputs["Height"])
+    links.new(relief.outputs["Normal"], shader.inputs["Normal"])
+    return mat
 
 
 def material(name, colour, rough=0.7, metal=0.0, vary=0.0, scale=4.0, bump=0.0, emit=0.0, brick=None, coat=0.0):
@@ -175,7 +228,7 @@ def glass(name):
 def corner_materials():
     mortar = (0.36, 0.21, 0.12)
     return {
-        "stone": material("corner_stone", (0.68, 0.43, 0.24), 0.85, vary=0.28, scale=3, bump=0.8, brick=(0.62, 0.3, mortar, False)),
+        "stone": painted("corner_stone", "N01-limestone-wall.png", 2.3),
         "trim": material("corner_trim", (0.74, 0.50, 0.30), 0.8, vary=0.22, scale=7, bump=0.7),
         "paving": material("corner_paving", (0.56, 0.29, 0.17), 0.8, vary=0.3, scale=4, bump=0.45, brick=(0.42, 0.24, (0.3, 0.17, 0.11), True)),
         "kerb": material("corner_kerb", (0.48, 0.28, 0.18), 0.85, vary=0.28, scale=6, bump=0.4),

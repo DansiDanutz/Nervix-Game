@@ -1,0 +1,74 @@
+"""Plants for the cafe corner: leaf vines and trees for the look test, painted cut-out branches for the lite build."""
+
+import math
+import os
+import sys
+
+import bpy
+from mathutils import Matrix, Vector
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+from corner_kit import place  # noqa: E402
+from corner_roof import DECK, EAVE_Z, FRONT, HALF_W  # noqa: E402
+
+def leaves(m, points, spread, kinds, size):
+    """Leaves share two meshes, so thousands cost little."""
+    for kind in kinds:
+        key = f"leaf_{kind}"
+        if key not in bpy.data.meshes:
+            mesh = bpy.data.meshes.new(key)
+            rim = [(0, 0, 0), (0.42, 0.35, 0.08), (0.36, 0.7, 0.06), (0, 1, -0.08), (-0.36, 0.7, 0.06), (-0.42, 0.35, 0.08)]
+            if m.lite:
+                mesh.from_pydata(rim, [], [(0, 1, 2), (0, 2, 3), (0, 3, 4), (0, 4, 5)])
+            else:
+                mesh.from_pydata([*rim, (0, 0.5, -0.03)], [], [(0, 1, 6), (1, 2, 6), (2, 3, 6), (3, 4, 6), (4, 5, 6), (5, 0, 6)])
+            mesh.materials.append(m.materials[kind])
+    r = m.random
+    for p in points:
+        at = Vector(p) + Vector([r.gauss(0, spread) for _ in range(3)])
+        s = size * r.uniform(0.7, 1.3)
+        m.add(bpy.data.meshes[f"leaf_{r.choice(kinds)}"], None, place(at, (r.uniform(-2.4, -0.7), r.uniform(-0.6, 0.6), r.uniform(-1.3, 1.3))) @ Matrix.Scale(s, 4), smooth=True)
+
+
+def vine(m):
+    r = m.random
+    eave = DECK + EAVE_Z - 0.12
+    front = [(-3.4 + r.random() * 3.3, FRONT - 0.32, eave - abs(r.gauss(0, 0.12))) for _ in range(620)]
+    strands = []
+    for x, drop, count in ((-3.35, 2.2, 230), (-3.05, 1.3, 130), (-2.75, 0.8, 80), (-0.55, 1.0, 100), (-0.3, 0.6, 60), (3.25, 1.7, 160)):
+        path = [(x + 0.06 * math.sin(t * 9), FRONT - 0.2, eave - t * drop) for t in (k / 12 for k in range(13))]
+        m.tube(path, 0.012, "wood")
+        strands += [(x + 0.06 * math.sin(t * 9), FRONT - 0.22, eave - t * drop) for t in (r.random() for _ in range(count))]
+    side = [(-HALF_W - 0.2, FRONT + r.random() * 3.2, eave - abs(r.gauss(0, 0.45))) for _ in range(420)]
+    leaves(m, front + strands + side, 0.07, ("leaf_a", "leaf_b"), 0.15)
+
+
+# each branch's box in its sheet: left, bottom, right, top
+OLIVE = ((0.01, 0.19, 0.345, 0.91), (0.305, 0.13, 0.60, 0.95), (0.60, 0.22, 0.99, 0.84))
+BOUGAINVILLEA = ((0.015, 0.07, 0.335, 0.94), (0.31, 0.055, 0.665, 0.97), (0.615, 0.10, 0.99, 0.84))
+
+
+def bunch(m, kind, boxes, at, count, heights):
+    """Painted branches fanned round one stem: upright in the middle, leaning out at the rim."""
+    r = m.random
+    for i in range(count):
+        lean = 0.12 if i < count // 3 else r.uniform(0.35, 0.75)
+        turn = i * 2.4 + r.uniform(-0.3, 0.3)
+        m.card(kind, boxes[i % len(boxes)], place(at) @ Matrix.Rotation(turn, 4, "Z") @ Matrix.Rotation(-lean, 4, "X"), r.uniform(*heights))
+
+
+def tree(m, x, y, base):
+    m.lathe((x, y, base), [(0.2, 0), (0.25, 0.04), (0.35, 0.25), (0.36, 0.38), (0.27, 0.54), (0.3, 0.58), (0.33, 0.62), (0.27, 0.64), (0.25, 0.58), (0.02, 0.57)], "clay", steps=32)
+    r = m.random
+    tips = []
+    for i in range(11):
+        a, lean = i * 2.4, r.uniform(0.15, 0.42)
+        tip = Vector((x + lean * math.cos(a), y + lean * math.sin(a), base + r.uniform(1.05, 1.55)))
+        start = Vector((x, y, base + 0.55))
+        m.tube([start, start.lerp(tip, 0.5) + Vector((0, 0, 0.08)), tip], 0.013, "wood")
+        tips += [start.lerp(tip, t) for t in (r.uniform(0.35, 1.05) for _ in range(42))]
+    if not m.lite:
+        leaves(m, tips, 0.055, ("olive",), 0.12)
+        return
+    bunch(m, "olive_branch", OLIVE, (x, y, base + 0.5), 16, (0.85, 1.25))
