@@ -68,6 +68,13 @@ export interface House {
   profile: HouseProfile;
 }
 
+/** What a merchant site's headers say about being shown in another page (server/src/site-framing.mjs). */
+export interface SiteFraming {
+  known: boolean;
+  frameAncestors: string[][];
+  sameOriginOnly: boolean;
+}
+
 export interface Builder {
   id: string;
   name: string;

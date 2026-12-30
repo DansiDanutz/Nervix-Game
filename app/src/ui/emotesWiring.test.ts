@@ -55,7 +55,7 @@ test("nothing in the bar moves: no animation or transition", () => {
 
 test("the bar sits in the chat's own column: the toggle ends the input's row and the open row stacks over it", () => {
   const chat = code("ui/PlayerChat.tsx");
-  assert.match(chat, /<div className="player-chat__row">\s*<input[\s\S]*?\/>\s*\{children\}\s*<\/div>/);
+  assert.match(chat, /<div className="player-chat__row">[\s\S]*?<input[\s\S]*?\/>\}\s*\{children\}\s*<\/div>/);
   const chatCss = read("ui/PlayerChat.css");
   assert.match(chatCss, /\.player-chat__row\s*\{[^}]*display:\s*flex;[^}]*flex-wrap:\s*wrap;/);
   const css = read("ui/EmoteBar.css");

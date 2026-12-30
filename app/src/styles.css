@@ -776,6 +776,28 @@ body,
   }
 }
 
+/*
+ * Touch: the hints never lie on the pad. Between its two halves where there is room; on an upright
+ * phone there is none, so they sit in the sky, under the Menu button and the compass strip.
+ */
+@media (max-width: 999px) and (not ((hover: hover) and (pointer: fine))) {
+  .hint-stack {
+    left: calc(max(16px, env(safe-area-inset-left)) + 164px);
+    right: calc(max(16px, env(safe-area-inset-right)) + 164px);
+    bottom: max(10px, env(safe-area-inset-bottom));
+  }
+}
+
+@media (max-width: 559px) and (not ((hover: hover) and (pointer: fine))) {
+  .hint-stack {
+    top: calc(var(--sheet-top) + 60px);
+    bottom: auto;
+    left: 16px;
+    right: 16px;
+    gap: 4px;
+  }
+}
+
 /* A phone or a narrow window: the sheet is as wide as the screen. */
 @media (max-width: 900px) {
   .app__side {

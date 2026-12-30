@@ -21,13 +21,43 @@
   display: none;
 }
 
+/*
+ * Phones and touch screens: the bottom edge belongs to the touch pad (Run, Enter, Exit) and the chat
+ * row over it. The house's panels stand on top of both, never on them. --sheet-* are the side
+ * sheet's edges (styles.css), which already keep clear of the same controls.
+ */
+@media (max-width: 900px), (pointer: coarse) {
+  .interior-panels {
+    top: auto;
+    right: max(16px, env(safe-area-inset-right));
+    bottom: calc(var(--sheet-bottom) + 14px);
+    max-height: calc(100% - var(--sheet-top) - var(--sheet-bottom) - 22px);
+  }
+
+  .interior-panels .app__account,
+  .interior-panels .talk__close {
+    min-height: 44px;
+  }
+
+  /* The open menu's sheet takes the same room: one at a time. */
+  .app:has(.app__menu[aria-expanded="true"]) .interior-panels {
+    visibility: hidden;
+  }
+}
+
 @media (max-width: 900px) {
   .interior-panels {
-    left: 16px;
-    right: 16px;
+    left: max(16px, env(safe-area-inset-left));
     width: auto;
-    top: auto;
-    bottom: 16px;
-    max-height: 55%;
+  }
+}
+
+/* A phone on its side: the middle, between the chat and the pad's right-hand buttons. */
+@media (max-height: 500px) and (min-width: 560px) and (max-width: 900px), (max-height: 500px) and (min-width: 560px) and (pointer: coarse) {
+  .interior-panels {
+    left: var(--sheet-left);
+    /* 14px more than the sheet: the pad's upper row of buttons reaches as high as this panel. */
+    right: calc(var(--sheet-right) + 14px);
+    width: auto;
   }
 }

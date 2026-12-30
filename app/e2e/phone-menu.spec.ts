@@ -28,7 +28,8 @@ const PAD_MOVES_M = 0.5;
 /** The named controls that must never overlap one another: one selector per control. */
 const CONTROLS = Object.freeze({
   menu: '[data-testid="side-menu"]',
-  chat: '[data-testid="player-chat-input"]',
+  // Touch: the button the chat folds into; a mouse in a narrow window: the field itself.
+  chat: '[data-testid="player-chat-toggle"], .player-chat__row > .player-chat__input:first-child',
   pad: '[data-testid="touch-controls"] button',
   "name chip": '[data-testid="name-chip"]',
   quest: '[data-testid="quest"]',
@@ -295,13 +296,21 @@ async function openEveryPanel(page: Page, press: "tap" | "click", size: string) 
 async function chatTakesText(page: Page, press: "tap" | "click", size: string) {
   const chat = page.getByTestId("player-chat-input");
   expect(await coveredBy(page, CONTROLS.chat), `${size}: on top at the chat field's centre`).toBe("");
-  expect(await pressLands(chat, press), `${size}: a ${press} on the chat field lands`).toBe(true);
+  const toggle = page.getByTestId("player-chat-toggle");
+  if (press === "tap") {
+    await expect(chat, `${size}: the chat is folded until it is asked for`).toHaveCount(0);
+    expect(await pressLands(toggle, press), `${size}: a tap on the chat button lands`).toBe(true);
+  } else expect(await pressLands(chat, press), `${size}: a click on the chat field lands`).toBe(true);
   await expect(chat).toBeFocused();
   await page.keyboard.type("hello square");
   await expect(chat).toHaveValue("hello square");
   await chat.fill("");
   await page.keyboard.press("Escape");
   await expect(chat).not.toBeFocused();
+  if (press !== "tap") return;
+  await shot(page, `${size}-chat-open`);
+  expect(await pressLands(toggle, press), `${size}: a tap folds the chat again`).toBe(true);
+  await expect(chat).toHaveCount(0);
 }
 
 const PHONES = Object.freeze([

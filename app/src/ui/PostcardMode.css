@@ -13,6 +13,7 @@
 .app.is-postcard .app__side,
 .app.is-postcard .repo-badge,
 .app.is-postcard .catalog-overlay,
+.app.is-postcard .house-site,
 .app.is-postcard .interior-panels {
   display: none !important;
 }

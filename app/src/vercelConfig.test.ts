@@ -42,6 +42,7 @@ test("vercel.json global security headers match public-demo hardening", () => {
   assert.match(csp, /script-src 'self' 'wasm-unsafe-eval'/);
   assert.match(csp, /img-src 'self' data: blob:/);
   assert.match(csp, /worker-src 'self' blob:/);
+  assert.match(csp, /frame-src https:;/); // merchant sites inside their houses
   assert.match(csp, /object-src 'none'/);
   assert.match(csp, /frame-ancestors 'none'/);
 

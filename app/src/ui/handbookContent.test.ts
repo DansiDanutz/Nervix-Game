@@ -237,7 +237,7 @@ test("every key the handbook names is a real key: in docs/CONTROLS.md and in the
     assert.match(readFileSync(join(SRC, source[0]), "utf8"), source[1], `${key} in ${source[0]}`);
     if (!UNDOCUMENTED_KEYS.includes(key)) assert.ok(documented.includes(key), `${key} is in docs/CONTROLS.md`);
   }
-  assert.match(readFileSync(join(SRC, "ui", "PlayerChat.tsx"), "utf8"), /placeholder="Press T to chat"/);
+  assert.match(readFileSync(join(SRC, "ui", "PlayerChat.tsx"), "utf8"), /: "Press T to chat"\}/);
 });
 
 test("Getting around covers walking, running, turning, looking, zoom, E, the guide, chat and Esc", () => {
@@ -504,6 +504,7 @@ test("the quest is played as the handbook says: the fountain, the guide panel, t
   assert.match(hud, /<button type="button" className="hud__prompt hud__prompt--action" data-testid="seal-prompt" onClick=\{onRecoverSeal\}>/);
   assert.match(hud, /Press E to recover the seal/);
   assert.match(hud, /"Press G for its story"/);
+  assert.match(hud, /touch \? "Tap to recover the seal"/, "no keyboard words for a finger");
   assert.match(flow, /const NOTICE_MS = 9000;/);
   assert.match(readFileSync(join(SRC, "input", "useShellKeys.ts"), "utf8"), /action === "collect-seal"\) k\.recoverSeal\(\)/);
   const seals = entry("quest", "quest-seals").body;
