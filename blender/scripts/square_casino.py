@@ -94,7 +94,8 @@ def write(path, suffix):
         file.write(struct.pack("<III", corner_pack.HEADER, 2, 28 + len(text) + len(blob)))
         file.write(struct.pack("<II", len(text), corner_pack.JSON_CHUNK) + text)
         file.write(struct.pack("<II", len(blob), corner_pack.BIN_CHUNK) + blob)
-    corner_pack.drop_unused(path)
+    corner_pack.pack(path)
+    corner_pack.small_normals(path)
     print(f"square_casino {path} bytes={os.path.getsize(path)} nodes={len(gltf['nodes'])}")
 
 

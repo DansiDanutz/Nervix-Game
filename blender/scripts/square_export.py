@@ -89,6 +89,7 @@ def finish(objects, path, light):
     plain = {name for name, mat in mats.items() if light and is_mottled(mat)}
     corner_pack.pack(path, {*corner_export.WATER, *plain})
     corner_pack.colour(path, {name: colour_of(mat, name in plain) for name, mat in mats.items()})
+    corner_pack.small_normals(path)
 
 
 def write(objects, path, light=False):

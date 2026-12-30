@@ -8,6 +8,7 @@ import struct
 from array import array
 
 FLOAT, SHORT, STEP = 5126, 5123, 65535
+BYTE, BYTE_STEP, SMALL_DATA = 5120, 127, "KHR_mesh_quantization"
 HEADER, JSON_CHUNK, BIN_CHUNK = 0x46546C67, 0x4E4F534A, 0x004E4942
 
 
@@ -48,6 +49,26 @@ def pack(path, without_pictures=()):
             index = attributes["TEXCOORD_1"]
             accessors[index], replaced[accessors[index]["bufferView"]] = shortened(gltf, blob, index)
     rewrite(path, {**gltf, "accessors": accessors}, blob, replaced)
+
+
+def small_normals(path):
+    """Surface directions as whole numbers, 4 bytes a point instead of 12; the angle moves by under half a degree."""
+    gltf, blob = read(path)
+    accessors, views, replaced = list(gltf["accessors"]), list(gltf["bufferViews"]), {}
+    for index in {p["attributes"]["NORMAL"] for mesh in gltf["meshes"] for p in mesh["primitives"]}:
+        accessor = accessors[index]
+        number = accessor["bufferView"]
+        view = views[number]
+        if accessor["componentType"] != FLOAT or accessor.get("byteOffset", 0) or "byteStride" in view or number in replaced:
+            raise ValueError("expected plain, tightly packed floats, one view each")
+        start = view.get("byteOffset", 0)
+        values = array("f", blob[start:start + view["byteLength"]])
+        steps = [round(max(-1, min(1, v)) * BYTE_STEP) for v in values]
+        replaced[number] = array("b", (v for i in range(0, len(steps), 3) for v in (*steps[i:i + 3], 0))).tobytes()
+        slim = {k: v for k, v in accessor.items() if k not in ("min", "max")}
+        accessors[index], views[number] = {**slim, "componentType": BYTE, "normalized": True}, {**view, "byteStride": 4}
+    needs = {key: sorted({*gltf.get(key, []), SMALL_DATA}) for key in ("extensionsUsed", "extensionsRequired")}
+    rewrite(path, {**gltf, **needs, "accessors": accessors, "bufferViews": views}, blob, replaced)
 
 
 def drop_unused(path):
