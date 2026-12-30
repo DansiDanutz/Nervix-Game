@@ -27,8 +27,10 @@ import square_scene  # noqa: E402
 GROUND = dict(at=(2, 2), per_metre=48.6)
 SHEET = dict(at=(4, 3150), per_metre=11)  # the plain ground under the paving, beside it in the picture
 # share of the small pieces the light model keeps
-KEPT = {"foam": 0.25, "stream": 0.45, "cypress_tip": 0.45, "leaf_a": 0.45, "leaf_b": 0.45, "bougainvillea": 0.5, "olive_branch": 0.6}
-TILE_LIP_AREA = 0.03  # square metres: a roof tile's lip is a piece of its own, a few pixels high
+KEPT = {"foam": 0.25, "stream": 0.45, "cypress_tip": 0.45, "leaf_a": 0.45, "leaf_b": 0.45, "bougainvillea": 0.5, "olive_branch": 0.6, "lavender": 0.5}
+# square metres; the light model drops smaller separate pieces: a roof tile's lip, a shutter's bars
+SMALLEST = {"roof": 0.03}
+SMALLEST_IN = {"houses": {**SMALLEST, "wood": 0.07}}
 PICTURE = {"ground": (4096, 2048), "heart": (4096, 2048), "north": (2048, 1024), "houses": (2048, 1024)}  # light picture size, full and light
 PLAIN = "corner_kerb"  # joints are drawn as kerb stone
 SMALL_PX = 512
@@ -48,16 +50,16 @@ def lay_out(name, objects):
     return objects
 
 
-def thinned(mesh, kind):
+def thinned(mesh, kind, smallest):
     """A copy without some of its separate pieces. Which ones go is fixed, so a rebuild is identical."""
     copy = mesh.copy()
     label = corner_light.pieces(copy)
-    if kind == "roof":
+    if kind in smallest:
         first, areas = np.empty(len(copy.polygons), dtype=int), np.empty(len(copy.polygons))
         copy.polygons.foreach_get("loop_start", first)
         copy.polygons.foreach_get("area", areas)
         piece = label[corner_light.corners_of(copy)[first]]
-        gone = np.bincount(piece, areas, label.max() + 1) < TILE_LIP_AREA
+        gone = np.bincount(piece, areas, label.max() + 1) < smallest[kind]
     else:
         gone = np.random.default_rng(11).random(label.max() + 1) > KEPT[kind]
     work = bmesh.new()
@@ -108,10 +110,11 @@ def write(objects, path, light=False):
 def export(name, objects, folder):
     write(objects, os.path.join(folder, f"{name}.glb"))
     whole = {obj: obj.data for obj in objects}
+    smallest = SMALLEST_IN.get(name, SMALLEST)
     for obj in objects:
         kind = obj.name.removeprefix("corner_")
-        if kind in KEPT or kind == "roof":
-            obj.data = thinned(obj.data, kind)
+        if kind in KEPT or kind in smallest:
+            obj.data = thinned(obj.data, kind, smallest)
     write(objects, os.path.join(folder, f"{name}_light.glb"), light=True)
     for obj, mesh in whole.items():
         obj.data = mesh

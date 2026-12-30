@@ -27,7 +27,7 @@ def lavender(m, at, x, y, z, count, spread):
         foot = (x + out * math.cos(a), y + out * math.sin(a))
         tip = (foot[0] + r.uniform(-0.05, 0.05), foot[1] + r.uniform(-0.05, 0.05))
         high = z + r.uniform(0.24, 0.36)
-        m.tube([point(at, *foot, z), point(at, *tip, high)], 0.008, "leaf_a")
+        m.tube([point(at, *foot, z), point(at, *tip, high)], 0.008, "glaze")
         m.lathe(point(at, *tip, high - 0.04), [(0.012, 0), (0.028, 0.03), (0.022, 0.1), (0.004, 0.14)], "lavender", steps=6)
 
 
@@ -35,7 +35,7 @@ def tree(m, at):
     """An old olive in a stone ring, with lavender at its foot."""
     r = m.random
     m.lathe(point(at, 0, 0, 0.02), RING, "trim", steps=34)
-    m.lathe(point(at, 0, 0, 0.44), [(0.7, 0), (0.7, 0.04), (0.02, 0.07)], "dark", steps=20)
+    m.lathe(point(at, 0, 0, 0.44), [(0.7, 0), (0.7, 0.04), (0.02, 0.07)], "wood", steps=20)
     trunk = [(0, 0, 0.45), (0.1, 0.03, 0.9), (0.02, -0.05, 1.4), (0.08, 0.0, 1.75)]
     m.tube([point(at, *p) for p in trunk], 0.15, "wood")
     for i in range(5):

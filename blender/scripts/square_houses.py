@@ -20,7 +20,7 @@ HALF, THICK = WIDE / 2, 0.35
 OVER_FRONT, OVER_SIDE, OVER_CLOSE = 0.5, 0.45, 0.12  # the roof's overhang; close: a neighbour stands there
 SHOP, WINDOW_X = dict(x=-1.75, wide=1.5, base=0.85, spring=1.6), 1.85
 UPPER = (-1.35, 1.35)
-JARS = ((-0.5, 0.0, 0.3, "clay"), (-0.16, 0.0, 0.24, "glaze"), (0.2, 0.0, 0.3, "cream"), (0.52, 0.0, 0.24, "clay"), (-0.36, 0.55, 0.26, "cream"), (0.02, 0.55, 0.3, "clay"), (0.4, 0.55, 0.26, "glaze"))
+JARS = ((-0.5, 0.0, 0.3, "clay"), (-0.16, 0.0, 0.24, "glaze"), (0.2, 0.0, 0.3, "trim"), (0.52, 0.0, 0.24, "clay"), (-0.36, 0.55, 0.26, "trim"), (0.02, 0.55, 0.3, "clay"), (0.4, 0.55, 0.26, "glaze"))
 
 
 def shutter_colour(number):
@@ -77,7 +77,7 @@ def shop_window(m, at, paint):
         block(m, at, (x, FRONT + 0.24, base + shelf), (wide, 0.24, 0.05), "wood")
     for across, up, tall, kind in JARS:
         jar(m, at, x + across, FRONT + 0.22, base + 0.575 + up, tall, kind)
-    for across, up, kind in ((-0.3, 0.1, "teal"), (0.34, 0.1, "burgundy"), (0.05, 0.26, "cream")):
+    for across, up, kind in ((-0.3, 0.1, "teal"), (0.34, 0.1, "burgundy"), (0.05, 0.26, "trim")):
         cloth(m, at, x + across, base + up, kind)
     block(m, at, (x, FRONT + 0.05, base - 0.05), (wide + 0.45, 0.42, 0.12), "trim")
     block(m, at, (x, FRONT - 0.03, base / 2), (wide + 0.1, 0.06, base - 0.22), paint)
@@ -90,7 +90,7 @@ def door(m, at):
     frame(m, at, (0, wide, spring, 0.001), FRONT, 0.1, 0.17, "trim")
     relief(m, at, arc(0, wide, spring, 0.02), FRONT + 0.24, 0.08, "wood")
     for i in range(1, 5):
-        block(m, at, (-wide / 2 + i * wide / 5, FRONT + 0.155, spring * 0.52), (0.02, 0.02, spring * 0.98), "dark")
+        block(m, at, (-wide / 2 + i * wide / 5, FRONT + 0.155, spring * 0.52), (0.02, 0.02, spring * 0.98), "wood")
     block(m, at, (0, FRONT + 0.15, 0.2), (wide - 0.12, 0.03, 0.2), "brass")
     ring = [(at @ place((0.12 * math.cos(a), FRONT + 0.12, 1.15 + 0.14 * math.sin(a)))).translation for a in (2 * math.pi * i / 12 for i in range(12))]
     m.tube([tuple(p) for p in ring], 0.02, "brass", True)
@@ -101,7 +101,7 @@ def sign(m, at):
     """An empty board on an iron arm; the game writes the merchant's name."""
     x, y, z = WINDOW_X - 0.05, FRONT - 0.42, 2.62
     block(m, at, (x, y, z), (1.35, 0.07, 0.42), "wood")
-    block(m, at, (x, y - 0.04, z), (1.2, 0.02, 0.28), "cane")
+    block(m, at, (x, y - 0.04, z), (1.2, 0.02, 0.28), "trim")
     points = [(at @ place(p)).translation for p in ((x - 0.75, FRONT - 0.02, z + 0.34), (x - 0.75, y, z + 0.34), (x + 0.7, y, z + 0.34))]
     m.tube([tuple(p) for p in points], 0.025, "iron")
     for side in (-0.5, 0.5):
@@ -141,7 +141,7 @@ def awning(m, at):
     drop = [(a, b, c - 0.22) for a, b, c in canvas[:2]]
     mesh = bpy.data.meshes.new("awning")
     mesh.from_pydata([*canvas, *drop], [], [(0, 1, 2, 3), (4, 5, 1, 0)])
-    m.add(mesh, "canvas", at)
+    m.add(mesh, "plaster", at)
     block(m, at, (0, FRONT - 0.03, STOREY + 0.1), (WIDE + 0.1, 0.16, 0.16), "trim")
     for x in UPPER:
         flower_box(m, at, x, FRONT - 0.2, STOREY + 0.42)
@@ -223,7 +223,7 @@ def roof(m, at, high, open_to):
         if name in open_to:
             count = round((far - near) / 0.27)
             for i in range(count):
-                corner_roof.tile(m, turn @ place((x0 + (i + 0.5) * (x1 - x0) / count, -reach - 0.04, low + 0.03), (slope, 0, 0)), "tile_b")
+                corner_roof.tile(m, turn @ place((x0 + (i + 0.5) * (x1 - x0) / count, -reach - 0.04, low + 0.03), (slope, 0, 0)), "clay")
         for y in (near + OVER_FRONT / 2, *((far - OVER_FRONT / 2,) if "back" in open_to else ())):
             board = m.box((0, 0, 0), (run, OVER_FRONT, 0.05), "wood", bevel=0)
             board.matrix_world = turned(at, (side * reach / 2, y, (low + top) / 2 - 0.06), (0, side * slope, 0))
@@ -240,7 +240,7 @@ def chimney(m, at, high, side):
     block(m, at, (x, y, top), (0.8, 0.8, 0.14), "trim")
     for a in (-1, 1):
         block(m, at, (x + a * 0.24, y, top + 0.17), (0.14, 0.6, 0.24), "trim")
-    cap = m.box((0, 0, 0), (0.86, 0.86, 0.12), "tile_b", bevel=0.05)
+    cap = m.box((0, 0, 0), (0.86, 0.86, 0.12), "clay", bevel=0.05)
     cap.matrix_world = turned(at, (x, y, top + 0.34))
 
 

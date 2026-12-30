@@ -73,7 +73,7 @@ def relief(m, matrix, outline, y, deep, kind):
     """A flat shape standing `deep` proud of the wall at `y`, without its hidden back."""
     n = len(outline)
     verts = [(a, y - deep, b) for a, b in outline] + [(a, y, b) for a, b in outline]
-    return solid(m, matrix, verts, [tuple(reversed(range(n))), *((i, (i + 1) % n, n + (i + 1) % n, n + i) for i in range(n))], kind)
+    return solid(m, matrix, verts, [tuple(range(n)), *((n + i, n + (i + 1) % n, (i + 1) % n, i) for i in range(n))], kind)
 
 
 def frame(m, matrix, opening, y, deep, border, kind):
@@ -81,7 +81,7 @@ def frame(m, matrix, opening, y, deep, border, kind):
     inner, outer = arc(*opening), arc(*opening, border)
     n = len(inner)
     verts = [(a, y - out, b) for line, out in ((inner, deep), (outer, deep), (inner, 0), (outer, 0)) for a, b in line]
-    faces = [face for i in range(n - 1) for face in ((i, i + 1, n + i + 1, n + i), (n + i, n + i + 1, 3 * n + i + 1, 3 * n + i), (2 * n + i, 2 * n + i + 1, i + 1, i))]
+    faces = [face for i in range(n - 1) for face in ((n + i, n + i + 1, i + 1, i), (3 * n + i, 3 * n + i + 1, n + i + 1, n + i), (i, i + 1, 2 * n + i + 1, 2 * n + i))]
     return solid(m, matrix, verts, faces, kind)
 
 

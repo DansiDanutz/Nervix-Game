@@ -48,7 +48,7 @@ export function raisedFloor(floors: readonly SquareFloor[], x: number, z: number
 /** Where each of today's walkers goes; a walker not named here stays where the live square has them. */
 const PATHS: Readonly<Record<string, Pick<WalkerPlan, "path"> & { yaw?: number }>> = Object.freeze({
   fountain_arc: { path: [[-4.4, 9], [-3.6, 12], [-3.8, 15], [-5.2, 18], [-7.6, 20.2]] },
-  street_north: { path: [[-3, 24], [3, 17], [5, 9]] },
+  street_north: { path: [[-2.5, 24.3], [1.1, 20], [2.7, 14.6], [2.3, 9.2]] },
   street_south: { path: [[-27, 13], [-25, 21], [-19, 27]] },
   talk_a: { path: [[-1.6, 4.2]] },
   talk_b: { path: [[-0.9, 4.75]] },

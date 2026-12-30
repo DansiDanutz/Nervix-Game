@@ -122,7 +122,7 @@ def north(m):
         if high > 2:
             bougainvillea(m, matrix, far, high)
     hills(m)
-    cypresses(m, [(282 + 12 * i, 29.5 + (i % 2) * 1.6, 6.6 + (i % 3)) for i in range(7)] + [(357, 33, 7.4), (83, 27.5, 7.0), (76, 28.5, 6.2)])
+    cypresses(m, [(282 + 12 * i, 29.5 + (i % 2) * 1.6, 6.6 + (i % 3)) for i in range(7)] + [(357, 33, 7.4), (83, 27.5, 7.0), (76, 28.5, 6.2), (161, 27.5, 6.4), (193, 27.5, 7.2)])
 
 
 def houses(m):
@@ -131,7 +131,6 @@ def houses(m):
     square_garden.build(m)
     for start, end, high in plan.terrace():
         wall(m, start, end, high)
-    cypresses(m, [(161, 27.5, 6.4), (193, 27.5, 7.2)])
 
 
 SECTIONS = {"ground": ground, "heart": heart, "north": north, "houses": houses}
