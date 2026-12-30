@@ -26,9 +26,9 @@ test.before(async () => {
 });
 test.after(() => server?.stop());
 
-test("the snapshot lists exactly 96 unique route keys", () => {
-  assert.equal(KEYS.length, 96);
-  assert.equal(new Set(KEYS).size, 96);
+test("the snapshot lists exactly 97 unique route keys", () => {
+  assert.equal(KEYS.length, 97);
+  assert.equal(new Set(KEYS).size, 97);
 });
 
 test("every snapshot route key is served (never the router 404)", async () => {

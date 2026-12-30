@@ -1,6 +1,6 @@
 /**
- * The OpenPlayers casino reception (server/src/routes/casino.mjs): GET
- * /casino/entry answers whether the session user holds enough OpenPlayers
+ * The casino reception (server/src/routes/casino.mjs): GET
+ * /casino/entry answers whether the session user holds enough of the house's
  * chips to go past the desk. Chips are play money and the server's adapter is
  * a labelled demo. The body is external data: anything malformed or
  * self-contradicting parses to null, which the desk treats as "can't check",

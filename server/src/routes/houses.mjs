@@ -1,11 +1,13 @@
 /** Walk-in houses: read for visitors, profile and listing edits for the verified owner. */
 
-import { LEVELS, requireLevel, AccessError } from "../entitlement.mjs";
+import { LEVELS, requireLevel, AccessError, safeAppUrl } from "../entitlement.mjs";
 import { canEditHouse, validateHouseProfile, checkFeaturedListings } from "../house-authority.mjs";
 import { visibleListings } from "../listing-display.mjs";
 import { houseEditContext } from "./guards.mjs";
 import { newOffering, offeringPatch, refuseListing } from "./offering-input.mjs";
 import { readMe } from "./me.mjs";
+import { clientKey } from "../client-limiter.mjs";
+import { siteFramingOf } from "./site-framing-context.mjs";
 import { guardedBy } from "./deed-authority.mjs";
 
 export { ListingInputError } from "./offering-input.mjs";
@@ -58,6 +60,22 @@ export function createHouseRoutes(ctx) {
         canEdit,
         demo: false,
       };
+    },
+
+    // Whether the house's app or website lets other pages show it. Only addresses stored for a house are ever fetched.
+    "GET /houses/:propertyId/site": async (_b, params) => {
+      requireLevel((await readMe(ctx, params)).level, LEVELS.BROWSE);
+      if (params.kind !== "app" && params.kind !== "website") return { error: "unknown_site" };
+      const edit = await houseEditContext(ctx, params, params.propertyId);
+      const house = edit.house;
+      if (!house || (!house.published && !canEditHouse(edit))) return { error: "unknown_house" };
+      const profile = await db.store.getHouseProfile(house.propertyId);
+      const appUrl = profile.display?.showApp === false ? null : house.appUrl;
+      const url = safeAppUrl(params.kind === "app" ? appUrl : profile.websiteUrl);
+      if (!url) return { error: "unknown_site" };
+      const framing = siteFramingOf(ctx);
+      framing.limit(clientKey(params));
+      return { url, framing: await framing.check(url) };
     },
 
     // Live edits of a verified owner's house (authorizeHouseEdit, never the draft authority: T7).
