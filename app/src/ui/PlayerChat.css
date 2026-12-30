@@ -174,12 +174,12 @@
   clip-path: inset(50%);
 }
 
-/* An upright phone: the nearby prompt sits right under the row, so the buttons overhang it upward only. */
+/* An upright phone: the nearby prompt sits right under the row, and the journal notice right over it: the buttons keep between the two. */
 @media (max-width: 559px) and (not ((hover: hover) and (pointer: fine))) {
   .player-chat__row :is(.player-chat__toggle, .emote-bar__toggle) {
-    margin-block: -10px 0;
+    margin-block: -7px -3px;
   }
   .player-chat__row .emote-bar__row {
-    margin-bottom: 10px;
+    margin-bottom: 7px;
   }
 }

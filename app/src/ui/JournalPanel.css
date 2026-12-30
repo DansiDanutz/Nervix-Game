@@ -128,6 +128,13 @@
   }
 }
 
+@keyframes journal-notice-down {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}
+
 @media (min-width: 1000px) {
   /* Wide screens dock the landmark prompt lower (styles.css), and the notice follows it down. */
   .journal-notice {
@@ -144,5 +151,9 @@
 @media (max-width: 999px) and (not ((hover: hover) and (pointer: fine))) {
   .journal-notice {
     bottom: calc(var(--sheet-bottom) + 12px);
+  }
+  /* It slides in from above: from below it would start on the chat button. */
+  .journal-notice__text {
+    animation-name: journal-notice-down;
   }
 }
