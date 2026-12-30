@@ -67,7 +67,29 @@ def thinned(mesh, kind):
     return copy
 
 
-def write(objects, path):
+def colour_of(mat, plain):
+    """What the exporter leaves out with the pictures: the colour behind one. `plain`: for drawing without the mottle."""
+    link = next(iter(corner_export.shader_of(mat).inputs["Base Color"].links), None)
+    if link is None or link.from_node.type != "MIX":
+        return None if link is None else (1, 1, 1)
+    rgb = link.from_node.inputs["B"].default_value[:3]
+    return tuple(c * corner_export.MOTTLE_MEAN ** 2.2 for c in rgb) if plain else tuple(rgb)
+
+
+def is_mottled(mat):
+    link = next(iter(corner_export.shader_of(mat).inputs["Base Color"].links), None)
+    return link is not None and link.from_node.type == "MIX" and mat.name != "corner_game_paving"
+
+
+def finish(objects, path, light):
+    """Colours back in; the light model drops the mottle, and with it those pieces' picture coordinates."""
+    mats = {obj.data.materials[0].name: obj.data.materials[0] for obj in objects}
+    plain = {name for name, mat in mats.items() if light and is_mottled(mat)}
+    corner_pack.pack(path, {*corner_export.WATER, *plain})
+    corner_pack.colour(path, {name: colour_of(mat, name in plain) for name, mat in mats.items()})
+
+
+def write(objects, path, light=False):
     for obj in bpy.context.view_layer.objects:
         obj.select_set(obj in objects)
     bpy.context.view_layer.objects.active = objects[0]
@@ -75,7 +97,7 @@ def write(objects, path):
         filepath=path, export_format="GLB", use_selection=True, export_yup=True, export_apply=True,
         export_draco_mesh_compression_enable=False, export_cameras=False, export_lights=False,
         export_animations=False, export_image_format="NONE", export_vertex_color="NONE")
-    corner_pack.pack(path, corner_export.WATER)
+    finish(objects, path, light)
     print(f"square_export {path} bytes={os.path.getsize(path)} objects={len(objects)}")
 
 
@@ -86,7 +108,7 @@ def export(name, objects, folder):
         kind = obj.name.removeprefix("corner_")
         if kind in KEPT or kind == "roof":
             obj.data = thinned(obj.data, kind)
-    write(objects, os.path.join(folder, f"{name}_light.glb"))
+    write(objects, os.path.join(folder, f"{name}_light.glb"), light=True)
     for obj, mesh in whole.items():
         obj.data = mesh
 

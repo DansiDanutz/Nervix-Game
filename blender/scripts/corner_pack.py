@@ -55,6 +55,18 @@ def drop_unused(path):
     rewrite(path, *read(path), {})
 
 
+def colour(path, colours):
+    """Sets the plain colour (linear RGB) of the materials named; None leaves one as it is."""
+    gltf, blob = read(path)
+    for material in gltf["materials"]:
+        rgb = colours.get(material["name"])
+        if rgb:
+            surface = material.setdefault("pbrMetallicRoughness", {})
+            alpha = surface.get("baseColorFactor", (1, 1, 1, 1))[3]
+            surface["baseColorFactor"] = [*rgb, alpha]
+    rewrite(path, gltf, blob, {})
+
+
 def rewrite(path, gltf, blob, replaced):
     """`replaced`: new bytes of a buffer view, by its number."""
     accessors, images = gltf["accessors"], gltf.get("images", [])

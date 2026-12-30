@@ -54,6 +54,12 @@ class SquareFilesTest(unittest.TestCase):
                 gltf, _ = corner_pack.read(os.path.join(MODELS, f"{name}{suffix}.glb"))
                 self.assertNotIn("images", gltf, name)
 
+    def test_surfaces_keep_their_colours(self):
+        for suffix in BUDGET:
+            gltf, _ = corner_pack.read(os.path.join(MODELS, f"heart{suffix}.glb"))
+            colours = {tuple(m["pbrMetallicRoughness"].get("baseColorFactor", ())) for m in gltf["materials"]}
+            self.assertGreater(len(colours), 15)
+
     def test_every_section_says_how_bright_its_light_picture_is(self):
         with open(os.path.join(MODELS, "light.json"), encoding="utf-8") as file:
             scales = json.load(file)
