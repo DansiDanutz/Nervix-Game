@@ -28,6 +28,12 @@ TERRACE_FROM, TERRACE_TO = 158, 196  # the arrival side: a low balustrade
 WALL_THICK = 0.6
 CORNER = (FOUNTAIN[0] - 6.3, FOUNTAIN[1] - 7.6)  # where the approved corner's own origin (the cafe) stands
 SLICE = 0.35
+# the sides of a house a player can see, as someone facing its door names them; the rest stays plain wall
+OPEN_SIDES = {"slot-12": ("left", "right", "back"), "slot-13": ("left", "back"), "slot-14": ("left", "right"), "slot-22": ("right",), "slot-23": ("left",), "slot-15": ("right",)}
+FURNITURE = {"tree": (1.9, 1.9, 3.5), "trough": (1.25, 0.5, 1.0), "bench": (1.7, 0.6, 1.0), "table": (2.2, 1.1, 1.0), "lamp": (0.4, 0.4, 3.0)}  # wide, deep, high
+TREES, BENCHES, TABLES = ((74, 17.5), (113, 17.5), (229, 17.5), (263, 17.5)), ((94, 17.5), (211, 17.5)), ((134, 18.5), (246, 18.0))
+LAMPS = ((102, 21.0), (130, 21.6), (217, 21.0), (252, 21.6))
+TROUGH_R = 23.2  # between two doors, against the houses
 
 
 def at(bearing, radius):
@@ -67,6 +73,28 @@ def overlap(a, b):
             if max(sides[0]) <= min(sides[1]) + 0.01 or max(sides[1]) <= min(sides[0]) + 0.01:
                 return False
     return True
+
+
+def open_sides(name):
+    return OPEN_SIDES.get(name, ())
+
+
+def furniture():
+    """Trees, benches, tables, lamps and planters: kind, place, and the yaw that faces the fountain."""
+    joints = [start + PITCH * i for start, names in ((EAST_FROM, EAST), (WEST_FROM, WEST)) for i in range(1, len(names))]
+    spots = [*(("tree", s) for s in TREES), *(("bench", s) for s in BENCHES), *(("table", s) for s in TABLES), *(("lamp", s) for s in LAMPS), *(("trough", (b, TROUGH_R)) for b in joints)]
+    made = []
+    for kind, (bearing, radius) in spots:
+        (x, z), a = at(bearing, radius), math.radians(bearing)
+        made.append(dict(kind=kind, x=round(x, 3), z=round(z, 3), yaw=round(math.atan2(-math.sin(a), math.cos(a)), 6)))
+    return made
+
+
+def ground_of(piece):
+    """The four corners of the ground a piece of furniture stands on."""
+    wide, deep, _ = FURNITURE[piece["kind"]]
+    c, s = math.cos(piece["yaw"]), math.sin(piece["yaw"])
+    return [(piece["x"] + x * c + z * s, piece["z"] - x * s + z * c) for x, z in ((-wide / 2, deep / 2), (wide / 2, deep / 2), (wide / 2, -deep / 2), (-wide / 2, -deep / 2))]
 
 
 def bays():
@@ -145,6 +173,7 @@ def obstacles(live, corner=()):
     moved = [box(b["minX"] + cx, b["maxX"] + cx, b["minZ"] + cz, b["maxZ"] + cz, 5.0 if b.get("tall") else 1.0) for b in corner]
     solid = [(footprint(p), 7.0) for p in plots()] + [(bay, 5.0) for bay in bays()]
     solid += [(thick(a, b), high) for a, b, high in [*walls(), *terrace()]]
+    solid += [(ground_of(piece), FURNITURE[piece["kind"]][2]) for piece in furniture()]
     return [*casino_boxes(live), *moved, *(piece for shape, top in solid for piece in slices(shape, top))]
 
 

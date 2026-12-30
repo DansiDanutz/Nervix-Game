@@ -71,6 +71,32 @@ def small_normals(path):
     rewrite(path, {**gltf, **needs, "accessors": accessors, "bufferViews": views}, blob, replaced)
 
 
+def small_positions(path):
+    """Points as 16-bit steps across each model's own box, 8 bytes instead of 12: under a millimetre for 60 metres."""
+    gltf, blob = read(path)
+    accessors, views, nodes, replaced = list(gltf["accessors"]), list(gltf["bufferViews"]), [], {}
+    for node in gltf["nodes"]:
+        if {"matrix", "translation", "rotation", "scale", "children"} & set(node) or len(gltf["meshes"][node["mesh"]]["primitives"]) != 1:
+            raise ValueError("expected one unmoved piece a node")
+        index = gltf["meshes"][node["mesh"]]["primitives"][0]["attributes"]["POSITION"]
+        accessor = accessors[index]
+        number = accessor["bufferView"]
+        view = views[number]
+        if accessor["componentType"] != FLOAT or accessor.get("byteOffset", 0) or "byteStride" in view or number in replaced:
+            raise ValueError("expected plain, tightly packed floats, one view each")
+        start = view.get("byteOffset", 0)
+        values = array("f", blob[start:start + view["byteLength"]])
+        low = [min(values[k::3]) for k in range(3)]
+        size = max(max(values[k::3]) - low[k] for k in range(3)) or 1.0
+        steps = [round((v - low[i % 3]) / size * STEP) for i, v in enumerate(values)]
+        replaced[number] = array("H", (v for i in range(0, len(steps), 3) for v in (*steps[i:i + 3], 0))).tobytes()
+        accessors[index] = {**accessor, "componentType": SHORT, "normalized": True, "min": [min(steps[k::3]) for k in range(3)], "max": [max(steps[k::3]) for k in range(3)]}
+        views[number] = {**view, "byteStride": 8}
+        nodes.append({**node, "translation": low, "scale": [size] * 3})
+    needs = {key: sorted({*gltf.get(key, []), SMALL_DATA}) for key in ("extensionsUsed", "extensionsRequired")}
+    rewrite(path, {**gltf, **needs, "accessors": accessors, "bufferViews": views, "nodes": nodes}, blob, replaced)
+
+
 def drop_unused(path):
     """Rewrites the GLB at `path` with only the data its meshes and pictures use."""
     rewrite(path, *read(path), {})

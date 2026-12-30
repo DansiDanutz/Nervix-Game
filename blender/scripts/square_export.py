@@ -90,6 +90,7 @@ def finish(objects, path, light):
     corner_pack.pack(path, {*corner_export.WATER, *plain})
     corner_pack.colour(path, {name: colour_of(mat, name in plain) for name, mat in mats.items()})
     corner_pack.small_normals(path)
+    corner_pack.small_positions(path)
 
 
 def write(objects, path, light=False):

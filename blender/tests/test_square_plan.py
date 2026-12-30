@@ -72,6 +72,24 @@ class SquarePlan(unittest.TestCase):
             x, _, z = plot["door"]
             self.assertEqual([b for b in self.solid if hits(b, x, z)], [], plot["id"])
 
+    def test_street_furniture_is_solid_and_clear_of_doors_houses_and_the_view_from_the_spawn(self):
+        pieces = plan.furniture()
+        self.assertTrue({"tree", "trough", "bench", "table", "lamp"} <= {p["kind"] for p in pieces})
+        houses = [plan.footprint(p) for p in self.plots.values()]
+        for piece in pieces:
+            shape, name = plan.ground_of(piece), (piece["kind"], piece["x"], piece["z"])
+            self.assertTrue(any(hits(b, piece["x"], piece["z"], 0.01) for b in self.solid), name)
+            self.assertFalse(any(plan.overlap(shape, house) for house in houses), name)
+            doors = [math.hypot(piece["x"] - p["door"][0], piece["z"] - p["door"][2]) for p in self.plots.values()]
+            self.assertGreater(min(doors), 2.0, name)
+            in_front = piece["z"] < plan.SPAWN[1] + 6 and abs(piece["x"] - plan.SPAWN[0]) < 5
+            self.assertFalse(in_front, name)
+
+    def test_only_sides_that_can_be_seen_are_dressed_and_every_row_end_is(self):
+        for end, side in (("slot-13", "left"), ("slot-22", "right"), ("slot-23", "left"), ("slot-15", "right"), ("slot-12", "back")):
+            self.assertIn(side, plan.open_sides(end))
+        self.assertEqual(plan.open_sides("slot-20"), ())
+
     def test_the_written_file_matches_the_plan(self):
         with open(plan.OUT, encoding="utf-8") as file:
             self.assertEqual(json.load(file), json.loads(json.dumps(plan.facts())))

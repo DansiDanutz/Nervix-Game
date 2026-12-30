@@ -22,6 +22,7 @@ def model(path):
         "accessors": [{"bufferView": 0, "componentType": 5126, "count": 3, "type": "VEC3"},
                       {"bufferView": 1, "componentType": 5126, "count": 3, "type": "VEC3"},
                       {"bufferView": 2, "componentType": 5123, "count": 3, "type": "SCALAR"}],
+        "nodes": [{"mesh": 0}],
         "meshes": [{"primitives": [{"attributes": {"POSITION": 0, "NORMAL": 1}, "indices": 2, "material": 0}]}],
     }
     text = corner_pack.padded(json.dumps(gltf).encode(), b" ")
@@ -45,6 +46,21 @@ class SmallNormalsTest(unittest.TestCase):
             got = struct.unpack_from("<3b", blob, view["byteOffset"] + 4 * i)
             for a, b in zip(got, wanted):
                 self.assertAlmostEqual(a / 127, b, delta=0.005)
+
+    def test_points_survive_as_steps_across_the_models_own_box(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "model.glb")
+            model(path)
+            corner_pack.small_positions(path)
+            gltf, blob = corner_pack.read(path)
+        accessor, node = gltf["accessors"][gltf["meshes"][0]["primitives"][0]["attributes"]["POSITION"]], gltf["nodes"][0]
+        view = gltf["bufferViews"][accessor["bufferView"]]
+        self.assertEqual((accessor["componentType"], accessor["normalized"], view["byteStride"]), (5123, True, 8))
+        self.assertEqual(len(set(node["scale"])), 1, "one scale for all three ways, or directions would bend")
+        for i in range(3):
+            got = struct.unpack_from("<3H", blob, view["byteOffset"] + 8 * i)
+            for k in range(3):
+                self.assertAlmostEqual(got[k] / 65535 * node["scale"][k] + node["translation"][k], i * 3 + k, delta=0.001)
 
 
 if __name__ == "__main__":
