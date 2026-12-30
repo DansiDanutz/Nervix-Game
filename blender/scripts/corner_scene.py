@@ -57,6 +57,7 @@ def scene_materials():
     made["stream"] = stream
     made["blossom"] = material("corner_blossom", (0.50, 0.07, 0.42), 0.6, vary=0.35, scale=9)
     made["cypress"] = material("corner_cypress", (0.045, 0.085, 0.03), 0.9, vary=0.4, scale=5, bump=0.8)
+    made["cypress_tip"] = material("corner_cypress_tip", (0.058, 0.108, 0.035), 0.9, vary=0.4, scale=5)
     made["hill"] = material("corner_hill", (0.20, 0.19, 0.12), 1.0, vary=0.4, scale=0.4)
     for kind in ("roof", "canvas", "plaster", "fan_paving", "bougainvillea", "olive_branch"):  # painted by corner_export.py
         made[kind] = material(f"corner_{kind}", (0.5, 0.5, 0.5))
@@ -229,7 +230,7 @@ def fountain(m):
                 m.tube([(fx + (edge + far * math.sqrt(t)) * math.cos(b), fy + (edge + far * math.sqrt(t)) * math.sin(b), high - (high - low) * t * t) for t in (k / 14 for k in range(15))], r.uniform(0.006, 0.014), "stream")
             for _ in range(22 if low < 1 else 6):
                 b, k, s = a + r.gauss(0, 0.05), edge + reach + r.gauss(0, 0.07), r.uniform(0.012, 0.04)
-                m.lathe((fx + k * math.cos(b), fy + k * math.sin(b), low - s * 0.4), [(0.3, 0), (0.9, 0.6), (0.3, 1.3)] if m.lite else [(0.3, 0), (0.9, 0.4), (0.9, 0.9), (0.3, 1.3)], "foam", steps=7, scale=s)
+                m.lathe((fx + k * math.cos(b), fy + k * math.sin(b), low - s * 0.4), [(0, 0), (0.9, 0.6), (0, 1.3)] if m.lite else [(0.3, 0), (0.9, 0.4), (0.9, 0.9), (0.3, 1.3)], "foam", steps=7, scale=s)
 
 
 def pool_lights():
@@ -245,27 +246,16 @@ def pool_lights():
         bpy.context.scene.collection.objects.link(light)
 
 
-def flowers(m, x, y, base, spread):
-    if m.lite:
-        corner_plants.bunch(m, "bougainvillea", corner_plants.BOUGAINVILLEA, (x, y, base - 0.16), 18, (spread * 1.9, spread * 2.5))
-        return
-    r = m.random
-    cloud = lambda n, grow: [(x + spread * grow * math.sin(p) * math.cos(a), y + spread * grow * math.sin(p) * math.sin(a), base + spread * 0.95 * grow * math.cos(p))
-                             for p, a in ((math.acos(r.uniform(-0.1, 1)), r.uniform(0, 6.283)) for _ in range(n))]
-    corner_plants.leaves(m, cloud(170, 0.85), 0.04, ("leaf_a", "leaf_b"), 0.13)
-    corner_plants.leaves(m, cloud(330, 1.0), 0.05, ("blossom",), 0.085)
-
-
 def planters(m):
     fx, fy = FOUNTAIN
     pot = [(0.16, 0), (0.2, 0.05), (0.33, 0.24), (0.34, 0.36), (0.24, 0.52), (0.26, 0.58), (0.02, 0.56)]
     for a in (-2.45, -0.75, 0.6, 2.5):
         x, y = fx + 3.05 * math.cos(a), fy + 3.05 * math.sin(a)
         m.lathe((x, y, 0.02), pot, "brass", steps=36, scale=1.05)
-        flowers(m, x, y, 0.66, 0.46)
+        corner_plants.flowers(m, x, y, 0.66, 0.46)
     for x, y in ((-5.6, -3.6), (5.3, 0.4)):
         m.lathe((x, y, 0.02), pot, "clay", steps=36, scale=1.3)
-        flowers(m, x, y, 0.82, 0.55)
+        corner_plants.flowers(m, x, y, 0.82, 0.55)
 
 
 def street_lamps(m):
@@ -295,7 +285,7 @@ def backdrop(m):
             m.card("bougainvillea", corner_plants.BOUGAINVILLEA[i % 3], place(at, (m.random.uniform(0.2, 0.9), m.random.uniform(-0.5, 0.5), 0)), m.random.uniform(1.2, 1.9))
     m.box((-14, 4.6, 3.08), (18.2, 0.85, 0.18), "trim")
     for x, y, high in ((-7.2, 6.6, 6.6), (-9.0, 7.4, 7.6), (-12.4, 6.8, 6.2), (4.6, 8.8, 7.4), (18.5, 10.5, 8.2), (22, 11, 7.0)):
-        m.lathe((x, y, 0), [(0.15, 0), (0.55, 0.8), (0.78, 2.2), (0.66, 4.0), (0.3, 5.6), (0.02, 6.4)], "cypress", steps=18, scale=high / 6.4)
+        corner_plants.cypress(m, x, y, high)
     for x, y, size, high in ((-45, 95, 48, 15), (18, 120, 60, 21), (75, 100, 45, 15)):
         profile = [(size * (1 - t), high * math.sin(t * math.pi / 2)) for t in (k / 10 for k in range(10))]
         m.lathe((x, y, -0.5), [*profile, (0.5, high)], "hill", steps=48)

@@ -2,6 +2,7 @@
 
 import math
 import os
+import random
 import sys
 
 import bpy
@@ -58,6 +59,33 @@ def bunch(m, kind, boxes, at, count, heights):
         m.card(kind, boxes[i % len(boxes)], place(at) @ Matrix.Rotation(turn, 4, "Z") @ Matrix.Rotation(-lean, 4, "X"), r.uniform(*heights))
 
 
+CYPRESS = ((0.12, 0.0), (0.42, 0.5), (0.60, 1.5), (0.62, 2.6), (0.48, 4.0), (0.25, 5.4), (0.0, 6.7))  # radius, height
+
+
+def cypress(m, x, y, high, tufts=430):
+    """A dark core under upswept tufts, so the outline is feathered and no two trees match."""
+    r, size = random.Random(round(x * 100 + y)), high / 6.4
+    core = [(radius * r.uniform(0.86, 1.08), z) for radius, z in CYPRESS]
+    m.lathe((x, y, 0), core, "cypress", steps=18, scale=size)
+    verts, faces, normals = [], [], []
+    for i in range(tufts):
+        z = 0.2 + 6.0 * (i / tufts) ** 0.85
+        low, up = next(pair for pair in zip(CYPRESS, CYPRESS[1:]) if pair[1][1] >= z)
+        radius = low[0] + (up[0] - low[0]) * (z - low[1]) / (up[1] - low[1])
+        turn = i * 2.39996 + r.uniform(-0.3, 0.3)
+        out, side = Vector((math.cos(turn), math.sin(turn), 0)), Vector((-math.sin(turn), math.cos(turn), 0))
+        length, half = r.uniform(0.45, 0.85) * (1 - z / 14), r.uniform(0.05, 0.09) * (1 - z / 14)
+        root, start = out * radius * 0.88 + Vector((0, 0, z)), len(verts)
+        for along, across, away in ((0, -half, 0.05), (0, half, 0.05), (1, r.uniform(-0.05, 0.05), r.uniform(0.02, 0.14) * (1 - z / 7))):
+            verts.append((root + side * across + out * away + Vector((0, 0, along * length))) * size)
+            normals.append((out + side * across * 3 + Vector((0, 0, 0.25))).normalized())
+        faces.append((start, start + 1, start + 2))
+    mesh = bpy.data.meshes.new("cypress")
+    mesh.from_pydata(verts, [], faces)
+    mesh.normals_split_custom_set_from_vertices(normals)
+    m.add(mesh, "cypress_tip", place((x, y, 0)), smooth=True)
+
+
 def tree(m, x, y, base):
     m.lathe((x, y, base), [(0.2, 0), (0.25, 0.04), (0.35, 0.25), (0.36, 0.38), (0.27, 0.54), (0.3, 0.58), (0.33, 0.62), (0.27, 0.64), (0.25, 0.58), (0.02, 0.57)], "clay", steps=32)
     r = m.random
@@ -72,3 +100,14 @@ def tree(m, x, y, base):
         leaves(m, tips, 0.055, ("olive",), 0.12)
         return
     bunch(m, "olive_branch", OLIVE, (x, y, base + 0.5), 16, (0.85, 1.25))
+
+
+def flowers(m, x, y, base, spread):
+    if m.lite:
+        bunch(m, "bougainvillea", BOUGAINVILLEA, (x, y, base - 0.16), 18, (spread * 1.9, spread * 2.5))
+        return
+    r = m.random
+    cloud = lambda n, grow: [(x + spread * grow * math.sin(p) * math.cos(a), y + spread * grow * math.sin(p) * math.sin(a), base + spread * 0.95 * grow * math.cos(p))
+                             for p, a in ((math.acos(r.uniform(-0.1, 1)), r.uniform(0, 6.283)) for _ in range(n))]
+    leaves(m, cloud(170, 0.85), 0.04, ("leaf_a", "leaf_b"), 0.13)
+    leaves(m, cloud(330, 1.0), 0.05, ("blossom",), 0.085)

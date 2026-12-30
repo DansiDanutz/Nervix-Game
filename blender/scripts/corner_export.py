@@ -20,7 +20,7 @@ import corner_scene  # noqa: E402
 SMALL_PIECES = tuple(f"corner_{kind}" for kind in (
     "cob_sand", "cob_rose", "cob_violet", "cob_light", "tile_a", "tile_b", "tile_c",
     "leaf_a", "leaf_b", "lavender", "foam", "fan_paving"))  # mapped from above: no seams, so fewer vertices
-OPEN_SURFACES = {f"corner_{kind}" for kind in ("tile_a", "tile_b", "tile_c", "leaf_a", "leaf_b", "roof", "canvas", "bougainvillea", "olive_branch", "glass", "stream")}  # seen from both sides
+OPEN_SURFACES = {f"corner_{kind}" for kind in ("tile_a", "tile_b", "tile_c", "leaf_a", "leaf_b", "roof", "canvas", "bougainvillea", "olive_branch", "cypress_tip", "glass", "stream")}  # seen from both sides
 MOTTLE_SIZE, MOTTLE_METRES, MOTTLE_MEAN = 256, 1.6, 0.86
 TEXTURES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "assets", "textures", "corner")
 SURFACES = {"corner_stone": "wall", "corner_plaster": "plaster", "corner_roof": "roof", "corner_canvas": "canvas", "corner_fan_paving": "paving"}
