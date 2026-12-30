@@ -26,7 +26,7 @@ def shared_pictures(suffix):
 
 
 def section(name, suffix):
-    light = 0 if name == "casino" else size(MODELS, f"{name}{suffix}.jpg")
+    light = 0 if name == "casino" else size(MODELS, f"{name}{suffix}.webp")
     return size(MODELS, f"{name}{suffix}.glb") + light
 
 

@@ -4,7 +4,7 @@ import type { Detail } from "./squareDetail";
 
 export type Section = "ground" | "heart" | "north" | "houses";
 
-const MODELS = import.meta.glob<string>("../../../assets/models/square/*.{glb,jpg}", { query: "?url", import: "default", eager: true });
+const MODELS = import.meta.glob<string>("../../../assets/models/square/*.{glb,webp}", { query: "?url", import: "default", eager: true });
 const PICTURES = import.meta.glob<string>("../../../assets/textures/corner/{,light/}*.{jpg,png,webp}", { query: "?url", import: "default", eager: true });
 
 function found(files: Record<string, string>, end: string): string {
@@ -15,7 +15,7 @@ function found(files: Record<string, string>, end: string): string {
 
 const suffix = (detail: Detail) => (detail === "light" ? "_light" : "");
 export const modelUrl = (name: Section | "casino", detail: Detail) => found(MODELS, `/square/${name}${suffix(detail)}.glb`);
-export const lightUrl = (name: Section, detail: Detail) => found(MODELS, `/square/${name}${suffix(detail)}.jpg`);
+export const lightUrl = (name: Section, detail: Detail) => found(MODELS, `/square/${name}${suffix(detail)}.webp`);
 export const lightScale = (name: Section): number => (JSON.parse(lightText) as Record<Section, number>)[name];
 
 /** Pictures by the material name Blender gave them; everything not named here is a colour with the soft mottle. */

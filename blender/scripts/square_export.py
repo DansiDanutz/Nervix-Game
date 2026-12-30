@@ -25,12 +25,14 @@ import corner_scene  # noqa: E402
 import square_scene  # noqa: E402
 
 GROUND = dict(at=(2, 2), per_metre=48.6)
+SHEET = dict(at=(4, 3150), per_metre=11)  # the plain ground under the paving, beside it in the picture
 # share of the small pieces the light model keeps
 KEPT = {"foam": 0.25, "stream": 0.45, "cypress_tip": 0.45, "leaf_a": 0.45, "leaf_b": 0.45, "bougainvillea": 0.5, "olive_branch": 0.6}
 TILE_LIP_AREA = 0.03  # square metres: a roof tile's lip is a piece of its own, a few pixels high
 PICTURE = {"ground": (4096, 2048), "heart": (4096, 2048), "north": (2048, 1024), "houses": (2048, 1024)}  # light picture size, full and light
+PLAIN = "corner_kerb"  # joints are drawn as kerb stone
 SMALL_PX = 512
-QUALITY = {4096: 84, 2048: 82, 1024: 80}
+QUALITY = {4096: 80, 2048: 80, 1024: 78}
 
 
 def lay_out(name, objects):
@@ -38,11 +40,11 @@ def lay_out(name, objects):
         return corner_light.lay_out(objects)
     low, _ = square_scene.GROUND_LOW, square_scene.GROUND_HIGH
     dx, dz = square_scene.plan.CORNER
-    region = {**GROUND, "low": (low[0] - dx, low[1] + dz)}
+    corner = (low[0] - dx, low[1] + dz)
     for obj in objects:
         obj.data.uv_layers.active = obj.data.uv_layers.new(name=corner_light.LIGHT_UV)
         obj.data.uv_layers[0].active_render = True
-        corner_light.from_above(obj.data, region)
+        corner_light.from_above(obj.data, {**(SHEET if obj.name == PLAIN else GROUND), "low": corner})
     return objects
 
 
@@ -121,7 +123,7 @@ def set_aside(name, objects):
 
 
 def resize(source, size, target):
-    subprocess.run(["sips", "-Z", str(size), "-s", "format", "jpeg", "-s", "formatOptions", str(QUALITY[size]), source, "--out", target], check=True, capture_output=True)
+    subprocess.run(["cwebp", "-quiet", "-m", "6", "-q", str(QUALITY[size]), "-resize", str(size), "0", source, "-o", target], check=True)
 
 
 def pictures():
@@ -165,7 +167,9 @@ def bake(sections, folder, samples, wanted):
         big = os.path.join(bpy.app.tempdir, f"{name}.jpg")
         scales[name] = corner_light.bake(sections[name], big, samples)
         for size, suffix in zip(PICTURE[name], ("", "_light")):
-            resize(big, size, os.path.join(folder, f"{name}{suffix}.jpg"))
+            resize(big, size, os.path.join(folder, f"{name}{suffix}.webp"))
+        for image in [i for i in bpy.data.images if i.name.startswith("corner_light")]:
+            bpy.data.images.remove(image)  # 4096 px in floats: too big to keep for the next section
     with open(file, "w", encoding="utf-8") as out:
         json.dump(dict(sorted(scales.items())), out, indent=1)
         out.write("\n")

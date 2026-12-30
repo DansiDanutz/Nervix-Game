@@ -180,6 +180,20 @@ function Light() {
   );
 }
 
+type Pin = { from: readonly [number, number, number]; to: readonly [number, number, number] };
+
+/** Holds the camera where a picture asks for it. Mounted late, so it runs after the player's camera. */
+function PinnedCamera() {
+  useFrame(({ camera }) => {
+    const pin = (window as unknown as { __nervixPin?: Pin }).__nervixPin;
+    if (!pin) return;
+    camera.position.set(...pin.from);
+    camera.lookAt(...pin.to);
+    camera.updateMatrixWorld();
+  });
+  return null;
+}
+
 export default function SquareWorld({ plaza, base }: { plaza: PlazaLayout; base: string }) {
   const { device, detail } = squareDevice();
   const pictures = usePictures(detail);
@@ -209,6 +223,7 @@ export default function SquareWorld({ plaza, base }: { plaza: PlazaLayout; base:
         ))}
       </group>
       {drawn && <Suspense fallback={null}><Casino detail={later.current ?? detail} /></Suspense>}
+      {drawn && <PinnedCamera />}
       <Pedestrians plaza={plaza} plans={WALKERS} />
       <TownGuide plaza={plaza} standing={GUIDE} />
     </>

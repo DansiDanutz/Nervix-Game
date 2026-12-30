@@ -18,6 +18,7 @@ from corner_kit import Model, arch, place
 HOUSE_HIGH, STOREY = 6.0, 3.3
 ROOF_SHEET = (6 * 0.27, 6 * 0.36)  # metres one painted tile sheet covers
 RING_BANDS = ((12.0, ("burgundy", "cob_light")), (21.6, ("cob_light", "burgundy")))
+BAND_DEEP, PAVED_TO, LANE_Z = 0.28, plan.RING_R + 1.0, (-13.0, 5.4)
 GROUND_LOW, GROUND_HIGH = (-45.0, -44.0), (39.0, 20.0)  # game x, and game z turned north: the plain ground's corners
 HILLS = ((-45, 95, 48, 15), (18, 120, 60, 21), (75, 100, 45, 15), (-125, 40, 55, 20), (-130, -45, 60, 16), (-60, -130, 60, 14), (30, -140, 65, 17), (125, -60, 55, 15), (140, 40, 50, 18))
 
@@ -103,7 +104,6 @@ def house(m, plot, number):
     block(m, at, (0, front + deep - 0.1, high / 2), (wide - 0.7, 0.2, high), face)
     block(m, at, (0, front + 0.02, STOREY), (wide + 0.1, 0.3, 0.2), "trim", 0.03)
     block(m, at, (0, front + 0.02, high - 0.1), (wide + 0.16, 0.4, 0.24), "trim", 0.03)
-    block(m, at, (0, front + 0.5, STOREY + 0.1), (wide - 0.7, 0.3, high), "dark")
     block(m, at, (0, front + 0.22, 1.25), (1.4, 0.1, 2.5), "wood", 0.02)
     block(m, at, (0.45, front + 0.13, 1.1), (0.07, 0.08, 0.2), "brass")
     block(m, at, (0, 0.02, 0.05), (1.9, 0.55, 0.1), "trim", 0.02)
@@ -161,28 +161,43 @@ def cypresses(m, spots):
         corner_plants.cypress(m, *here(*plan.at(bearing, radius)), high)
 
 
+def annulus(m, x, y, inner, outer, steps=120):
+    verts = [(x + r * math.cos(a), y + r * math.sin(a), 0.03) for a in (2 * math.pi * i / steps for i in range(steps)) for r in (inner, outer)]
+    mesh = bpy.data.meshes.new("disc")
+    mesh.from_pydata(verts, [], [(2 * i, 2 * i + 1, (2 * i + 3) % (2 * steps), (2 * i + 2) % (2 * steps)) for i in range(steps)])
+    m.add(mesh, "fan_paving")
+
+
+def lane(m, steps=60):
+    """The street to the east, cut where the round paving begins: two layers would share one place in the light picture."""
+    x, z = plan.FOUNTAIN
+    low, high = LANE_Z
+    rows = [low + (high - low) * i / steps for i in range(steps + 1)]
+    starts = [x + math.sqrt(max(0.0, PAVED_TO ** 2 - (row - z) ** 2)) for row in rows]
+    verts = [(*here(across, row), 0.018) for row, start in zip(rows, starts) for across in (start, plan.STREET_END + 0.5)]
+    mesh = bpy.data.meshes.new("lane")
+    mesh.from_pydata(verts, [], [(2 * i + 2, 2 * i + 3, 2 * i + 1, 2 * i) for i in range(steps)])
+    m.add(mesh, "fan_paving")
+
+
 def ground(m):
     """The paving, all seen from above: it gets a light picture of its own."""
     (x0, y0), (x1, y1) = GROUND_LOW, GROUND_HIGH
     dx, dz = plan.CORNER
     low, high = (x0 - dx, y0 + dz), (x1 - dx, y1 + dz)
     flat(m, "joint", [(low[0], low[1], 0.004), (high[0], low[1], 0.004), (high[0], high[1], 0.004), (low[0], high[1], 0.004)])
-    ax, ay = here(-13, 5.4)
-    bx, by = here(plan.STREET_END + 0.5, -13)
-    flat(m, "fan_paving", [(ax, ay, 0.018), (bx, ay, 0.018), (bx, by, 0.018), (ax, by, 0.018)])
+    lane(m)
     stones, radius = corner_scene.rings(m)
     stones.everywhere = True
     fx, fy = corner_scene.FOUNTAIN
-    steps, inner, outer = 120, radius - 0.03, plan.RING_R + 1.0
-    verts = [(fx + r * math.cos(a), fy + r * math.sin(a), 0.03) for a in (2 * math.pi * i / steps for i in range(steps)) for r in (inner, outer)]
-    mesh = bpy.data.meshes.new("disc")
-    mesh.from_pydata(verts, [], [(2 * i, 2 * i + 1, (2 * i + 3) % (2 * steps), (2 * i + 2) % (2 * steps)) for i in range(steps)])
-    m.add(mesh, "fan_paving")
-    for start, kinds in RING_BANDS:
+    inner = radius - 0.03
+    for start, kinds in (*RING_BANDS, (PAVED_TO, ())):
+        annulus(m, fx, fy, inner, start)
+        inner = start + BAND_DEEP * len(kinds)
         for k, kind in enumerate(kinds):
             count = round(2 * math.pi * start / 0.6)
             for i in range(count):
-                stones.add(corner_scene.wedge(start + 0.28 * k, 0.28, i, count, 0.5 * k), kind, height=0.042)
+                stones.add(corner_scene.wedge(start + BAND_DEEP * k, BAND_DEEP, i, count, 0.5 * k), kind, height=0.042)
     stones.finish()
 
 
