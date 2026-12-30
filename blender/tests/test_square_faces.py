@@ -13,7 +13,7 @@ import corner_pack  # noqa: E402
 import square_plan as plan  # noqa: E402
 
 TWO_SIDED = ("bougainvillea", "olive_branch", "lavender")  # flat leaves, drawn from both sides
-WIDE, HIGH, STEP, NEAR = 2.6, (0.35, 4.8), 0.13, 3.0
+WIDE, HIGH, STEP, NEAR = 2.6, (0.35, 4.8), 0.13, 2.4  # metres; the street lamps stand further out
 WIDTHS = {5121: "B", 5123: "H", 5125: "I"}
 
 

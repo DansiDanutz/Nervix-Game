@@ -3,18 +3,18 @@
  "tier": "medium",
  "backend": "webgl",
  "render": {
-  "frame": 4944,
+  "frame": 5504,
   "calls": 322,
-  "triangles": 593368,
+  "triangles": 658844,
   "points": 0,
   "lines": 0
  },
  "fps": 59.9,
- "firstLoadMb": 4.03,
- "allMb": 8.96,
+ "firstLoadMb": 3.52,
+ "allMb": 9.08,
  "gpuMb": {
   "textures": 146.3,
-  "geometry": 14.8
+  "geometry": 14.9
  },
  "touch": {
   "small": [

@@ -3,18 +3,18 @@
  "tier": "high",
  "backend": "webgl",
  "render": {
-  "frame": 5384,
+  "frame": 4804,
   "calls": 459,
-  "triangles": 692488,
+  "triangles": 785940,
   "points": 0,
   "lines": 0
  },
  "fps": 59.9,
- "firstLoadMb": 9.6,
- "allMb": 18.31,
+ "firstLoadMb": 8.68,
+ "allMb": 18.84,
  "gpuMb": {
   "textures": 307.9,
-  "geometry": 17
+  "geometry": 17.9
  },
  "errors": []
 }
