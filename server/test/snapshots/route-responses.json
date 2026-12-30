@@ -177,8 +177,8 @@
           "address": "slot-16"
         },
         {
-          "id": "prop_demo_juniper",
-          "ownerId": "usr_demo_juniper",
+          "id": "prop_fakereal",
+          "ownerId": "usr_fakereal",
           "slotId": "slot-17",
           "district": "merchant-quarter",
           "template": "merchant_house",
@@ -392,10 +392,17 @@
     "body": {
       "builders": [
         {
+          "id": "bld_fakereal",
+          "ownerId": "usr_fakereal",
+          "name": "Fake / Real",
+          "appUrl": "https://www.fake-real.live/",
+          "offerings": []
+        },
+        {
           "id": "bld_opengames",
           "ownerId": "usr_opengames",
           "name": "OpenGames",
-          "appUrl": null,
+          "appUrl": "https://play.opengames.live/play",
           "offerings": []
         },
         {
@@ -1461,8 +1468,8 @@
           "suspended": false
         },
         {
-          "id": "mer_demo_juniper",
-          "name": "Juniper Florist (demo)",
+          "id": "mer_fakereal",
+          "name": "Fake / Real",
           "businessType": "merchant",
           "suspended": false
         },
