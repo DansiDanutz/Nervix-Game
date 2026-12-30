@@ -26,7 +26,7 @@ TABLES, TREES = ((0.35, -3.35), (2.95, -2.95)), ((-3.55, -2.35), (3.75, -1.95))
 
 def walls(m):
     outline = [(-HALF_W, 0), (HALF_W, 0), (HALF_W, WALL_H), (-HALF_W, WALL_H)]
-    m.panel([outline, arch(*DOOR, base=0.001), arch(*COUNTER, base=0.001)], WALL_T, "stone", place((0, FRONT + WALL_T / 2, DECK)))
+    m.panel([outline, arch(*DOOR, base=0.001, grow=0.02), arch(*COUNTER, base=0.001, grow=0.02)], WALL_T, "stone", place((0, FRONT + WALL_T / 2, DECK)))
     for side in (-1, 1):
         m.box((side * (HALF_W - WALL_T / 2), CENTRE_Y + WALL_T / 2, DECK + WALL_H / 2), (WALL_T, BACK - FRONT - WALL_T, WALL_H), "stone", bevel=0)
         for i in range(12):  # quoins, alternately long and short

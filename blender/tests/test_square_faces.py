@@ -1,6 +1,7 @@
 """The houses' surfaces face the street: a browser hides the back of a surface, and Blender does not."""
 
 import json
+import math
 import os
 import sys
 import unittest
@@ -12,7 +13,7 @@ sys.path.insert(0, os.path.join(ROOT, "blender", "scripts"))
 import corner_pack  # noqa: E402
 import square_plan as plan  # noqa: E402
 
-TWO_SIDED = ("bougainvillea", "olive_branch", "lavender")  # flat leaves, drawn from both sides
+TWO_SIDED = ("bougainvillea", "olive_branch", "lavender", "roof", "tile_b")  # flat leaves, drawn from both sides
 WIDE, HIGH, STEP, NEAR = 2.6, (0.35, 4.8), 0.13, 2.4  # metres; the street lamps stand further out
 WIDTHS = {5121: "B", 5123: "H", 5125: "I"}
 
@@ -37,13 +38,13 @@ def triangles(path):
             yield kind, tuple(points[j] for j in order[i:i + 3])
 
 
-def seen_from(plot, path):
+def seen_from(plot, path, half=WIDE, near=NEAR):
     """The house's triangles as (across, up, out) in front of its door."""
     (x, _, z), (ox, oz) = plot["door"], plot["outward"]
     x, z = x - plan.CORNER[0], z - plan.CORNER[1]  # the models stand round their own origin
     for kind, corners in triangles(path):
         flat = [((p[0] - x) * oz - (p[2] - z) * ox, p[1], (p[0] - x) * ox + (p[2] - z) * oz) for p in corners]
-        if all(abs(a) < WIDE + 2 and -1.5 < out < NEAR for a, _, out in flat):
+        if all(abs(a) < half + 2 and -3.5 < out < near for a, _, out in flat):
             yield kind, flat
 
 
@@ -80,6 +81,24 @@ class SquareFacesTest(unittest.TestCase):
                             away[hit[2]] = away.get(hit[2], 0) + 1
                 with self.subTest(file=name, house=plot):
                     self.assertLessEqual({"wood", "trim", "glow"}, seen)
+                    self.assertEqual(away, {})
+
+    def test_every_surface_of_both_casino_doors_faces_the_street(self):
+        doors = {"front": (plan.CASINO_DOOR, 0.0, 4.0, 11.4), "side": (plan.SIDE_DOOR, plan.SIDE_YAW, 2.0, 6.2)}
+        for name in ("casino_front", "casino_front_light"):
+            path = os.path.join(ROOT, "assets", "models", "square", f"{name}.glb")
+            for door, ((x, z), yaw, half, high) in doors.items():
+                plot = {"door": (x, 0, z), "outward": (math.sin(yaw), math.cos(yaw))}
+                faces, away, seen = list(seen_from(plot, path, half, 3.4)), {}, set()
+                for i in range(int(2 * half / STEP)):
+                    for j in range(int((high - 0.05) / STEP)):
+                        hit = first_hit(faces, -half + i * STEP + 0.011, 0.05 + j * STEP + 0.007)
+                        if hit:
+                            seen.add(hit[2])
+                        if hit and not hit[1]:
+                            away[hit[2]] = away.get(hit[2], 0) + 1
+                with self.subTest(file=name, door=door):
+                    self.assertLessEqual({"stone", "trim", "burgundy", "brass", "wood"}, seen)
                     self.assertEqual(away, {})
 
 

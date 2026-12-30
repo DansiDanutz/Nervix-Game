@@ -4,6 +4,7 @@ import test from "node:test";
 import { PLAZA_WALKERS, TOWN_GUIDE, clearWalkers } from "../scene/plazaWalkers.ts";
 import { parseSliceManifest } from "../scene/slice.ts";
 import { landmarkMarkers, LANDMARKS } from "../world/landmarks.ts";
+import { CASINO_EAST_PORTAL_DOOR } from "../player/groundHeight.ts";
 import { MARKET_ROOM } from "../world/marketRoom.ts";
 import { placeWalker, raisedFloor, squareManifest, squareRequested, type SquareFacts } from "./squareFacts.ts";
 
@@ -42,6 +43,15 @@ test("the proposed contract lists exactly the square's plots and keeps every id 
   assert.deepEqual(v2.salon_plots, v1.salon_plots);
   assert.equal(v2.reserved["slot-14"], "tests");
   assert.equal(v2.version, v1.version + 1);
+});
+
+test("both casino doors stand at the top of round steps", () => {
+  const height = (x: number, z: number) => raisedFloor(facts.floors, x, z);
+  assert.equal(height(0, -5.2), 0);
+  assert.equal(height(0, -6.0), 0.15);
+  assert.equal(height(plaza.spawn.x, plaza.spawn.z), 0);
+  assert.equal(height(before.facadeDoor.x, before.facadeDoor.z), 0.6);
+  assert.equal(height(CASINO_EAST_PORTAL_DOOR.x, CASINO_EAST_PORTAL_DOOR.z), CASINO_EAST_PORTAL_DOOR.y);
 });
 
 test("all three seals have a place on the square, clear of walls", () => {

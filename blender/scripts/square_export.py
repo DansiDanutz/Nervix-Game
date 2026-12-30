@@ -22,6 +22,7 @@ import corner_export  # noqa: E402
 import corner_light  # noqa: E402
 import corner_pack  # noqa: E402
 import corner_scene  # noqa: E402
+import square_cards  # noqa: E402
 import square_scene  # noqa: E402
 
 GROUND = dict(at=(2, 2), per_metre=48.6)
@@ -31,7 +32,7 @@ KEPT = {"foam": 0.25, "stream": 0.45, "cypress_tip": 0.45, "leaf_a": 0.45, "leaf
 # square metres; the light model drops smaller separate pieces: a roof tile's lip, a shutter's bars
 SMALLEST = {"roof": 0.03}
 SMALLEST_IN = {"houses": {**SMALLEST, "wood": 0.07}}
-PICTURE = {"ground": (4096, 2048), "heart": (4096, 2048), "north": (2048, 1024), "houses": (2048, 1024)}  # light picture size, full and light
+PICTURE = {"ground": (4096, 2048), "heart": (4096, 2048), "north": (2048, 1024), "houses": (2048, 1024), "casino_front": (2048, 1024)}  # light picture size, full and light
 PLAIN = "corner_kerb"  # joints are drawn as kerb stone
 SMALL_PX = 512
 QUALITY = {4096: 80, 2048: 80, 1024: 78}
@@ -170,7 +171,7 @@ def bake(sections, folder, samples, wanted):
             scales = json.load(old)
     for name in wanted:
         big = os.path.join(bpy.app.tempdir, f"{name}.jpg")
-        scales[name] = corner_light.bake(sections[name], big, samples)
+        scales[name] = corner_light.bake(sections[name], big, samples, square_cards.lift)
         for size, suffix in zip(PICTURE[name], ("", "_light")):
             resize(big, size, os.path.join(folder, f"{name}{suffix}.webp"))
         for image in [i for i in bpy.data.images if i.name.startswith("corner_light")]:

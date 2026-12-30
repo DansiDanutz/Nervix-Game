@@ -12,6 +12,8 @@ export interface SquareFloor { x: number; z: number; rx: number; rz: number; y: 
 interface Spot { x: number; z: number; yaw: number }
 
 export interface SquareFacts {
+  /** Which casino stands there: the new front after A06, or today's (blender/scripts/square_plan.py, CASINO). */
+  casino: "casino_front" | "casino";
   spawn: Spot;
   fountain: { x: number; z: number; radius: number; top_y: number };
   bounds: Box;

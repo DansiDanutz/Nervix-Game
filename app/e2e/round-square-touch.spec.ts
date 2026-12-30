@@ -49,3 +49,31 @@ for (const [name, width, height] of [["portrait", 390, 844], ["landscape", 844, 
     });
   });
 }
+
+const CASINO_DOORS = [
+  { name: "front", from: { x: 0, z: -0.6 }, at: { x: 0, z: -7.6 } },
+  { name: "side", from: { x: 12.4, z: -3.4 }, at: { x: 10.4, z: -7.5 } },
+] as const;
+
+for (const [name, width, height] of [["portrait", 390, 844], ["landscape", 844, 390], ["desktop-view", 1180, 820]] as const) {
+  test.describe(`the casino on a ${name} touch screen`, () => {
+    test.use({ viewport: { width, height }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 });
+
+    for (const door of CASINO_DOORS) test(`the ${door.name} door opens by touch only`, async ({ page }) => {
+      test.setTimeout(180_000);
+      await page.context().addCookies([{ name: "nervix_session", value: "sess_fixture_visitor", domain: "127.0.0.1", path: "/" }]);
+      await page.goto("/?view=square");
+      await page.locator("canvas").waitFor();
+      await worldReady(page);
+      await walk(page, door.from);
+      const p = (await player(page))!;
+      await turnTo(page, Math.atan2(-(door.at.x - p.x), -(door.at.z - p.z)));
+      await page.waitForTimeout(600);
+      await page.screenshot({ path: new URL(`casino-${door.name}-${name}.jpg`, OUT).pathname, type: "jpeg", quality: 88 });
+      await walk(page, door.at, 0.9);
+      await expect(page.getByTestId("place-hint")).toContainText("Enter OpenPlayers Casino");
+      await padButton(page, "Enter").tap();
+      await expect.poll(() => placeOf(page), { timeout: 30_000 }).toBe("venue");
+    });
+  });
+}

@@ -16,5 +16,5 @@ export async function loadSquareLayout({ base = DEFAULT_SLICE_BASE, district }: 
   if (!layout.plaza) throw new Error("the live manifest has no plaza to put the square into");
   // The game's own loader downloads `glb` behind its progress bar, from a path inside the district folder.
   const glb = `..${modelUrl("heart", squareDevice().detail)}`;
-  return { ...layout, plaza: { ...layout.plaza, glb, floors: SQUARE.floors, lighting: LIGHTING } };
+  return { ...layout, plaza: { ...layout.plaza, glb, floors: SQUARE.floors, ownCasino: SQUARE.casino === "casino_front", lighting: LIGHTING } };
 }

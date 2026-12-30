@@ -10,7 +10,9 @@ sys.path.insert(0, os.path.join(ROOT, "blender", "scripts"))
 
 import corner_pack  # noqa: E402
 MODELS, PICTURES = (os.path.join(ROOT, "assets", *parts) for parts in (("models", "square"), ("textures", "corner")))
-FIRST, LATER = ("ground", "heart"), ("houses", "north", "casino")
+with open(os.path.join(ROOT, "assets", "models", "nervix_square.json"), encoding="utf-8") as facts:
+    CASINO = json.load(facts)["casino"]
+FIRST, LATER = ("ground", "heart"), ("houses", "north", CASINO)
 MB = 1e6
 BUDGET = {"": dict(first=12 * MB, all=20 * MB), "_light": dict(first=5 * MB, all=9 * MB)}
 MOST_DRAWS = 150
@@ -49,7 +51,7 @@ class SquareFilesTest(unittest.TestCase):
             self.assertLessEqual(sum(draws(n, suffix) for n in (*FIRST, *LATER)), MOST_DRAWS)
 
     def test_sections_carry_no_pictures_of_their_own(self):
-        for name in ("ground", "heart", "houses", "north"):
+        for name in ("ground", "heart", "houses", "north", "casino_front"):
             for suffix in BUDGET:
                 gltf, _ = corner_pack.read(os.path.join(MODELS, f"{name}{suffix}.glb"))
                 self.assertNotIn("images", gltf, name)
@@ -63,7 +65,7 @@ class SquareFilesTest(unittest.TestCase):
     def test_every_section_says_how_bright_its_light_picture_is(self):
         with open(os.path.join(MODELS, "light.json"), encoding="utf-8") as file:
             scales = json.load(file)
-        self.assertEqual(set(scales), {"ground", "heart", "houses", "north"})
+        self.assertEqual(set(scales), {"ground", "heart", "houses", "north", "casino_front"})
         self.assertTrue(all(scale > 0 for scale in scales.values()))
 
 

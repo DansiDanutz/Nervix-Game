@@ -245,8 +245,10 @@ def save_jpeg(rgb, path):
     bpy.data.images.remove(out)
 
 
-def bake(objects, path, samples):
-    """The light every baked surface receives, as a JPEG at `path`; returns its scale. Joins `objects`: call it last."""
+def bake(objects, path, samples, repair=None):
+    """The light every baked surface receives, as a JPEG at `path`; returns its scale. Joins `objects`: call it last.
+
+    `repair(mesh, rgb)` may correct the picture in place before it is saved."""
     img = bake_target(objects)
     for obj in bpy.context.view_layer.objects:
         obj.select_set(obj in objects)
@@ -258,6 +260,8 @@ def bake(objects, path, samples):
     flat = np.empty(SIZE * SIZE * 4, dtype=np.float32)
     img.pixels.foreach_get(flat)
     rgb = fill_gaps(flat.reshape(SIZE, SIZE, 4)[..., :3].copy())
+    if repair:
+        repair(bpy.context.view_layer.objects.active.data, rgb)
     scale = float(np.percentile(rgb.max(axis=2), PERCENTILE))
     save_jpeg(srgb(np.clip(rgb / scale, 0, 1)), path)
     print(f"corner_light {path} bytes={os.path.getsize(path)} scale={scale:.4f} samples={samples}")

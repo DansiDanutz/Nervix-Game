@@ -78,7 +78,11 @@ def relief(m, matrix, outline, y, deep, kind):
 
 def frame(m, matrix, opening, y, deep, border, kind):
     """A raised border round an arched opening (x, wide, spring, base)."""
-    inner, outer = arc(*opening), arc(*opening, border)
+    return rim(m, matrix, arc(*opening), arc(*opening, border), y, deep, kind)
+
+
+def rim(m, matrix, inner, outer, y, deep, kind):
+    """A raised band between two lines, both drawn from the right over the top to the left."""
     n = len(inner)
     verts = [(a, y - out, b) for line, out in ((inner, deep), (outer, deep), (inner, 0), (outer, 0)) for a, b in line]
     faces = [face for i in range(n - 1) for face in ((n + i, n + i + 1, i + 1, i), (3 * n + i, 3 * n + i + 1, n + i + 1, n + i), (i, i + 1, 2 * n + i + 1, 2 * n + i))]

@@ -2,7 +2,7 @@
 import lightText from "../../../assets/models/square/light.json?raw";
 import type { Detail } from "./squareDetail";
 
-export type Section = "ground" | "heart" | "north" | "houses";
+export type Section = "ground" | "heart" | "north" | "houses" | "casino_front";
 
 const MODELS = import.meta.glob<string>("../../../assets/models/square/*.{glb,webp}", { query: "?url", import: "default", eager: true });
 const PICTURES = import.meta.glob<string>("../../../assets/textures/corner/{,light/}*.{jpg,png,webp}", { query: "?url", import: "default", eager: true });

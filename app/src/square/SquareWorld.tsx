@@ -40,7 +40,8 @@ const MIRROR_AT = new THREE.Vector3(AT[0] + 2.6, 1, AT[2] + 9.5);
 /** The casino's light was baked for the live square's darker picture. */
 const CASINO_LIGHT = 1.6;
 const PERRON = "casino_perron_W";
-const LATER: readonly Section[] = Object.freeze(["houses", "north"]);
+const NEW_CASINO = SQUARE.casino === "casino_front";
+const LATER: readonly Section[] = Object.freeze(NEW_CASINO ? ["houses", "north", "casino_front"] : ["houses", "north"]);
 const FAR_GROUND = Object.freeze({ radius: 300, y: -0.06, colour: "#8f7350" });
 const CUT_AT = 0.5;
 
@@ -142,7 +143,7 @@ function Heart({ url, detail, pictures, onMirror }: { url: string; detail: Detai
   return <primitive object={root} />;
 }
 
-/** Today's casino front, taken out of the live square's model with the light it was baked with. */
+/** The way back: today's casino front (square_plan.CASINO = "casino"), taken out of the live square's model with the light it was baked with. */
 function Casino({ detail }: { detail: Detail }) {
   const model = useGLTF(modelUrl("casino", detail));
   const root = useLitClone(model.scene, FILL.sky, FILL.ground, ARRIVAL_MATERIAL_GRADE);
@@ -222,7 +223,7 @@ export default function SquareWorld({ plaza, base }: { plaza: PlazaLayout; base:
           </Suspense>
         ))}
       </group>
-      {drawn && <Suspense fallback={null}><Casino detail={later.current ?? detail} /></Suspense>}
+      {drawn && !NEW_CASINO && <Suspense fallback={null}><Casino detail={later.current ?? detail} /></Suspense>}
       {drawn && <PinnedCamera />}
       <Pedestrians plaza={plaza} plans={WALKERS} />
       <TownGuide plaza={plaza} standing={GUIDE} />

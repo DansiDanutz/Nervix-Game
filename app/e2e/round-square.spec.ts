@@ -32,6 +32,9 @@ const DEVICES = [
 
 const VIEWS = {
   "cafe-to-casino": { from: [-19.5, 2.1, 12.6], to: [0, 3.2, -9] },
+  "casino-front": { from: [-4.5, 2.4, 4.5], to: [1.2, 4.9, -9] },
+  "casino-side": { from: [15.2, 2.2, 1.2], to: [7, 3.4, -9] },
+  "garden-wall": { from: [9, 2.2, 0.2], to: [18.5, 2, -5.5] },
   "top-down-plots": { from: [-4, 78, 12.51], to: [-4, 0, 12.5] },
 } as const;
 
@@ -121,6 +124,8 @@ for (const backend of ["webgpu", "webgl"]) for (const device of DEVICES) {
       const errors: string[] = [];
       page.on("pageerror", (e) => errors.push(e.message));
       const files = countDownloads(page);
+      const liveCasino: string[] = [];
+      page.on("request", (r) => { if (r.url().includes("nervix_openpoker_facade.glb")) liveCasino.push(r.url()); });
       await open(page, backend);
       await expect.poll(() => files.filter((f) => LATER.test(f.file)).length, { timeout: 60_000 }).toBeGreaterThanOrEqual(5);
       await page.waitForTimeout(FPS_MS);
@@ -142,6 +147,7 @@ for (const backend of ["webgpu", "webgl"]) for (const device of DEVICES) {
         }
       }
       expect(errors).toEqual([]);
+      expect(liveCasino, "the live casino front is neither loaded nor drawn over the new one").toEqual([]);
       expect(seen.backend).toBe(backend);
       expect(seen.detail).toBe(device.detail);
     });

@@ -28,7 +28,20 @@ TERRACE_FROM, TERRACE_TO = 158, 196  # the arrival side: a low balustrade
 WALL_THICK = 0.6
 CORNER = (FOUNTAIN[0] - 6.3, FOUNTAIN[1] - 7.6)  # where the approved corner's own origin (the cafe) stands
 SLICE = 0.35
+CORNER_LAMPS = ((-5.4, -7.4), (11.6, -2.6), (8.9, -11.6))  # corner_scene.LAMPS, which this square moves to HEART_LAMPS
 # the sides of a house a player can see, as someone facing its door names them; the rest stays plain wall
+# the casino: "casino_front" is the new house after A06; "casino" puts today's front back, with its own places
+CASINO = "casino_front"
+CASINO_DOOR, CASINO_HALF, CASINO_DEEP = (0.0, -8.5), 4.2, 4.4  # the middle of its front wall; half its width; its depth
+CASINO_STEPS = ((4.65, 2.85, 0.15), (4.2, 2.4, 0.3), (3.75, 1.95, 0.45), (3.3, 1.5, 0.6))  # round steps: across, out, height
+PEDESTAL, DOORWAY = (2.72, -0.72), (1.3, 0.95)  # across and out from the door; half the doorway's width and its depth
+SIDE_DOOR, SIDE_YAW, SIDE_HALF, SIDE_FRONT, SIDE_DEEP = (9.568, -8.368), math.pi / 4, 2.1, -0.25, 3.2  # the street entrance's threshold is today's
+SIDE_STEPS = ((2.65, 0.15), (2.3, 0.3), (1.95, 0.45), (1.6, 0.6), (1.25, 0.75))  # round steps: radius, height
+SIDE_PEDESTAL = (2.0, -1.55)
+CASINO_LINK = ((4.2, -9.6), (6.7, -9.6))
+CASINO_POTS = ((-5.1, -9.5, 1.25, "lavender"), (-5.0, -8.55, 0.85, "flowers"), (5.0, -9.05, 0.95, "flowers"))  # x, z, size, plant
+CASINO_SEAL = (-6.65, -1.4, -7.3, -4.6)  # the ground the seal by the steps is found from, as today
+HEART_LAMPS = ((-23.7, 12.8), (-18.6, 18.5), (1.0, 13.5))  # clear of the view from the spawn to the cafe and the casino
 OPEN_SIDES = {"slot-12": ("left", "right", "back"), "slot-13": ("left", "back"), "slot-14": ("left", "right"), "slot-22": ("right",), "slot-23": ("left",), "slot-15": ("right",)}
 FURNITURE = {"tree": (1.9, 1.9, 3.5), "trough": (1.25, 0.5, 1.0), "bench": (1.7, 0.6, 1.0), "table": (2.2, 1.1, 1.0), "lamp": (0.4, 0.4, 3.0)}  # wide, deep, high
 TREES, BENCHES, TABLES = ((74, 17.5), (113, 17.5), (229, 17.5), (263, 17.5)), ((94, 17.5), (211, 17.5)), ((134, 18.5), (246, 18.0))
@@ -113,6 +126,7 @@ def walls():
     nearest = min(first_east[:2], key=lambda c: c[1])
     turret = (-9.6, -11.6)
     gate = at(ARCADE_TO, RING_R + 3.4)
+    casino = [(gate, turret, 1.0)] if CASINO == "casino" else [(gate, turret, 1.0), (turret, (-CASINO_HALF, -11.4), 3.0), ((10.6, -10.35), (13.0, -9.8), 3.0)]
     return [
         ((cx - 11.0, cz - 4.6), (cx - 3.4, cz - 4.6), 3.0),
         ((x12 - half + 0.3, z12 + HOUSE_DEEP - 0.4), nearest, 3.0),
@@ -121,7 +135,7 @@ def walls():
         ((x14 + half, z14 - inset), (STREET_END, z14 - inset), 3.0),
         ((15.2, z14 - inset), (x14 - half, z14 - inset), 3.0),
         ((13.0, -9.8), (15.2, z14 - inset), 3.0),
-        (gate, turret, 1.0),  # low, so the hills show
+        *casino,  # low beside the gate, so the hills show
     ]
 
 
@@ -167,6 +181,42 @@ def casino_boxes(live):
     return [b for b in live if b["minX"] >= -10.31 and b["maxX"] <= 13.2 and b["maxZ"] <= -4.4]
 
 
+def turned_box(door, yaw, x0, x1, y0, y1):
+    """A box of a house's own frame (front at -y) as four corners on the game's ground."""
+    c, s = math.cos(yaw), math.sin(yaw)
+    return [(door[0] + x * c - y * s, door[1] - x * s - y * c) for x, y in ((x0, y0), (x1, y0), (x1, y1), (x0, y1))]
+
+
+def casino_front_boxes():
+    """What stops a player at the new casino, as (shape, height): walls, door piers, pedestals and pots."""
+    half, deep, (reach, sunk), side = CASINO_HALF, CASINO_DEEP, DOORWAY, SIDE_HALF
+    main = [(-half, half, sunk, deep, 8.6)]
+    for s in (-1, 1):
+        x0, x1 = sorted((s * reach, s * half))
+        main.append((x0, x1, -0.2, sunk, 8.6))
+        x0, x1 = sorted((s * reach, s * (reach + 0.8)))
+        main.append((x0, x1, -0.42, -0.2, 3.0))
+        main.append((s * PEDESTAL[0] - 0.45, s * PEDESTAL[0] + 0.45, PEDESTAL[1] - 0.45, PEDESTAL[1] + 0.45, 2.2))
+    street = [(-side, side, 0.3, SIDE_FRONT + SIDE_DEEP, 5.6)]
+    for s in (-1, 1):
+        x0, x1 = sorted((s * 0.95, s * side))
+        street.append((x0, x1, SIDE_FRONT - 0.3, 0.3, 5.6))
+        street.append((s * SIDE_PEDESTAL[0] - 0.35, s * SIDE_PEDESTAL[0] + 0.35, SIDE_PEDESTAL[1] - 0.35, SIDE_PEDESTAL[1] + 0.35, 1.9))
+    (x0, z), (x1, _) = CASINO_LINK
+    return [
+        *((turned_box(CASINO_DOOR, 0, *b[:4]), b[4]) for b in main), *((turned_box(SIDE_DOOR, SIDE_YAW, *b[:4]), b[4]) for b in street),
+        ([(x0, z), (x1, z), (x1, z - 0.4), (x0, z - 0.4)], 3.9),
+        *(([(x - r, z + r), (x + r, z + r), (x + r, z - r), (x - r, z - r)], 1.2) for x, z, r in ((x, z, 0.42 * size) for x, z, size, _ in CASINO_POTS))]
+
+
+def casino_floors():
+    """The two flights of round steps as raised floors: middle, reach and height of each."""
+    (x, z), (sx, sz) = CASINO_DOOR, SIDE_DOOR
+    out = -SIDE_FRONT * math.sin(SIDE_YAW)
+    main = [dict(x=x, z=z, rx=rx, rz=rz, y=y) for rx, rz, y in CASINO_STEPS]
+    return main + [dict(x=round(sx + out, 3), z=round(sz + out, 3), rx=r, rz=r, y=y) for r, y in SIDE_STEPS]
+
+
 def obstacles(live, corner=()):
     """`live`: today's plaza boxes. `corner`: the approved corner's own boxes, in its own frame."""
     cx, cz = CORNER
@@ -174,7 +224,10 @@ def obstacles(live, corner=()):
     solid = [(footprint(p), 7.0) for p in plots()] + [(bay, 5.0) for bay in bays()]
     solid += [(thick(a, b), high) for a, b, high in [*walls(), *terrace()]]
     solid += [(ground_of(piece), FURNITURE[piece["kind"]][2]) for piece in furniture()]
-    return [*casino_boxes(live), *moved, *(piece for shape, top in solid for piece in slices(shape, top))]
+    lamps = [box(x - 0.24, x + 0.24, z - 0.24, z + 0.24, 1.0) for x, z in HEART_LAMPS]
+    solid += casino_front_boxes() if CASINO == "casino_front" else []
+    casino = casino_boxes(live) if CASINO == "casino" else []
+    return [*casino, *moved, *lamps, *(piece for shape, top in solid for piece in slices(shape, top))]
 
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")
@@ -187,9 +240,9 @@ def read(name):
 
 
 def corner_boxes():
-    """The approved corner's boxes without its three stand-in walls (its own cafe box stays)."""
+    """The approved corner's boxes without its three stand-in walls and its street lamps (its own cafe box stays)."""
     house, _, _, *rest = read("assets/models/nervix_corner.json")["obstacles"]
-    return [house, *rest]
+    return [house, *(b for b in rest if not any(abs((b["minX"] + b["maxX"]) / 2 - x) + abs((b["minZ"] + b["maxZ"]) / 2 + y) < 0.02 for x, y in CORNER_LAMPS))]
 
 
 def spot(x, z, yaw=0.0):
@@ -203,11 +256,13 @@ def facts():
     placed = {p["id"]: p for p in plots()}
     first = placed["slot-12"]
     arcade = [at(b, r) for b in (ARCADE_FROM + 25, ARCADE_TO - 20) for r in (RING_R - 1, RING_R)]
+    seals = dict(cafe_terrace=box(cx - 3, cx + 3, cz + 3, cz + 5, 1), arcade_arches=box(min(x for x, _ in arcade), max(x for x, _ in arcade), min(z for _, z in arcade), max(z for _, z in arcade), 1))
+    new = CASINO == "casino_front"
     return dict(
-        spawn=spot(*SPAWN), fountain=dict(x=fx, z=fz, radius=2.85, top_y=3.4), bounds=BOUNDS, corner=dict(x=round(cx, 3), z=round(cz, 3)),
+        casino=CASINO, spawn=spot(*SPAWN), fountain=dict(x=fx, z=fz, radius=2.85, top_y=3.4), bounds=BOUNDS, corner=dict(x=round(cx, 3), z=round(cz, 3)),
         test_builder_door=spot(first["door"][0], first["door"][2], first["yaw"]), plots=list(placed.values()),
-        obstacles=obstacles(live["obstacles"], corner_boxes()), floors=[{**f, "x": round(f["x"] + cx, 3), "z": round(f["z"] + cz, 3)} for f in corner["floors"]],
-        seals=dict(cafe_terrace=box(cx - 3, cx + 3, cz + 3, cz + 5, 1), arcade_arches=box(min(x for x, _ in arcade), max(x for x, _ in arcade), min(z for _, z in arcade), max(z for _, z in arcade), 1)))
+        obstacles=obstacles(live["obstacles"], corner_boxes()), floors=[{**f, "x": round(f["x"] + cx, 3), "z": round(f["z"] + cz, 3)} for f in corner["floors"]] + (casino_floors() if new else []),
+        seals={**seals, **(dict(casino_perron_W=box(*CASINO_SEAL, 0.6)) if new else {})})
 
 
 def main():

@@ -3,20 +3,20 @@
  "tier": "ultra",
  "backend": "webgpu",
  "render": {
-  "calls": 5775,
+  "calls": 6259,
   "frameCalls": 25,
-  "drawCalls": 247,
-  "triangles": 405821,
+  "drawCalls": 136,
+  "triangles": 354254,
   "points": 0,
   "lines": 0,
   "timestamp": 0
  },
  "fps": 59.9,
- "firstLoadMb": 8.68,
- "allMb": 18.84,
+ "firstLoadMb": 8.65,
+ "allMb": 15.7,
  "gpuMb": {
-  "textures": 307.9,
-  "geometry": 18.1
+  "textures": 272.3,
+  "geometry": 16.5
  },
  "errors": []
 }

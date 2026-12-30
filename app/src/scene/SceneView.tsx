@@ -159,7 +159,7 @@ function PlazaWorld({ props, plaza, far, onArrivalFailed }: { props: SceneProps;
       <SealBeacons markers={props.markers} toward={plaza.fountain} />
       {layout && openPoker && (
         <Suspense fallback={null}>
-          <FacadeModel door={layout.facadeDoor} onClickDoor={props.onEnterVenue} />
+          <FacadeModel door={layout.facadeDoor} drawn={!plaza.ownCasino} onClickDoor={props.onEnterVenue} />
         </Suspense>
       )}
       <HouseDoors doors={[...props.directory.plazaDoors]} onDoorClick={props.onEnterHouse} blockout={false} />
@@ -222,7 +222,8 @@ export default function SceneView(props: SceneProps) {
     [place.kind, plazaLayout, obstacles, venue, layout],
   );
   const floors = plazaLayout?.floors;
-  const groundAt = useMemo(() => floors && ((x: number, z: number) => Math.max(groundYAt("plaza", x, z), raisedFloor(floors, x, z))), [floors]);
+  const ownCasino = plazaLayout?.ownCasino;
+  const groundAt = useMemo(() => floors && ((x: number, z: number) => Math.max(ownCasino ? 0 : groundYAt("plaza", x, z), raisedFloor(floors, x, z))), [floors, ownCasino]);
   const arrivalLighting = arrival?.lighting;
   const glView = useMemo(() => (arrivalLighting ? arrivalGl(arrivalLighting) : venue ? BLENDER_VIEW : undefined), [arrivalLighting, venue]);
   const far = arrival ? Math.max(MIN_FAR, arrival.lighting.fog.far * 1.5) : MIN_FAR;

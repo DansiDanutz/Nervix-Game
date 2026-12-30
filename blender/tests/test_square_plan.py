@@ -72,6 +72,18 @@ class SquarePlan(unittest.TestCase):
             x, _, z = plot["door"]
             self.assertEqual([b for b in self.solid if hits(b, x, z)], [], plot["id"])
 
+    def test_nothing_tall_stands_between_the_spawn_and_the_casino(self):
+        (sx, sz), eye = plan.SPAWN[:2], 4.0  # the camera stands behind the player
+        for x, z in plan.HEART_LAMPS:
+            for goal in (-plan.CASINO_HALF, 0, plan.CASINO_HALF, plan.SIDE_DOOR[0]):
+                t = (sz + eye - z) / (sz + eye - plan.CASINO_DOOR[1])
+                self.assertGreater(abs(sx + (goal - sx) * t - x), 0.9, (x, z, goal))
+
+    def test_a_player_can_stand_at_both_casino_doors(self):
+        (x, z), (sx, sz) = plan.CASINO_DOOR, plan.SIDE_DOOR
+        for spot in ((x, z + 0.6), (x, z + 2.0), (sx + 0.9, sz + 0.9), (sx + 1.6, sz + 1.6)):
+            self.assertEqual([b for b in self.solid if hits(b, *spot, PLAYER_R)], [], spot)
+
     def test_street_furniture_is_solid_and_clear_of_doors_houses_and_the_view_from_the_spawn(self):
         pieces = plan.furniture()
         self.assertTrue({"tree", "trough", "bench", "table", "lamp"} <= {p["kind"] for p in pieces})

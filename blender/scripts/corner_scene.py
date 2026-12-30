@@ -274,8 +274,8 @@ def planters(m):
         corner_plants.flowers(m, x, y, 0.82, 0.55)
 
 
-def street_lamps(m):
-    for x, y in LAMPS:
+def street_lamps(m, spots=LAMPS):
+    for x, y in spots:
         m.lathe((x, y, 0.02), [(0.24, 0), (0.24, 0.12), (0.13, 0.2), (0.09, 0.5), (0.05, 0.6), (0.045, 2.55), (0.09, 2.6), (0.1, 2.68)], "iron", steps=16)
         corner_cafe.lantern(m, (x, y, 2.76), 1.6)
 
