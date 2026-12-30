@@ -1,0 +1,27 @@
+{
+ "detail": "light",
+ "tier": "medium",
+ "backend": "webgl",
+ "render": {
+  "frame": 4944,
+  "calls": 429,
+  "triangles": 635838,
+  "points": 0,
+  "lines": 0
+ },
+ "fps": 59.9,
+ "firstLoadMb": 4.08,
+ "allMb": 9.01,
+ "gpuMb": {
+  "textures": 146.3,
+  "geometry": 14.8
+ },
+ "touch": {
+  "small": [
+   "The Lost Seals of the City0/3 180x17"
+  ],
+  "off": [],
+  "over": []
+ },
+ "errors": []
+}

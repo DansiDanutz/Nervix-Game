@@ -1,4 +1,4 @@
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 import { worldReady } from "./helpers/frames";
 
@@ -8,7 +8,9 @@ import { worldReady } from "./helpers/frames";
  * frame rates and download sizes are written to docs/evidence/round-square. Phones here are emulated.
  */
 const OUT = new URL("../../docs/evidence/round-square/", import.meta.url);
+const PLOTS = (JSON.parse(readFileSync(new URL("../../assets/models/nervix_square.json", import.meta.url), "utf8")) as { plots: { id: string; door: number[] }[] }).plots;
 const FPS_MS = 3000;
+const LATER = /^(houses|north|casino)/;
 const MIN_TOUCH_PX = 44;
 const FILES = /assets\/(models|textures)\//;
 
@@ -95,12 +97,11 @@ const touchProblems = (page: Page) => page.evaluate((min) => {
 }, MIN_TOUCH_PX);
 
 async function labelPlots(page: Page) {
-  await page.evaluate(async () => {
-    const facts = await (await fetch("/@fs" + new URL("../assets/models/nervix_square.json", "file://" + document.documentElement.dataset.appRoot + "/").pathname)).json();
+  await page.evaluate((plots) => {
     const { camera } = (window as unknown as { __nervixScene: { camera: any } }).__nervixScene;
     const app = document.querySelector<HTMLElement>("canvas")!;
     const box = app.getBoundingClientRect();
-    for (const plot of facts.plots) {
+    for (const plot of plots) {
       const at = camera.position.clone().set(plot.door[0], 0, plot.door[2]).project(camera);
       const label = document.createElement("div");
       label.textContent = plot.id;
@@ -108,7 +109,7 @@ async function labelPlots(page: Page) {
       label.style.cssText = `position:fixed;z-index:99999;left:${box.left + ((at.x + 1) / 2) * box.width}px;top:${box.top + ((1 - at.y) / 2) * box.height}px;transform:translate(-50%,-50%);background:#fffdf4;color:#241b12;font:700 15px system-ui;padding:3px 7px;border-radius:6px`;
       document.body.append(label);
     }
-  });
+  }, PLOTS);
 }
 
 for (const backend of ["webgpu", "webgl"]) for (const device of DEVICES) {
@@ -121,15 +122,14 @@ for (const backend of ["webgpu", "webgl"]) for (const device of DEVICES) {
       page.on("pageerror", (e) => errors.push(e.message));
       const files = countDownloads(page);
       await open(page, backend);
-      const first = [...files];
-      await expect.poll(() => files.filter((f) => /^(houses|north|casino)/.test(f.file)).length, { timeout: 60_000 }).toBeGreaterThanOrEqual(5);
+      await expect.poll(() => files.filter((f) => LATER.test(f.file)).length, { timeout: 60_000 }).toBeGreaterThanOrEqual(5);
       await page.waitForTimeout(FPS_MS);
       const mb = (list: typeof files) => +(list.reduce((sum, f) => sum + f.bytes, 0) / 1e6).toFixed(2);
       const seen = await page.evaluate(() => {
         const w = window as unknown as Win;
         return { detail: w.__nervixSquare?.detail, tier: w.__nervixQuality?.tier, backend: w.__nervixQuality?.backend, render: { ...w.__nervix.info.render } };
       });
-      const report = { ...seen, fps: await fps(page), firstLoadMb: mb(first), allMb: mb(files), gpuMb: await gpuMemory(page), touch: device.touch ? await touchProblems(page) : undefined, errors };
+      const report = { ...seen, fps: await fps(page), firstLoadMb: mb(files.filter((f) => !LATER.test(f.file))), allMb: mb(files), gpuMb: await gpuMemory(page), touch: device.touch ? await touchProblems(page) : undefined, errors };
       save(`${device.name}-${backend}.json`, report);
       await shot(page, `${device.name}-${backend}.jpg`);
       if (device.name === "desktop") {
@@ -137,10 +137,7 @@ for (const backend of ["webgpu", "webgl"]) for (const device of DEVICES) {
         for (const [name, view] of Object.entries(VIEWS)) {
           await page.evaluate((v) => { (window as unknown as Win).__nervixPin = v; }, view);
           await page.waitForTimeout(700);
-          if (name === "top-down-plots") {
-            await page.evaluate((root) => { document.documentElement.dataset.appRoot = root; }, new URL("..", import.meta.url).pathname);
-            await labelPlots(page);
-          }
+          if (name === "top-down-plots") await labelPlots(page);
           await shot(page, `${name}-${backend}.jpg`);
         }
       }

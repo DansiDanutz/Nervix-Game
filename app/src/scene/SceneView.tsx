@@ -294,7 +294,8 @@ export default function SceneView(props: SceneProps) {
       {/* Follow-up: the A01 pose file lives in /slice/; pinned only in the default district for now. */}
       {import.meta.env.DEV && isDefaultDistrict(props.district) && <DevCamera />}
       <PerfMeter onFps={props.onFps} />
-      {import.meta.env.DEV && <DevRaycast />}
+      {/* It looks for the live square's fountain; in the round square that is a costly test of every triangle, for nothing. */}
+      {import.meta.env.DEV && !SquareWorld && <DevRaycast />}
       {import.meta.env.DEV && <DevSceneHook />}
       </ContactShadowSun.Provider>
     </Canvas>
