@@ -1,18 +1,22 @@
 /**
- * DEMO directory merchants (B3): four more verified merchants, each with a
+ * DEMO directory merchants (B3): three fictional verified merchants and OpenGames, each with a
  * published house on its own fixture plot, so GET /world/houses lists more
- * than the two slice houses. Fictional names, test/demo data only: no real
- * merchants, payments or production records. Idempotent; moderation state
+ * than the slice houses. Test/demo data only: no real
+ * customers, payments or production records. Idempotent; moderation state
  * (suspended, verified_at) is set only on insert, so re-seeding never undoes
  * an admin suspension. Plot ids follow shared/contracts/house-plots.json.
  */
 
-// [key, merchant name, accent]; ids derive from the key (usr_/mer_/prop_demo_<key>).
+/** Our own product, not a fictional shop: no "demo" in its name or ids. Its catalogue is in builders.mjs. */
+const OWN = new Set(["opengames"]);
+const idOf = (prefix, key) => (OWN.has(key) ? `${prefix}_${key}` : `${prefix}_demo_${key}`);
+
+// [key, merchant name, accent]; ids derive from the key (usr_/mer_/prop_demo_<key>, or without "demo" for OWN).
 export const DIRECTORY_MERCHANTS = Object.freeze([
   ["lantern", "Lantern Books (demo)", "#c98b3a"],
   ["kettle", "Copper Kettle Tea (demo)", "#b4643c"],
   ["juniper", "Juniper Florist (demo)", "#5f8a4e"],
-  ["atlas", "Atlas Map Room (demo)", "#3f6f8f"],
+  ["opengames", "OpenGames", "#4a5fa8"],
 ]);
 
 /** Contract street plots after the slice houses (slot-11..13) and the test plot (slot-14). */
@@ -20,9 +24,9 @@ const FIRST_PLOT = 15;
 const PLOT_SORT_ORDER = 900;
 
 export const DIRECTORY_HOUSES = Object.freeze(DIRECTORY_MERCHANTS.map(([key, name, accent], i) => Object.freeze({
-  userId: `usr_demo_${key}`,
-  merchantId: `mer_demo_${key}`,
-  propertyId: `prop_demo_${key}`,
+  userId: idOf("usr", key),
+  merchantId: idOf("mer", key),
+  propertyId: idOf("prop", key),
   plotId: `slot-${FIRST_PLOT + i}`,
   name,
   accent,

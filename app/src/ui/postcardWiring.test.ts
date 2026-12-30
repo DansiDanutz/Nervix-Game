@@ -46,6 +46,7 @@ const HIDDEN: readonly (readonly [string, string, RegExp])[] = [
   [".app__side", "App.tsx", /className="app__side"/],
   [".repo-badge", "ui/RepoBadge.tsx", /className=\{`repo-badge /],
   [".catalog-overlay", "ui/InteriorCatalog.tsx", /className="catalog-overlay"/],
+  [".house-site", "ui/HouseSiteWindow.tsx", /className="house-site"/],
   [".interior-panels", "ui/InteriorPanelHost.tsx", /className="interior-panels"/],
 ];
 

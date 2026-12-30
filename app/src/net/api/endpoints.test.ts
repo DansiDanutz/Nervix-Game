@@ -31,7 +31,7 @@ test("the composed surface keeps every method of the old api object", () => {
   assert.deepEqual(keys, [
     "addHouseListing", "addProduct", "adminAudit", "adminMerchants", "adminReinstate", "adminSuspend", "advance",
     "authLogin", "authSignup", "authVerify", "builders", "campaignAction", "campaigns", "catalog", "collectSeal",
-    "confirm", "createCampaign", "fulfil", "health", "house", "me", "merchantProducts", "message", "orders",
+    "confirm", "createCampaign", "fulfil", "health", "house", "houseSite", "me", "merchantProducts", "message", "orders",
     "payDemo", "placements", "progress", "provision", "refund", "saveHouseProfile", "session", "speak",
     "updateAgent", "updateAppearance",
   ]);

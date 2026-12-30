@@ -1,13 +1,14 @@
 /**
- * Retired fixture ids: the DanGG fixtures, renamed to OpenPlayers in 6a0eb3f.
- * A database seeded before the rename still holds them (prop_dangg keeps
- * slot-11), so the public demo seed removes them before applying fixtures.
+ * Retired fixture ids: the DanGG fixtures, renamed to OpenPlayers in 6a0eb3f, and
+ * the Atlas Map Room demo shop, whose plot OpenGames now has. A database seeded
+ * before still holds them (prop_dangg keeps slot-11, prop_demo_atlas slot-18), so
+ * the public demo seed removes them before applying fixtures.
  */
 
 export const RETIRED_FIXTURE_IDS = Object.freeze({
-  users: Object.freeze(["usr_dangg"]),
-  merchants: Object.freeze(["mer_dangg"]),
-  properties: Object.freeze(["prop_dangg"]),
+  users: Object.freeze(["usr_dangg", "usr_demo_atlas"]),
+  merchants: Object.freeze(["mer_dangg", "mer_demo_atlas"]),
+  properties: Object.freeze(["prop_dangg", "prop_demo_atlas"]),
   builders: Object.freeze(["bld_dangg"]),
   offerings: Object.freeze(["off_dangg_1", "off_dangg_2"]),
   sessions: Object.freeze(["sess_fixture_dangg"]),

@@ -23,7 +23,7 @@ const ADMIN = "sess_fixture_admin";
 const VENUE_LABEL = (JSON.parse(readFileSync(fileURLToPath(new URL("../../shared/contracts/place-ids.json", import.meta.url)), "utf8")) as {
   places: { kind: string; label: string }[];
 }).places.find((p) => p.kind === "venue")!.label;
-const FIXTURE_NAMES = ["OpenPlayers", "Test Builder", "Unverified Shop", "Lantern Books", "Copper Kettle", "Juniper Florist", "Atlas Map Room"];
+const FIXTURE_NAMES = ["OpenPlayers", "Test Builder", "Unverified Shop", "Lantern Books", "Copper Kettle", "Juniper Florist", "OpenGames"];
 
 /** Pages opened with openAs hold live presence sockets; close them so no player lingers into later specs. */
 test.afterEach(async ({ browser, context }) => {

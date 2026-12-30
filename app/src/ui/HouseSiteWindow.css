@@ -1,0 +1,91 @@
+/* The merchant's own app or website, over the room of its house (InteriorCatalog). Below the profile card (z-index 40). */
+.house-site {
+  position: absolute;
+  inset: 24px;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: 14px;
+  background: #fffdf8;
+  color: #26333d;
+  box-shadow: 0 18px 60px rgba(20, 24, 28, 0.45);
+}
+
+.house-site header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  padding: 10px 14px;
+  font-size: 14px;
+}
+
+.house-site header strong {
+  flex: 1;
+}
+
+/* The whole address, on its own row and never cut: it is how a player tells the site from the game. */
+.house-site__host {
+  order: 1;
+  flex-basis: 100%;
+  overflow-wrap: anywhere;
+}
+
+.house-site header a {
+  color: #2f6f6a;
+}
+
+.house-site header button {
+  min-height: 36px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 18px;
+  background: #2f6f6a;
+  color: #fff;
+  font: inherit;
+  cursor: pointer;
+}
+
+.house-site p {
+  margin: 0;
+  padding: 0 14px 8px;
+  font-size: 12px;
+}
+
+.house-site iframe {
+  flex: 1;
+  width: 100%;
+  border: 0;
+  background: #fff;
+}
+
+.house-sites {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 6px;
+}
+
+.house-sites button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #2f6f6a;
+  font: inherit;
+  font-size: 11px;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.house-sites button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+@media (max-width: 900px) {
+  .house-site {
+    inset: 0;
+    border-radius: 0;
+  }
+}

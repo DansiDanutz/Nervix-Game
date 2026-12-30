@@ -14,6 +14,8 @@ const SRC = join(dirname(fileURLToPath(import.meta.url)), "..");
 const FIXED = [
   "ui/InteriorCatalog.tsx",
   "ui/HouseEditor.tsx",
+  "ui/HouseSiteWindow.tsx",
+  "ui/useHouseSite.ts",
   "ui/listingEditModel.ts",
   "net/api/listingEdit.ts",
   "net/api/listingEditClient.ts",

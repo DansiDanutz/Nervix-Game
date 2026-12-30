@@ -185,8 +185,8 @@
           "address": "slot-17"
         },
         {
-          "id": "prop_demo_atlas",
-          "ownerId": "usr_demo_atlas",
+          "id": "prop_opengames",
+          "ownerId": "usr_opengames",
           "slotId": "slot-18",
           "district": "merchant-quarter",
           "template": "merchant_house",
@@ -391,6 +391,13 @@
     "setCookie": null,
     "body": {
       "builders": [
+        {
+          "id": "bld_opengames",
+          "ownerId": "usr_opengames",
+          "name": "OpenGames",
+          "appUrl": null,
+          "offerings": []
+        },
         {
           "id": "bld_openplayers",
           "ownerId": "usr_openplayers",
@@ -1448,12 +1455,6 @@
     "body": {
       "merchants": [
         {
-          "id": "mer_demo_atlas",
-          "name": "Atlas Map Room (demo)",
-          "businessType": "merchant",
-          "suspended": false
-        },
-        {
           "id": "mer_demo_kettle",
           "name": "Copper Kettle Tea (demo)",
           "businessType": "merchant",
@@ -1468,6 +1469,12 @@
         {
           "id": "mer_demo_lantern",
           "name": "Lantern Books (demo)",
+          "businessType": "merchant",
+          "suspended": false
+        },
+        {
+          "id": "mer_opengames",
+          "name": "OpenGames",
           "businessType": "merchant",
           "suspended": false
         },
