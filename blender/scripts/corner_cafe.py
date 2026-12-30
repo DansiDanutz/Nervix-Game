@@ -341,8 +341,8 @@ def deck(m):
         m.add(part, "kerb", bevel=0.025)
 
 
-def build():
-    m = Model("corner_cafe", corner_materials())
+def build(m=None):
+    m = m or Model("corner_cafe", corner_materials())
     deck(m)
     walls(m)
     voussoirs(m, *DOOR, 0, 0.3)
