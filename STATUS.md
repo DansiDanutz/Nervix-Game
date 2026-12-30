@@ -16,7 +16,7 @@ Merged since the last pin (`4d7332a`): #42 to #56 by other sessions (casino entr
 | Server tests | 1189/1189 pass, 0 skipped | `cd server && PGHOST=/tmp node --test test/` |
 | Type check | clean | `cd app && pnpm exec tsc --noEmit` |
 | App unit tests | 1569/1569 pass | `cd app && pnpm test` |
-| Browser E2E (Studio, GPU) | **2 failing.** Unchanged `main` (`0f275c4`, 2026-12-30): 173 passed, 10 failed, 4 skipped of 187 (26 min). Eight of the ten are fixed on `fix/district-e2e` and re-run; the two clarity gates remain. `PW_GL=metal`, 1 worker, fresh database, other programs running | `cd app && PW_GL=metal E2E_API_PORT=28941 E2E_WEB_PORT=25941 E2E_DB=nervix_district_e2e pnpm e2e --trace off` |
+| Browser E2E (Studio, GPU) | Unchanged `main` (`0f275c4`, 2026-12-30): 173 passed, 10 failed, 4 skipped of 187 (26 min). All ten are fixed on `fix/district-e2e`. `PW_GL=metal`, 1 worker, fresh database, other programs running | `cd app && PW_GL=metal E2E_API_PORT=28941 E2E_WEB_PORT=25941 E2E_DB=nervix_district_e2e pnpm e2e --trace off` |
 | CI | green on `3092ba9`, and since #68 the server job fails when a server test fails | GitHub Actions |
 | Public demo | not re-checked on 2026-12-02 | |
 
@@ -33,9 +33,9 @@ Not run on 2026-12-02: the browser E2E on `3092ba9` or under SwiftShader; the Ma
 | `crowd.spec.ts:142`, `:150` | test set-up: 100 bots from one address meet the 32-per-address limit (`4e8269b`) | **fixed**: the E2E server alone allows 150 |
 | `touch.spec.ts:99` | test: the salon spawn moved into the hall (`216ff80`), away from the exit | **fixed**: walks back by touch, taps Exit, checks the plaza |
 | `starting-journey.spec.ts:209` | test: a new player has a sculpted body (`805bc7a`); colours dress only the classic one | **fixed**: picks the classic body first |
-| `first-frame-quality.spec.ts:131`, webgpu and webgl | art: the 2026-12-09 re-bake (`224226c`) nearly doubled lamp and window glow. The live glow is capped by day again (`scene/daylightGlow.ts`), which repairs every other measure; the lamp light baked into the lightmap still softens `buildings` (Tenengrad 12130 against 12540, 10894 against 11543) | **open**: needs a re-bake with lanterns at 4 and windows at 1.6. With the pre-`224226c` square both gates pass. Floors not lowered |
+| `first-frame-quality.spec.ts:131`, webgpu and webgl | art: `224226c` nearly doubled lamp and window glow and made the lantern's colour lighter. The day cap held the strength at 4, but in the lighter colour that is a luminance of 2.15, over the bloom's threshold of 2.08, so the haze stayed | **fixed**: the lantern's cap is 3.73, the brightness accepted before (2.005). `buildings` 13491 to 13571 against 12540 (WebGPU), 12345 to 12390 against 11543 (WebGL), three runs. No re-bake: one with the lamps at 4 and 1.6 was tried and moved `buildings` by about 160 only. Floors not lowered. WebGL `groundFar` still varies between runs (14129 to 14622 against 14060; PROGRESS.md) |
 
-E0 is not met: the two clarity gates are red, and the suite has not been run on an idle machine.
+E0 is not met yet: the ten failures are fixed on `fix/district-e2e`, and the suite has not been run on an idle machine.
 
 ## Capabilities
 
@@ -87,7 +87,7 @@ E0 is not met: the two clarity gates are red, and the suite has not been run on 
 
 From the [plan of record](docs/architecture/world-platform.md#100-plan-of-record):
 
-1. **E0, E2E suite red.** Only the two first-frame clarity gates (table above): re-bake the square's lightmap with the lamps at their earlier strength, or replace the square. Then a full run on an idle machine with a fresh E2E database.
+1. **E0, E2E suite.** A full run on an idle machine with a fresh E2E database.
 2. **Server hardening:** request bodies are bounded (#83), amounts outside int4 are refused (#84) and connections are capped (#90). Still open: the demo proxy has no upstream timeout, and `/builders` answers an error with status 200.
 3. **Phones:** at 390 and 320 px the collapsed Menu button sat under the chat input; the fix is PR #98. After it: the journal's "added" notice draws over the chat field, the compass distance caption is dropped at 375 px and below, and panels are tight on short screens.
 4. **Q1-rest:** stage the shadow pass over the first frames, then tighten `first-draw-stall.spec.ts`; a per-tier fps gate.
