@@ -19,6 +19,15 @@ Omit secrets. Record evidence, not intentions.
 | Email | Resend, from nervix.space | sends when `RESEND_API_KEY` is set, otherwise a labelled `devCode` |
 | Public demo | live | https://world.nervixpay.live, launchd + Tailscale Funnel, deployed from `12aaa77`; see `DEPLOY.md` |
 
+## The round square, a walkable first version (2026-12-30, draft #146, not merged)
+
+`/?view=square`, DEV only: the A01 round square around the approved café corner, with today's casino front at its head and 13 house plots. The live district is unchanged and the real build holds none of its files. Evidence: `docs/evidence/round-square/`.
+
+- **Played** in a browser (`round-square-walk.spec.ts`): arrival, the fountain, all three Lost Seals, a house door and the casino door.
+- **Measured** on the Studio's GPU (`round-square.spec.ts`), WebGPU and WebGL, at 1600×900, 390×844, 844×390 and 1180×820 with touch: 59.9 fps in all eight. The three touch sizes are emulated; no phone was used. 59.9 is the display's cap, so it says nothing about a phone's GPU.
+- **Sizes:** full 9.9 MB before walking, 18.6 MB in all, about 325 MB on the GPU; light 4.1, 9.0 and about 161 MB. Touch devices get the light one, whatever the page's width.
+- **Open:** house backs are blank walls, the hills are plain, `street_arch` has no place, and the casino's new shape is the owner's choice.
+
 ## The Market Corner, W7 (2026-12-06)
 
 The owner asked for a place where anyone can watch the free market tips SemeOS writes, plus a market summary, and chose three things: a public page for guests and the in-world spot for players; an open-air corner now; a 4-hour refresh. Six PRs, in the order the plan of record requires. Each was verified by the lead on its own branch merged with `main`, and merged after CI and `danslab-workflow qa-check`:

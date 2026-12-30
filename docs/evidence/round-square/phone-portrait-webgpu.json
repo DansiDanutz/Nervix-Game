@@ -3,7 +3,7 @@
  "tier": "medium",
  "backend": "webgpu",
  "render": {
-  "calls": 4014,
+  "calls": 3973,
   "frameCalls": 16,
   "drawCalls": 169,
   "triangles": 301728,
@@ -12,8 +12,8 @@
   "timestamp": 0
  },
  "fps": 59.9,
- "firstLoadMb": 4.08,
- "allMb": 9.01,
+ "firstLoadMb": 4.03,
+ "allMb": 8.96,
  "gpuMb": {
   "textures": 146.3,
   "geometry": 15
