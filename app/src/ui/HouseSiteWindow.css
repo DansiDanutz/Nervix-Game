@@ -83,14 +83,16 @@
   cursor: default;
 }
 
-@media (max-width: 900px) {
+/* The whole screen on a phone and on any touch screen: a strip of the touch pad left beside it could still be
+   pressed, and its Exit leaves the house. */
+@media (max-width: 900px), (pointer: coarse) {
   .house-site {
     inset: 0;
     border-radius: 0;
   }
 }
 
-/* A finger needs 44px. On a phone the window is the whole screen, so its header also keeps clear of a notch. */
+/* A finger needs 44px. The window is the whole screen there, so its header also keeps clear of a notch. */
 @media (max-width: 900px), (pointer: coarse) {
   .house-site header a,
   .house-site header button,
@@ -119,7 +121,7 @@
   }
 }
 
-@media (max-width: 900px) {
+@media (max-width: 900px), (pointer: coarse) {
   .house-site {
     padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
   }
