@@ -24,8 +24,8 @@ test("the felt matches the lamp layout's copy of it", () => {
   assert.equal(FELT.topY, TABLE_LAMP.feltTopY);
 });
 
-test("the sign shows the house's name, tidied, and OpenPlayers when there is none", () => {
-  assert.equal(signText(null), SIGN.fallback);
+test("the sign shows the house's name, tidied, and a plain name when there is none", () => {
+  assert.equal(signText(null), "Merchant House", "no merchant name is written in the app");
   assert.equal(signText("   "), SIGN.fallback);
   assert.equal(signText("  The   Lucky\nSpade "), "The Lucky Spade");
   const long = signText("A".repeat(80));
