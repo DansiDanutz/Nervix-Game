@@ -25,7 +25,7 @@ Omit secrets. Record evidence, not intentions.
 
 - **Played** in a browser (`round-square-walk.spec.ts`): arrival, the fountain, all three Lost Seals, a house door and the casino door.
 - **Measured** on the Studio's GPU (`round-square.spec.ts`), WebGPU and WebGL, at 1600×900, 390×844, 844×390 and 1180×820 with touch: 59.9 fps in all eight. The three touch sizes are emulated; no phone was used. 59.9 is the display's cap, so it says nothing about a phone's GPU.
-- **Sizes:** full 9.9 MB before walking, 18.6 MB in all, about 325 MB on the GPU; light 4.1, 9.0 and about 161 MB. Touch devices get the light one, whatever the page's width.
+- **Sizes:** full 9.6 MB before walking, 18.3 MB in all, about 325 MB on the GPU; light 4.0, 9.0 and about 161 MB. Touch devices get the light one, whatever the page's width.
 - **Open:** house backs are blank walls, the hills are plain, `street_arch` has no place, and the casino's new shape is the owner's choice.
 
 ## The Market Corner, W7 (2026-12-06)
