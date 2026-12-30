@@ -1,3 +1,4 @@
+import { usePointerModality } from "../input/usePointerModality";
 import type { Marker } from "../scene/marker";
 import { landmarkById } from "../world/landmarks";
 import type { PlaqueState } from "../shell/usePlaque";
@@ -46,12 +47,13 @@ function QuestCard({ open, quest, onToggle }: { open: boolean; quest: QuestState
  */
 function LandmarkPrompt({ nearby, quest, onRecoverSeal, plaque }: { nearby: Marker; quest: QuestState | null; onRecoverSeal: () => void; plaque: PlaqueState }) {
   const landmark = landmarkById(nearby.id);
+  const touch = usePointerModality() === "coarse";
   const name = landmark?.name ?? nearby.kind ?? "interaction";
   if (sealAt(quest, nearby.seal)) {
     return (
       <button type="button" className="hud__prompt hud__prompt--action" data-testid="seal-prompt" onClick={onRecoverSeal}>
         <span>{name}</span>
-        <small>Press E to recover the seal</small>
+        <small>{touch ? "Tap to recover the seal" : "Press E to recover the seal"}</small>
       </button>
     );
   }
@@ -59,7 +61,7 @@ function LandmarkPrompt({ nearby, quest, onRecoverSeal, plaque }: { nearby: Mark
   return (
     <div className="hud__prompt" data-testid="landmark-prompt" data-landmark={nearby.id}>
       <span>{name}</span>
-      <small>{held ? `${held}: recovered` : landmark ? "Press G for its story" : nearby.slot}</small>
+      <small>{held ? `${held}: recovered` : landmark ? (touch ? "Its story is in the guide" : "Press G for its story") : nearby.slot}</small>
       {plaque.offer?.id === nearby.id && <PlaquePrompt open={plaque.open !== null} onToggle={plaque.toggle} />}
     </div>
   );

@@ -44,3 +44,9 @@ export function capDraft(text: string, max: number): string {
   const points = [...text];
   return points.length > max ? points.slice(0, max).join("") : text;
 }
+
+/** What a folded chat's button is called: how many lines came in while it was folded. */
+export function unreadLabel(unread: number): string {
+  if (unread <= 0) return "Open chat";
+  return `Open chat, ${unread} new ${unread === 1 ? "line" : "lines"}`;
+}

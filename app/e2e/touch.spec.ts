@@ -1,6 +1,6 @@
 import { test, expect, devices, type Page } from "@playwright/test";
 import { layout, placeOf, player, signInAs } from "./helpers/walk";
-import { holdPad, padButton, pressPad, touchIntoOpenPoker, turnTo } from "./helpers/touchWalk";
+import { holdPad, padButton, pressPad, touchIntoOpenPoker, touchWalkTo, turnTo } from "./helpers/touchWalk";
 import { expectTurnedAtRate, freshPose, TURN_HOLD_S, untilSimulated } from "./helpers/frames";
 
 /**
@@ -101,7 +101,10 @@ test("the OpenPoker route can be finished by touch only", async ({ page }) => {
   const L = await layout(page);
   await touchIntoOpenPoker(page, L);
   await expect.poll(() => placeOf(page)).toBe("venue");
-  await expect(padButton(page, "Exit")).toBeVisible();
+  // The salon spawn stands at the reception, in the hall: the plaza door is a few steps behind it.
+  await touchWalkTo(page, L.salon.exit.x, L.salon.exit.z, 1.6);
+  await padButton(page, "Exit").tap();
+  await expect.poll(() => placeOf(page)).toBe("plaza");
 });
 
 test("holding Forward while dragging the canvas turns smoothly and the pad lift keeps the drag", async ({ page }) => {
