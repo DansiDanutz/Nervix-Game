@@ -10,7 +10,7 @@ import { worldReady } from "./helpers/frames";
 const OUT = new URL("../../docs/evidence/round-square/", import.meta.url);
 const PLOTS = (JSON.parse(readFileSync(new URL("../../assets/models/nervix_square.json", import.meta.url), "utf8")) as { plots: { id: string; door: number[] }[] }).plots;
 const FPS_MS = 3000;
-const LATER = /^(houses|north|casino)/;
+const LATER = /^(houses|north|casino|hills|sky(_light)?\.)/;
 const MIN_TOUCH_PX = 44;
 const FILES = /assets\/(models|textures)\//;
 
@@ -35,6 +35,10 @@ const VIEWS = {
   "casino-front": { from: [-4.5, 2.4, 4.5], to: [1.2, 4.9, -9] },
   "casino-side": { from: [15.2, 2.2, 1.2], to: [7, 3.4, -9] },
   "garden-wall": { from: [9, 2.2, 0.2], to: [18.5, 2, -5.5] },
+  ...Object.fromEntries(Array.from({ length: 8 }, (_, i) => {
+    const a = (i * Math.PI) / 4;
+    return [`round-${i * 45}`, { from: [-12 + 4.6 * Math.sin(a), 2, 13 - 4.6 * Math.cos(a)], to: [-12 + 30 * Math.sin(a), 6, 13 - 30 * Math.cos(a)] }];
+  })), // the full circle, seen from the fountain
   "top-down-plots": { from: [-4, 78, 12.51], to: [-4, 0, 12.5] },
 } as const;
 
@@ -127,7 +131,7 @@ for (const backend of ["webgpu", "webgl"]) for (const device of DEVICES) {
       const liveCasino: string[] = [];
       page.on("request", (r) => { if (r.url().includes("nervix_openpoker_facade.glb")) liveCasino.push(r.url()); });
       await open(page, backend);
-      await expect.poll(() => files.filter((f) => LATER.test(f.file)).length, { timeout: 60_000 }).toBeGreaterThanOrEqual(5);
+      await expect.poll(() => files.filter((f) => LATER.test(f.file)).length, { timeout: 60_000 }).toBeGreaterThanOrEqual(8);
       await page.waitForTimeout(FPS_MS);
       const mb = (list: typeof files) => +(list.reduce((sum, f) => sum + f.bytes, 0) / 1e6).toFixed(2);
       const seen = await page.evaluate(() => {

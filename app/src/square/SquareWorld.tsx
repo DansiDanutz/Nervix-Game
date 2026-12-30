@@ -9,7 +9,7 @@ import { useGLTF } from "@react-three/drei";
 import * as THREE from "three";
 import { FACTS, FILL, HAZE, LIGHTING, waterLook } from "../corner/cornerLook";
 import { dressCorner, reflectCorner } from "../corner/cornerMaterials";
-import { CornerSky, useLightPicture } from "../corner/cornerPictures";
+import { useLightPicture } from "../corner/cornerPictures";
 import { usePrefetchedGLTF } from "../loading/usePrefetchedGLTF";
 import { useQuality, qualityStore } from "../render/qualityStore";
 import { sharpenTextures } from "../render/textureAnisotropy";
@@ -27,6 +27,7 @@ import type { PlazaLayout } from "../scene/slice";
 import { TownGuide } from "../scene/TownGuide";
 import { useArrivalPrecompile } from "../scene/useArrivalPrecompile";
 import { squareDevice } from "./device";
+import { Backdrop, underSoftSky } from "./PaintedBackdrop";
 import { SQUARE } from "./loadSquare";
 import { firstTier, laterDetail, type Detail } from "./squareDetail";
 import { placeWalker } from "./squareFacts";
@@ -129,7 +130,7 @@ function Heart({ url, detail, pictures, onMirror }: { url: string; detail: Detai
   const { root, look } = useDressed(usePrefetchedGLTF(url).scene, "heart", detail, pictures);
   useArrivalPrecompile(root);
   useEffect(() => {
-    const target = reflectCorner(gl, scene, look, MIRROR_AT);
+    const target = underSoftSky(scene, () => reflectCorner(gl, scene, look, MIRROR_AT));
     onMirror(target.texture);
     return () => target.dispose();
   }, [gl, scene, look, onMirror]);
@@ -213,7 +214,7 @@ export default function SquareWorld({ plaza, base }: { plaza: PlazaLayout; base:
   return (
     <>
       <Light />
-      <CornerSky />
+      <Backdrop later={drawn ? later.current : null} centre={SQUARE.fountain} />
       <group name={ARRIVAL_ROOT} position={[...AT]}>
         <Heart url={arrivalUrl(base, plaza)} detail={detail} pictures={pictures} onMirror={setMirror} />
         <SquareSection section="ground" detail={detail} pictures={pictures} mirror={mirror} />

@@ -22,7 +22,6 @@ RING_BANDS = ((12.0, ("burgundy", "cob_light")), (21.6, ("cob_light", "burgundy"
 LOW_WALL, PIER_EVERY = 2.0, 3.6  # metres: a higher wall is a stone garden wall with piers
 BAND_DEEP, PAVED_TO, LANE_Z = 0.28, plan.RING_R + 1.0, (-13.0, 5.4)
 GROUND_LOW, GROUND_HIGH = (-45.0, -44.0), (39.0, 20.0)  # game x, and game z turned north: the plain ground's corners
-HILLS = ((-45, 95, 48, 15), (18, 120, 60, 21), (75, 100, 45, 15), (-125, 40, 55, 20), (-130, -45, 60, 16), (-60, -130, 60, 14), (30, -140, 65, 17), (125, -60, 55, 15), (140, 40, 50, 18))
 
 
 def wall(m, start, end, high):
@@ -73,11 +72,6 @@ def arcade(m):
         sheet(m, [(-wide / 2 - 0.02, -0.35, high + 0.2), (wide / 2 + 0.02, -0.35, high + 0.2), (wide / 2 + 0.45, deep + 0.2, high + 1.3), (-wide / 2 - 0.45, deep + 0.2, high + 1.3)], at)
         eave(m, at, wide, -0.4, high + 0.24, 0.3)
         lamp(m, at, (0, 0.95, 2.3))
-
-
-def hills(m):
-    for x, y, size, high in HILLS:
-        m.lathe((x, y, -0.5), [*((size * (1 - t), high * math.sin(t * math.pi / 2)) for t in (k / 10 for k in range(10))), (0.5, high)], "hill", steps=40)
 
 
 def cypresses(m, spots):
@@ -154,7 +148,6 @@ def north(m):
         matrix, far = wall(m, start, end, high)
         if high > 2:
             bougainvillea(m, matrix, far, high)
-    hills(m)
     cypresses(m, [(282 + 12 * i, 29.5 + (i % 2) * 1.6, 6.6 + (i % 3)) for i in range(7)] + [(357, 33, 7.4), (83, 27.5, 7.0), (76, 28.5, 6.2), (161, 27.5, 6.4), (193, 27.5, 7.2), (4.5, 29, 6.6), (10.5, 28.2, 7.8), (35, 32.5, 7.4), (39, 33.5, 6.4)])
 
 
