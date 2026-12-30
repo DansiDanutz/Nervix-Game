@@ -1,7 +1,7 @@
 /* CT3: place chat overlay, bottom-left above the touch controls. Uses the shared tokens from styles.css. */
 .player-chat {
   position: fixed;
-  left: 16px;
+  left: max(16px, env(safe-area-inset-left));
   bottom: 16px;
   z-index: 20;
   width: min(360px, calc(100vw - 32px));
@@ -110,5 +110,76 @@
 @media (max-height: 500px) and (min-width: 560px) and (max-width: 900px), (max-height: 500px) and (min-width: 560px) and (pointer: coarse) {
   .player-chat {
     width: var(--chat-width-landscape);
+  }
+}
+
+/* The shortest phone on its side (320px): the button keeps clear of the quest chip above it. */
+@media (max-height: 340px) and (not ((hover: hover) and (pointer: fine))) {
+  .player-chat {
+    bottom: calc(max(16px, env(safe-area-inset-bottom)) + 3 * 48px + 2 * 6px + 5px);
+  }
+}
+
+/* Touch (ui/PlayerChat.tsx decides by the pointer in use): one button, which opens the field. Like the
+   emote toggle it overhangs the row evenly, so the row keeps the height the side sheet allows for it. */
+.player-chat__toggle {
+  position: relative;
+  flex: none;
+  min-width: 44px;
+  min-height: 44px;
+  margin-block: -5px;
+  padding: 0 12px;
+  border: 1px solid rgb(232 220 192 / 0.4);
+  border-radius: 8px;
+  background: rgb(43 33 24 / 0.82);
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  pointer-events: auto;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.player-chat__toggle:focus-visible {
+  outline: 2px solid var(--sand, #e8dcc0);
+  outline-offset: 2px;
+}
+
+/* At 16px and up a phone does not zoom the page into the field. */
+.player-chat__toggle + .player-chat__input {
+  min-height: 34px;
+  font-size: 16px;
+}
+
+.player-chat__unread {
+  position: absolute;
+  top: -7px;
+  right: -7px;
+  min-width: 20px;
+  padding: 0 5px;
+  box-sizing: border-box;
+  border-radius: 999px;
+  background: #c98a3d;
+  color: #2b2118;
+  font-size: 12px;
+  line-height: 20px;
+}
+
+/* Folded, the lines are still read out but not drawn: people near the player show theirs over their heads. */
+.player-chat[data-folded] .player-chat__log {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+/* An upright phone: the nearby prompt sits right under the row, so the buttons overhang it upward only. */
+@media (max-width: 559px) and (not ((hover: hover) and (pointer: fine))) {
+  .player-chat__row :is(.player-chat__toggle, .emote-bar__toggle) {
+    margin-block: -10px 0;
+  }
+  .player-chat__row .emote-bar__row {
+    margin-bottom: 10px;
   }
 }

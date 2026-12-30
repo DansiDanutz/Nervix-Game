@@ -319,14 +319,14 @@ test("a player in another place sees and hears nothing: B is in the casino, A on
 });
 
 /** Every other control an emote button could sit on: the pad, the HUD chips, the menu, the name chip, the badge, the compass, the chat and the hints. */
-const OTHERS = '[data-testid="touch-controls"] button, .hud__wordmark, .hud__seals, .hud__quest, .app__menu, [data-testid="name-chip"], [data-testid="repo-badge"] a, .compass, .player-chat__log > *, .player-chat__notice, .player-chat__input, .hint-stack > *, .hud__prompt';
+const OTHERS = '[data-testid="touch-controls"] button, .hud__wordmark, .hud__seals, .hud__quest, .app__menu, [data-testid="name-chip"], [data-testid="repo-badge"] a, .compass, .player-chat__log > *, .player-chat__notice, .player-chat__input, .player-chat__toggle, .hint-stack > *, .hud__prompt';
 
 /**
  * In landscape on a phone the chat field itself already lies across the compass strip and under the
  * open quest card (both passive there), so the toggle at the end of its row does too: there the
  * buttons are measured against everything a finger can press.
  */
-const PRESSABLE = '[data-testid="touch-controls"] button, .hud__quest-toggle, .app__menu, [data-testid="name-chip"], [data-testid="repo-badge"] a, .player-chat__log > *, .player-chat__notice, .player-chat__input, .hud__prompt--action';
+const PRESSABLE = '[data-testid="touch-controls"] button, .hud__quest-toggle, .app__menu, [data-testid="name-chip"], [data-testid="repo-badge"] a, .player-chat__log > *, .player-chat__notice, .player-chat__input, .player-chat__toggle, .hud__prompt--action';
 
 /** The emote controls on screen: their sizes, what each overlaps, and whether each is the thing under its own centre. */
 const clearance = (page: Page, list = OTHERS) =>

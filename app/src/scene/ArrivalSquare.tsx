@@ -158,7 +158,8 @@ function PlazaAtmosphere({ mood }: { mood: DistrictMood }) {
     pos.needsUpdate = true;
     material.opacity = style.opacity * (1 - style.pulseDepth * (0.5 + 0.5 * Math.sin(t * 2.2)));
   });
-  return <points name="plaza_atmosphere" frustumCulled={false} geometry={geometry} material={material} />;
+  // Dust is not a thing to hit: three gives every point a 1 m wide ray target, so it would block sight lines.
+  return <points name="plaza_atmosphere" frustumCulled={false} geometry={geometry} material={material} raycast={() => null} />;
 }
 
 /** The Blender arrival square (A01), drawn exactly where Blender placed it (district frame). */

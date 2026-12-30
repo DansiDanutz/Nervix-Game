@@ -15,3 +15,12 @@ test("the casino salon hint tells the player they can take a seat at a poker tab
   assert.match(text, /take a seat at a poker table to play/);
   assert.match(text, /Esc returns to the plaza$/);
 });
+
+test("on touch the hint names no key and no mouse", () => {
+  const door = { label: "Test Builder" } as never;
+  for (const place of [{ kind: "plaza" }, { kind: "venue", id: "openpoker" }, { kind: "house", door }] as const) {
+    const text = placeLabel(place as Parameters<typeof placeLabel>[0], { mouseSteer: true, touch: true });
+    assert.doesNotMatch(text, /WASD|mouse|Shift|Q\/R|Esc|\bE\b/, text);
+    assert.ok(text.length <= 48, `${text} fits one line`);
+  }
+});

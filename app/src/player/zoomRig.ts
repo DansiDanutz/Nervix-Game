@@ -30,6 +30,8 @@ export const CLOSE_SHOULDER_MIN = 0.35;
 export const CLOSE_EYE = 1.3;
 /** Boom length (m) at CLOSE_ZOOM: the nearest the camera comes while the full figure and its label still fit (FOV 55). */
 export const CLOSE_DISTANCE = 2.6;
+/** Longest outdoor boom (m): the desktop rig fully zoomed out (3 x 3.5). An upright phone starts further back and stops here too. */
+export const HIGH_DISTANCE_MAX = 10.5;
 /** Gaze drop (m) below the eye at CLOSE_ZOOM, so the figure's feet stay above the bottom edge. */
 export const CLOSE_LOOK_DROP = 0.3;
 /** Look-ahead lost per zoom level above 1 (fraction of the view's look-ahead), outdoors only. */
@@ -103,12 +105,12 @@ function roomView(view: ViewRig, level: number): Readonly<ViewRig> {
 /** The exterior view zoomed out (level > 1): longer boom, look-ahead drawn in toward a floor. */
 function highView(view: ViewRig, level: number): Readonly<ViewRig> {
   const aheadScale = Math.max(HIGH_LOOK_AHEAD_MIN, 1 - (level - 1) * HIGH_LOOK_AHEAD_FALL);
-  return Object.freeze({ ...view, distance: view.distance * level, lookAhead: view.lookAhead * aheadScale });
+  return Object.freeze({ ...view, distance: Math.min(view.distance * level, HIGH_DISTANCE_MAX), lookAhead: view.lookAhead * aheadScale });
 }
 
 /** The exterior view zoomed in (level < 1): shorter boom, shoulder and look-ahead, lower eye and gaze. */
 function closeView(view: ViewRig, level: number): Readonly<ViewRig> {
-  const sideScale = Math.max(CLOSE_SHOULDER_MIN / view.shoulder, level);
+  const sideScale = Math.max(Math.min(1, CLOSE_SHOULDER_MIN / view.shoulder), level);
   const toClose = Math.min(1, Math.max(0, (1 - level) / (1 - CLOSE_ZOOM)));
   const ease = (from: number, to: number) => from + (to - from) * toClose;
   return Object.freeze({
