@@ -99,6 +99,19 @@ for (const { name, width, height } of SIZES) {
       await shot(page, `${width}-chat-open`);
       await toggle.tap();
       await expect(page.getByTestId("player-chat-input")).toHaveCount(0);
+
+      const from = (await player(page))!;
+      const { fountain } = (await layout(page)).plaza;
+      const far = Math.hypot(fountain.x - from.x, fountain.z - from.z);
+      await touchWalkTo(page, from.x + ((fountain.x - from.x) * 3) / far, from.z + ((fountain.z - from.z) * 3) / far, 1.2);
+      const line = page.locator(".guide-pointer__text");
+      await expect(line).toBeVisible({ timeout: 10_000 });
+      await expect(line).not.toContainText(/press/i);
+      await shot(page, `${width}-guide-line`);
+      const now = await figureBox(page);
+      const head = { x: ((now.minX + 1) / 2) * width, y: ((1 - now.maxY) / 2) * height, width: ((now.maxX - now.minX) / 2) * width, height: 20 };
+      const said = (await line.boundingBox())!;
+      expect(meets(said, head), `the guide's line ${JSON.stringify(said)} over the figure's head ${JSON.stringify(head)}`).toBe(false);
     });
 
     test("in a house the assistant's button, its chat and the menu leave Run, Enter and Exit free", async ({ page }) => {

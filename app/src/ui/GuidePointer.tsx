@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
-import { GUIDE_POINTER_LINE, pointerShowing } from "../world/guideFinder";
+import { usePointerModality } from "../input/usePointerModality";
+import { GUIDE_POINTER_LINE, GUIDE_POINTER_TOUCH_LINE, pointerShowing } from "../world/guideFinder";
 import { segmentsOf } from "./handbookModel";
 import "./GuidePointer.css";
 
@@ -12,11 +13,12 @@ import "./GuidePointer.css";
  */
 export function GuidePointer() {
   const showing = useSyncExternalStore(pointerShowing.subscribe, pointerShowing.get);
+  const touch = usePointerModality() === "coarse";
   return (
     <div className="guide-pointer" role="status" data-testid="guide-pointer">
       {showing && (
         <p className="guide-pointer__text">
-          {segmentsOf(GUIDE_POINTER_LINE).map((s, i) => (s.key ? <kbd key={i}>{s.text}</kbd> : s.text))}
+          {segmentsOf(touch ? GUIDE_POINTER_TOUCH_LINE : GUIDE_POINTER_LINE).map((s, i) => (s.key ? <kbd key={i}>{s.text}</kbd> : s.text))}
         </p>
       )}
     </div>
