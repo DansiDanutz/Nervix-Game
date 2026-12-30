@@ -42,10 +42,12 @@ The owner asked for a place where anyone can watch the free market tips SemeOS w
   - A strict client parser re-checks every cap.
   - New E2E: `e2e/market-corner.spec.ts`.
 - **#129 Announce.** A town guide tip and a Handbook chapter. The chapter ends with the 1000-stars promise.
+- **#132 The tips on their own cadence.** Every part of the feed has its own due time. The SemeOS tips are checked every 30 minutes (`MARKET_TIPS_REFRESH_MS`) and the market data every 4 hours. A failed part keeps its last good value, says `stale: true`, and is retried alone after 15 minutes. `nextRefreshAt` is now the sooner of the parts' due times, and `market.asOf` and `tips.publishedAt` give each side's age. Why: on 6 Dec a brief published at 11:19Z was not served until the 14:20Z refresh, because the tips shared the 4 hour cadence.
+- **#133 The timer follows the due times.** A Codex review of #132 found that its fixed 30 minute tick missed due times after an off-cycle fetch (a retry at minute 45 meant the next check at minute 90, not 75). The timer now looks at the due times every minute (`MARKET_TICK_MS`), with no network call, and fetches what is due. A new brief now reaches the corner within about 31 minutes of its publication, plus up to about 5 minutes each for GitHub's raw cache and the route's browser cache (roughly 41 minutes in all).
 - **This PR.** The README section with the star call, PROGRESS, STATUS, and W7 marked done.
 
 Open after W7:
-- **SemeOS hasn't published tips since 3 Dec 20:50Z,** so the corner shows the latest brief labelled as expired.
+- **The tips depend on the SemeOS desktop app being open.** It stopped publishing after 3 Dec 20:50Z and was re-enabled on 6 Dec (the live feed's latest brief was written 2026-12-06T11:28Z). It publishes only while the app runs, so the corner can show an expired brief again if the app is closed.
 - **The WebGL first-frame clarity gate is flaky on `main` too** (4 of 8 runs passed). Walkers' contact shadows cross `groundFar` at a timing-dependent moment. The fix (hold the walkers still for the capture, or mask them) needs a decision from the gate's owner.
 - **A Blender room is the owner's call at 1000 stars.**
 
