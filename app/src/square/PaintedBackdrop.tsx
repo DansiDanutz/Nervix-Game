@@ -32,7 +32,7 @@ function useSurface(make: () => Surface): THREE.BufferGeometry {
     const own = new THREE.BufferGeometry();
     own.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
     own.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
-    own.setAttribute("color", new THREE.Float32BufferAttribute(colours, 3));
+    own.setAttribute("color", new THREE.Float32BufferAttribute(colours, 4));
     own.setIndex(indices);
     return own;
   }, [make]);

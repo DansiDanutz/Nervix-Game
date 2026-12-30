@@ -4,17 +4,17 @@
  "backend": "webgl",
  "render": {
   "frame": 4608,
-  "calls": 237,
-  "triangles": 682670,
+  "calls": 238,
+  "triangles": 674660,
   "points": 0,
   "lines": 0
  },
  "fps": 59.9,
- "firstLoadMb": 8.64,
- "allMb": 15.68,
+ "firstLoadMb": 8.49,
+ "allMb": 15.82,
  "gpuMb": {
-  "textures": 272.3,
-  "geometry": 16.3
+  "textures": 279.8,
+  "geometry": 16.2
  },
  "errors": []
 }

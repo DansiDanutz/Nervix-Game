@@ -43,7 +43,8 @@ const CASINO_LIGHT = 1.6;
 const PERRON = "casino_perron_W";
 const NEW_CASINO = SQUARE.casino === "casino_front";
 const LATER: readonly Section[] = Object.freeze(NEW_CASINO ? ["houses", "north", "casino_front"] : ["houses", "north"]);
-const FAR_GROUND = Object.freeze({ radius: 300, y: -0.06, colour: "#8f7350" });
+/** Ends just behind the houses: from there on the painted hills go down below it, so no bare field shows over the low walls. */
+const FAR_GROUND = Object.freeze({ radius: 72, y: -0.06, colour: "#8f7350" });
 const CUT_AT = 0.5;
 
 type Pictures = Readonly<Record<string, THREE.Texture>>;

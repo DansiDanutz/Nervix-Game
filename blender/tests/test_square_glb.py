@@ -14,7 +14,8 @@ with open(os.path.join(ROOT, "assets", "models", "nervix_square.json"), encoding
     CASINO = json.load(facts)["casino"]
 FIRST, LATER = ("ground", "heart"), ("houses", "north", CASINO)
 MB = 1e6
-BUDGET = {"": dict(first=12 * MB, all=20 * MB), "_light": dict(first=5 * MB, all=9 * MB)}
+BUDGET = {"": dict(first=12 * MB, all=20 * MB, backdrop=0.6 * MB), "_light": dict(first=5 * MB, all=9 * MB, backdrop=0.3 * MB)}
+BACKDROP = os.path.join(ROOT, "assets", "textures", "square")
 MOST_DRAWS = 150
 
 
@@ -40,11 +41,20 @@ def draws(name, suffix):
 class SquareFilesTest(unittest.TestCase):
     def test_each_detail_stays_inside_its_budget(self):
         for suffix, budget in BUDGET.items():
-            first = shared_pictures(suffix) + sum(section(n, suffix) for n in FIRST)
-            everything = first + sum(section(n, suffix) for n in LATER)
+            first = shared_pictures(suffix) + size(BACKDROP, "sky_first.webp") + sum(section(n, suffix) for n in FIRST)
+            backdrop = sum(size(BACKDROP, f"{name}{suffix}.webp") for name in ("sky", "hills"))
+            everything = first + backdrop + sum(section(n, suffix) for n in LATER)
             with self.subTest(detail=suffix or "full"):
                 self.assertLess(first, budget["first"])
                 self.assertLess(everything, budget["all"])
+                self.assertLess(backdrop, budget["backdrop"])
+                print(f"square {suffix or 'full'}: first={first / MB:.2f} all={everything / MB:.2f} backdrop={backdrop / MB:.2f} MB")
+
+    def test_the_plain_hills_are_gone(self):
+        for suffix in BUDGET:
+            gltf, _ = corner_pack.read(os.path.join(MODELS, f"north{suffix}.glb"))
+            names = [part["name"] for kind in ("nodes", "materials") for part in gltf[kind]]
+            self.assertFalse([name for name in names if "hill" in name])
 
     def test_few_enough_draws(self):
         for suffix in BUDGET:

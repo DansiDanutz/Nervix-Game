@@ -37,7 +37,7 @@ CALM = (52.0, 72.0)  # degrees above level between which the clouds give way to 
 HILLS = dict(top=170, bottom=500, ridge=(218, 418), wide=2172, light=1448, quality=88, light_quality=82)
 PLAIN, EDGE = 13, (10, 60)  # how far a pixel may differ from the plain sky and still be sky; and how a mixed edge pixel is shared out
 PALE, BLUISH = 138, 14  # the mountains: every colour at least this bright, and this much more blue than red
-FOOT = ((0, 268), (110, 264), (420, 282), (500, 284), (620, 258), (680, 238), (760, 264), (860, 298), (960, 302), (1030, 303), (1110, 306), (1190, 328), (1260, 348), (1350, 330), (1760, 285), (1822, 322), (1920, 303), (2000, 286), (2080, 276), (2172, 278))  # (column, row) where the mountains end
+FOOT = ((0, 268), (110, 264), (420, 282), (500, 284), (620, 258), (680, 238), (760, 274), (860, 302), (960, 310), (1029, 314), (1030, 303), (1110, 306), (1190, 328), (1260, 348), (1350, 330), (1760, 285), (1822, 322), (1920, 303), (2000, 286), (2080, 276), (2172, 278))  # (column, row) where the mountains end
 PALE_HILLS = (1030, 1250), (1825, 2172)
 TEMPLE = (190, 300), (1340, 1780)  # rows and columns where sky shows through gaps
 
