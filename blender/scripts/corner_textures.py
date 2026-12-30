@@ -14,7 +14,7 @@ import numpy as np
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 SOURCES, OUT = os.path.join(ROOT, "assets", "references"), os.path.join(ROOT, "assets", "textures", "corner")
-SIZE, ROUGH_SIZE, JPEG_QUALITY, NORMAL_QUALITY = 1024, 256, 86, 78
+SIZE, ROUGH_SIZE, JPEG_QUALITY, NORMAL_QUALITY = 1024, 256, 86, 60
 
 # saturation and value are applied in linear light; depth scales the normal map; rough is (average, spread)
 # joint is (widest gap in pixels, how much darker it gets, how deep it is cut) for pictures of laid stones
@@ -25,7 +25,7 @@ SURFACES = {
     "canvas": dict(file="N04-teal-canvas.png", size=512, saturation=1.15, value=0.65, even=True, depth=2.0, rough=(0.85, 0.1)),
     "paving": dict(file="A03-paving.png", saturation=0.95, value=0.82, depth=5.0, joint=(9, 0.6, 0.6), rough=(0.8, 0.15)),
 }
-PLANTS = {"bougainvillea": ("N06-bougainvillea.png", (960, 640)), "olive": ("N07-olive-branches.png", (768, 512))}
+PLANTS = {"bougainvillea": ("N06-bougainvillea.png", (800, 533)), "olive": ("N07-olive-branches.png", (640, 427))}
 PAPER, BARE_PAPER = 0.90, 0.965  # the sheet: anything lighter than the first that touches the border or bare paper
 BLEED_STEPS = 12
 

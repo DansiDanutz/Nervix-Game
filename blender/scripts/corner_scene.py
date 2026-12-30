@@ -3,7 +3,6 @@
     blender --background --factory-startup --python blender/scripts/corner_scene.py -- <out-dir> [samples] [percent] [mood]
 
 Writes corner-afternoon.png, corner-dusk.png and corner-night.png (1920x1080 at 100 percent).
-Opens and saves no .blend file. Every material is a procedural placeholder.
 """
 
 import math
@@ -25,6 +24,7 @@ POOL_R = 2.5
 RINGS_TO = 5.6
 LITE_X, LITE_Y = (-13, 17), (-16, 5.3)  # the paved area kept for the game
 DECK_CENTRE, DECK_RADII = (0.1, -1.0), (5.02, 3.92)
+GARDEN_WALL_Y, ARCADE_FROM, ARCADE_Y = 4.6, 5.6, 5.4
 LAMPS = ((-5.4, -7.4), (11.6, -2.6), (8.9, -11.6))  # the first and last stand just outside the picture
 
 # colour values are linear RGB; `sky` runs from the horizon up
@@ -246,14 +246,18 @@ def pool_lights():
         bpy.context.scene.collection.objects.link(light)
 
 
-def planters(m):
+def pots():
+    """(x, y, widest radius) of every flower pot: four gold ones round the fountain, two clay ones."""
     fx, fy = FOUNTAIN
+    return [(fx + 3.05 * math.cos(a), fy + 3.05 * math.sin(a), 0.36) for a in (-2.45, -0.75, 0.6, 2.5)] + [(x, y, 0.44) for x, y in ((-5.6, -3.6), (5.3, 0.4))]
+
+
+def planters(m):
     pot = [(0.16, 0), (0.2, 0.05), (0.33, 0.24), (0.34, 0.36), (0.24, 0.52), (0.26, 0.58), (0.02, 0.56)]
-    for a in (-2.45, -0.75, 0.6, 2.5):
-        x, y = fx + 3.05 * math.cos(a), fy + 3.05 * math.sin(a)
+    for x, y, _ in pots()[:4]:
         m.lathe((x, y, 0.02), pot, "brass", steps=36, scale=1.05)
         corner_plants.flowers(m, x, y, 0.66, 0.46)
-    for x, y in ((-5.6, -3.6), (5.3, 0.4)):
+    for x, y, _ in pots()[4:]:
         m.lathe((x, y, 0.02), pot, "clay", steps=36, scale=1.3)
         corner_plants.flowers(m, x, y, 0.82, 0.55)
 
@@ -267,7 +271,7 @@ def street_lamps(m):
 def backdrop(m):
     """Plain stand-ins for the neighbours: an arcade, cypresses and hills."""
     wide, spring, bays = 2.5, 2.1, 7
-    start, y = 5.6, 5.4
+    start, y = ARCADE_FROM, ARCADE_Y
     outline = [(start, 0), (start + bays * 3.4, 0), (start + bays * 3.4, 4.6), (start, 4.6)]
     openings = [arch(start + 1.7 + i * 3.4, wide, spring, base=0.001) for i in range(bays)]
     m.panel([outline, *openings], 0.6, "stone", place((0, y, 0)))
@@ -278,12 +282,12 @@ def backdrop(m):
             corner_roof.tile(m, Matrix.Translation((start + 0.1 + i * 0.27, y - 0.55 + k * 0.36, 4.82 + k * 0.13)) @ Matrix.Rotation(0.3, 4, "X"), m.random.choice(("tile_a", "tile_b", "tile_c")))
     for i in range(bays):
         corner_cafe.lantern(m, (start + 1.7 + i * 3.4, y + 0.9, 2.2), 1.3)
-    m.box((-14, 4.6, 1.5), (18, 0.6, 3.0), "plaster" if m.lite else "stone", bevel=0)
+    m.box((-14, GARDEN_WALL_Y, 1.5), (18, 0.6, 3.0), "plaster" if m.lite else "stone", bevel=0)
     if m.lite:  # bougainvillea spilling over the garden wall
         for i in range(26):
             at = (-13.5 + i * 0.4 + m.random.uniform(-0.2, 0.2), 4.2, 2.95 + m.random.uniform(-0.25, 0.15))
             m.card("bougainvillea", corner_plants.BOUGAINVILLEA[i % 3], place(at, (m.random.uniform(0.2, 0.9), m.random.uniform(-0.5, 0.5), 0)), m.random.uniform(1.2, 1.9))
-    m.box((-14, 4.6, 3.08), (18.2, 0.85, 0.18), "trim")
+    m.box((-14, GARDEN_WALL_Y, 3.08), (18.2, 0.85, 0.18), "trim")
     for x, y, high in ((-7.2, 6.6, 6.6), (-9.0, 7.4, 7.6), (-12.4, 6.8, 6.2), (4.6, 8.8, 7.4), (18.5, 10.5, 8.2), (22, 11, 7.0)):
         corner_plants.cypress(m, x, y, high)
     for x, y, size, high in ((-45, 95, 48, 15), (18, 120, 60, 21), (75, 100, 45, 15)):

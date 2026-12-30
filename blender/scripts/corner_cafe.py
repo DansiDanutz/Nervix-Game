@@ -21,6 +21,7 @@ from corner_roof import BACK, CENTRE_Y, DECK, EAVE_Z, FRONT, HALF_W, RISE, roof 
 WALL_H, WALL_T = 3.5, 0.4
 DOOR = (-1.85, 1.45, 1.75)   # x, width, spring height
 COUNTER = (1.15, 3.0, 1.62)
+TABLES, TREES = ((0.35, -3.35), (2.95, -2.95)), ((-3.55, -2.35), (3.75, -1.95))
 
 
 def walls(m):
@@ -257,12 +258,12 @@ def build(m=None):
     vine(m)
     m.tube([(-0.68, FRONT, DECK + 2.35), (-0.68, FRONT - 0.3, DECK + 2.4), (-0.68, FRONT - 0.3, DECK + 2.25)], 0.02, "iron")
     lantern(m, (-0.68, FRONT - 0.3, DECK + 1.72), 1.35)
-    for x, y in ((0.35, -3.35), (2.95, -2.95)):
+    for x, y in TABLES:
         table(m, x, y)
         chair(m, x - 0.82, y - 0.05, math.pi / 2 - 0.25)
         chair(m, x + 0.82, y - 0.05, -math.pi / 2 + 0.25)
-    tree(m, -3.55, -2.35, DECK)
-    tree(m, 3.75, -1.95, DECK)
+    for x, y in TREES:
+        tree(m, x, y, DECK)
     return m
 
 

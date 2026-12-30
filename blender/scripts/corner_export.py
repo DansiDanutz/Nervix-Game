@@ -7,6 +7,7 @@ The painted pictures come from corner_textures.py; everything else is a flat col
 No Draco (the repo's export contract). The GLB is a separate asset: nothing in the game loads it.
 """
 
+import json
 import os
 import sys
 
@@ -15,7 +16,10 @@ import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
+import corner_light  # noqa: E402
+import corner_pack  # noqa: E402
 import corner_scene  # noqa: E402
+import corner_walk  # noqa: E402
 
 SMALL_PIECES = tuple(f"corner_{kind}" for kind in (
     "cob_sand", "cob_rose", "cob_violet", "cob_light", "tile_a", "tile_b", "tile_c",
@@ -27,6 +31,7 @@ SURFACES = {"corner_stone": "wall", "corner_plaster": "plaster", "corner_roof": 
 MERGED = {"corner_tile_a": "corner_tile_b", "corner_tile_c": "corner_tile_b", "corner_joint": "corner_kerb"}  # too few pieces for a draw of their own
 CUTOUTS = {"corner_bougainvillea": "bougainvillea", "corner_olive_branch": "olive"}
 OWN_UVS = {"corner_roof", *CUTOUTS}  # laid by the model, not by world position
+WATER = ("corner_game_pool", "corner_game_stream", "corner_game_foam")  # the game's water shaders lay their own pattern
 BRICK, FLOOR_BRICKS, MORTAR = (0.42, 0.24), (4, 8), 0.74  # metres, bricks per picture, mortar shade
 METRES = {"corner_stone": 2.3, "corner_plaster": 2.4, "corner_canvas": 0.9, "corner_fan_paving": 3.4, "corner_hill": 40, "corner_paving": (BRICK[0] * FLOOR_BRICKS[0], BRICK[1] * FLOOR_BRICKS[1])}  # per picture repeat
 
@@ -194,23 +199,55 @@ def export(objects, path):
         export_animations=False, export_image_format="AUTO", export_vertex_color="NONE")
 
 
-def main(path, folder=None, samples=160):
+def look_like_the_picture(samples):
+    """The look-test camera, sky and afternoon sun around the game's own surfaces."""
+    glow = next(m for m in bpy.data.materials if m.name.startswith("corner_game_glow") and m.users)
+    bpy.data.materials["corner_glow"].name = "old_glow"
+    glow.name = "corner_glow"
+    return corner_scene.set_the_stage(samples, 100)
+
+
+def bake_light(baked, path, samples):
+    """Beside the GLB: the light picture, the sky and what the game's corner view must know."""
+    base = os.path.splitext(path)[0].removesuffix("_cafe")
+    mood = corner_scene.MOODS["afternoon"]
+    sun = look_like_the_picture(samples)
+    corner_scene.set_mood(bpy.context.scene, sun, {lamp: lamp.energy for lamp in bpy.data.lights if lamp.type == "POINT"}, mood)
+    scale = corner_light.bake(baked, f"{base}_light.jpg", samples)
+    corner_light.sky_picture(f"{base}_sky.jpg")
+    x, y, z = mood["sun_dir"]
+    fx, fy = corner_scene.FOUNTAIN
+    facts = dict(
+        light=dict(scale=scale, encoding="srgb"), exposure=2 ** mood["exposure"], fountain=dict(x=fx, z=-fy),
+        sun=dict(toward=[-x, -z, y], colour=mood["sun_colour"], strength=mood["sun"]), sky=dict(horizon=mood["sky"][0], zenith=mood["sky"][1]),
+        **corner_walk.walk())
+    with open(f"{base}.json", "w", encoding="utf-8") as out:
+        json.dump(facts, out, indent=1)
+        out.write("\n")
+
+
+def main(path, folder=None, samples=160, bake_samples=0):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     path = os.path.abspath(path)
     objects = join_by_material(corner_scene.build(lite=True))
+    baked = corner_light.lay_out(objects)
     export(objects, path)
+    corner_pack.pack(path, WATER)
     print(f"corner_export {path} bytes={os.path.getsize(path)} objects={len(objects)}")
+    if bake_samples:
+        bake_light(baked, path, bake_samples)
+        return
     if not folder:
         return
     for obj in objects:
         bpy.data.objects.remove(obj)
     bpy.ops.import_scene.gltf(filepath=path)
-    glow = next(m for m in bpy.data.materials if m.name.startswith("corner_game_glow") and m.users)
-    bpy.data.materials["corner_glow"].name = "old_glow"
-    glow.name = "corner_glow"
-    corner_scene.render_moods(folder, corner_scene.set_the_stage(samples, 100), "afternoon", "corner-textured")
+    corner_scene.render_moods(folder, look_like_the_picture(samples), "afternoon", "corner-textured")
 
 
 if __name__ == "__main__":
     argv = sys.argv[sys.argv.index("--") + 1:]
-    main(argv[0], argv[1] if len(argv) > 1 else None, int(argv[2]) if len(argv) > 2 else 160)
+    if "--bake" in argv:
+        main(argv[0], bake_samples=int(argv[argv.index("--bake") + 1]))
+    else:
+        main(argv[0], argv[1] if len(argv) > 1 else None, int(argv[2]) if len(argv) > 2 else 160)
