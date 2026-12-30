@@ -67,3 +67,36 @@ test("on a phone the site's whole address stays visible", async ({ page }) => {
   expect(box.needed).toBeLessThanOrEqual(box.width);
   expect(box.height).toBeGreaterThan(10);
 });
+
+/** Emulated touch screens: a phone upright, on its side, and a page as wide as a desktop's. */
+const MIN_TOUCH_PX = 44;
+for (const [width, height] of [[390, 844], [844, 390], [1180, 820]] as const) {
+  test.describe(`on a ${width}x${height} touch screen`, () => {
+    test.use({ viewport: { width, height }, hasTouch: true, isMobile: true });
+
+    test("every button of the site window is finger-sized, apart from the others, and takes a tap", async ({ page }) => {
+      test.setTimeout(180_000);
+      await enterHouse(page, { known: true, frameAncestors: [], sameOriginOnly: false });
+      const site = page.getByTestId("house-site");
+      const back = site.getByRole("button", { name: "Back to the room" });
+      const tab = site.getByRole("link", { name: "New tab" });
+      const a = (await back.boundingBox())!;
+      const b = (await tab.boundingBox())!;
+      for (const box of [a, b]) {
+        expect(Math.min(box.width, box.height), JSON.stringify(box)).toBeGreaterThanOrEqual(MIN_TOUCH_PX);
+        expect(box.x >= 0 && box.y >= 0 && box.x + box.width <= width && box.y + box.height <= height, "whole on screen").toBe(true);
+      }
+      expect(b.x + b.width <= a.x || a.x + a.width <= b.x || b.y + b.height <= a.y || a.y + a.height <= b.y, "apart").toBe(true);
+      await page.screenshot({ path: test.info().outputPath(`${width}-site.png`) });
+
+      await back.tap();
+      await expect(site).toHaveCount(0);
+      const open = page.getByRole("button", { name: "Open app" });
+      const c = (await open.boundingBox())!;
+      expect(Math.min(c.width, c.height), JSON.stringify(c)).toBeGreaterThanOrEqual(MIN_TOUCH_PX);
+      await page.screenshot({ path: test.info().outputPath(`${width}-room.png`) });
+      await open.tap();
+      await expect(site).toBeVisible();
+    });
+  });
+}
