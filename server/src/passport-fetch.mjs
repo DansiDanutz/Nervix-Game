@@ -142,21 +142,45 @@ function nextHop(res, url, origin) {
   return next;
 }
 
-async function fetchHomepage(origin, deps, limits, signal) {
-  let url = new URL("/", origin);
+/** The final response for `start`: every hop checked by fetchHop, redirects followed on its own origin only. */
+async function fetchChecked(start, deps, limits, signal) {
+  let url = start;
   for (let hop = 0; hop <= limits.maxRedirects; hop += 1) {
     const res = await fetchHop(url, { ...deps, signal });
-    if (REDIRECTS.includes(res.status)) {
-      url = nextHop(res, url, origin);
-      continue;
-    }
-    if (res.status !== OK) {
-      closeBody(res.body);
-      throw new ProbeError("http_status");
-    }
-    return readCapped(res.body, limits.bodyCapBytes, signal);
+    if (!REDIRECTS.includes(res.status)) return res;
+    url = nextHop(res, url, start.origin);
   }
   throw new ProbeError("too_many_redirects");
+}
+
+async function fetchHomepage(origin, deps, limits, signal) {
+  const res = await fetchChecked(new URL("/", origin), deps, limits, signal);
+  if (res.status !== OK) {
+    closeBody(res.body);
+    throw new ProbeError("http_status");
+  }
+  return readCapped(res.body, limits.bodyCapBytes, signal);
+}
+
+/** The response headers of a public https page through the same SSRF guard, or null. The body is never read. */
+export async function fetchPageHeaders(pageUrl, { lookup, transport, limits = FETCH_LIMITS }) {
+  let url;
+  try {
+    url = new URL(pageUrl);
+  } catch {
+    return null;
+  }
+  if (!originOk(url.origin)) return null;
+  const { signal, done } = deadline(limits.fetchTimeoutMs);
+  try {
+    const res = await fetchChecked(url, { lookup, transport }, limits, signal);
+    closeBody(res.body);
+    return res.status === OK ? res.headers ?? {} : null;
+  } catch {
+    return null; // unreachable, private, or redirected to another site: the caller treats it as unknown
+  } finally {
+    done();
+  }
 }
 
 /** The document's head as real markup: comments and raw-text content removed, cut at </head> or <body>. */

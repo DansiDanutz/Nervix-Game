@@ -35,6 +35,7 @@ import { playerState } from "./playerState";
 import { playerPose } from "./poseStore";
 import { arrivalDrawn, holdsWalking } from "../scene/arrivalReady";
 import { zoomedRig } from "./zoomRig";
+import { viewForAspect } from "./portraitView";
 
 const INTERACT_DISTANCE = 2.6;
 const ZOOM_INPUTS = Object.freeze({ isResetKey: isZoomResetKey, bindPinch: bindPinchZoom });
@@ -224,7 +225,7 @@ export function PlayerController({
   // Exposed for tests: the arrival view must be pedestrian height and level.
   if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).__nervixView = { exterior: VIEW.exterior, interior: VIEW.interior };
 
-  const { camera, gl, scene } = useThree();
+  const { camera, gl, scene, size } = useThree();
 
   // Click-to-move: deliberate left-clicks on the canvas raycast into the scene, preserving door/interactive clicks.
   const pickTools = useRef<{
@@ -435,7 +436,9 @@ export function PlayerController({
     // CT6 zoom: level 1 is exactly the judged camera; further out the boom lifts and, outdoors, goes aerial.
     const zoomTarget = requestedZoom.current;
     shownZoom.current = snapped.current ? lerpZoom(shownZoom.current, zoomTarget, delta, undefined, reducedMotion) : zoomTarget;
-    const rig = zoomedRig(interior ? VIEW.interior : VIEW.exterior, look.current, cameraBlockers, shownZoom.current, interior, PITCH_LIMITS.max);
+    // An upright phone gets its own framing (portraitView.ts); a wide frame the judged rig itself.
+    const base = viewForAspect(interior ? VIEW.interior : VIEW.exterior, size.width / size.height, interior);
+    const rig = zoomedRig(base, look.current, cameraBlockers, shownZoom.current, interior, PITCH_LIMITS.max);
     // The pivot follows the player with no lag at any steady speed (cameraFollow.ts); the camera sits
     // exactly on its boom, over the right shoulder so the avatar never covers the centre of the view,
     // pulled in before a wall or, aerial, a roof.

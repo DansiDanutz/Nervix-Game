@@ -1,6 +1,6 @@
 /**
  * Small things that make the OpenPlayers Casino salon look in use (pure data and maths: no runtime
- * imports, unit-tested with Node type stripping): the painted sign over the OpenPlayers door, a crest
+ * imports, unit-tested with Node type stripping): the painted sign over the merchant house door, a crest
  * banner above it, and a hand in progress on each poker table (community cards, a dealer button and
  * a chip stack at every seat). SalonDetails.tsx draws them.
  *
@@ -11,7 +11,7 @@
 export const FELT = Object.freeze({ radius: 0.75, topY: 0.806 });
 
 /**
- * The OpenPlayers merchant-house sign board (openpoker_salon.py: 0.12 x 2.0 x 0.5 m box at
+ * The merchant-house sign board (openpoker_salon.py: 0.12 x 2.0 x 0.5 m box at
  * (6.94, -3.0, 3.25)). Its face toward the hall is at x 6.88; the painting sits just in front of it.
  * It shows the merchant house's name, so it follows the house when its owner renames it.
  */
@@ -21,7 +21,7 @@ export const SIGN = Object.freeze({
   z: 3.0,
   width: 1.96,
   height: 0.46,
-  fallback: "OpenPlayers",
+  fallback: "Merchant House",
   maxChars: 24,
 });
 

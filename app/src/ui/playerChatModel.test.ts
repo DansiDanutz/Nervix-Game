@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { capDraft, chatKeyIntent, type ChatKeyInput } from "./playerChatModel.ts";
+import { capDraft, chatKeyIntent, unreadLabel, type ChatKeyInput } from "./playerChatModel.ts";
 import { EMPTY_KEYS, pressKey } from "../input/keys.ts";
 
 const base: ChatKeyInput = { key: "t", inChat: false, typing: false, activatable: false, enterFocuses: true };
@@ -70,4 +70,18 @@ test("PlayerChat caps by code points, checks composition and only T opens chat b
   assert.match(source, /capDraft\(/);
   assert.match(source, /isComposing/);
   assert.match(source, /enterFocuses = false/);
+});
+
+test("a folded chat's button says how many lines wait in it", () => {
+  assert.equal(unreadLabel(0), "Open chat");
+  assert.equal(unreadLabel(1), "Open chat, 1 new line");
+  assert.equal(unreadLabel(4), "Open chat, 4 new lines");
+});
+
+test("on touch the chat folds into one finger-sized button and never names a key", () => {
+  const chat = readFileSync(new URL("./PlayerChat.tsx", import.meta.url), "utf8");
+  assert.match(chat, /placeholder=\{touch \? "Say something" : "Press T to chat"\}/);
+  assert.match(chat, /\{!folded && <input/);
+  const css = readFileSync(new URL("./PlayerChat.css", import.meta.url), "utf8");
+  assert.match(css, /\.player-chat__toggle\s*\{[^}]*min-width:\s*44px;[^}]*min-height:\s*44px;/);
 });

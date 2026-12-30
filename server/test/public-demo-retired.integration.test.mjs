@@ -34,6 +34,18 @@ const LEGACY_ROWS = Object.freeze([
     ('off_dangg_1', 'bld_dangg', 'DanGG Table Seat', 'Sample seating.', 1750, 'EUR', 'seat'),
     ('off_dangg_2', 'bld_dangg', 'DanGG Starter Bundle', 'Sample bundle.', 3999, 'EUR', 'bundle')`],
   ["INSERT INTO audit_events (actor_id, action) VALUES ('usr_dangg', 'legacy.fixture')"],
+  [`INSERT INTO users (id, email, display_name, role, email_verified, profile_completed)
+    VALUES ('usr_demo_atlas', 'usr_demo_atlas@fixture.nervix.invalid', 'Atlas Map Room (demo)', 'player', true, true)`],
+  ["INSERT INTO plots (id, district, template, sort_order) VALUES ('slot-18', 'merchant-quarter', 'merchant_house', 900) ON CONFLICT (id) DO NOTHING"],
+  ["INSERT INTO merchants (id, owner_id, business_type, name, verified_at, suspended) VALUES ('mer_demo_atlas', 'usr_demo_atlas', 'merchant', 'Atlas Map Room (demo)', now(), false)"],
+  [`INSERT INTO properties (id, owner_id, merchant_id, plot_id, slot_id, district, template, address, published)
+    VALUES ('prop_demo_atlas', 'usr_demo_atlas', 'mer_demo_atlas', 'slot-18', 'slot-18', 'merchant-quarter', 'merchant_house', 'slot-18', true)`],
+  [`INSERT INTO users (id, email, display_name, role, email_verified, profile_completed)
+    VALUES ('usr_demo_juniper', 'usr_demo_juniper@fixture.nervix.invalid', 'Juniper Florist (demo)', 'player', true, true)`],
+  ["INSERT INTO plots (id, district, template, sort_order) VALUES ('slot-17', 'merchant-quarter', 'merchant_house', 900) ON CONFLICT (id) DO NOTHING"],
+  ["INSERT INTO merchants (id, owner_id, business_type, name, verified_at, suspended) VALUES ('mer_demo_juniper', 'usr_demo_juniper', 'merchant', 'Juniper Florist (demo)', now(), false)"],
+  [`INSERT INTO properties (id, owner_id, merchant_id, plot_id, slot_id, district, template, address, published)
+    VALUES ('prop_demo_juniper', 'usr_demo_juniper', 'mer_demo_juniper', 'slot-17', 'slot-17', 'merchant-quarter', 'merchant_house', 'slot-17', true)`],
 ]);
 
 let db;
@@ -54,11 +66,11 @@ test.after(async () => {
   db?.drop();
 });
 
-it("the retired ids are a frozen list of the DanGG fixtures", () => {
+it("the retired ids are a frozen list of the DanGG fixtures and the two replaced demo shops", () => {
   assert.ok(Object.isFrozen(RETIRED_FIXTURE_IDS));
-  assert.deepEqual(RETIRED_FIXTURE_IDS.users, ["usr_dangg"]);
-  assert.deepEqual(RETIRED_FIXTURE_IDS.merchants, ["mer_dangg"]);
-  assert.deepEqual(RETIRED_FIXTURE_IDS.properties, ["prop_dangg"]);
+  assert.deepEqual(RETIRED_FIXTURE_IDS.users, ["usr_dangg", "usr_demo_atlas", "usr_demo_juniper"]);
+  assert.deepEqual(RETIRED_FIXTURE_IDS.merchants, ["mer_dangg", "mer_demo_atlas", "mer_demo_juniper"]);
+  assert.deepEqual(RETIRED_FIXTURE_IDS.properties, ["prop_dangg", "prop_demo_atlas", "prop_demo_juniper"]);
   assert.deepEqual(RETIRED_FIXTURE_IDS.builders, ["bld_dangg"]);
   assert.deepEqual(RETIRED_FIXTURE_IDS.offerings, ["off_dangg_1", "off_dangg_2"]);
   assert.deepEqual(RETIRED_FIXTURE_IDS.sessions, ["sess_fixture_dangg"]);
@@ -85,6 +97,9 @@ it("the public demo seed drops the retired DanGG rows and applies the OpenPlayer
   assert.deepEqual(await sql("SELECT id FROM merchants WHERE name = 'DanGG'"), []);
 
   assert.deepEqual(await sql("SELECT id, slot_id FROM properties WHERE slot_id = 'slot-11'"), [{ id: "prop_openplayers", slot_id: "slot-11" }]);
+  assert.deepEqual(await sql("SELECT id, slot_id FROM properties WHERE slot_id = 'slot-18'"), [{ id: "prop_opengames", slot_id: "slot-18" }]);
+  assert.deepEqual(await sql("SELECT id, slot_id FROM properties WHERE slot_id = 'slot-17'"), [{ id: "prop_fakereal", slot_id: "slot-17" }]);
+  assert.deepEqual(await sql("SELECT app_url FROM builders WHERE merchant_id = 'mer_fakereal'"), [{ app_url: "https://www.fake-real.live/" }]);
   assert.deepEqual(await ids("users", "id", ["usr_openplayers"]), ["usr_openplayers"]);
   assert.deepEqual(await ids("merchants", "id", ["mer_openplayers"]), ["mer_openplayers"]);
   assert.deepEqual(await ids("builders", "id", ["bld_openplayers"]), ["bld_openplayers"]);

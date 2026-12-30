@@ -94,7 +94,7 @@ test("the line is real text in a polite status region that is always in the page
   assert.match(pointer, /<div className="guide-pointer" role="status" data-testid="guide-pointer">/);
   assert.match(pointer, /useSyncExternalStore\(pointerShowing\.subscribe, pointerShowing\.get\)/);
   assert.match(pointer, /\{showing && \(/, "the region is empty until the line arrives in it");
-  assert.match(pointer, /segmentsOf\(GUIDE_POINTER_LINE\)/, "the key is a <kbd>, as on the guide's card");
+  assert.match(pointer, /segmentsOf\(touch \? GUIDE_POINTER_TOUCH_LINE : GUIDE_POINTER_LINE\)/, "the key is a <kbd>, as on the guide's card");
   assert.doesNotMatch(pointer, /aria-hidden|dangerouslySetInnerHTML|aria-live="assertive"|role="alert"|<button|onClick/);
   assert.doesNotMatch(pointer, /announcer\./, "the region reads it: it is not said twice");
 });
