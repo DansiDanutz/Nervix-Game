@@ -402,7 +402,7 @@
           "id": "bld_opengames",
           "ownerId": "usr_opengames",
           "name": "OpenGames",
-          "appUrl": null,
+          "appUrl": "https://play.opengames.live/play",
           "offerings": []
         },
         {
