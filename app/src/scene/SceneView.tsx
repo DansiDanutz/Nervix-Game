@@ -148,8 +148,12 @@ function PlazaWorld({ props, plaza, far, onArrivalFailed }: { props: SceneProps;
           {SquareWorld ? <SquareWorld plaza={plaza} base={district.base} /> : <ArrivalSquare plaza={plaza} base={district.base} />}
         </Suspense>
       </ArrivalBoundary>
-      {!SquareWorld && <Pedestrians plaza={plaza} />}
-      {!SquareWorld && <TownGuide plaza={plaza} />}
+      {!SquareWorld && (
+        <>
+          <Pedestrians plaza={plaza} />
+          <TownGuide plaza={plaza} />
+        </>
+      )}
       {/* The Market Corner (world/marketRoom.ts): mounts only after the square is drawn, behind the arrival camera. */}
       {props.onOpenMarket && <MarketScreen onOpen={props.onOpenMarket} />}
       <SealBeacons markers={props.markers} toward={plaza.fountain} />
