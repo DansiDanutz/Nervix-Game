@@ -68,6 +68,16 @@ test("on a phone the site's whole address stays visible", async ({ page }) => {
   expect(box.height).toBeGreaterThan(10);
 });
 
+/** The game's own controls a finger could still press while the site is open: a strip of Exit would leave the house. */
+const reachableBehind = (page: Page) => page.evaluate(() => {
+  const names = new Set<string>();
+  for (let x = 1; x < innerWidth; x += 3) for (let y = 1; y < innerHeight; y += 8) {
+    const control = document.elementFromPoint(x, y)?.closest("button, a, input");
+    if (control && !control.closest('[data-testid="house-site"]')) names.add((control.getAttribute("aria-label") ?? control.textContent ?? "").trim());
+  }
+  return [...names];
+});
+
 /** Emulated touch screens: a phone upright, on its side, and a page as wide as a desktop's. */
 const MIN_TOUCH_PX = 44;
 for (const [width, height] of [[390, 844], [844, 390], [1180, 820]] as const) {
@@ -87,6 +97,7 @@ for (const [width, height] of [[390, 844], [844, 390], [1180, 820]] as const) {
         expect(box.x >= 0 && box.y >= 0 && box.x + box.width <= width && box.y + box.height <= height, "whole on screen").toBe(true);
       }
       expect(b.x + b.width <= a.x || a.x + a.width <= b.x || b.y + b.height <= a.y || a.y + a.height <= b.y, "apart").toBe(true);
+      expect(await reachableBehind(page), "nothing of the game can be pressed beside the window").toEqual([]);
       await page.screenshot({ path: test.info().outputPath(`${width}-site.png`) });
 
       await back.tap();
