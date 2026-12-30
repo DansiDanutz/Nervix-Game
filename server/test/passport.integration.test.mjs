@@ -47,6 +47,26 @@ it("full passport: three server-checked parts make it ready; only the admin appr
   assert.ok(audits.some((a) => a.action === "passport.approve"));
 });
 
+it("a shop is NervixPay confirmed only by a check NervixPay itself answered", async () => {
+  const m = await newMerchant("confirmed");
+  const confirmed = () => h.ctx.db.store.nervixpayConfirmed(m.merchantId);
+  await completePassport(m);
+  assert.equal(await confirmed(), false, "not approved yet");
+  assert.equal((await h.approve(m)).status, 200);
+  assert.equal(await merchantVerified(m), true);
+  assert.equal(await confirmed(), false, "the demo adapter contacts nobody");
+  const check = (result, adapter) => h.pool.query(
+    "INSERT INTO passport_checks (merchant_id, kind, result, detail) VALUES ($1, 'nervixpay', $2, $3)", [m.merchantId, result, JSON.stringify({ adapter })]);
+  await check("pass", "live");
+  assert.equal(await confirmed(), true);
+  assert.equal((await call("GET", `/houses/${m.propertyId}`, m.key)).body.house.nervixpayConfirmed, true, "the house says so");
+  await h.pool.query("UPDATE merchants SET suspended = true WHERE id = $1", [m.merchantId]);
+  assert.equal(await confirmed(), false, "suspended");
+  await h.pool.query("UPDATE merchants SET suspended = false WHERE id = $1", [m.merchantId]);
+  await check("fail", "live");
+  assert.equal(await confirmed(), false, "the latest check failed");
+});
+
 it("publish needs an active merchant membership on top of the approved passport and verified merchant", async () => {
   const m = await newMerchant("lapsing");
   await completePassport(m);

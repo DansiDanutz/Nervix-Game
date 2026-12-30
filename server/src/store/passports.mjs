@@ -102,6 +102,23 @@ async function lockedPassport(client, merchantId) {
 }
 
 export const passportMethods = Object.freeze({
+  /**
+   * Whether the shop may be called a verified NervixPay merchant: verified, not
+   * suspended, passport approved, and the latest account check passed against
+   * NervixPay itself. verified_at alone does not say so (seeds and admins set
+   * it), nor does a demo adapter pass, which contacts nobody.
+   */
+  async nervixpayConfirmed(merchantId) {
+    if (!merchantId) return false;
+    const { rows } = await this.pool.query(
+      `SELECT 1 FROM merchants m JOIN business_passports p ON p.merchant_id = m.id
+        WHERE m.id = $1 AND m.verified_at IS NOT NULL AND NOT m.suspended
+          AND p.status = 'approved' AND p.nervixpay_checked_at IS NOT NULL
+          AND (SELECT c.result = 'pass' AND c.detail->>'adapter' = 'live' FROM passport_checks c
+                WHERE c.merchant_id = m.id AND c.kind = 'nervixpay' ORDER BY c.id DESC LIMIT 1)`, [merchantId]);
+    return rows.length > 0;
+  },
+
   async getPassport(merchantId) {
     if (!merchantId) return null;
     const { rows } = await this.pool.query(`${SELECT} WHERE merchant_id = $1`, [merchantId]);

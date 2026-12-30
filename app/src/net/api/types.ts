@@ -61,7 +61,10 @@ export interface House {
   ownerId: string;
   merchantId: string | null;
   merchantName: string | null;
+  /** The game's own flag: the owner may edit and open the house. Demo houses have it too. */
   merchantVerified: boolean;
+  /** NervixPay itself confirmed the account. Missing from an older server, which counts as no. */
+  nervixpayConfirmed?: boolean;
   ownerName: string;
   appUrl: string | null;
   listings: { id: string; name: string; priceMinor: number; currency: string }[];

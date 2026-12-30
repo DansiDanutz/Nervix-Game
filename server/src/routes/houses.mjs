@@ -56,7 +56,10 @@ export function createHouseRoutes(ctx) {
       const owner = house.merchantId ? await db.store.getMerchant(house.merchantId) : null;
       const { profile, ...shown } = view;
       return {
-        house: { ...shown, merchantName: owner?.name ?? null, merchantVerified: owner?.verified ?? false, profile },
+        house: {
+          ...shown, merchantName: owner?.name ?? null, merchantVerified: owner?.verified ?? false,
+          nervixpayConfirmed: await db.store.nervixpayConfirmed(owner?.id), profile,
+        },
         canEdit,
         demo: false,
       };
