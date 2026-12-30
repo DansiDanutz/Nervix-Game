@@ -16,28 +16,26 @@ Merged since the last pin (`4d7332a`): #42 to #56 by other sessions (casino entr
 | Server tests | 1189/1189 pass, 0 skipped | `cd server && PGHOST=/tmp node --test test/` |
 | Type check | clean | `cd app && pnpm exec tsc --noEmit` |
 | App unit tests | 1569/1569 pass | `cd app && pnpm test` |
-| Browser E2E (Studio, GPU) | **failing.** 116 passed, 10 failed, 3 skipped of 129 (25.3 min) on `41d978e`. `PW_GL=metal`, 1 worker, fresh database. The machine was busy: other test runs shared the GPU | `cd app && PW_GL=metal E2E_API_PORT=39031 E2E_WEB_PORT=35431 E2E_DB=nervix_full_e2e PGHOST=/tmp pnpm e2e` |
+| Browser E2E (Studio, GPU) | **2 failing.** Unchanged `main` (`0f275c4`, 2026-12-30): 173 passed, 10 failed, 4 skipped of 187 (26 min). Eight of the ten are fixed on `fix/district-e2e` and re-run; the two clarity gates remain. `PW_GL=metal`, 1 worker, fresh database, other programs running | `cd app && PW_GL=metal E2E_API_PORT=28941 E2E_WEB_PORT=25941 E2E_DB=nervix_district_e2e pnpm e2e --trace off` |
 | CI | green on `3092ba9`, and since #68 the server job fails when a server test fails | GitHub Actions |
 | Public demo | not re-checked on 2026-12-02 | |
 
 Not run on 2026-12-02: the browser E2E on `3092ba9` or under SwiftShader; the Mac mini; the frame-rate numbers in `docs/PERF.md` other than the first-draw stall; Blender scene validation or a render inside Blender; any phone.
 
-### E2E failures (2026-12-02, `41d978e`)
+### E2E failures (2026-12-30, `0f275c4`)
 
-| Spec | Error | State |
+| Spec | Cause | State |
 |---|---|---|
-| `world-houses.spec.ts:103` | the Handbook named two fixture merchants in `app/src` | **fixed after the run** (#76) |
-| `seal-beacons.spec.ts:26` | the first seal's beacon never appeared: "consult the guide" was lost when the guide was opened and closed while the previous step was saving | **fixed after the run** (#76); passes alone |
-| `starting-journey.spec.ts:209` | 8 min, then a timeout clicking "Appearance": a visible in-world door label is drawn above the side menu and takes the click | open; a fix for world labels' stacking and pointer events is in progress |
-| `avatar-look.spec.ts:151` | `the player group holds skinned_avatar_<preset>` | open; expects the K1 body, and the default became an AV2 hero in `805bc7a` |
-| `avatar-look.spec.ts:194` | `pedestrian_fountain_arc height 2.2998` against 1.8 m | open; either a stale measurement or pedestrians drawn too tall, not yet established |
-| `avatar.spec.ts:32` | a deep-equality failure on the preset and body | open; same family as the two above |
-| `casino-stairs-collision.spec.ts:117` | `could not reach (-6.5, -2); stuck at (-5.85, 0.21, -5.25)` | open; not investigated |
-| `first-frame-quality.spec.ts:131` on webgl | `webgl clarity gate` | open; fails on `84797e8` too, so it predates 2026-12-02. The webgpu gate passes but is marginal: four runs of unmodified `main` measured its `groundFar` Tenengrad at 14159 to 14597 against a floor of 14155 |
-| `street-walk.spec.ts:192` on webgpu | `no quality tier change while walking` | flake under load: 1 of 2 runs on unmodified `main` |
-| `street-walk.spec.ts:192` on webgl | `no camera jump between frames (m/s)` | not seen before; the machine was busy; not investigated |
+| `mouse-steer.spec.ts:177` | game: a HUD item that slid under a still cursor sent `pointerleave`, which cancelled the turn part-way | **fixed** in `input/mouseSteer.ts` |
+| `world-houses.spec.ts:103` | game: a merchant's name was written in the salon's sign and the hostess's lines | **fixed**: both take the house label from the world directory |
+| `arrival.spec.ts:81` | game: each decorative dust point was a 1 m wide ray target in front of the fountain | **fixed**: the dust is not raycast |
+| `street-walk.spec.ts:192` | test: its key pulses froze the page for 100 ms each, so the quality guard rightly shed a tier | **fixed**: pulses are time-stamped, nothing is frozen |
+| `crowd.spec.ts:142`, `:150` | test set-up: 100 bots from one address meet the 32-per-address limit (`4e8269b`) | **fixed**: the E2E server alone allows 150 |
+| `touch.spec.ts:99` | test: the salon spawn moved into the hall (`216ff80`), away from the exit | **fixed**: walks back by touch, taps Exit, checks the plaza |
+| `starting-journey.spec.ts:209` | test: a new player has a sculpted body (`805bc7a`); colours dress only the classic one | **fixed**: picks the classic body first |
+| `first-frame-quality.spec.ts:131`, webgpu and webgl | art: the 2026-12-09 re-bake (`224226c`) nearly doubled lamp and window glow. The live glow is capped by day again (`scene/daylightGlow.ts`), which repairs every other measure; the lamp light baked into the lightmap still softens `buildings` (Tenengrad 12130 against 12540, 10894 against 11543) | **open**: needs a re-bake with lanterns at 4 and windows at 1.6. With the pre-`224226c` square both gates pass. Floors not lowered |
 
-E0 is not met: the suite is red, and it has not been run on an idle machine.
+E0 is not met: the two clarity gates are red, and the suite has not been run on an idle machine.
 
 ## Capabilities
 
@@ -89,7 +87,7 @@ E0 is not met: the suite is red, and it has not been run on an idle machine.
 
 From the [plan of record](docs/architecture/world-platform.md#100-plan-of-record):
 
-1. **E0, E2E suite red.** 10 failures on `41d978e` (table above); two are fixed since (#76). The stale avatar and casino-stairs specs were repaired (#87). Still open: `starting-journey`'s `expectWearing` (the M2 decision), the WebGL clarity gate (`groundFar`, red on `main`), and the two `street-walk` flakes. Then a full run on an idle machine with a fresh E2E database.
+1. **E0, E2E suite red.** Only the two first-frame clarity gates (table above): re-bake the square's lightmap with the lamps at their earlier strength, or replace the square. Then a full run on an idle machine with a fresh E2E database.
 2. **Server hardening:** request bodies are bounded (#83), amounts outside int4 are refused (#84) and connections are capped (#90). Still open: the demo proxy has no upstream timeout, and `/builders` answers an error with status 200.
 3. **Phones:** at 390 and 320 px the collapsed Menu button sat under the chat input; the fix is PR #98. After it: the journal's "added" notice draws over the chat field, the compass distance caption is dropped at 375 px and below, and panels are tight on short screens.
 4. **Q1-rest:** stage the shadow pass over the first frames, then tighten `first-draw-stall.spec.ts`; a per-tier fps gate.

@@ -15,7 +15,7 @@ import { api } from "../net/api";
 type Spot = { x: number; z: number };
 
 /** The hostess behind the salon's reception desk: an AV2 hero on an idle loop who speaks the chip check's answer to a player who walks up. */
-function Hostess({ spot, onApproach }: { spot: Spot; onApproach: () => void }) {
+function Hostess({ spot, houseLabel, onApproach }: { spot: Spot; houseLabel: string | null; onApproach: () => void }) {
   const { scene, animations } = useGLTF(`${AV2_KIT_DIR}/${RECEPTIONIST.heroId}.glb`);
   const dressed = useMemo(() => dressHero(scene), [scene]);
   const clips = useMemo(() => heroClips(animations), [animations]);
@@ -72,7 +72,7 @@ function Hostess({ spot, onApproach }: { spot: Spot; onApproach: () => void }) {
   return (
     <primitive object={dressed.root} name="salon_receptionist" position={[spot.x, 0, spot.z]} rotation={[0, baseYaw, 0]}>
       <ContactShadow height={FIGURE_HEIGHT_M} />
-      {speaks && <SpeechBubble name={RECEPTIONIST.name} text={receptionLine(desk)} data-testid="receptionist-greeting" data-desk={desk.kind === "answered" ? desk.entry.status : desk.kind} />}
+      {speaks && <SpeechBubble name={RECEPTIONIST.name} text={receptionLine(desk, houseLabel)} data-testid="receptionist-greeting" data-desk={desk.kind === "answered" ? desk.entry.status : desk.kind} />}
     </primitive>
   );
 }
@@ -123,11 +123,11 @@ function useChipCheck(): () => void {
   return check;
 }
 
-export function Receptionist({ spot }: { spot: Spot }) {
+export function Receptionist({ spot, houseLabel }: { spot: Spot; houseLabel: string | null }) {
   const check = useChipCheck();
   return (
     <HostessBoundary>
-      <Hostess spot={spot} onApproach={check} />
+      <Hostess spot={spot} houseLabel={houseLabel} onApproach={check} />
     </HostessBoundary>
   );
 }
