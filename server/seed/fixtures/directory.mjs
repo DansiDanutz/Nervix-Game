@@ -1,5 +1,5 @@
 /**
- * DEMO directory merchants (B3): three fictional verified merchants and OpenGames, each with a
+ * DEMO directory merchants (B3): two fictional verified merchants, Fake / Real and OpenGames, each with a
  * published house on its own fixture plot, so GET /world/houses lists more
  * than the slice houses. Test/demo data only: no real
  * customers, payments or production records. Idempotent; moderation state
@@ -7,15 +7,15 @@
  * an admin suspension. Plot ids follow shared/contracts/house-plots.json.
  */
 
-/** Our own product, not a fictional shop: no "demo" in its name or ids. Its catalogue is in builders.mjs. */
-const OWN = new Set(["opengames"]);
+/** Our own products, not fictional shops: no "demo" in their names or ids. Their catalogues are in builders.mjs. */
+const OWN = new Set(["fakereal", "opengames"]);
 const idOf = (prefix, key) => (OWN.has(key) ? `${prefix}_${key}` : `${prefix}_demo_${key}`);
 
 // [key, merchant name, accent]; ids derive from the key (usr_/mer_/prop_demo_<key>, or without "demo" for OWN).
 export const DIRECTORY_MERCHANTS = Object.freeze([
   ["lantern", "Lantern Books (demo)", "#c98b3a"],
   ["kettle", "Copper Kettle Tea (demo)", "#b4643c"],
-  ["juniper", "Juniper Florist (demo)", "#5f8a4e"],
+  ["fakereal", "Fake / Real", "#b3472f"],
   ["opengames", "OpenGames", "#4a5fa8"],
 ]);
 
