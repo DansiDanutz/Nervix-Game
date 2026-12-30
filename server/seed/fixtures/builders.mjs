@@ -3,6 +3,8 @@
 // [id, owner, name, appUrl, merchant]; a catalogue shows in the house of its merchant (017).
 export const BUILDERS = Object.freeze([
   ["bld_openplayers", "usr_openplayers", "OpenPlayers", "https://openplayers.live/", "mer_openplayers"],
+  ["bld_fakereal", "usr_fakereal", "Fake / Real", "https://www.fake-real.live/", "mer_fakereal"],
+  ["bld_opengames", "usr_opengames", "OpenGames", "https://play.opengames.live/play", "mer_opengames"],
   ["bld_test", "usr_test", "Test Builder House", null, "mer_test"],
 ]);
 

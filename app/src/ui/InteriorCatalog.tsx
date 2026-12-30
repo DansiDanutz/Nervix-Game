@@ -2,6 +2,8 @@ import { useCallback, useEffect, useState } from "react";
 import { api, ApiError, type House } from "../net/api";
 import type { HouseDoor } from "../scene/HouseDoors";
 import { HouseEditor } from "./HouseEditor";
+import { HouseSiteLinks, HouseSiteWindow } from "./HouseSiteWindow";
+import { useHouseSite } from "./useHouseSite";
 import { ProductCard, useSelectedProduct } from "./ProductCard";
 import { findCardListing, productSelection, type CardListing } from "./ProductCardModel";
 
@@ -11,6 +13,7 @@ import { findCardListing, productSelection, type CardListing } from "./ProductCa
  * scene. Edit controls appear only when the server says canEdit, and every
  * write is re-checked by the server anyway. Clicking a product in the room
  * (ProductDisplays onSelect) or a listing name here opens a read-only card.
+ * The merchant's own app or website opens over the room (HouseSiteWindow).
  */
 export function InteriorCatalog({ door, onHouse }: { door: HouseDoor; onHouse?: (h: House | null) => void }) {
   const [house, setHouse] = useState<House | null>(null);
@@ -54,14 +57,15 @@ export function InteriorCatalog({ door, onHouse }: { door: HouseDoor; onHouse?: 
   const profile = house?.profile;
   const featured = new Set(profile?.display.featuredListingIds ?? []);
   const listings = [...(house?.listings ?? [])].sort((a, b) => Number(featured.has(b.id)) - Number(featured.has(a.id)));
-  const showApp = profile?.display.showApp !== false;
+  const site = useHouseSite(house);
+  const name = house?.merchantName ?? house?.ownerName ?? door.label;
   const accent = profile?.decor.accent ?? door.trim;
   const selected = findCardListing((house?.listings ?? []) as readonly CardListing[], selectedId);
 
-  return (
+  return (<>
     <div className="catalog-overlay" aria-label="House panel" data-testid="house-panel" style={{ borderColor: accent }}>
       <div className="catalog-overlay__head">
-        <strong data-testid="house-name">{house?.merchantName ?? house?.ownerName ?? door.label}</strong>
+        <strong data-testid="house-name">{name}</strong>
         <small>
           {house?.merchantVerified ? "Verified NervixPay merchant" : house ? "Merchant not verified" : "…"}
           {" · "}
@@ -84,18 +88,10 @@ export function InteriorCatalog({ door, onHouse }: { door: HouseDoor; onHouse?: 
         ))}
       </ul>
       {selected && <ProductCard listing={selected} onClose={productSelection.clear} />}
-      {showApp && house?.appUrl && (
-        <a href={house.appUrl} target="_blank" rel="noopener noreferrer">
-          Open app
-        </a>
-      )}
-      {profile?.websiteUrl && (
-        <a href={profile.websiteUrl} target="_blank" rel="noopener noreferrer">
-          Visit website
-        </a>
-      )}
+      <HouseSiteLinks sites={site.sites} onShow={site.show} />
       <p className="catalog-overlay__hint">Demo listings · nothing is purchased here.</p>
       {canEdit && house && <HouseEditor house={house} onSaved={load} />}
     </div>
-  );
+    {site.open && <HouseSiteWindow site={site.open} name={name} onClose={site.close} />}
+  </>);
 }

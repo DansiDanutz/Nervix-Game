@@ -26,8 +26,8 @@ const POKER_TABLES: readonly TableSpot[] = SEAT_SOURCE.tables.map((t) => ({ id: 
 /** The alcove card table (openpoker_salon.py CARD_C, runtime z = -y): cards only, its seats are not playable. */
 const ALCOVE_TABLE = Object.freeze({ x: 5.3, z: 1.6 });
 
-/** The house's name painted on the board over the OpenPlayers door, and the crest banner above it. */
-export function OpenPlayersSign({ houseLabel }: { houseLabel: string | null }) {
+/** The house's name painted on the board over the merchant door, and the crest banner above it. */
+export function MerchantHouseSign({ houseLabel }: { houseLabel: string | null }) {
   const text = signText(houseLabel);
   const sign = useMemo(() => signTexture(text), [text]);
   const crest = useMemo(() => crestTexture(CREST.width, CREST.height), []);

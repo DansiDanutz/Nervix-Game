@@ -156,6 +156,7 @@ test("security headers are on static and proxied responses; CSP allows same-orig
       assert.equal(res.headers.get("x-frame-options"), "DENY", path);
       const csp = res.headers.get("content-security-policy");
       assert.match(csp, /frame-ancestors 'none'/, path);
+      assert.match(csp, /frame-src https:;/, path, "merchant sites inside their houses");
       assert.match(csp, /script-src 'self' 'wasm-unsafe-eval'/, path);
       assert.match(csp, /connect-src 'self' blob: data: wss:\/\/demo\.example:10000/, path, "GLTFLoader fetches GLB textures from blob: URLs");
       assert.equal(res.headers.get("strict-transport-security"), null, "no HSTS: it would cover every port of the tailnet host");

@@ -104,6 +104,8 @@ export function contentSecurityPolicy(publicOrigin = "") {
     "media-src 'self' data: blob:",
     `connect-src ${connect.join(" ")}`,
     "worker-src 'self' blob:",
+    // A merchant's own site opens inside its house, in a sandboxed frame (app/src/ui/HouseSiteWindow.tsx).
+    "frame-src https:",
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",
