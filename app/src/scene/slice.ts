@@ -57,6 +57,8 @@ export interface PlazaLayout {
   /** District chunks the arrival square supersedes; never drawn together with it. */
   replacesChunks: string[];
   lighting: PlazaLighting;
+  /** Raised oval floors (m), such as a cafe terrace. Only the DEV round square has any (square/). */
+  floors?: readonly { x: number; z: number; rx: number; rz: number; y: number }[];
 }
 
 export interface SliceLayout {

@@ -25,6 +25,7 @@ RINGS_TO = 5.6
 LITE_X, LITE_Y = (-13, 17), (-16, 5.3)  # the paved area kept for the game
 DECK_CENTRE, DECK_RADII = (0.1, -1.0), (5.02, 3.92)
 GARDEN_WALL_Y, ARCADE_FROM, ARCADE_Y = 4.6, 5.6, 5.4
+COBBLES = ("cob_sand", "cob_sand", "cob_rose", "cob_rose", "cob_violet", "cob_light")
 LAMPS = ((-5.4, -7.4), (11.6, -2.6), (8.9, -11.6))  # the first and last stand just outside the picture
 
 # colour values are linear RGB; `sky` runs from the horizon up
@@ -67,8 +68,8 @@ def scene_materials():
 class Stones:
     """Cobbles gathered into one mesh per colour."""
 
-    def __init__(self, model):
-        self.model, self.parts = model, {}
+    def __init__(self, model, everywhere=False):
+        self.model, self.parts, self.everywhere = model, {}, everywhere
 
     def add(self, corners, kind, height=0.035, inset=0.88):
         """`corners`: four (x, y) in order. The top is inset, which reads as a worn edge."""
@@ -77,7 +78,7 @@ class Stones:
         cx, cy = (sum(c[i] for c in corners) / 4 for i in (0, 1))
         top = height + self.model.random.uniform(-0.007, 0.007)
         if self.model.lite:
-            if not (LITE_X[0] < cx < LITE_X[1] and LITE_Y[0] < cy < LITE_Y[1]):
+            if not self.everywhere and not (LITE_X[0] < cx < LITE_X[1] and LITE_Y[0] < cy < LITE_Y[1]):
                 return
             verts += [(x, y, 0.012) for x, y in corners]
             verts += [(cx + (x - cx) * inset, cy + (y - cy) * inset, top) for x, y in corners]
@@ -124,24 +125,35 @@ def field(m, hole):
     m.add(mesh, "fan_paving")
 
 
-def paving(m):
-    fx, fy = FOUNTAIN
+def rings(m):
+    """The cobbled rings round the fountain; returns the stones and the outer radius."""
     r = m.random
-    ground = bpy.data.meshes.new("joints")
-    ground.from_pydata([(-26, -26, 0.012), (34, -26, 0.012), (34, 14, 0.012), (-26, 14, 0.012)], [], [(0, 1, 2, 3)])
-    m.add(ground, "joint")
     stones = Stones(m)
-    colours = ("cob_sand", "cob_sand", "cob_rose", "cob_rose", "cob_violet", "cob_light")
     ring, radius = 0, POOL_R + 0.42
     while radius < RINGS_TO:
         band = ring in (3, 4, 8)
         deep = 0.27
         count = round(2 * math.pi * radius / (0.52 if band else 0.36))
         for i in range(count):
-            a0, a1 = ((i + g + 0.5 * (ring % 2)) * 2 * math.pi / count for g in (0.03, 0.97))
-            corners = [(fx + k * math.cos(a), fy + k * math.sin(a)) for k, a in ((radius + 0.01, a0), (radius + deep - 0.01, a0), (radius + deep - 0.01, a1), (radius + 0.01, a1))]
-            stones.add(corners, "burgundy" if ring in (3, 4) else "cob_light" if band else r.choice(colours))
+            stones.add(wedge(radius, deep, i, count, 0.5 * (ring % 2)), "burgundy" if ring in (3, 4) else "cob_light" if band else r.choice(COBBLES))
         ring, radius = ring + 1, radius + deep
+    return stones, radius
+
+
+def wedge(radius, deep, i, count, turn=0.0):
+    """The corners of stone `i` of `count` in a ring round the fountain."""
+    fx, fy = FOUNTAIN
+    a0, a1 = ((i + g + turn) * 2 * math.pi / count for g in (0.03, 0.97))
+    return [(fx + k * math.cos(a), fy + k * math.sin(a)) for k, a in ((radius + 0.01, a0), (radius + deep - 0.01, a0), (radius + deep - 0.01, a1), (radius + 0.01, a1))]
+
+
+def paving(m):
+    fx, fy = FOUNTAIN
+    r = m.random
+    ground = bpy.data.meshes.new("joints")
+    ground.from_pydata([(-26, -26, 0.012), (34, -26, 0.012), (34, 14, 0.012), (-26, 14, 0.012)], [], [(0, 1, 2, 3)])
+    m.add(ground, "joint")
+    stones, radius = rings(m)
     if m.lite:
         field(m, radius - 0.03)
         stones.finish()
@@ -155,7 +167,7 @@ def paving(m):
             in_ring = math.hypot(cx - fx, cy - fy) < radius + 0.12
             on_deck = ((cx - DECK_CENTRE[0]) / DECK_RADII[0]) ** 2 + ((cy - DECK_CENTRE[1]) / DECK_RADII[1]) ** 2 < 1
             if not in_ring and not on_deck:
-                stones.add([(x + 0.01, y + 0.01), (x + wide - 0.01, y + 0.01), (x + wide - 0.01, y + 0.25), (x + 0.01, y + 0.25)], r.choice(colours))
+                stones.add([(x + 0.01, y + 0.01), (x + wide - 0.01, y + 0.01), (x + wide - 0.01, y + 0.25), (x + 0.01, y + 0.25)], r.choice(COBBLES))
             x += wide
         row, y = row + 1, y + 0.26
     stones.finish()

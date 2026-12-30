@@ -1,4 +1,4 @@
-import { Suspense, useCallback, useLayoutEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { Suspense, lazy, useCallback, useLayoutEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { ACESFilmicToneMapping, AgXToneMapping, CustomToneMapping, NeutralToneMapping, SRGBColorSpace, type ToneMapping } from "three";
 import { createRenderer } from "../render/createRenderer";
@@ -37,6 +37,11 @@ import { isDefaultDistrict, type District } from "./districts";
 import { arrivalView, type ToneMappingName } from "./postFx";
 import { installAgxPunchy } from "./agxToneMapping";
 import type { RemotePlayer } from "../net/presence";
+import { groundYAt } from "../player/groundHeight";
+import { raisedFloor, squareRequested } from "../square/squareFacts";
+
+/** DEV only: ?view=square draws the round square's walkable first version instead of the live square. */
+const SquareWorld = import.meta.env.DEV && squareRequested(window.location.search) ? lazy(() => import("../square/SquareWorld")) : null;
 
 export interface SceneProps {
   markers: Marker[];
@@ -136,15 +141,15 @@ function PlazaWorld({ props, plaza, far, onArrivalFailed }: { props: SceneProps;
   const openPoker = isDefaultDistrict(district);
   return (
     <>
-      <ArrivalLighting lighting={plaza.lighting} far={far} bounds={plaza.bounds} />
+      {!SquareWorld && <ArrivalLighting lighting={plaza.lighting} far={far} bounds={plaza.bounds} />}
       <ArrivalAmbientOcclusion lighting={plaza.lighting} />
       <ArrivalBoundary onError={onArrivalFailed}>
         <Suspense fallback={null}>
-          <ArrivalSquare plaza={plaza} base={district.base} />
+          {SquareWorld ? <SquareWorld plaza={plaza} base={district.base} /> : <ArrivalSquare plaza={plaza} base={district.base} />}
         </Suspense>
       </ArrivalBoundary>
-      <Pedestrians plaza={plaza} />
-      <TownGuide plaza={plaza} />
+      {!SquareWorld && <Pedestrians plaza={plaza} />}
+      {!SquareWorld && <TownGuide plaza={plaza} />}
       {/* The Market Corner (world/marketRoom.ts): mounts only after the square is drawn, behind the arrival camera. */}
       {props.onOpenMarket && <MarketScreen onOpen={props.onOpenMarket} />}
       <SealBeacons markers={props.markers} toward={plaza.fountain} />
@@ -212,6 +217,8 @@ export default function SceneView(props: SceneProps) {
     },
     [place.kind, plazaLayout, obstacles, venue, layout],
   );
+  const floors = plazaLayout?.floors;
+  const groundAt = useMemo(() => floors && ((x: number, z: number) => Math.max(groundYAt("plaza", x, z), raisedFloor(floors, x, z))), [floors]);
   const arrivalLighting = arrival?.lighting;
   const glView = useMemo(() => (arrivalLighting ? arrivalGl(arrivalLighting) : venue ? BLENDER_VIEW : undefined), [arrivalLighting, venue]);
   const far = arrival ? Math.max(MIN_FAR, arrival.lighting.fog.far * 1.5) : MIN_FAR;
@@ -272,6 +279,7 @@ export default function SceneView(props: SceneProps) {
         interior={!plaza}
         placeKind={place.kind}
         spawn={props.spawn}
+        groundAt={groundAt}
         preset={preset}
         cameraBlockers={cameraBlockers}
         waitForWorld={!!arrival}

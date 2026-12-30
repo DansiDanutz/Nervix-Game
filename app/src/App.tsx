@@ -6,6 +6,7 @@ import { CompassStrip } from "./ui/CompassStrip";
 import { TownMap } from "./ui/TownMapPanel";
 import { TourCard } from "./ui/TourCard";
 import { landmarkFootprints } from "./scene/landmarkFootprints";
+import { loadLayout } from "./scene/loadLayout";
 import { landmarkMarkers } from "./world/landmarks";
 import { sealAt } from "./world/questFlow";
 import { useQuestFlow } from "./shell/useQuestFlow";
@@ -26,7 +27,7 @@ import { PanelHost, type SideMenuCommand } from "./ui/PanelHost";
 import { InteriorPanelHost } from "./ui/InteriorPanelHost";
 import { PlayerChat } from "./ui/PlayerChat";
 import { EmoteBar } from "./ui/EmoteBar";
-import { arrival, loadSliceLayout, streetSpawn, type Anchor, type SliceLayout } from "./scene/slice";
+import { arrival, streetSpawn, type Anchor, type SliceLayout } from "./scene/slice";
 import { resolveDistrict } from "./scene/districts";
 import { missingArrivalMessage } from "./scene/arrivalMissing";
 import { usePresence } from "./net/presence";
@@ -135,7 +136,7 @@ export function App() {
   const occupied = useMemo(() => new Set([...occupiedSeats(SEAT_SPEC, players), ...occupiedMarketSeats(MARKET_ROOM, players)]), [players]);
 
   useEffect(() => {
-    loadSliceLayout({ base: district.base, district: district.id })
+    loadLayout({ base: district.base, district: district.id })
       .then((l) => {
         setLayout(l);
         // Arrive where the Blender camera study put the street spawn, when exported.

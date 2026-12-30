@@ -1,0 +1,65 @@
+"""The round square's files: what each section may weigh, for a full and for a light device."""
+
+import json
+import os
+import sys
+import unittest
+
+ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")
+sys.path.insert(0, os.path.join(ROOT, "blender", "scripts"))
+
+import corner_pack  # noqa: E402
+MODELS, PICTURES = (os.path.join(ROOT, "assets", *parts) for parts in (("models", "square"), ("textures", "corner")))
+FIRST, LATER = ("ground", "heart"), ("houses", "north", "casino")
+MB = 1e6
+BUDGET = {"": dict(first=12 * MB, all=20 * MB), "_light": dict(first=5 * MB, all=9 * MB)}
+MOST_DRAWS = 150
+
+
+def size(*path):
+    return os.path.getsize(os.path.join(*path))
+
+
+def shared_pictures(suffix):
+    folder = os.path.join(PICTURES, "light") if suffix else PICTURES
+    return sum(size(folder, f) for f in os.listdir(folder) if f.endswith((".webp", ".png", ".jpg")) and "_rough" not in f)
+
+
+def section(name, suffix):
+    light = 0 if name == "casino" else size(MODELS, f"{name}{suffix}.jpg")
+    return size(MODELS, f"{name}{suffix}.glb") + light
+
+
+def draws(name, suffix):
+    gltf, _ = corner_pack.read(os.path.join(MODELS, f"{name}{suffix}.glb"))
+    return sum(len(gltf["meshes"][node["mesh"]]["primitives"]) for node in gltf["nodes"])
+
+
+class SquareFilesTest(unittest.TestCase):
+    def test_each_detail_stays_inside_its_budget(self):
+        for suffix, budget in BUDGET.items():
+            first = shared_pictures(suffix) + sum(section(n, suffix) for n in FIRST)
+            everything = first + sum(section(n, suffix) for n in LATER)
+            with self.subTest(detail=suffix or "full"):
+                self.assertLess(first, budget["first"])
+                self.assertLess(everything, budget["all"])
+
+    def test_few_enough_draws(self):
+        for suffix in BUDGET:
+            self.assertLessEqual(sum(draws(n, suffix) for n in (*FIRST, *LATER)), MOST_DRAWS)
+
+    def test_sections_carry_no_pictures_of_their_own(self):
+        for name in ("ground", "heart", "houses", "north"):
+            for suffix in BUDGET:
+                gltf, _ = corner_pack.read(os.path.join(MODELS, f"{name}{suffix}.glb"))
+                self.assertNotIn("images", gltf, name)
+
+    def test_every_section_says_how_bright_its_light_picture_is(self):
+        with open(os.path.join(MODELS, "light.json"), encoding="utf-8") as file:
+            scales = json.load(file)
+        self.assertEqual(set(scales), {"ground", "heart", "houses", "north"})
+        self.assertTrue(all(scale > 0 for scale in scales.values()))
+
+
+if __name__ == "__main__":
+    unittest.main()

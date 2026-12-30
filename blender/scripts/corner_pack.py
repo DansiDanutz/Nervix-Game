@@ -40,20 +40,31 @@ def pack(path, without_pictures=()):
     """Rewrites the GLB at `path`; `without_pictures` names materials the game replaces with its own shader."""
     gltf, blob = read(path)
     accessors, replaced = list(gltf["accessors"]), {}
-    primitives = [p for mesh in gltf["meshes"] for p in mesh["primitives"]]
-    for primitive in primitives:
+    for primitive in (p for mesh in gltf["meshes"] for p in mesh["primitives"]):
         attributes = primitive["attributes"]
         if gltf["materials"][primitive["material"]]["name"] in without_pictures:
             attributes.pop("TEXCOORD_0", None)
         if "TEXCOORD_1" in attributes:
             index = attributes["TEXCOORD_1"]
             accessors[index], replaced[accessors[index]["bufferView"]] = shortened(gltf, blob, index)
+    rewrite(path, {**gltf, "accessors": accessors}, blob, replaced)
+
+
+def drop_unused(path):
+    """Rewrites the GLB at `path` with only the data its meshes and pictures use."""
+    rewrite(path, *read(path), {})
+
+
+def rewrite(path, gltf, blob, replaced):
+    """`replaced`: new bytes of a buffer view, by its number."""
+    accessors, images = gltf["accessors"], gltf.get("images", [])
+    primitives = [p for mesh in gltf["meshes"] for p in mesh["primitives"]]
     used = sorted({i for p in primitives for i in (*p["attributes"].values(), p["indices"])})
     number = {old: new for new, old in enumerate(used)}
     for primitive in primitives:
         primitive["indices"] = number[primitive["indices"]]
         primitive["attributes"] = {k: number[v] for k, v in primitive["attributes"].items()}
-    kept = sorted({accessors[i]["bufferView"] for i in used} | {image["bufferView"] for image in gltf["images"]})
+    kept = sorted({accessors[i]["bufferView"] for i in used} | {image["bufferView"] for image in images})
     views, out = [], b""
     for old in kept:
         view = gltf["bufferViews"][old]
@@ -63,7 +74,8 @@ def pack(path, without_pictures=()):
         out += padded(raw)
     place = {old: new for new, old in enumerate(kept)}
     gltf["accessors"] = [{**accessors[i], "bufferView": place[accessors[i]["bufferView"]]} for i in used]
-    gltf["images"] = [{**image, "bufferView": place[image["bufferView"]]} for image in gltf["images"]]
+    if images:
+        gltf["images"] = [{**image, "bufferView": place[image["bufferView"]]} for image in images]
     gltf["bufferViews"], gltf["buffers"] = views, [{"byteLength": len(out)}]
     text = padded(json.dumps(gltf, separators=(",", ":")).encode(), b" ")
     with open(path, "wb") as file:
