@@ -153,7 +153,7 @@ export function useWalkerMotion(
     }
     const attending = manners.current.phase === "attending";
     greetedS.current = attending && before !== "attending" ? 0 : greetedS.current + dtS;
-    gait.current = stepGait(gait.current, plan, { dtS, hold: attending, blocked, faceYaw: attending ? toPlayer : null });
+    gait.current = stepGait(gait.current, plan, { dtS, hold: attending, blocked, faceYaw: attending ? toPlayer : null, mayRest: player !== null });
     place(root, plan, gait.current);
 
     const { idle, walk, gesture } = clips.current ?? {};

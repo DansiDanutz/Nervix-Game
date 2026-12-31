@@ -8,7 +8,7 @@ const DT = 1 / 60;
 const STREET = { path: [[0, 0], [8, 0]] as const, speed: WALK_SPEED, offset: 3 };
 const PERSON = { path: [[0, 0]] as const, speed: 0, offset: 0, yaw: 0 };
 type Input = Parameters<typeof stepGait>[2];
-const WALKING: Input = { dtS: DT, hold: false, blocked: false, faceYaw: null };
+const WALKING: Input = { dtS: DT, hold: false, blocked: false, faceYaw: null, mayRest: true };
 const film = (plan: Parameters<typeof stepGait>[1], input: Input, seconds: number, from: Gait = startGait(plan)) => {
   const frames = [from];
   for (let i = 0; i < seconds / DT; i++) frames.push(stepGait(frames[frames.length - 1], plan, input));
@@ -40,6 +40,11 @@ test("at the end of the path a walker stands a while, turns round, then walks ba
   assert.ok(resting.every((f) => Math.abs(f.travelled - 8) < 0.02));
   const back = frames.find((f) => f.travelled > 8.5);
   assert.ok(back && Math.abs(wrap(back.yaw + Math.PI / 2)) < 0.3);
+});
+
+test("before the player has moved a walker turns back at the end without lingering", () => {
+  const still = film(STREET, { ...WALKING, mayRest: false }, 11).filter((f) => f.pace === 0);
+  assert.ok(still.length * DT < 1.5, `${still.length * DT}`);
 });
 
 test("a walker slows down to stop, and at once when somebody is in the way", () => {

@@ -51,6 +51,8 @@ export interface GaitInput {
   readonly blocked: boolean;
   /** Face this way while holding. */
   readonly faceYaw: number | null;
+  /** Stand a while at the ends of the path. Not before the player has moved: nobody lingers in the arrival view. */
+  readonly mayRest: boolean;
 }
 
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -125,7 +127,7 @@ export function stepGait(state: Gait, plan: GaitPlan, input: GaitInput): Gait {
   const step = resting ? 0 : Math.min(pace * dtS, left);
   if (mayWalk && left - step < ARRIVED_M) {
     const lap = Math.round((state.travelled + left) / length);
-    return { ...state, ...turn, travelled: lap * length, pace, restS: restAfter(lap, plan) };
+    return { ...state, ...turn, travelled: lap * length, pace, restS: input.mayRest ? restAfter(lap, plan) : 0 };
   }
   return { ...turn, travelled: state.travelled + step, pace, restS: Math.max(0, state.restS - dtS) };
 }
