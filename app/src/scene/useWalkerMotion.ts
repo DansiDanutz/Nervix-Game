@@ -10,7 +10,7 @@ import { WAKE_DISTANCE_M, type GroundPoint } from "../world/townsfolkLines";
 import { shortestAngleDelta } from "./npcTurn";
 import { INITIAL_LOOK, nodAngle, stepLook } from "./headLook";
 import { WALK_SPEED, samplePath, type WalkerPlan } from "./plazaWalkers";
-import { clipMix, gestureWeight, pathHeading, startGait, stepGait, type Gait } from "./walkerGait";
+import { clipMix, easeGesture, gestureWanted, pathHeading, startGait, stepGait, type Gait } from "./walkerGait";
 import { INITIAL_MANNERS, blocksWay, stepManners, yawTo } from "./walkerManners";
 
 /** Scene name of the local player's group (PlayerController). */
@@ -22,9 +22,6 @@ const FACING_RAD = 0.45;
 const GLANCE_M = 5.5;
 /** How the look is shared out along the neck. */
 const LOOK_JOINTS = [["neck", 0.4], ["head", 0.6]] as const;
-/** Seconds between two gestures of somebody chatting, and after a greeting (once per visit). */
-const CHAT_EVERY_S = 9;
-const GREET_EVERY_S = 1000;
 /** The gesture starts after the head has turned. */
 const GREET_DELAY_S = 0.5;
 const UP = new THREE.Vector3(0, 1, 0);
@@ -106,6 +103,7 @@ export function useWalkerMotion(
   /** Seconds since the player was noticed, and the figure's own clock. */
   const greetedS = useRef(Infinity);
   const livedS = useRef(plan.offset + plan.path[0][0]);
+  const gestureShown = useRef(0);
   const playerSpot = usePlayerSpot();
   const friendly = useRef(false);
   useFaceLife(root, friendly);
@@ -155,19 +153,17 @@ export function useWalkerMotion(
       });
     }
     const attending = manners.current.phase === "attending";
-    friendly.current = attending;
+    const talks = plan.clip === "talk";
+    friendly.current = attending || (talks && !polite);
     greetedS.current = attending && before !== "attending" ? 0 : greetedS.current + dtS;
     gait.current = stepGait(gait.current, plan, { dtS, hold: attending, blocked, faceYaw: attending ? toPlayer : null, mayRest: player !== null });
     place(root, plan, gait.current);
 
     const { idle, walk, gesture } = clips.current ?? {};
     if (idle) {
-      const gestureS = gesture?.getClip().duration ?? 0;
-      const sinceGreeting = greetedS.current - GREET_DELAY_S;
-      const chatting = plan.clip === "talk" && !attending ? gestureWeight(livedS.current, gestureS, CHAT_EVERY_S) : 0;
-      const greeting = sinceGreeting >= 0 && Number.isFinite(sinceGreeting) ? gestureWeight(sinceGreeting, gestureS, GREET_EVERY_S) : 0;
-      const wanted = gesture ? Math.max(chatting, greeting) : 0;
-      const mix = clipMix(gait.current, walk ? plan.speed : 0, walkClipSpeedMps || WALK_SPEED, wanted);
+      const cue = { talks, polite, attending, livedS: livedS.current, greetedS: greetedS.current - GREET_DELAY_S, clipS: gesture?.getClip().duration ?? 0 };
+      gestureShown.current = easeGesture(gestureShown.current, gesture ? gestureWanted(cue) : 0, dtS);
+      const mix = clipMix(gait.current, walk ? plan.speed : 0, walkClipSpeedMps || WALK_SPEED, gestureShown.current);
       const walking = walk ? mix.walk : 0;
       walk?.setEffectiveWeight(walking).setEffectiveTimeScale(mix.walkRate);
       gesture?.setEffectiveWeight(mix.gesture);

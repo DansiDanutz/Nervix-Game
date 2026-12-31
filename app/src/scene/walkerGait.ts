@@ -157,3 +157,31 @@ export function gestureWeight(timeS: number, clipS: number, everyS: number): num
   const edge = clamp(Math.min(t, clipS - t) / GESTURE_FADE_S, 0, 1);
   return edge * edge * (3 - 2 * edge);
 }
+
+/** Seconds between two gestures of somebody chatting, and after a greeting (once per visit). */
+const CHAT_EVERY_S = 9;
+const GREET_EVERY_S = 1000;
+
+export interface GestureCue {
+  /** Its plan has it talking. */
+  readonly talks: boolean;
+  /** It stops for the player and greets them; the others talk for as long as their plan says. */
+  readonly polite: boolean;
+  /** It is with the player now. */
+  readonly attending: boolean;
+  /** The figure's own clock, and seconds since its greeting began (negative: not yet, Infinity: never). */
+  readonly livedS: number;
+  readonly greetedS: number;
+  readonly clipS: number;
+}
+
+/** How much gesture a figure should show now. */
+export function gestureWanted({ talks, polite, attending, livedS, greetedS, clipS }: GestureCue): number {
+  if (!polite) return talks ? 1 : 0;
+  const chatting = talks && !attending ? gestureWeight(livedS, clipS, CHAT_EVERY_S) : 0;
+  const greeting = greetedS >= 0 && Number.isFinite(greetedS) ? gestureWeight(greetedS, clipS, GREET_EVERY_S) : 0;
+  return Math.max(chatting, greeting);
+}
+
+/** The shown gesture on its way to the wanted one: a chat that is broken off never snaps. */
+export const easeGesture = (shown: number, wanted: number, dtS: number): number => toward(shown, wanted, dtS / GESTURE_FADE_S);

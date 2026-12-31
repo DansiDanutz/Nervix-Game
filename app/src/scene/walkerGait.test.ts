@@ -1,7 +1,7 @@
 // Run from app/: node --test src/scene/walkerGait.test.ts
 import test from "node:test";
 import assert from "node:assert/strict";
-import { clipMix, gestureWeight, startGait, stepGait, type Gait } from "./walkerGait.ts";
+import { clipMix, easeGesture, gestureWanted, gestureWeight, startGait, stepGait, type Gait } from "./walkerGait.ts";
 import { WALK_SPEED, samplePath } from "./plazaWalkers.ts";
 
 const DT = 1 / 60;
@@ -81,4 +81,32 @@ test("a gesture is made once in a while, not in a loop", () => {
   const weights = Array.from({ length: 200 }, (_, i) => gestureWeight(i / 10, 2.93, 10));
   assert.equal(Math.max(...weights), 1);
   assert.ok(weights.filter((w) => w === 0).length > 100);
+});
+
+const CUE = { talks: true, polite: true, attending: false, livedS: 1.5, greetedS: Infinity, clipS: 2.93 };
+
+test("somebody who only talks (the town guide) gestures for the whole conversation, and not before it", () => {
+  for (let livedS = 0; livedS < 30; livedS += 0.5) {
+    assert.equal(gestureWanted({ ...CUE, polite: false, livedS }), 1);
+    assert.equal(gestureWanted({ ...CUE, polite: false, talks: false, livedS }), 0);
+  }
+});
+
+test("a chatting pair gestures now and then, and greets a player once", () => {
+  assert.equal(gestureWanted(CUE), 1);
+  assert.equal(gestureWanted({ ...CUE, livedS: 6 }), 0);
+  assert.equal(gestureWanted({ ...CUE, attending: true }), 0, "the chat stops for the player");
+  assert.equal(gestureWanted({ ...CUE, attending: true, greetedS: -0.2 }), 0, "the head turns first");
+  assert.equal(gestureWanted({ ...CUE, attending: true, greetedS: 1.5 }), 1);
+  assert.equal(gestureWanted({ ...CUE, attending: true, greetedS: 20 }), 0);
+});
+
+test("a gesture that is broken off fades instead of snapping", () => {
+  let shown = 1;
+  for (let i = 0; i < 120; i++) {
+    const next = easeGesture(shown, 0, DT);
+    assert.ok(shown - next < 0.1, String(shown - next));
+    shown = next;
+  }
+  assert.equal(shown, 0);
 });
