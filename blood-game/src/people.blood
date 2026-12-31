@@ -21,6 +21,10 @@ pub struct Look {
     pub jaw: f32
     pub nose: f32
     pub long_nose: f32
+    /// Width of the mouth and of the cheeks, and how far down the chin comes.
+    pub smile: f32
+    pub cheek: f32
+    pub chin: f32
     /// Hair: 0 short curls, 1 a wavy bob, 2 a bun.
     pub style: u64
     pub vest: V
@@ -33,13 +37,16 @@ pub fn look(i: u64) -> Look {
     let bottoms: [V; 6] = [rgb(126.0, 96.0, 70.0), rgb(94.0, 128.0, 154.0), rgb(196.0, 92.0, 62.0), rgb(84.0, 96.0, 74.0), rgb(62.0, 72.0, 98.0), rgb(166.0, 62.0, 84.0)]
     let vests: [V; 6] = [rgb(48.0, 98.0, 104.0), rgb(90.0, 60.0, 44.0), rgb(90.0, 60.0, 44.0), rgb(104.0, 112.0, 76.0), rgb(58.0, 66.0, 96.0), rgb(90.0, 60.0, 44.0)]
     let eyes: [V; 6] = [rgb(88.0, 60.0, 38.0), rgb(84.0, 110.0, 126.0), rgb(62.0, 40.0, 28.0), rgb(96.0, 112.0, 82.0), rgb(54.0, 34.0, 24.0), rgb(96.0, 72.0, 40.0)]
-    let jaws: [f32; 6] = [1.0, 1.0, 1.0, 1.1, 1.05, 1.06]
-    let noses: [f32; 6] = [1.0, 0.8, 0.8, 1.14, 1.12, 0.76]
-    let lengths: [f32; 6] = [0.0, -0.0022, 0.0, 0.0024, 0.0006, -0.0032]
+    let jaws: [f32; 6] = [0.98, 0.9, 1.06, 1.16, 1.0, 1.04]
+    let noses: [f32; 6] = [1.05, 0.78, 0.92, 1.28, 1.22, 0.72]
+    let lengths: [f32; 6] = [0.002, -0.003, 0.0005, 0.005, -0.001, -0.0038]
+    let smiles: [f32; 6] = [1.0, 0.95, 1.06, 1.04, 1.1, 0.9]
+    let cheeks: [f32; 6] = [1.0, 0.95, 1.03, 1.06, 0.97, 1.01]
+    let chins: [f32; 6] = [0.003, -0.001, 0.001, 0.003, 0.007, -0.003]
     let k = i % LOOKS
     Look { skin: skins[k], hair: hairs[k], top: tops[k], bottom: bottoms[k], shoes: rgb(96.0, 62.0, 42.0), iris: eyes[k],
         dress: k == 2 || k == 5, long_hair: k == 1 || k == 2 || k == 5, beard: k == 3, weave: if k == 1 || k == 4 { STRIPES } else { 0.0 },
-        jaw: jaws[k], nose: noses[k], long_nose: lengths[k],
+        jaw: jaws[k], nose: noses[k], long_nose: lengths[k], smile: smiles[k], cheek: cheeks[k], chin: chins[k],
         vest: vests[k], style: if k == 1 { 2 } else if k == 2 || k == 5 { 1 } else { 0 } }
 }
 
