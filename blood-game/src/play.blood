@@ -30,6 +30,7 @@ const FOLK: u64 = 32
 const LIBRARY: u64 = 10
 const CASINO: u64 = 0
 const GAMES: u64 = 1
+const CAFE: u64 = 2
 
 pub fn start(mut s: [f32]) {
     for i in 0..s.len() { s[i] = 0.0 }
@@ -99,7 +100,9 @@ pub fn step(mut s: [f32], input: [f32], dt: f32) {
     let pressed = input[7] > 0.5 && s[USED] < 0.5
     s[USED] = input[7]
     let place_now = spot(s)
-    if pressed && s[GOING] < 0.0 && (place_now == 1 || place_now == 2 || place_now == 4 || place_now == 6) { s[GOING] = if place_now == 1 { 1.0 } else if place_now == 4 { 2.0 } else if place_now == 6 { 3.0 } else { 0.0 } }
+    if pressed && s[GOING] < 0.0 && (place_now == 1 || place_now == 2 || place_now == 4 || place_now == 6 || place_now == 8) { s[GOING] = if place_now == 1 { 1.0 } else if place_now == 4 { 2.0 } else if place_now == 6 { 3.0 } else if place_now == 8 { 4.0 } else { 0.0 } }
+    // Asked for a coffee, the barista nods and waves again.
+    if pressed && place_now == 9 { s[STAY] = 0.9 }
     if s[GOING] >= 0.0 {
         s[DARK] = s[DARK] + t * 3.2
         if s[DARK] >= 1.0 { let goal = s[GOING]; move_to(mut s, goal); s[GOING] = -1.0 }
@@ -118,7 +121,7 @@ pub fn step(mut s: [f32], input: [f32], dt: f32) {
     let (dx, dz) = std.f32.sin_cos(s[YAW])
     let want = v(s[X] + dx * s[SPEED] * t, 0.0, s[Z] + dz * s[SPEED] * t)
     let indoors = s[INSIDE] > 0.5
-    let at = if s[INSIDE] > 2.5 { settle_games(want) } else if s[INSIDE] > 1.5 { settle_salon(want) } else if indoors { settle_in(want) } else { settle(want) }
+    let at = if s[INSIDE] > 3.5 { settle_cafe(want) } else if s[INSIDE] > 2.5 { settle_games(want) } else if s[INSIDE] > 1.5 { settle_salon(want) } else if indoors { settle_in(want) } else { settle(want) }
     if !indoors { for i in 0..PEOPLE - 1 { let q = FOLK + i * 12; at = push_out(at, s[q], s[q + 1], 0.52) } }
     s[X] = at.x
     s[Z] = at.z
@@ -151,7 +154,7 @@ priv fn host(inside: f32) -> V { if inside > 1.5 { v(0.55, 0.0, -3.72) } else { 
 
 /// Through a door: put the player just past it, facing on.
 priv fn move_to(mut s: [f32], goal: f32) {
-    let from = if s[INSIDE] > 2.5 { GAMES } else if s[INSIDE] > 1.5 { CASINO } else { LIBRARY }
+    let from = if s[INSIDE] > 3.5 { CAFE } else if s[INSIDE] > 2.5 { GAMES } else if s[INSIDE] > 1.5 { CASINO } else { LIBRARY }
     s[INSIDE] = goal
     s[SPEED] = 0.0
     s[STAY] = 0.0
@@ -173,17 +176,17 @@ priv fn move_to(mut s: [f32], goal: f32) {
     s[CAM_YAW] = s[YAW]
 }
 
-/// What the player can do here: 0 nothing, 1 enter the library, 2 go out, 3 ask at its desk, 4 enter the casino, 5 ask at its counter, 6 and 7 the same for the games parlour, 8 and up only read a sign.
+/// What the player can do here: 0 nothing, 1 enter the library, 2 go out, 3 ask at its desk, 4 enter the casino, 5 ask at its counter, 6 and 7 the same for the games parlour, 8 enter the café, 9 ask there for a coffee, 10 and up only read a sign.
 pub fn spot(s: [f32]) -> u64 {
     if s[GOING] >= 0.0 { return 0 }
     if s[INSIDE] > 0.5 {
         if s[Z] > 3.5 && std.f32.abs(s[X]) < 1.3 { return 2 }
-        if s[INSIDE] > 1.5 { return if s[Z] < -1.0 && std.f32.abs(s[X]) < 2.2 { if s[INSIDE] > 2.5 { 7 } else { 5 } } else { 0 } }
+        if s[INSIDE] > 1.5 { return if s[Z] < -1.0 && std.f32.abs(s[X]) < 2.2 { if s[INSIDE] > 3.5 { 9 } else if s[INSIDE] > 2.5 { 7 } else { 5 } } else { 0 } }
         return if s[Z] < -0.9 && std.f32.abs(s[X]) < 2.6 { 3 } else { 0 }
     }
     if s[DOOR] < 0.0 { return 0 }
     let i = s[DOOR].to_u64()
-    if i == LIBRARY { 1 } else if i == CASINO { 4 } else if i == GAMES { 6 } else { (8 + house(i).sign).to_u64() }
+    if i == LIBRARY { 1 } else if i == CASINO { 4 } else if i == GAMES { 6 } else if i == CAFE { 8 } else { (10 + house(i).sign).to_u64() }
 }
 
 /// Townsfolk stroll between spots, and stop, turn and wave when the player comes near.
@@ -250,7 +253,9 @@ pub fn frame(s: [f32], aspect: f32, mut out: [f32]) {
         let p = focus.add(back.mul(far * (k + 1).to_f32() / 24.0))
         if indoors {
             if p.y < 0.2 || std.f32.abs(p.x) > (if p.x > 0.0 { 4.7 } else { 4.95 }) || p.z > 4.7 || p.z < (if p.y > 1.3 { -3.2 } else { -2.2 }) || p.y > 2.7 + 1.3 * std.f32.sqrt(std.f32.max(1.0 - p.x * p.x / 25.0, 0.0)) { break }
-            if s[INSIDE] > 2.5 {
+            if s[INSIDE] > 3.5 {
+                if (p.x > 2.9 && p.z > 0.2 && (p.y < 1.15 || p.z > 3.0)) || (p.x < -3.0 && p.y < 1.15) || (p.x < -4.85 && p.y > 1.9) { break }
+            } else if s[INSIDE] > 2.5 {
                 let off = std.f32.hypot(std.f32.abs(p.x) - 2.95, p.z - games_table(p.x))
                 if (p.y > 1.8 && off < 0.62) || (p.y < 1.1 && off < 1.6) || (p.y < 2.2 && p.x > 4.0 && p.z < 0.4) { break }
             } else if s[INSIDE] > 1.5 && ((p.y > 1.8 && std.f32.hypot(std.f32.abs(p.x) - 2.95, p.z - 0.75) < 0.62) || (p.y < 1.1 && std.f32.abs(p.x) > 1.1 && std.f32.abs(p.z - 0.75) < 1.5)) { break }
@@ -295,10 +300,11 @@ pub fn frame(s: [f32], aspect: f32, mut out: [f32]) {
         } else if indoors {
             let o = Pose { stride: 0.0, speed: 0.0, clock: s[CLOCK] + i.to_f32() * 1.7, wave: if i == 1 { s[HELLO] } else { 0.0 }, look_yaw: 0.0, nod: s[HELLO] * 0.08 * std.f32.max(std.f32.sin(s[CLOCK] * 4.0), 0.0) }
             // In the casino two guests watch the tables; in the parlour one watches a game and one plays.
-            let games = s[INSIDE] > 2.5
+            let games = s[INSIDE] > 2.5 && s[INSIDE] < 3.5
+            let cafe = s[INSIDE] > 3.5
             let guest = s[INSIDE] > 1.5 && (i == 2 || i == 3)
-            let spot_at = if i == 1 { host(s[INSIDE]) } else if guest { if games { if i == 2 { v(-2.3, 0.0, -1.0) } else { v(3.86, 0.0, -1.2) } } else if i == 2 { v(-1.35, 0.0, -1.35) } else { v(4.2, 0.0, 3.0) } } else { v(0.0, -60.0, 0.0) }
-            bones(o, spot_at, if i == 1 { s[HOST_YAW] } else if i == 2 { -0.35 } else if games { std.f32.HALF_PI } else { 3.6 }, mut out[at..at + BONES * 12])
+            let spot_at = if i == 1 { host(s[INSIDE]) } else if guest { if cafe { if i == 2 { v(-1.9, 0.0, -1.75) } else { v(3.3, 0.0, -0.9) } } else if games { if i == 2 { v(-2.3, 0.0, -1.0) } else { v(3.86, 0.0, -1.2) } } else if i == 2 { v(-1.35, 0.0, -1.35) } else { v(4.2, 0.0, 3.0) } } else { v(0.0, -60.0, 0.0) }
+            bones(o, spot_at, if i == 1 { s[HOST_YAW] } else if cafe { if i == 2 { 2.7 } else { 2.0 } } else if i == 2 { -0.35 } else if games { std.f32.HALF_PI } else { 3.6 }, mut out[at..at + BONES * 12])
         } else {
             let q = FOLK + (i - 1) * 12
             let d = v(s[X] - s[q], 0.0, s[Z] - s[q + 1])
@@ -307,7 +313,7 @@ pub fn frame(s: [f32], aspect: f32, mut out: [f32]) {
             let o = Pose { stride: s[q + 4], speed: s[q + 3], clock: s[CLOCK] + i.to_f32() * 1.7, wave: s[q + 5], look_yaw: gaze, nod }
             bones(o, v(s[q], 0.0, s[q + 1]), s[q + 2], mut out[at..at + BONES * 12])
         }
-        out[40 + PEOPLE * BONES * 12 + i] = if i == 1 && s[INSIDE] > 2.5 { 2.0 } else if i == 1 && s[INSIDE] > 1.5 { 3.0 } else { ((i * 5) % LOOKS).to_f32() }
+        out[40 + PEOPLE * BONES * 12 + i] = if i == 1 && s[INSIDE] > 3.5 { 4.0 } else if i == 1 && s[INSIDE] > 2.5 { 2.0 } else if i == 1 && s[INSIDE] > 1.5 { 3.0 } else { ((i * 5) % LOOKS).to_f32() }
         // A different dye for each person, so nobody meets their twin.
         out[40 + PEOPLE * BONES * 12 + PEOPLE + i] = if i < 6 { 0.0 } else { 1.0 + ((i - 6) % 4).to_f32() + (if i > 9 { 0.5 } else { 0.0 }) }
     }
@@ -363,28 +369,30 @@ test "pressing the button at the library's door goes in, and at its way out come
     for i in 0..60u64 { step(mut s.slice_mut(0, STATE), still, 1.0 / 60.0) }
     assert s[INSIDE] == 2.0
 }
-test "the OpenGames door leads into its parlour and back out to the same door" {
+test "the OpenGames and café doors lead into their rooms and back out to the same door" {
+    for (door, room, enter, ask) in [(GAMES, 3.0f32, 6u64, 7u64), (CAFE, 4.0f32, 8u64, 9u64)] {
     let s = Vec.filled<f32>(STATE, 0.0f32)
     start(mut s.slice_mut(0, STATE))
-    let front = house(GAMES).place.point(v(0.0, 0.0, 2.4))
+    let front = house(door).place.point(v(0.0, 0.0, 2.4))
     s[X] = front.x
     s[Z] = front.z
     let still: [f32; 8] = [0.0; 8]
     let press: [f32; 8] = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0]
     step(mut s.slice_mut(0, STATE), still, 1.0 / 60.0)
-    assert spot(s) == 6
+    assert spot(s) == enter
     step(mut s.slice_mut(0, STATE), press, 1.0 / 60.0)
     for i in 0..60u64 { step(mut s.slice_mut(0, STATE), still, 1.0 / 60.0) }
-    assert s[INSIDE] == 3.0
+    assert s[INSIDE] == room
     s[X] = 0.0
     s[Z] = -1.6
     step(mut s.slice_mut(0, STATE), still, 1.0 / 60.0)
-    assert spot(s) == 7
+    assert spot(s) == ask
     s[Z] = 4.2
     step(mut s.slice_mut(0, STATE), press, 1.0 / 60.0)
     for i in 0..60u64 { step(mut s.slice_mut(0, STATE), still, 1.0 / 60.0) }
     assert s[INSIDE] == 0.0
     assert std.f32.hypot(s[X] - front.x, s[Z] - front.z) < 1.0
+}
 }
 test "someone near the player stops, faces them and waves" {
     let s = Vec.filled<f32>(STATE, 0.0f32)
@@ -406,7 +414,7 @@ test "the view stays level in every corner of every room, whichever way the play
     let n = out.len()
     s[CAM_PITCH] = 0.1
     s[CAM_FAR] = 3.0
-    for room in 1..4u64 { for a in 0..12u64 { for (x, z) in [(0.0f32, -2.03f32), (-5.0f32, -2.0f32), (4.9f32, 4.4f32), (-5.0f32, 4.4f32), (0.0f32, 1.9f32)] {
+    for room in 1..5u64 { for a in 0..12u64 { for (x, z) in [(0.0f32, -2.03f32), (-5.0f32, -2.0f32), (4.9f32, 4.4f32), (-5.0f32, 4.4f32), (0.0f32, 1.9f32)] {
         s[INSIDE] = room.to_f32()
         s[X] = x
         s[Z] = z

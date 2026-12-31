@@ -10,11 +10,11 @@ priv fn hand_over(m: Mesh, mut corners: [f32], mut tris: [u32]) -> u64 {
     a / STRIDE * 4294967296 + b
 }
 
-/// Part 0 is the town, 1 and up are people, 101 is the inside of the Fake / Real house, 102 of the casino, 103 of the games parlour. Returns corners in the high half and triangle corners in the low half.
+/// Part 0 is the town, 1 and up are people, 101 is the inside of the Fake / Real house, 102 of the casino, 103 of the games parlour, 104 of the café. Returns corners in the high half and triangle corners in the low half.
 /// Nothing is written when the space is too small, so a first call with none asks for the size.
 @export("nervix_build") pub fn nervix_build(part: u32, detail: f32, mut corners: [f32], mut tris: [u32]) -> u64 {
     let m = Mesh.new()
-    if part == 0 { town(mut m, detail) } else if part == 101 { library_room(mut m, detail) } else if part == 102 { poker_room(mut m, detail) } else if part == 103 { games_room(mut m, detail) } else { person(mut m, part.to_u64() - 1, detail) }
+    if part == 0 { town(mut m, detail) } else if part == 101 { library_room(mut m, detail) } else if part == 102 { poker_room(mut m, detail) } else if part == 103 { games_room(mut m, detail) } else if part == 104 { coffee_room(mut m, detail) } else { person(mut m, part.to_u64() - 1, detail) }
     hand_over(m, mut corners, mut tris)
 }
 @export("nervix_state_len") pub fn nervix_state_len() -> u32 { STATE.to_u32() }
@@ -31,7 +31,7 @@ priv fn hand_over(m: Mesh, mut corners: [f32], mut tris: [u32]) -> u64 {
     let t: str = match id {
         0 => solid_vertex(), 1 => solid_fragment(), 2 => shadow_fragment(), 3 => screen_vertex(), 4 => sky_fragment(), 5 => glow_fragment(), 6 => final_fragment(), 7 => contact_fragment()
         10 => "OpenPlayers Casino", 11 => "Fake / Real", 12 => "OpenGames", 13 => "Corner Café", 14 => "Market House", 15 => "The Inn", 16 => "Real", 17 => "Fake"
-        21 => "Go into Fake / Real", 22 => "Go outside", 23 => "Check a link with Fake / Real", 24 => "Go into OpenPlayers Casino", 25 => "Open OpenPlayers", 26 => "Go into OpenGames", 27 => "Play on OpenGames", 33 => "https://www.fake-real.live/", 35 => "https://openplayers.live/", 37 => "https://play.opengames.live/play", _ => ""
+        21 => "Go into Fake / Real", 22 => "Go outside", 23 => "Check a link with Fake / Real", 24 => "Go into OpenPlayers Casino", 25 => "Open OpenPlayers", 26 => "Go into OpenGames", 27 => "Play on OpenGames", 28 => "Go into the Corner Café", 29 => "Ask for a coffee", 33 => "https://www.fake-real.live/", 35 => "https://openplayers.live/", 37 => "https://play.opengames.live/play", _ => ""
     }
     let n = std.num.min(t.len(), out.len())
     for i in 0..n { out[i] = t.byte(i) }
