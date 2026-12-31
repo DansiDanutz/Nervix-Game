@@ -38,3 +38,11 @@ test("the site's framing headers decide", () => {
 test("the frame can never navigate the game", () => {
   assert.doesNotMatch(SITE_SANDBOX, /top-navigation|allow-modals|allow-downloads/);
 });
+
+test("a NervixPay address is never a house's site, so a checkout cannot open by itself", () => {
+  for (const url of ["https://nervixpay.live/l/abc", "https://NERVIXPAY.live./l/abc", "https://pay.nervixpay.live/"]) {
+    assert.deepEqual(houseSites(house(url, url), GAME), [], url);
+  }
+  assert.equal(houseSites(house("https://notnervixpay.live/"), GAME).length, 1, "another domain with a similar name");
+  assert.equal(houseSites(house("https://nervixpay.live.example.com/"), GAME).length, 1);
+});

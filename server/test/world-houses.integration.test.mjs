@@ -15,7 +15,7 @@ import { pickTestPort } from "./helpers/ports.mjs";
 import { startServer } from "./helpers/server.mjs";
 
 const PORT_SLOT = 10;
-const KEYS = ["accent", "merchantName", "plotId", "propertyId", "slug", "stage", "theme", "verified"];
+const KEYS = ["accent", "merchantName", "nervixpayConfirmed", "plotId", "propertyId", "slug", "stage", "theme", "verified"];
 const available = pgAvailable();
 let db;
 let pool;
@@ -71,11 +71,12 @@ it("is public, returns only the directory fields, and every open entry is verifi
     assert.deepEqual(Object.keys(h).sort(), KEYS);
     assert.equal(h.stage, "open");
     assert.equal(h.verified, true);
+    assert.equal(h.nervixpayConfirmed, false, "seeded houses have no NervixPay check, so no check mark");
     assert.match(h.accent, /^#[0-9a-f]{6}$/i);
     assert.equal(typeof h.merchantName, "string");
   }
   const openplayers = r.body.houses.find((h) => h.propertyId === "prop_openplayers");
-  assert.deepEqual(openplayers, { plotId: "slot-11", propertyId: "prop_openplayers", slug: null, stage: "open", merchantName: "OpenPlayers", verified: true, theme: "merchant_house", accent: "#e8dcc0" });
+  assert.deepEqual(openplayers, { plotId: "slot-11", propertyId: "prop_openplayers", slug: null, stage: "open", merchantName: "OpenPlayers", verified: true, nervixpayConfirmed: false, theme: "merchant_house", accent: "#e8dcc0" });
 });
 
 it("is ordered by plot order, then plot id, and is stable across calls", async () => {

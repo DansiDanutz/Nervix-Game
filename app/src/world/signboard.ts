@@ -9,7 +9,8 @@
 export interface SignRecord {
   readonly merchantName: string;
   readonly accent: string;
-  readonly verified: boolean;
+  /** NervixPay confirmed the account. A seeded or admin-set merchant gets no check mark. */
+  readonly nervixpayConfirmed?: boolean;
 }
 
 export interface SignOptions {
@@ -18,7 +19,7 @@ export interface SignOptions {
 }
 
 export interface SignSeal {
-  readonly label: "verified";
+  readonly label: "confirmed";
   readonly x: number;
   readonly y: number;
   readonly radius: number;
@@ -103,7 +104,7 @@ function fontSize(height: number, chars: number): number {
 
 function seal(width: number, height: number, pad: number): SignSeal {
   const radius = Math.round(height * 0.22);
-  return Object.freeze({ label: "verified", x: width - pad - radius, y: Math.round(height / 2), radius, fill: SEAL_FILL, mark: "✓" });
+  return Object.freeze({ label: "confirmed", x: width - pad - radius, y: Math.round(height / 2), radius, fill: SEAL_FILL, mark: "✓" });
 }
 
 /** The paint spec for one merchant sign. The input is never mutated. */
@@ -114,7 +115,7 @@ export function signboardSpec(record: SignRecord, options: SignOptions = {}): Si
   const background = safeAccent(record.accent);
   const value = truncate(safeSignText(record.merchantName) || FALLBACK_SIGN_NAME, SIGN_MAX_CHARS);
   const size = fontSize(height, Array.from(value).length);
-  const badge = record.verified === true ? seal(width, height, pad) : null;
+  const badge = record.nervixpayConfirmed === true ? seal(width, height, pad) : null;
   const reserved = badge ? badge.radius * 2 + pad : 0;
   const text = Object.freeze({
     value,

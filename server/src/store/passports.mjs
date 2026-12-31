@@ -101,21 +101,22 @@ async function lockedPassport(client, merchantId) {
   return passportOf(rows[0]);
 }
 
+/**
+ * SQL: NervixPay itself confirmed the account of merchant `m`: verified, not suspended, passport
+ * approved, and the latest account check passed against NervixPay. verified_at alone does not say so
+ * (seeds and admins set it), nor does a demo adapter pass, which contacts nobody.
+ */
+export const NERVIXPAY_CONFIRMED_SQL = `(m.verified_at IS NOT NULL AND NOT m.suspended
+  AND EXISTS (SELECT 1 FROM business_passports bp
+               WHERE bp.merchant_id = m.id AND bp.status = 'approved' AND bp.nervixpay_checked_at IS NOT NULL)
+  AND COALESCE((SELECT c.result = 'pass' AND c.detail->>'adapter' = 'live' FROM passport_checks c
+                 WHERE c.merchant_id = m.id AND c.kind = 'nervixpay' ORDER BY c.id DESC LIMIT 1), false))`;
+
 export const passportMethods = Object.freeze({
-  /**
-   * Whether the shop may be called a verified NervixPay merchant: verified, not
-   * suspended, passport approved, and the latest account check passed against
-   * NervixPay itself. verified_at alone does not say so (seeds and admins set
-   * it), nor does a demo adapter pass, which contacts nobody.
-   */
+  /** Whether the house panel may say that NervixPay confirmed the shop's account (NERVIXPAY_CONFIRMED_SQL). */
   async nervixpayConfirmed(merchantId) {
     if (!merchantId) return false;
-    const { rows } = await this.pool.query(
-      `SELECT 1 FROM merchants m JOIN business_passports p ON p.merchant_id = m.id
-        WHERE m.id = $1 AND m.verified_at IS NOT NULL AND NOT m.suspended
-          AND p.status = 'approved' AND p.nervixpay_checked_at IS NOT NULL
-          AND (SELECT c.result = 'pass' AND c.detail->>'adapter' = 'live' FROM passport_checks c
-                WHERE c.merchant_id = m.id AND c.kind = 'nervixpay' ORDER BY c.id DESC LIMIT 1)`, [merchantId]);
+    const { rows } = await this.pool.query(`SELECT 1 FROM merchants m WHERE m.id = $1 AND ${NERVIXPAY_CONFIRMED_SQL}`, [merchantId]);
     return rows.length > 0;
   },
 

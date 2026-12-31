@@ -43,3 +43,10 @@ test("districtShowcasePanel is registered cleanly in sidePanels", () => {
   assert.match(side, /import \{ districtShowcasePanel \} from "\.\/districtShowcasePanel";/);
   assert.match(side, /register\([^)]*districtShowcasePanel\)/);
 });
+
+test("the call to action promises no payments while they are off", () => {
+  for (const signedIn of [true, false]) {
+    assert.match(showcaseCta(signedIn).hint, /Payments are not open yet\.$/);
+    assert.doesNotMatch(showcaseCta(signedIn).hint, /accept payments|earn/i);
+  }
+});

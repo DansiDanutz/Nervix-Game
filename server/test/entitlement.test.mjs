@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { LEVELS, resolveLevel, requireLevel, safeAppUrl, AccessError } from "../src/entitlement.mjs";
+import { LEVELS, resolveLevel, requireLevel, safeAppUrl, safeHouseSiteUrl, AccessError } from "../src/entitlement.mjs";
 
 const verified = { id: "u1", emailVerified: true, profileCompleted: true };
 const unverified = { id: "u2", emailVerified: true, profileCompleted: false };
@@ -68,4 +68,12 @@ test("M3 T8: demo rows grant build only while NERVIXPAY_MODE is not live", async
 test("M3: a client-supplied flag on the user object is not a membership", () => {
   const forged = { ...verified, subscription: { active: true }, level: "build", isMerchantMember: true, memberships: [] };
   assert.equal(resolveLevel({ user: forged }), LEVELS.BROWSE);
+});
+
+test("a house's site is a safe address that is not NervixPay's own", () => {
+  assert.equal(safeHouseSiteUrl("https://openplayers.live/"), "https://openplayers.live/");
+  assert.equal(safeHouseSiteUrl("https://notnervixpay.live/"), "https://notnervixpay.live/");
+  for (const bad of ["https://nervixpay.live/l/abc", "https://NervixPay.live./l/abc", "https://pay.nervixpay.live/", "http://shop.example.test/", null]) {
+    assert.equal(safeHouseSiteUrl(bad), null, String(bad));
+  }
 });

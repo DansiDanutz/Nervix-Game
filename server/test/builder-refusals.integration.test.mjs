@@ -59,6 +59,8 @@ it("POST /builders with an unsafe app url answers 400 unsafe_app_url and creates
   const before = await builders();
   const res = await call("POST", "/builders", "openplayers", { name: "Bad Studio", appUrl: UNSAFE_URL });
   assertRefused(res, "unsafe_app_url", "POST /builders");
+  const checkout = await call("POST", "/builders", "openplayers", { name: "Bad Studio", appUrl: "https://nervixpay.live/l/abc" });
+  assertRefused(checkout, "unsafe_app_url", "a house's app is never a NervixPay address");
   assert.deepEqual(await builders(), before);
 });
 

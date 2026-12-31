@@ -18,19 +18,21 @@ import {
   type SignCanvas,
 } from "./signboard.ts";
 
-const record = (over: Partial<{ merchantName: string; accent: string; verified: boolean }> = {}) =>
-  Object.freeze({ merchantName: "Lantern Books", accent: "#c98b3a", verified: true, ...over });
+const record = (over: Partial<{ merchantName: string; accent: string; nervixpayConfirmed: boolean }> = {}) =>
+  Object.freeze({ merchantName: "Lantern Books", accent: "#c98b3a", nervixpayConfirmed: true, ...over });
 
-test("the spec carries the name, the accent and a visible verified seal", () => {
+test("the spec carries the name, the accent and a visible seal", () => {
   const spec = signboardSpec(record());
   assert.equal(spec.text.value, "Lantern Books");
   assert.equal(spec.background, "#c98b3a");
   assert.ok(spec.seal);
-  assert.equal(spec.seal.label, "verified");
+  assert.equal(spec.seal.label, "confirmed");
 });
 
-test("an unverified record gets no seal", () => {
-  assert.equal(signboardSpec(record({ verified: false })).seal, null);
+test("a merchant NervixPay did not confirm gets no seal, whatever else is said about it", () => {
+  assert.equal(signboardSpec(record({ nervixpayConfirmed: false })).seal, null);
+  const seeded = { merchantName: "OpenGames", accent: "#4a5fa8", verified: true };
+  assert.equal(signboardSpec(seeded).seal, null, "verified alone, as seeds set it");
 });
 
 test("a malformed accent falls back to the world directory default", () => {
@@ -68,7 +70,7 @@ test("safe text strips control, bidi-override and zero-width characters and coll
 
 test("an empty or non-string name falls back to a neutral label", () => {
   assert.equal(signboardSpec(record({ merchantName: "​  \u0007" })).text.value, FALLBACK_SIGN_NAME);
-  assert.equal(signboardSpec({ merchantName: undefined as unknown as string, accent: "#123456", verified: true }).text.value, FALLBACK_SIGN_NAME);
+  assert.equal(signboardSpec({ merchantName: undefined as unknown as string, accent: "#123456", nervixpayConfirmed: true }).text.value, FALLBACK_SIGN_NAME);
 });
 
 test("canvas size follows the sign anchor aspect", () => {
@@ -80,7 +82,7 @@ test("canvas size follows the sign anchor aspect", () => {
 });
 
 test("the spec is frozen and the input is not mutated", () => {
-  const input = { merchantName: "  Atlas  ", accent: "#3f6f8f", verified: true };
+  const input = { merchantName: "  Atlas  ", accent: "#3f6f8f", nervixpayConfirmed: true };
   const spec = signboardSpec(input);
   assert.ok(Object.isFrozen(spec) && Object.isFrozen(spec.text));
   assert.equal(input.merchantName, "  Atlas  ");
@@ -107,7 +109,7 @@ test("paintSignboard sizes the canvas and draws the name and seal", () => {
 
 test("paintSignboard without a seal draws no arc; without a 2d context it reports false", () => {
   const { canvas, calls } = fakeCanvas();
-  paintSignboard(canvas, signboardSpec(record({ verified: false })));
+  paintSignboard(canvas, signboardSpec(record({ nervixpayConfirmed: false })));
   assert.ok(!calls.some((c) => c.startsWith("arc:")));
   assert.equal(paintSignboard({ width: 0, height: 0, getContext: () => null }, signboardSpec(record())), false);
 });

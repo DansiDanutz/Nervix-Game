@@ -79,6 +79,19 @@ function isPrivateHost(rawHost) {
   return LOCAL_SUFFIXES.some((suffix) => host.endsWith(suffix));
 }
 
+const NERVIXPAY_HOST = "nervixpay.live";
+
+/**
+ * A house's app or website opens inside the game, so it is never NervixPay's own address: a payment
+ * link there would put a real checkout on screen as soon as a visitor walks in. Null when refused.
+ */
+export function safeHouseSiteUrl(raw) {
+  const safe = safeAppUrl(raw);
+  if (!safe) return null;
+  const host = new URL(safe).hostname.replace(/\.$/, "");
+  return host === NERVIXPAY_HOST || host.endsWith(`.${NERVIXPAY_HOST}`) ? null : safe;
+}
+
 /** Only https, no credentials, no IP literals, no private or local hosts. */
 export function safeAppUrl(raw) {
   if (typeof raw !== "string" || raw.length > APP_URL_MAX) return null;

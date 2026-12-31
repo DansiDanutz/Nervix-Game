@@ -65,6 +65,8 @@ export interface House {
   merchantVerified: boolean;
   /** NervixPay itself confirmed the account. Missing from an older server, which counts as no. */
   nervixpayConfirmed?: boolean;
+  /** One of our own products, seeded without a merchant check. Missing from an older server. */
+  ownProduct?: boolean;
   ownerName: string;
   appUrl: string | null;
   listings: { id: string; name: string; priceMinor: number; currency: string }[];
