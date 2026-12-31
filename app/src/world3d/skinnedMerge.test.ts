@@ -72,6 +72,17 @@ test("a dressed copy drives every mesh from one skeleton", () => {
   assert.deepEqual([...after], [shared]);
 });
 
+test("a mesh with its own bind pose (quantized in its own volume) keeps its own skeleton", () => {
+  const root = dressed("burgundy");
+  const mesh = visibleSkinned(root)[1];
+  const own = new THREE.Skeleton(mesh.skeleton.bones, mesh.skeleton.boneInverses.map((m) => m.clone().scale(new THREE.Vector3(1.1, 1.1, 1.1))));
+  mesh.bind(own, mesh.bindMatrix);
+  const shared = shareSkeleton(root);
+  // Plain booleans: a failed deep diff of two skeletons would exhaust the memory.
+  assert.ok(mesh.skeleton === own, "keeps its own skeleton");
+  assert.ok(shared !== own, "the others share another one");
+});
+
 for (const preset of kit.presets.map((p) => p.id)) {
   test(`${preset}: one skinned mesh per material, skinning exactly as before`, () => {
     const root = dressed(preset);
