@@ -178,10 +178,12 @@ pub fn Mesh.leaves(mut m: Mesh, at: V, size: V, count: u64, leaf: f32, seed: u64
         let shade = 0.45 + 0.55 * depth
         m.colour = base_colour.mul(shade * between(k + 9, 0.75, 1.25))
         let lift = n.add(v(0.0, 0.35, 0.0)).unit()
-        let i0 = m.corner(p.sub(a.mul(leaf)), lift, depth, chance(k + 6))
-        m.corner(p.add(b.mul(leaf * 0.45)), lift, depth, chance(k + 6))
-        m.corner(p.add(a.mul(leaf)), lift, depth, chance(k + 6))
-        m.corner(p.sub(b.mul(leaf * 0.45)), lift, depth, chance(k + 6))
+        // Each leaf is folded along its middle and its tip hangs, so it never looks like cut paper.
+        let c = p.add(n.mul(leaf * 0.12))
+        let i0 = m.corner(c.sub(a.mul(leaf)), lift, depth, chance(k + 6))
+        m.corner(p.add(b.mul(leaf * 0.5)).sub(a.mul(leaf * 0.12)), lift.add(b.mul(0.75)).unit(), depth, chance(k + 6))
+        m.corner(c.add(a.mul(leaf)).sub(v(0.0, leaf * 0.35, 0.0)), lift.add(a.mul(0.35)).unit(), depth, chance(k + 6))
+        m.corner(p.sub(b.mul(leaf * 0.5)).sub(a.mul(leaf * 0.12)), lift.sub(b.mul(0.75)).unit(), depth, chance(k + 6))
         m.tri(i0, i0 + 1, i0 + 2)
         m.tri(i0, i0 + 2, i0 + 3)
     }
