@@ -12,6 +12,8 @@ pub fn market_room(mut m: Mesh, detail: f32) {
     trade_counter(mut m)
     cloth_wall(mut m, detail)
     jar_steps(mut m, detail)
+    hall_rug(mut m, v(0.0, 0.0, 1.0), 2.2, 2.0, rgb(122.0, 36.0, 44.0), rgb(232.0, 200.0, 146.0))
+    show_table(mut m, v(1.55, 0.0, 1.5), detail)
     olive_pot(mut m, v(-3.2, 0.0, -3.9), 1.25, detail, 83)
     olive_pot(mut m, v(3.1, 0.0, -3.95), 1.1, detail, 89)
     lantern(mut m, v(0.0, 3.05, 0.6))
@@ -322,5 +324,22 @@ priv fn jar_steps(mut m: Mesh, detail: f32) {
 pub fn settle_market(p: V) -> V {
     let q = v(std.f32.clamp(p.x, -4.1, 4.1), 0.0, std.f32.clamp(p.z, -2.15, 4.5))
     if q.z > -2.6 && q.z < 3.0 { q.x = std.f32.min(q.x, 3.85) }
-    q
+    push_out(q, 1.55, 1.5, 1.0)
+}
+
+/// A round table in the middle with the week's best pieces on a cloth.
+priv fn show_table(mut m: Mesh, at: V, detail: f32) {
+    m.use(WOOD, NUT.mul(1.5))
+    m.lathe(at, [(0.34, 0.0), (0.32, 0.05), (0.09, 0.1), (0.07, 0.5), (0.14, 0.68), (0.0, 0.7)], 28)
+    m.use(CLOTH, DAMSON.mul(2.2))
+    m.lathe(at, [(0.68, 0.5), (0.665, 0.6), (0.65, 0.745), (0.62, 0.765), (0.0, 0.767)], 40)
+    m.use(GOLD, GILT)
+    m.lathe(at, [(0.683, 0.5), (0.689, 0.512), (0.681, 0.525)], 40)
+    let top = at.add(v(0.0, 0.767, 0.0))
+    amphora(mut m, top.add(v(-0.05, 0.0, -0.2)), 1.05, rgb(238.0, 214.0, 172.0), true)
+    amphora(mut m, top.add(v(-0.34, 0.0, 0.12)), 0.6, rgb(34.0, 134.0, 136.0), false)
+    satchel(mut m, top.add(v(0.27, 0.0, 0.1)), rgb(158.0, 86.0, 44.0))
+    casket(mut m, top.add(v(-0.05, 0.0, 0.3)), 0.26, 0.13, 0.17)
+    m.use(LEAF, rgb(96.0, 130.0, 70.0))
+    m.leaves(top.add(v(-0.05, 0.6, -0.2)), v(0.2, 0.14, 0.2), (80.0 * detail).to_u64(), 0.055, 9560)
 }

@@ -15,6 +15,7 @@ priv fn hand_over(m: Mesh, mut corners: [f32], mut tris: [u32]) -> u64 {
 @export("nervix_build") pub fn nervix_build(part: u32, detail: f32, mut corners: [f32], mut tris: [u32]) -> u64 {
     let m = Mesh.new()
     if part == 0 { town(mut m, detail) } else if part == 101 { library_room(mut m, detail) } else if part == 102 { poker_room(mut m, detail) } else if part == 103 { games_room(mut m, detail) } else if part == 104 { coffee_room(mut m, detail) } else if part == 105 { market_room(mut m, detail) } else if part == 106 { inn_hall(mut m, detail) } else { person(mut m, part.to_u64() - 1, detail) }
+    if part > 100 { by_the_door(mut m, (part - 100).to_u64(), detail) }
     hand_over(m, mut corners, mut tris)
 }
 @export("nervix_state_len") pub fn nervix_state_len() -> u32 { STATE.to_u32() }

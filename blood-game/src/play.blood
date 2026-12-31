@@ -26,6 +26,8 @@ const USED: u64 = 15
 const HELLO: u64 = 16
 const HOST_YAW: u64 = 17
 const STAY: u64 = 18
+/// How far the indoor camera has leaned to the player's other side: 0 is over the right shoulder, 1 over the left.
+const LEAN: u64 = 19
 const FOLK: u64 = 32
 const LIBRARY: u64 = 10
 const CASINO: u64 = 0
@@ -127,6 +129,7 @@ pub fn step(mut s: [f32], input: [f32], dt: f32) {
     let indoors = s[INSIDE] > 0.5
     if indoors { for i in 2..4u64 { let (g, turn) = guest(s[INSIDE].to_u64(), i); if g.y > -1.0 { want = push_out(want, g.x, g.z, 0.52) } } }
     let at = if s[INSIDE] > 5.5 { settle_inn(want) } else if s[INSIDE] > 4.5 { settle_market(want) } else if s[INSIDE] > 3.5 { settle_cafe(want) } else if s[INSIDE] > 2.5 { settle_games(want) } else if s[INSIDE] > 1.5 { settle_salon(want) } else if indoors { settle_in(want) } else { settle(want) }
+    if indoors { at = settle_door(at) }
     if !indoors { for i in 0..PEOPLE - 1 { let q = FOLK + i * 12; at = push_out(at, s[q], s[q + 1], 0.52) } }
     s[X] = at.x
     s[Z] = at.z
@@ -137,6 +140,13 @@ pub fn step(mut s: [f32], input: [f32], dt: f32) {
     if indoors {
         // The librarian looks up, turns to the visitor and says hello.
         s[STAY] = s[STAY] + t
+        // Lean toward whoever runs the room, and stay on that side until they are clearly on the other one.
+        let to_host = host(s[INSIDE]).sub(v(s[X], 0.0, s[Z]))
+        let (look_x, look_z) = std.f32.sin_cos(s[CAM_YAW])
+        let beside = to_host.z * look_x - to_host.x * look_z
+        let facing = to_host.x * look_x + to_host.z * look_z > 0.0
+        let side: f32 = if !facing || beside > -0.3 { 0.0 } else if beside < -0.65 { 1.0 } else if s[LEAN] > 0.5 { 1.0 } else { 0.0 }
+        s[LEAN] = s[LEAN] + (side - s[LEAN]) * ease(3.0, t)
         let hello: f32 = if s[STAY] > 0.9 && s[STAY] < 3.2 { 1.0 } else { 0.0 }
         s[HELLO] = s[HELLO] + (hello - s[HELLO]) * ease(6.0, t)
         let want_yaw = std.f32.clamp(std.f32.atan2(s[X] - host(s[INSIDE]).x, s[Z] - host(s[INSIDE]).z), -0.7, 0.7)
@@ -242,6 +252,14 @@ priv fn folk(mut s: [f32], i: u64, t: f32) -> f32 {
     near
 }
 
+/// Which look and which dye a person wears: in the square (room 0), or as the host (1) and visitors (2 and 3) of a room.
+priv fn dressed(room: u64, i: u64) -> (f32, f32) {
+    if room == 0 || i == 0 || i > 3 { return (((i * 5) % LOOKS).to_f32(), if i < 6 { 0.0 } else { 1.0 + ((i - 6) % 4).to_f32() + (if i > 9 { 0.5 } else { 0.0 }) }) }
+    let looks: [f32; 18] = [5.0, 0.0, 0.0, 3.0, 5.0, 4.0, 2.0, 0.0, 1.0, 4.0, 5.0, 3.0, 1.0, 2.0, 4.0, 5.0, 3.0, 1.0]
+    let dyes: [f32; 18] = [0.0, 0.0, 0.0, 0.0, 3.0, 1.0, 0.0, 2.5, 3.5, 0.0, 2.0, 4.0, 0.0, 1.5, 2.0, 0.0, 1.0, 4.5]
+    let k = (room - 1) * 3 + i - 1
+    (looks[k], dyes[k])
+}
 /// Who is in each room: person 1 welcomes visitors, 2 and 3 look round, and everybody else waits out of sight.
 priv fn guest(room: u64, i: u64) -> (V, f32) {
     if i == 1 { return (host(room.to_f32()), 0.0) }
@@ -270,7 +288,7 @@ pub fn frame(s: [f32], aspect: f32, mut out: [f32]) {
     let focus = body.add(v(0.0, 1.38, 0.0))
     if indoors {
         // Look past the shoulder, so the player never hides the person they talk to.
-        let aside: f32 = if aspect < 0.8 { 0.36 } else { 0.62 }
+        let aside = (if aspect < 0.8 { 0.36f32 } else { 0.62f32 }) * (1.0 - 2.0 * s[LEAN])
         focus = v(std.f32.clamp(focus.x - cy * aside, -4.6, 4.4), 1.46, std.f32.clamp(focus.z + sy * aside, -2.1, 4.5))
     }
     let (sp, cp) = std.f32.sin_cos(s[CAM_PITCH])
@@ -285,14 +303,14 @@ pub fn frame(s: [f32], aspect: f32, mut out: [f32]) {
             if s[INSIDE] > 5.5 {
                 if (p.x > 1.25 && p.z < -0.55 && p.y < 3.4) || (p.x > 2.3 && p.z > 0.1 && p.y < 1.2) || (p.x > 4.5 && p.z > 0.3) || (p.x < -4.4 && p.y < 1.8 && std.f32.abs(p.z) < 0.6) || (p.x < -4.85 && p.y > 1.9) { break }
             } else if s[INSIDE] > 4.5 {
-                if (p.x < -4.3 && p.y < 1.4) || (p.x > 4.55 && p.z < 3.0) || (p.x > 4.0 && p.y < 0.75) { break }
+                if (p.x < -4.3 && p.y < 1.4) || (p.y < 1.35 && std.f32.hypot(p.x - 1.55, p.z - 1.5) < 0.8) || (p.x > 4.55 && p.z < 3.0) || (p.x > 4.0 && p.y < 0.75) { break }
             } else if s[INSIDE] > 3.5 {
-                if (p.x > 2.9 && p.z > 0.2 && (p.y < 1.15 || p.z > 3.0)) || (p.x < -3.0 && p.y < 1.15) || (p.x < -4.85 && p.y > 1.9) { break }
+                if (p.x > 2.9 && p.z > 0.2 && (p.y < 1.15 || p.z > 3.0)) || (p.x < -3.0 && p.y < 1.15) || (p.y < 1.1 && std.f32.hypot(p.x + 1.5, p.z - 1.55) < 0.9) || (p.x < -4.85 && p.y > 1.9) || (p.z < -2.3 && p.y < 2.0) { break }
             } else if s[INSIDE] > 2.5 {
                 let off = std.f32.hypot(std.f32.abs(p.x) - 2.95, p.z - games_table(p.x))
                 if (p.y > 1.8 && off < 0.62) || (p.y < 1.1 && off < 1.6) || (p.y < 2.2 && p.x > 4.0 && p.z < 0.4) { break }
             } else if s[INSIDE] > 1.5 && ((p.y > 1.8 && std.f32.hypot(std.f32.abs(p.x) - 2.95, p.z - 0.75) < 0.62) || (p.y < 1.1 && std.f32.abs(p.x) > 1.1 && std.f32.abs(p.z - 0.75) < 1.5)) { break }
-            if beside_someone(s[INSIDE].to_u64(), p) { break }
+            if beside_someone(s[INSIDE].to_u64(), p) || (p.y < 1.1 && p.z > 4.2 && std.f32.abs(p.x) > 1.6) { break }
             eye = p
             continue
         }
@@ -341,11 +359,14 @@ pub fn frame(s: [f32], aspect: f32, mut out: [f32]) {
             let gaze = if d.len() < 4.5 { std.f32.clamp(turn_to(s[q + 2], std.f32.atan2(d.x, d.z)), -0.85, 0.85) * std.f32.smoothstep(4.5, 3.4, d.len()) } else { 0.0 }
             let nod = s[q + 5] * 0.1 * std.f32.max(std.f32.sin(s[CLOCK] * 4.0), 0.0)
             let o = Pose { stride: s[q + 4], speed: s[q + 3], clock: s[CLOCK] + i.to_f32() * 1.7, wave: s[q + 5], look_yaw: gaze, nod }
-            bones(o, v(s[q], 0.0, s[q + 1]), s[q + 2], mut out[at..at + BONES * 12])
+            // Somebody right in front of the lens steps out of the picture instead of filling it.
+            let deep: f32 = if std.f32.hypot(s[q] - eye.x, s[q + 1] - eye.z) < 1.15 && eye.y < 2.1 { -60.0 } else { 0.0 }
+            bones(o, v(s[q], deep, s[q + 1]), s[q + 2], mut out[at..at + BONES * 12])
         }
-        out[40 + PEOPLE * BONES * 12 + i] = if i == 1 && s[INSIDE] > 5.5 { 5.0 } else if i == 1 && s[INSIDE] > 4.5 { 1.0 } else if i == 1 && s[INSIDE] > 3.5 { 4.0 } else if i == 1 && s[INSIDE] > 2.5 { 2.0 } else if i == 1 && s[INSIDE] > 1.5 { 3.0 } else { ((i * 5) % LOOKS).to_f32() }
-        // A different dye for each person, so nobody meets their twin.
-        out[40 + PEOPLE * BONES * 12 + PEOPLE + i] = if i < 6 { 0.0 } else { 1.0 + ((i - 6) % 4).to_f32() + (if i > 9 { 0.5 } else { 0.0 }) }
+        // A different look and dye for everybody, so nobody meets their twin.
+        let (who, dye) = dressed(if indoors { s[INSIDE].to_u64() } else { 0 }, i)
+        out[40 + PEOPLE * BONES * 12 + i] = who
+        out[40 + PEOPLE * BONES * 12 + PEOPLE + i] = dye
     }
 }
 priv fn planter_near(p: V) -> bool {
@@ -459,4 +480,36 @@ test "the view stays level in every corner of every room, whichever way the play
         let w = out[3] * p.x + out[7] * p.y + out[11] * p.z + out[15]
         assert w > 0.0 && std.f32.abs(y / w) < 0.45
     } } }
+}
+
+test "nobody meets their twin inside a house, and every room has its own visitors" {
+    for room in 1..7u64 {
+        for i in 1..4u64 { for j in 1..i {
+            let (a, _) = dressed(room, i)
+            let (b, _) = dressed(room, j)
+            assert a < LOOKS.to_f32() && (room == 1 || a != b)
+        } }
+        for other in 2..room { if room > 2 {
+            let (a, da) = dressed(room, 2)
+            let (b, db) = dressed(other, 2)
+            let (c, dc) = dressed(room, 3)
+            let (d, dd) = dressed(other, 3)
+            assert (a != b || da != db) && (c != d || dc != dd)
+        } }
+    }
+}
+
+test "the camera leans toward the innkeeper when they stand to the left" {
+    let s = Vec.filled<f32>(STATE, 0.0f32)
+    start(mut s.slice_mut(0, STATE))
+    s[INSIDE] = 6.0
+    s[X] = 1.0
+    s[Z] = -1.0
+    s[CAM_YAW] = std.f32.PI
+    let input: [f32; 8] = [0.0; 8]
+    for i in 0..120u64 { step(mut s.slice_mut(0, STATE), input, 1.0 / 60.0) }
+    assert s[LEAN] > 0.9
+    s[X] = -1.6
+    for i in 0..120u64 { step(mut s.slice_mut(0, STATE), input, 1.0 / 60.0) }
+    assert s[LEAN] < 0.1
 }
