@@ -94,3 +94,18 @@ test("heroClipProblem: the GLB must carry every manifest clip at its stated leng
   assert.match(heroClipProblem(a13, glb.map((c) => (c.name === "run" ? { ...c, duration: 2 } : c))) ?? "", /run.*2\.000 s.*1\.0667 s/);
   assert.equal(heroClipProblem(a13, [...glb, { name: "extra", duration: 1 }]), null, "extra GLB clips are fine");
 });
+
+test("a hero's body and face share one bind pose, so the game can draw both from one skeleton", () => {
+  for (const hero of kit.heroes) {
+    const glb = readFileSync(new URL(`../../public/kits/av2/${hero.glb}`, import.meta.url));
+    const jsonLength = glb.readUInt32LE(12);
+    const json = JSON.parse(glb.subarray(20, 20 + jsonLength).toString("utf8"));
+    const inverses = json.skins.map((skin: { inverseBindMatrices: number }) => {
+      const accessor = json.accessors[skin.inverseBindMatrices];
+      const start = 28 + jsonLength + (json.bufferViews[accessor.bufferView].byteOffset ?? 0) + (accessor.byteOffset ?? 0);
+      return glb.subarray(start, start + accessor.count * 64).toString("hex");
+    });
+    assert.ok(inverses.length >= 1, hero.id);
+    assert.equal(new Set(inverses).size, 1, hero.id);
+  }
+});

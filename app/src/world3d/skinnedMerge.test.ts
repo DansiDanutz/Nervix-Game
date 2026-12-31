@@ -72,6 +72,17 @@ test("a dressed copy drives every mesh from one skeleton", () => {
   assert.deepEqual([...after], [shared]);
 });
 
+test("a mesh with its own bind pose (quantized in its own volume) keeps its own skeleton", () => {
+  const root = dressed("burgundy");
+  const mesh = visibleSkinned(root)[1];
+  const own = new THREE.Skeleton(mesh.skeleton.bones, mesh.skeleton.boneInverses.map((m) => m.clone().scale(new THREE.Vector3(1.1, 1.1, 1.1))));
+  mesh.bind(own, mesh.bindMatrix);
+  const shared = shareSkeleton(root);
+  // Plain booleans: a failed deep diff of two skeletons would exhaust the memory.
+  assert.ok(mesh.skeleton === own, "keeps its own skeleton");
+  assert.ok(shared !== own, "the others share another one");
+});
+
 for (const preset of kit.presets.map((p) => p.id)) {
   test(`${preset}: one skinned mesh per material, skinning exactly as before`, () => {
     const root = dressed(preset);
@@ -153,19 +164,4 @@ test("disposeSkeletons frees each skeleton of a copy once (its bone texture), ne
   const shared = cloneSkinned(gltf.scene);
   shareSkeleton(shared);
   assert.equal(disposeSkeletons(shared), 1, "a shared skeleton is disposed once");
-});
-
-test("parts with the same bones but another bind pose keep their own skeleton (a face packed apart from its body)", () => {
-  const bone = new THREE.Bone();
-  const part = (offset: number) => {
-    const mesh = new THREE.SkinnedMesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial());
-    mesh.bind(new THREE.Skeleton([bone], [new THREE.Matrix4().makeTranslation(0, offset, 0)]), new THREE.Matrix4());
-    return mesh;
-  };
-  const [body, sleeve, face] = [part(0), part(0), part(1)];
-  const root = new THREE.Group().add(bone, body, sleeve, face);
-  const own = face.skeleton;
-  shareSkeleton(root);
-  assert.equal(sleeve.skeleton, body.skeleton);
-  assert.equal(face.skeleton, own);
 });
