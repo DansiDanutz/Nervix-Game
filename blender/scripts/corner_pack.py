@@ -1,0 +1,72 @@
+"""Slim the exported corner GLB without needing a decoder: whole-number light coordinates, no picture coordinates on water.
+
+Pure Python (no bpy). glTF's core format allows normalised 16-bit texture coordinates.
+"""
+
+import json
+import struct
+from array import array
+
+FLOAT, SHORT, STEP = 5126, 5123, 65535
+HEADER, JSON_CHUNK, BIN_CHUNK = 0x46546C67, 0x4E4F534A, 0x004E4942
+
+
+def read(path):
+    with open(path, "rb") as file:
+        data = file.read()
+    size = struct.unpack_from("<I", data, 12)[0]
+    return json.loads(data[20:20 + size]), data[28 + size:]
+
+
+def padded(raw, fill=b"\0"):
+    return raw + fill * (-len(raw) % 4)
+
+
+def shortened(gltf, blob, index):
+    """The accessor's 0 to 1 floats as 16-bit steps."""
+    accessor = gltf["accessors"][index]
+    view = gltf["bufferViews"][accessor["bufferView"]]
+    if accessor["componentType"] != FLOAT or accessor.get("byteOffset", 0) or "byteStride" in view:
+        raise ValueError("expected plain, tightly packed floats")
+    start = view.get("byteOffset", 0)
+    values = array("f", blob[start:start + view["byteLength"]])
+    if min(values) < 0 or max(values) > 1:
+        raise ValueError("light coordinates must stay inside the picture")
+    slim = {k: v for k, v in accessor.items() if k not in ("min", "max")}
+    return {**slim, "componentType": SHORT, "normalized": True}, array("H", (round(v * STEP) for v in values)).tobytes()
+
+
+def pack(path, without_pictures=()):
+    """Rewrites the GLB at `path`; `without_pictures` names materials the game replaces with its own shader."""
+    gltf, blob = read(path)
+    accessors, replaced = list(gltf["accessors"]), {}
+    primitives = [p for mesh in gltf["meshes"] for p in mesh["primitives"]]
+    for primitive in primitives:
+        attributes = primitive["attributes"]
+        if gltf["materials"][primitive["material"]]["name"] in without_pictures:
+            attributes.pop("TEXCOORD_0", None)
+        if "TEXCOORD_1" in attributes:
+            index = attributes["TEXCOORD_1"]
+            accessors[index], replaced[accessors[index]["bufferView"]] = shortened(gltf, blob, index)
+    used = sorted({i for p in primitives for i in (*p["attributes"].values(), p["indices"])})
+    number = {old: new for new, old in enumerate(used)}
+    for primitive in primitives:
+        primitive["indices"] = number[primitive["indices"]]
+        primitive["attributes"] = {k: number[v] for k, v in primitive["attributes"].items()}
+    kept = sorted({accessors[i]["bufferView"] for i in used} | {image["bufferView"] for image in gltf["images"]})
+    views, out = [], b""
+    for old in kept:
+        view = gltf["bufferViews"][old]
+        start = view.get("byteOffset", 0)
+        raw = replaced.get(old, blob[start:start + view["byteLength"]])
+        views.append({**view, "byteOffset": len(out), "byteLength": len(raw)})
+        out += padded(raw)
+    place = {old: new for new, old in enumerate(kept)}
+    gltf["accessors"] = [{**accessors[i], "bufferView": place[accessors[i]["bufferView"]]} for i in used]
+    gltf["images"] = [{**image, "bufferView": place[image["bufferView"]]} for image in gltf["images"]]
+    gltf["bufferViews"], gltf["buffers"] = views, [{"byteLength": len(out)}]
+    text = padded(json.dumps(gltf, separators=(",", ":")).encode(), b" ")
+    with open(path, "wb") as file:
+        file.write(struct.pack("<III", HEADER, 2, 28 + len(text) + len(out)))
+        file.write(struct.pack("<II", len(text), JSON_CHUNK) + text)
+        file.write(struct.pack("<II", len(out), BIN_CHUNK) + out)

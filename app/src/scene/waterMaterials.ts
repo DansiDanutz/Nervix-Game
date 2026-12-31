@@ -19,6 +19,8 @@ export interface WaterContext {
   sky: string;
   sunDirection: [number, number, number];
   sunColor: string;
+  /** Tint of the falling water between its white streaks; default: the pool's shallow colour. */
+  fallColor?: string;
 }
 
 const VERTEX = /* glsl */ `
@@ -166,7 +168,7 @@ export function waterMaterial(kind: WaterKind, ctx: WaterContext, sourceName: st
     uAlpha: { value: streamAlpha(kind) },
     uFoam: { value: foam ? 0.55 : 0 },
     uCenter: { value: center },
-    uColor: { value: linear(WATER_LOOK.shallow) },
+    uColor: { value: linear(ctx.fallColor ?? WATER_LOOK.shallow) },
     uFoamColor: { value: linear(WATER_LOOK.foam) },
     uSky: { value: sky },
   }, STREAM_FRAGMENT);
