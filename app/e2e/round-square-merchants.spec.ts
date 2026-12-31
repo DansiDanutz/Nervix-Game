@@ -96,9 +96,9 @@ const seen = (page: Page, fountain: { x: number; y: number; z: number }) => page
   return { figure, fountain: px(f.x, f.y, f.z) };
 }, fountain);
 
-/** Everything of the game's own on the screen that must not lie on another: pad, chat, hint, menu. */
+/** Everything of the game's own on the screen that must not lie on another: pad, chat, hint, compass text, menu. */
 const controls = (page: Page) => page.evaluate(() =>
-  [...document.querySelectorAll<HTMLElement>('[data-testid="touch-controls"] button, [data-testid="player-chat-toggle"], [data-testid="player-chat-input"], [data-testid="place-hint"], [data-testid="side-menu"]')]
+  [...document.querySelectorAll<HTMLElement>('[data-testid="touch-controls"] button, [data-testid="player-chat-toggle"], [data-testid="player-chat-input"], [data-testid="place-hint"], [data-testid="compass-caption"], [data-testid="side-menu"]')]
     .filter((el) => el.checkVisibility({ visibilityProperty: true, opacityProperty: true }) && el.getBoundingClientRect().width > 0)
     .map((el) => { const r = el.getBoundingClientRect(); return { name: el.getAttribute("aria-label") ?? el.dataset.testid ?? el.textContent ?? "", x: r.x, y: r.y, width: r.width, height: r.height }; }));
 
