@@ -34,7 +34,7 @@ pub fn house(i: u64) -> House {
 pub fn town(mut m: Mesh, detail: f32) {
     ground(mut m)
     fountain(mut m)
-    for i in 0..HOUSES { if i == 0 { casino(mut m, house(0)) } else { home(mut m, house(i), i, detail) } }
+    for i in 0..HOUSES { if i == 0 { casino(mut m, house(0), detail) } else { home(mut m, house(i), i, detail) } }
     back_street(mut m)
     for k in 0..4u64 {
         let t = std.f32.HALF_PI * k.to_f32() + std.f32.PI / 4.0
@@ -52,6 +52,7 @@ pub fn town(mut m: Mesh, detail: f32) {
     gateway(mut m, detail)
     lights(mut m)
     hills(mut m, detail)
+    hill_town(mut m)
 }
 
 priv fn ground(mut m: Mesh) {
@@ -104,7 +105,7 @@ priv fn fountain(mut m: Mesh) {
 }
 
 /// Rows of round clay tiles from the ridge down to the eaves, front and back, with plastered gable ends.
-priv fn roof(mut m: Mesh, w: f32, y: f32, front: f32, back: f32, rise: f32, wall: V) {
+pub fn roof(mut m: Mesh, w: f32, y: f32, front: f32, back: f32, rise: f32, wall: V) {
     let mid = (front + back) / 2.0
     let half = w / 2.0
     m.use(PLASTER, wall)
@@ -211,14 +212,18 @@ priv fn door(mut m: Mesh, at: V, w: f32, spring: f32, paint: V) {
     m.box_at(at.add(v(0.0, 0.0, 0.35)), w + 0.9, 0.12, 0.7)
     m.use(WOOD, paint)
     m.arch(at, w, spring, 0.04)
-    for s in [-1.0f32, 1.0f32] { for y in [0.3f32, 1.25f32] { m.box_at(at.add(v(s * w * 0.25, y, 0.055)), w * 0.34, 0.78, 0.05) } }
+    for s in [-1.0f32, 1.0f32] { for (y, tall) in [(0.24f32, 0.6f32), (0.96f32, 0.68f32)] { m.box_at(at.add(v(s * w * 0.24, y, 0.055)), w * 0.35, tall, 0.05) } }
+    m.use(WOOD, paint.mul(0.55))
+    m.box_at(at.add(v(0.0, 0.0, 0.045)), 0.025, spring, 0.02)
+    m.use(WOOD, paint.mul(1.1))
+    m.box_at(at.add(v(0.0, spring - 0.05, 0.055)), w, 0.08, 0.06)
     m.use(WINDOW, rgb(255.0, 206.0, 138.0))
-    m.arch(at.add(v(0.0, spring, 0.0)), w * 0.78, 0.02, 0.06)
+    m.arch(at.add(v(0.0, spring + 0.05, 0.0)), w * 0.8, 0.02, 0.06)
     m.use(GOLD, rgb(230.0, 176.0, 92.0))
     m.box_at(at.add(v(0.08, 1.02, 0.09)), 0.035, 0.2, 0.05)
 }
 
-priv fn wall_lamp(mut m: Mesh, at: V) {
+pub fn wall_lamp(mut m: Mesh, at: V) {
     m.use(WOOD, rgb(44.0, 36.0, 34.0))
     m.rod(at, at.add(v(0.0, 0.1, 0.32)), 0.022, 0.022, 6)
     m.box_at(at.add(v(0.0, 0.04, 0.32)), 0.2, 0.04, 0.2)
@@ -235,7 +240,10 @@ priv fn home(mut m: Mesh, h: House, i: u64, detail: f32) {
     m.use(PLASTER, h.wall)
     m.block(v(0.0 - half, 0.0, 0.0 - deep), v(half, tall, 0.0))
     m.use(STONE, rgb(202.0, 178.0, 146.0))
-    m.box_at(v(0.0, 0.0, 0.03), h.width + 0.1, 0.75, 0.08)
+    // The stone foot of the wall stops either side of the door.
+    let gap = if h.sign >= 0 { 0.0f32 } else { (if i % 2 == 0 { 1.0f32 } else { -1.0f32 }) * h.width * 0.24 }
+    m.block(v(0.0 - half - 0.05, 0.0, -0.01), v(gap - 0.7, 0.75, 0.07))
+    m.block(v(gap + 0.7, 0.0, -0.01), v(half + 0.05, 0.75, 0.07))
     for s in [-1.0f32, 1.0f32] {
         for k in 0..(tall / 0.52).to_u64() {
             m.box_at(v(s * (half - 0.12 - (k % 2).to_f32() * 0.07), k.to_f32() * 0.52, 0.02), 0.34 + (k % 2).to_f32() * 0.14, 0.49, 0.1)
@@ -262,7 +270,7 @@ priv fn home(mut m: Mesh, h: House, i: u64, detail: f32) {
         let y = 1.05 + 2.95 * f.to_f32()
         for k in 0..3u64 {
             let x = (k.to_f32() - 1.0) * h.width * 0.31
-            if k == 1 && f == 1 && i % 2 == 1 { balcony(mut m, v(x, y - 0.75, 0.0), h.trim, i) }
+            if k == 1 && f == 1 && i % 2 == 1 && !shop { balcony(mut m, v(x, y - 0.75, 0.0), h.trim, i) }
             else { window_at(mut m, v(x, y, 0.0), 0.95, 1.4, h.trim, true, if (k + i) % 2 == 0 { i * 50 + k * 4 + f * 9 } else { 0 }) }
         }
     }
@@ -305,7 +313,7 @@ priv fn balcony(mut m: Mesh, at: V, trim: V, i: u64) {
 }
 
 /// Bougainvillea growing up a corner of the house.
-priv fn climber(mut m: Mesh, at: V, tall: f32, lean: f32, i: u64, detail: f32) {
+pub fn climber(mut m: Mesh, at: V, tall: f32, lean: f32, i: u64, detail: f32) {
     m.use(WOOD, rgb(108.0, 80.0, 58.0))
     m.rod(at, at.add(v(0.0 - lean * 0.15, tall * 0.6, 0.0)), 0.06, 0.03, 6)
     let pink = if i % 2 == 0 { rgb(214.0, 52.0, 122.0) } else { rgb(236.0, 104.0, 74.0) }
@@ -480,72 +488,6 @@ priv fn lights(mut m: Mesh) {
     }
 }
 
-priv fn casino(mut m: Mesh, h: House) {
-    m.place = h.place
-    let half = h.width / 2.0
-    let gold = rgb(230.0, 174.0, 88.0)
-    let cream = rgb(246.0, 230.0, 200.0)
-    m.use(PLASTER, cream)
-    m.block(v(0.0 - half, 0.0, -9.0), v(half, 8.4, 0.0))
-    m.block(v(-2.9, 8.4, -5.0), v(2.9, 10.2, 0.25))
-    m.use(STONE, rgb(236.0, 218.0, 188.0))
-    m.box_at(v(0.0, 0.0, 0.05), h.width + 0.2, 0.9, 0.14)
-    for y in [4.3f32, 8.4f32] { m.box_at(v(0.0, y, 0.2), h.width + 0.6, 0.34, 0.7) }
-    m.box_at(v(0.0, 10.2, 0.1), 6.4, 0.3, 0.8)
-    for k in 0..3u64 { m.box_at(v(0.0, 0.0, 1.5 - k.to_f32() * 0.35), 6.2 - k.to_f32() * 0.5, 0.15 * (k + 1).to_f32(), 1.1) }
-    for x in [-5.9f32, -3.9f32, -1.9f32, 1.9f32, 3.9f32, 5.9f32] {
-        m.lathe(v(x, 0.0, 0.42), [(0.34, 0.0), (0.34, 0.25), (0.27, 0.32), (0.25, 0.6), (0.22, 3.8), (0.3, 3.95), (0.36, 4.1), (0.36, 4.3)], 18)
-        m.lathe(v(x, 4.64, 0.36), [(0.26, 0.0), (0.21, 0.15), (0.19, 3.3), (0.27, 3.5), (0.3, 3.76)], 16)
-    }
-    door(mut m, v(0.0, 0.45, 0.0), 2.3, 2.1, rgb(122.0, 34.0, 40.0))
-    for x in [-4.9f32, -2.9f32, 2.9f32, 4.9f32] {
-        m.use(STONE, rgb(236.0, 218.0, 188.0))
-        m.arch_frame(v(x, 1.0, 0.0), 1.15, 1.7, 0.16, 0.12)
-        m.arch_frame(v(x, 5.0, 0.0), 1.15, 1.6, 0.16, 0.12)
-        m.use(WINDOW, rgb(255.0, 206.0, 138.0))
-        m.arch(v(x, 1.0, 0.0), 1.15, 1.7, 0.03)
-        m.arch(v(x, 5.0, 0.0), 1.15, 1.6, 0.03)
-        m.use(WOOD, rgb(92.0, 40.0, 36.0))
-        for y in [1.0f32, 5.0f32] { m.box_at(v(x, y, 0.05), 0.05, 2.2, 0.05); m.box_at(v(x, y + 1.1, 0.05), 1.15, 0.05, 0.05) }
-    }
-    m.use(STONE, rgb(236.0, 218.0, 188.0))
-    m.arch_frame(v(0.0, 5.0, 0.0), 1.9, 1.5, 0.2, 0.14)
-    m.use(WINDOW, rgb(255.0, 206.0, 138.0))
-    m.arch(v(0.0, 5.0, 0.0), 1.9, 1.5, 0.03)
-    board(mut m, v(0.0, 3.52, 0.62), 5.0, 0.86, h.sign)
-    // The gold spade on the parapet.
-    m.use(GOLD, gold)
-    let at = v(0.0, 10.75, 0.3)
-    let first = m.count()
-    let n = v(0.0, 0.0, 1.0)
-    m.corner(at.add(v(0.0, 0.75, 0.16)), n, 0.0, 0.0)
-    let points: u64 = 40
-    for i in 0..points + 1 {
-        let t = std.f32.TAU * i.to_f32() / points.to_f32()
-        // An upturned heart.
-        let x = 0.052 * 16.0 * std.f32.pow(std.f32.abs(std.f32.sin(t)), 3.0) * std.f32.signum(std.f32.sin(t))
-        let y = 0.0 - 0.052 * (13.0 * std.f32.cos(t) - 5.0 * std.f32.cos(2.0 * t) - 2.0 * std.f32.cos(3.0 * t) - std.f32.cos(4.0 * t))
-        m.corner(at.add(v(x, 0.8 + y, 0.02)), v(x, y, 0.9).unit(), 0.0, 0.0)
-    }
-    for i in 1..points.to_u32() + 1 { m.tri(first, first + i + 1, first + i); m.tri(first, first + i, first + i + 1) }
-    m.quad(at.add(v(-0.32, -0.25, 0.08)), at.add(v(0.32, -0.25, 0.08)), at.add(v(0.06, 0.55, 0.08)), at.add(v(-0.06, 0.55, 0.08)))
-    m.box_at(v(0.0, 4.64, 0.55), h.width + 0.3, 0.06, 0.05)
-    m.box_at(v(0.0, 8.74, 0.52), h.width + 0.5, 0.06, 0.05)
-    for x in [-6.2f32, 6.2f32] { wall_lamp(mut m, v(x, 2.9, 0.05)) }
-    m.use(CLOTH, rgb(150.0, 26.0, 36.0))
-    m.quad(v(-1.1, 0.47, 1.2), v(1.1, 0.47, 1.2), v(1.1, 0.47, 0.1), v(-1.1, 0.47, 0.1))
-    m.quad(v(-1.1, 0.012, 5.4), v(1.1, 0.012, 5.4), v(1.1, 0.012, 2.0), v(-1.1, 0.012, 2.0))
-    roof_flat(mut m, half)
-}
-priv fn roof_flat(mut m: Mesh, half: f32) {
-    m.use(STONE, rgb(236.0, 218.0, 188.0))
-    for i in 0..15u64 {
-        let x = 0.0 - half + 0.3 + (half * 2.0 - 0.6) * i.to_f32() / 14.0
-        if std.f32.abs(x) > 3.0 { m.lathe(v(x, 8.74, 0.2), [(0.07, 0.0), (0.11, 0.2), (0.05, 0.42), (0.09, 0.56)], 8) }
-    }
-    for s in [-1.0f32, 1.0f32] { m.box_at(v(s * (half + 3.0) / 2.0, 9.3, 0.2), half - 2.9, 0.14, 0.3) }
-}
-
 /// Plainer houses behind the first ring, a bell tower, and tall cypress trees between them.
 priv fn back_street(mut m: Mesh) {
     for i in 0..13u64 {
@@ -624,7 +566,7 @@ pub fn hills(mut m: Mesh, detail: f32) {
         else { m.leaves(q.add(v(0.0, 1.9, 0.0)), v(2.3, 1.9, 2.3), 100, 0.55, i + 9000) }
     }
 }
-priv fn height(x: f32, z: f32) -> f32 {
+pub fn height(x: f32, z: f32) -> f32 {
     let r = std.f32.sqrt(x * x + z * z)
     let far = std.f32.smoothstep(44.0, 330.0, r)
     let north = 0.65 - 0.35 * z / std.f32.max(r, 1.0)
