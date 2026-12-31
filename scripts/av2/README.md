@@ -28,4 +28,11 @@ Turns a Hyper3D Rodin rigged GLB (generated from a Nervix reference sheet) into 
    `RUN_DUMP=1 node scripts/av2/finish.mjs ...` prints one `FRAME` JSON line per run frame (Hips and
    ankle positions, reach) to check the arc, flight and reach.
 
+3. Faces: `python blender/scripts/av2_face.py <hero id> <body.glb> <out.glb>`, then `node scripts/av2/packFace.mjs <out.glb> <hero.glb>`.
+   Replaces the painted face with a modelled one from the owner's portrait (`assets/references/faces`): 3D eyes,
+   eyelids, lips and the shape keys `blink`, `blinkMid` and `smile`, played by `app/src/world3d/faceLife.ts`.
+   Landmarks are in `blender/scripts/av2_face_spec.py`. `<body.glb>` is the hero before it had a modelled face
+   (`git show 34159a1:app/public/kits/av2/<id>.glb`). It adds about 4.5k triangles and one draw call per near hero;
+   the rig, the clips and the far K1 stand-ins are unchanged.
+
 Never touches `blender/scenes/nervix_city_district_01.blend`.
