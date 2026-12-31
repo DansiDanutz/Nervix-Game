@@ -146,11 +146,13 @@ interface SteerDocument extends EventTarget {
 /**
  * Reports the aim: the cursor offset while a mouse hovers the world (the canvas, or an in-world
  * label over it such as a merchant door label) with no button held, null when it hovers anything
- * else (HUD, menu, chat), leaves, a button goes down, the window blurs or the tab hides. `rebase` is
+ * else (HUD, menu, chat), leaves the page, a button goes down, the window blurs or the tab hides. `rebase` is
  * true on a button release: that point is the new neutral, not a steer. Touch and pen are ignored
  * (the touch pad and pinch own them). A move with no movement (the browser re-targeting a still
  * cursor after a layout change) is ignored, so nothing steers until the player actually moves the
- * mouse. Returns the unbind.
+ * mouse. For the same reason a leave to another element on the page is left to the move that comes
+ * with it: a prompt or list that slides under a still cursor sends the leave alone, and must not cut
+ * the turn short. Returns the unbind.
  */
 export function bindMouseSteer(
   canvas: SteerCanvas, win: EventTarget, doc: SteerDocument, onAim: (aim: number | null, rebase: boolean) => void,
@@ -174,7 +176,7 @@ export function bindMouseSteer(
   const onUp = (e: Event) => fromPointer(e, true);
   const clear = () => onAim(null, false);
   const onLeave = (e: Event) => {
-    if (!onWorld((e as unknown as SteerPointer).relatedTarget)) clear();
+    if (!(e as unknown as SteerPointer).relatedTarget) clear();
   };
   const onDown = (e: Event) => {
     if ((e as unknown as SteerPointer).pointerType === "mouse") clear();
