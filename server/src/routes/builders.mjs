@@ -1,6 +1,6 @@
 /** OpenPoker builder catalogues and their offerings. */
 
-import { LEVELS, requireLevel, safeAppUrl, AccessError } from "../entitlement.mjs";
+import { LEVELS, requireLevel, safeHouseSiteUrl, AccessError } from "../entitlement.mjs";
 import { authorizeCatalogueEdit, authorizePlotHold } from "../house-authority.mjs";
 import { houseOfBuilder, houseOfOwner, bindBuilderMerchant, builderMerchantId, listVisibleBuilders } from "../store/houses.mjs";
 import { caller, requireStore } from "./guards.mjs";
@@ -81,7 +81,7 @@ export function createBuilderRoutes(ctx) {
       const house = await houseOfOwner(db.store, user?.id);
       const merchant = catalogueMerchant(merchants, house);
       await catalogueAuthority(ctx, { user, level, merchant, house });
-      const appUrl = body.appUrl ? safeAppUrl(body.appUrl) : null;
+      const appUrl = body.appUrl ? safeHouseSiteUrl(body.appUrl) : null;
       if (body.appUrl && !appUrl) refuseListing("unsafe_app_url");
       const id = `bld_${me.userId.slice(-BUILDER_ID_SUFFIX)}`;
       await db.store.createBuilder({ id, ownerId: me.userId, name: String(body.name ?? "My studio").slice(0, NAME_MAX), appUrl });

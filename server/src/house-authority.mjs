@@ -10,7 +10,7 @@
  * Visitors are read-only. Nothing here trusts client-supplied owner ids.
  */
 
-import { LEVELS, atLeast, AccessError, safeAppUrl } from "./entitlement.mjs";
+import { LEVELS, atLeast, AccessError, safeHouseSiteUrl } from "./entitlement.mjs";
 
 const WELCOME_MAX = 280;
 const FEATURED_MAX = 6;
@@ -208,8 +208,8 @@ export function validateHouseProfile(body) {
   if (body.decor !== undefined) profile.decor = cleanDecor(body.decor);
   if (body.display !== undefined) profile.display = cleanDisplay(body.display);
   if (body.websiteUrl !== undefined) {
-    const safe = body.websiteUrl === null ? null : safeAppUrl(body.websiteUrl);
-    if (body.websiteUrl !== null && !safe) throw new HouseProfileError("websiteUrl must be a public https url");
+    const safe = body.websiteUrl === null ? null : safeHouseSiteUrl(body.websiteUrl);
+    if (body.websiteUrl !== null && !safe) throw new HouseProfileError("websiteUrl must be a public https url, and not a NervixPay address");
     profile.websiteUrl = safe;
   }
   return profile;

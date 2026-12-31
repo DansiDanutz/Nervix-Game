@@ -21,6 +21,9 @@ export type Embedding = "allowed" | "refused" | "unknown";
  */
 export const SITE_SANDBOX = "allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox";
 
+/** The server refuses these too (safeHouseSiteUrl); this covers an address stored before that rule. */
+const NERVIXPAY_HOST = /(^|\.)nervixpay\.live\.?$/;
+
 function siteOf(kind: SiteKind, raw: string | null | undefined, gameOrigin: string): HouseSite | null {
   if (!raw) return null;
   let url: URL;
@@ -31,6 +34,7 @@ function siteOf(kind: SiteKind, raw: string | null | undefined, gameOrigin: stri
   }
   if (url.protocol !== "https:" || url.username || url.password) return null;
   if (url.hostname === new URL(gameOrigin).hostname) return null;
+  if (NERVIXPAY_HOST.test(url.hostname)) return null; // a checkout never opens by itself inside a house
   return Object.freeze({ kind, url: url.href, host: url.hostname });
 }
 

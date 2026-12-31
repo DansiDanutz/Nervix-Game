@@ -14,6 +14,8 @@ export interface WorldHouse {
   readonly propertyId: string;
   readonly merchantName: string;
   readonly verified: true;
+  /** NervixPay confirmed the merchant's account; only then does the sign carry a check mark. */
+  readonly nervixpayConfirmed?: boolean;
   readonly theme: string;
   readonly accent: string;
 }
@@ -57,6 +59,7 @@ function parseEntry(raw: unknown): WorldHouse | null {
     propertyId,
     merchantName: merchantName.trim().slice(0, MAX_NAME),
     verified: true,
+    nervixpayConfirmed: raw.nervixpayConfirmed === true,
     theme: isId(theme) ? theme : "merchant_house",
     accent: typeof accent === "string" && HEX.test(accent) ? accent : DEFAULT_ACCENT,
   });

@@ -65,7 +65,7 @@ test("the directory lists at least 6 verified houses, never the unverified one, 
   const houses = await directory(page);
   expect(houses.length).toBeGreaterThanOrEqual(6);
   expect(houses.map((h) => h.propertyId)).not.toContain("prop_unverified");
-  for (const h of houses) expect(Object.keys(h).sort()).toEqual(["accent", "merchantName", "plotId", "propertyId", "slug", "stage", "theme", "verified"]);
+  for (const h of houses) expect(Object.keys(h).sort()).toEqual(["accent", "merchantName", "nervixpayConfirmed", "plotId", "propertyId", "slug", "stage", "theme", "verified"]);
 });
 
 /** The door of a directory entry: with the B2 manifest plots the join uses the plot id as the door id. */

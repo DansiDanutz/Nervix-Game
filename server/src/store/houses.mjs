@@ -4,6 +4,7 @@
  * bindings, kept off the class so its snapshot-tested API is unchanged.
  */
 
+import { NERVIXPAY_CONFIRMED_SQL } from "./passports.mjs";
 import { OFFERING_COLUMNS, listingFromRow } from "./offerings.mjs";
 import { arrangeListings } from "../listing-display.mjs";
 
@@ -173,7 +174,8 @@ export const WORLD_HOUSES_LIMIT = 200;
  * unopened house whose owner holds its plot now (merchant not suspended).
  */
 const WORLD_HOUSE_ROWS = `
-  SELECT p.id, p.plot_id, p.template, p.palette, p.slug, p.stage, m.name, pl.sort_order
+  SELECT p.id, p.plot_id, p.template, p.palette, p.slug, p.stage, m.name, pl.sort_order,
+         ${NERVIXPAY_CONFIRMED_SQL} AS nervixpay_confirmed
     FROM properties p
     JOIN plots pl ON pl.id = p.plot_id
     JOIN merchants m ON m.id = p.merchant_id AND m.owner_id = p.owner_id
@@ -189,7 +191,7 @@ const WORLD_HOUSE_ROWS = `
  * published before approval, so its slug is null and does not resolve.
  */
 const worldHouseOf = (r) => Object.freeze(r.stage === "open"
-  ? { plotId: r.plot_id, propertyId: r.id, slug: r.slug, stage: "open", merchantName: r.name, verified: true, theme: r.template, accent: r.palette }
+  ? { plotId: r.plot_id, propertyId: r.id, slug: r.slug, stage: "open", merchantName: r.name, verified: true, nervixpayConfirmed: r.nervixpay_confirmed, theme: r.template, accent: r.palette }
   : { plotId: r.plot_id, propertyId: r.id, slug: null, stage: "construction", merchantName: null, verified: false, theme: r.template, accent: r.palette });
 
 /** The world directory in plot order (at most WORLD_HOUSES_LIMIT). */

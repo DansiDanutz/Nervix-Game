@@ -13,12 +13,14 @@ test("worldHouses calls GET /world/houses with no body and returns the parsed li
   }) as Call;
   const houses = await worldEndpoints(call).worldHouses();
   assert.deepEqual(calls, [["/world/houses", undefined, undefined]]);
-  assert.deepEqual(houses, [entry]);
+  assert.deepEqual(houses, [{ ...entry, nervixpayConfirmed: false }], "an older server says nothing about NervixPay: no check mark");
 });
 
 test("parseWorldHouses keeps only the directory fields and freezes the result", () => {
   const [h] = parseWorldHouses({ houses: [{ ...entry, ownerId: "usr_x", extra: 1 }] });
-  assert.deepEqual(Object.keys(h).sort(), ["accent", "merchantName", "plotId", "propertyId", "theme", "verified"]);
+  assert.deepEqual(Object.keys(h).sort(), ["accent", "merchantName", "nervixpayConfirmed", "plotId", "propertyId", "theme", "verified"]);
+  assert.equal(parseWorldHouses({ houses: [{ ...entry, nervixpayConfirmed: true }] })[0].nervixpayConfirmed, true);
+  assert.equal(parseWorldHouses({ houses: [{ ...entry, nervixpayConfirmed: "yes" }] })[0].nervixpayConfirmed, false);
   assert.ok(Object.isFrozen(h));
   assert.ok(Object.isFrozen(parseWorldHouses({ houses: [] })));
 });

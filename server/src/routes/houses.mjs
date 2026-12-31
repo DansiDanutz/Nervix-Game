@@ -1,6 +1,6 @@
 /** Walk-in houses: read for visitors, profile and listing edits for the verified owner. */
 
-import { LEVELS, requireLevel, AccessError, safeAppUrl } from "../entitlement.mjs";
+import { LEVELS, requireLevel, AccessError, safeHouseSiteUrl } from "../entitlement.mjs";
 import { canEditHouse, validateHouseProfile, checkFeaturedListings } from "../house-authority.mjs";
 import { visibleListings } from "../listing-display.mjs";
 import { houseEditContext } from "./guards.mjs";
@@ -8,6 +8,7 @@ import { newOffering, offeringPatch, refuseListing } from "./offering-input.mjs"
 import { readMe } from "./me.mjs";
 import { clientKey } from "../client-limiter.mjs";
 import { siteFramingOf } from "./site-framing-context.mjs";
+import { isOwnProduct } from "../own-products.mjs";
 import { guardedBy } from "./deed-authority.mjs";
 
 export { ListingInputError } from "./offering-input.mjs";
@@ -58,7 +59,7 @@ export function createHouseRoutes(ctx) {
       return {
         house: {
           ...shown, merchantName: owner?.name ?? null, merchantVerified: owner?.verified ?? false,
-          nervixpayConfirmed: await db.store.nervixpayConfirmed(owner?.id), profile,
+          nervixpayConfirmed: await db.store.nervixpayConfirmed(owner?.id), ownProduct: isOwnProduct(owner?.id), profile,
         },
         canEdit,
         demo: false,
@@ -74,7 +75,7 @@ export function createHouseRoutes(ctx) {
       if (!house || (!house.published && !canEditHouse(edit))) return { error: "unknown_house" };
       const profile = await db.store.getHouseProfile(house.propertyId);
       const appUrl = profile.display?.showApp === false ? null : house.appUrl;
-      const url = safeAppUrl(params.kind === "app" ? appUrl : profile.websiteUrl);
+      const url = safeHouseSiteUrl(params.kind === "app" ? appUrl : profile.websiteUrl);
       if (!url) return { error: "unknown_site" };
       const framing = siteFramingOf(ctx);
       framing.limit(clientKey(params));

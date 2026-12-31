@@ -92,6 +92,7 @@ test("profile validation rejects unsafe or oversized input", () => {
   assert.throws(() => validateHouseProfile({ decor: { theme: "neon" } }), HouseProfileError);
   assert.throws(() => validateHouseProfile({ decor: { accent: "red" } }), HouseProfileError);
   assert.throws(() => validateHouseProfile({ websiteUrl: "javascript:alert(1)" }), HouseProfileError);
+  assert.throws(() => validateHouseProfile({ websiteUrl: "https://nervixpay.live/l/abc" }), HouseProfileError);
   assert.throws(() => validateHouseProfile({ display: { featuredListingIds: Array(7).fill("a") } }), HouseProfileError);
   assert.throws(() => validateHouseProfile({ welcome: "<script>x</script>" }), HouseProfileError);
 });

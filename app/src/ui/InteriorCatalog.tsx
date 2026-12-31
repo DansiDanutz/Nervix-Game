@@ -90,7 +90,7 @@ export function InteriorCatalog({ door, onHouse }: { door: HouseDoor; onHouse?: 
       </ul>
       {selected && <ProductCard listing={selected} onClose={productSelection.clear} />}
       <HouseSiteLinks sites={site.sites} onShow={site.show} />
-      <p className="catalog-overlay__hint">Demo listings · nothing is purchased here.</p>
+      <p className="catalog-overlay__hint">Nothing is bought in this room. A site opened here has its own prices and payments.</p>
       {canEdit && house && <HouseEditor house={house} onSaved={load} />}
     </div>
     {site.open && <HouseSiteWindow site={site.open} name={name} onClose={site.close} />}

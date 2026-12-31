@@ -58,13 +58,13 @@ export function showcaseCta(signedIn: boolean): ShowcaseCta {
   if (signedIn) {
     return {
       label: "Claim a plot & build your shop",
-      hint: "Accept payments directly with NervixPay on Fountain Square.",
+      hint: "Build your shop. Payments are not open yet.",
       targetPanel: "deed",
     };
   }
   return {
     label: "Sign in to open your own shop",
-    hint: "Own a storefront in this open-source district and earn via NervixPay.",
+    hint: "Own a storefront in this open-source district. Payments are not open yet.",
     targetPanel: "account",
   };
 }
