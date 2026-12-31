@@ -27,7 +27,7 @@ pub fn solid_fragment() -> str { r#"#version 300 es
 precision highp float; precision highp sampler2DShadow;
 in vec3 vPos; in vec3 vNor; in vec3 vCol; in vec2 vUv; flat in int vKind; in vec3 vRest;
 uniform vec3 uEye; uniform vec3 uSun; uniform float uTime; uniform mat4 uLight; uniform bool uBody;
-uniform bool uRoom; uniform sampler2DShadow uTownShade; uniform sampler2DShadow uFolkShade; uniform sampler2D uSigns;
+uniform int uRoom; uniform sampler2DShadow uTownShade; uniform sampler2DShadow uFolkShade; uniform sampler2D uSigns;
 layout(location=0) out vec4 oCol;
 float h1(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); }
 float vn(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h1(i),h1(i+vec2(1,0)),f.x),mix(h1(i+vec2(0,1)),h1(i+vec2(1,1)),f.x),f.y); }
@@ -64,6 +64,7 @@ vec3 indoors(vec3 p, vec3 n){
   for(int i=0;i<2;i++){ vec3 l=vec3(-5.55,1.75,i==0?-2.:2.)-p; float d=dot(l,l); vec3 u=l/sqrt(d); s+=vec3(2.6,2.55,2.7)*clamp(dot(n,u)*.75+.25,0.,1.)*max(-u.x*.85+.15,0.)/(.7+d*.17); }
   s+=lamp(p,n,vec3(-3.,.05,-1.),vec3(2.0,1.32,.92),.5)+lamp(p,n,vec3(-1.6,.05,-2.2),vec3(.8,.46,.28),.5);
   s+=lamp(p,n,vec3(0.,3.3,-.2),vec3(2.5,1.7,1.0),.25)+lamp(p,n,vec3(1.55,1.33,-2.62),vec3(1.2,.72,.36),.1)+lamp(p,n,vec3(-1.35,2.,4.6),vec3(.7,.4,.2),.2)+lamp(p,n,vec3(1.35,2.,4.6),vec3(.7,.4,.2),.2);
+  if(uRoom==2){ for(int i=0;i<2;i++){ vec3 at=vec3(i==0?-2.95:2.95,1.95,.75), l=at-p; float d=dot(l,l); s+=vec3(4.6,3.1,1.75)*max(dot(n,l)/sqrt(d)*.8+.2,0.)*smoothstep(-.05,.55,l.y/sqrt(d))/(1.+d*.9); } s+=lamp(p,n,vec3(0.,1.6,-4.),vec3(1.3,.8,.42),.4); }
   return s;
 }
 vec3 roomSky(vec3 p, vec3 r, float rough){
@@ -81,8 +82,9 @@ vec4 pattern(vec3 p, vec3 n, vec2 uv){
   if(vKind==11){ return vec4(vec3(.985+.03*vn(vRest.xy*420.)),vn(vRest.xy*900.)*.00005); }
   if(vKind==14){ return vec4(vec3(.78+.5*fbm(p.xz*.12))*mix(vec3(1.),vec3(.76,.84,.60),smoothstep(.45,.6,fbm(p.xz*.05+3.))),0.); }
   if(vKind==17){ vec2 g=p.xz/.42, f=abs(fract(g)-.5); float k=h1(floor(g)); float top=smoothstep(.492,.468,max(f.x,f.y)); vec3 c=vec3(.74+.46*k)*(.82+.36*fbm(p.xz*2.6)); c=mix(c,c*vec3(1.06,.86,.74),step(.7,k)); return vec4(mix(vec3(.46,.42,.40),c,top),top*.004+fbm(p.xz*9.)*.0014); }
+  if(vKind==22) return vec4(vec3(.86+.26*fbm(u*8.)),fbm(u*30.)*.0022+vn(u*150.)*.0003);
   if(vKind==19){ vec4 b=blocks(u); return vec4(b.rgb*mix(vec3(1.),vec3(1.05,.95,.84),vn(u*.6)),b.a); }
-  if(vKind==18){ vec2 q=abs(uv), e=vec2(2.75,1.95)-q; float d=min(e.x,e.y); vec3 gold=vec3(.52,.32,.11), wine=vec3(.20,.028,.034), c=vec3(.016,.075,.062);
+  if(vKind==18){ vec2 q=abs(uv), e=vec2(2.75,1.95)-q; float d=min(e.x,e.y); vec3 gold=vec3(.52,.32,.11), wine=vec3(.20,.028,.034), c=vCol.r<.99?vec3(.115,.014,.024):vec3(.016,.075,.062); if(vCol.r<.99) wine=vec3(.05,.007,.012);
     float a=e.x<e.y?uv.y:uv.x; float wave=sin(a*7.)*.045, vine=smoothstep(.016,.006,abs(d-.27-wave)); vec2 lf=vec2(fract(a*2.228)-.5,(d-.27)/.45*2.2+(mod(floor(a*2.228),2.)-.5)*.55); vine=max(vine,smoothstep(.02,-.02,length(lf*vec2(1.,1.7))-.2));
     if(d<.05) c=wine*.8; else if(d<.075) c=gold; else if(d<.46){ c=mix(wine,gold,vine); } else if(d<.485) c=gold; else {
       vec2 r=vec2(length(q*vec2(1.,1.25)),atan(uv.y*1.25,uv.x)); float petal=.62+.16*cos(r.y*8.); float ring=smoothstep(.03,.012,abs(r.x-petal))+smoothstep(.02,.008,abs(r.x-.95))+smoothstep(.03,.0,abs(r.x-.26-.06*cos(r.y*8.))); c=mix(c,gold*.8,clamp(ring,0.,1.));
@@ -102,20 +104,20 @@ void main(){
   float rough=.88, metal=0., gloss=.04;
   if(vKind==2){ rough=.62; } if(vKind==4) rough=.52; if(vKind==8){ rough=.26; metal=1.; } if(vKind==11){ rough=.46; gloss=.028; } if(vKind==12) rough=.6; if(vKind==13){ rough=.05; } if(vKind==3) rough=.74;
   float nl=max(dot(n,uSun),0.), sh=nl>0.||vKind==5||vKind==11?shade(vPos,normalize(vNor)):0.;
-  vec3 sunC=uRoom?vec3(9.5,7.0,4.6):vec3(5.4,3.55,1.95);
+  vec3 sunC=uRoom>0?vec3(9.5,7.0,4.6):vec3(5.4,3.55,1.95);
   // Light bounced off warm stone from below and from the sunny side, and the sky from above.
   float under=vKind==2?1.:mix(.52,1.,smoothstep(0.,1.7,vPos.y)); if(uBody) under=mix(.6,1.,smoothstep(0.,1.0,vPos.y));
   float wall=vKind==2?mix(.50,1.,smoothstep(20.6,17.2,length(vPos.xz)))*mix(.6,1.,smoothstep(4.25,5.2,length(vPos.xz))):1.;
   vec3 amb=(mix(vec3(.62,.44,.30),vec3(.50,.58,.76),n.y*.5+.5)*.92+vec3(.44,.27,.15)*max(dot(n,normalize(vec3(-uSun.x,.1,-uSun.z))),0.)*.55)*under*wall;
-  if(uRoom&&vPos.x>-5.9) amb=indoors(vPos,n);
-  if(vKind==17){ rough=.34; gloss=.045; } if(vKind==21) rough=.3; if(uRoom&&vKind==4) rough=.36;
+  if(uRoom>0&&vPos.x>-5.9) amb=indoors(vPos,n);
+  if(vKind==17){ rough=.34; gloss=.045; } if(vKind==21) rough=.3; if(vKind==22){ rough=.4; gloss=.05; } if(uRoom>0&&vKind==4) rough=.36;
   vec3 col;
   if(vKind==5){ float thin=pow(max(dot(-w,uSun),0.),3.); float wrap=clamp(dot(n,uSun)*.6+.4,0.,1.); col=base*(amb*mix(.55,1.05,vUv.x)+sunC*sh*(wrap*.62+thin*.9)*mix(.4,1.,vUv.x)); }
   else if(vKind==11){ vec3 wrap=clamp((vec3(dot(n,uSun))+vec3(.42,.20,.12))/(1.+vec3(.42,.20,.12)),0.,1.); wrap*=wrap; col=base*(amb*1.12+sunC*.70*wrap*mix(.0,1.,sh)); float rim=pow(1.-max(dot(n,w),0.),3.5); col+=base*vec3(1.,.55,.36)*rim*.32; }
   else col=base*(1.-metal)*(amb+sunC*nl*sh);
   vec3 hv=normalize(w+uSun); float nh=max(dot(n,hv),0.), nv=max(dot(n,w),.02), a2=rough*rough*rough*rough; float dd=nh*nh*(a2-1.)+1.; float D=a2/(3.1416*dd*dd);
   vec3 f0=mix(vec3(gloss),base,metal), F=f0+(1.-f0)*pow(1.-max(dot(hv,w),0.),5.);
-  vec3 rfl=reflect(-w,n); vec3 env=uRoom&&vPos.x>-5.9?roomSky(vPos,rfl,rough):rfl.y>0.?sky(rfl):mix(vec3(.72,.46,.29),vec3(1.05,.70,.44),smoothstep(-.4,0.,rfl.y)); vec3 Fe=f0+(max(vec3(1.-rough),f0)-f0)*pow(1.-nv,5.);
+  vec3 rfl=reflect(-w,n); vec3 env=uRoom>0&&vPos.x>-5.9?roomSky(vPos,rfl,rough):rfl.y>0.?sky(rfl):mix(vec3(.72,.46,.29),vec3(1.05,.70,.44),smoothstep(-.4,0.,rfl.y)); vec3 Fe=f0+(max(vec3(1.-rough),f0)-f0)*pow(1.-nv,5.);
   if(vKind!=5&&vKind!=10&&vKind!=14) col+=sunC*nl*sh*min(D,30.)*F*.25/(nv*.5+.5)+env*Fe*under*(vKind==13?.8:mix(.65,1.,metal));
   if(vKind==12){ vec3 tng=normalize(vec3(0.,1.,.15)-n*n.y); float th=dot(tng,hv); col+=vCol*sunC*sh*pow(max(1.-th*th,0.),30.)*.40+vec3(.9,.7,.5)*sh*pow(max(1.-th*th,0.),140.)*.035; }
   if(vKind==6){ float room=.55+.6*vn(vUv*2.3+vPos.xz); vec3 glow=vCol*room*1.15; float F1=.06+.94*pow(1.-nv,5.); col=glow*(1.-F1)*.85+env*F1*1.1+sunC*sh*nl*pow(nh,300.)*2.; }
@@ -127,7 +129,7 @@ void main(){
   if(vKind==16){ vec4 t=texture(uSigns,vec2(vUv.x,vUv.y/8.)); vec3 board=vec3(.10,.028,.018); col=mix(board*(amb+sunC*nl*sh),vCol*(1.0+.55*(amb+sunC*nl*sh)),t.a); }
   // Warm haze, thicker toward the sun and the horizon.
   float haze=1.-exp(-max(far-22.,0.)*.0021); vec3 air=sky(normalize(vec3(-w.x,max(-w.y,.03),-w.z)))*.74; if(vKind==14||vKind==5) haze=min(haze*1.1,.8); col=mix(col,air,clamp(haze,0.,.92));
-  if(uRoom){ // Dust in the sunbeams.
+  if(uRoom>0){ // Dust in the sunbeams.
     float j=h1(gl_FragCoord.xy+7.), beam=0.; for(int i=0;i<12;i++){ vec3 p=uEye-w*far*(float(i)+j)/12.; if(p.x<-5.4) continue; vec4 q=uLight*vec4(p,1.); beam+=texture(uTownShade,vec3(q.xy*.5+.5,q.z*.5+.5)); }
     col+=vec3(1.,.66,.36)*beam/12.*min(far,9.)*(.020+.05*pow(max(dot(-w,uSun),0.),4.)); }
   oCol=vec4(col,alpha);

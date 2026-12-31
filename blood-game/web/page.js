@@ -64,7 +64,7 @@ const began = performance.now();
 const solid = program(0, 1), dark = program(0, 2), skyProgram = program(3, 4), glow = program(3, 5), last = program(3, 6), contact = program(3, 7);
 await new Promise((r) => setTimeout(r));
 const town = shape(0, detail);
-let room = null;
+const rooms = [];
 const looks = Array.from({ length: blood.nervix_looks() }, (_, i) => shape(i + 1, touch ? 0.72 : 1));
 const nothing = gl.createVertexArray();
 
@@ -168,7 +168,7 @@ function invert(m) {
 }
 const bind = (slot, texture, at) => { gl.activeTexture(gl.TEXTURE0 + slot); gl.bindTexture(gl.TEXTURE_2D, texture); if (at) gl.uniform1i(at, slot); };
 
-function drawTown(at) { gl.uniform1i(at.uBody, 0); const here = inside ? room : town; gl.bindVertexArray(here.vao); gl.drawElements(gl.TRIANGLES, here.tris, gl.UNSIGNED_INT, 0); }
+function drawTown(at) { gl.uniform1i(at.uBody, 0); const here = inside ? rooms[inside] : town; gl.bindVertexArray(here.vao); gl.drawElements(gl.TRIANGLES, here.tris, gl.UNSIGNED_INT, 0); }
 function drawFolk(at, f) {
   gl.uniform1i(at.uBody, 1);
   for (let i = 0; i < people; i++) {
@@ -178,12 +178,12 @@ function drawFolk(at, f) {
     gl.drawElements(gl.TRIANGLES, body.tris, gl.UNSIGNED_INT, 0);
   }
 }
-let shaded = false, inside = false;
+let shaded = false, inside = 0;
 function picture() {
   resize();
   blood.nervix_frame(state.at, state.n, canvas.width / canvas.height, frame.at, frame.n);
   const f = frame.view, view = f.subarray(0, 16), eye = f.subarray(16, 19), clock = f[19], light = f.subarray(20, 36);
-  if (inside !== f[37] > 0.5) { inside = !inside; shaded = false; room ??= shape(100, detail); }
+  if (inside !== f[37]) { inside = f[37]; shaded = false; if (inside) rooms[inside] ??= shape(100 + inside, detail); }
   gl.enable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.depthMask(true);
   gl.useProgram(dark.p); gl.uniformMatrix4fv(dark.at.uView, false, light);
   gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(1.6, 2.5);
@@ -197,7 +197,7 @@ function picture() {
   gl.useProgram(solid.p);
   const at = solid.at;
   gl.uniformMatrix4fv(at.uView, false, view); gl.uniformMatrix4fv(at.uLight, false, light);
-  gl.uniform3fv(at.uEye, eye); gl.uniform3fv(at.uSun, sun); gl.uniform1f(at.uTime, clock); gl.uniform1i(at.uRoom, inside ? 1 : 0);
+  gl.uniform3fv(at.uEye, eye); gl.uniform3fv(at.uSun, sun); gl.uniform1f(at.uTime, clock); gl.uniform1i(at.uRoom, inside);
   bind(0, townShade.depth, at.uTownShade); bind(1, folkShade.depth, at.uFolkShade); bind(2, signs, at.uSigns);
   drawFolk(at, f);
   gl.useProgram(skyProgram.p); gl.uniformMatrix4fv(skyProgram.at.uInverse, false, invert(view)); gl.uniform3fv(skyProgram.at.uEye, eye); gl.uniform3fv(skyProgram.at.uSun, sun); gl.uniform1f(skyProgram.at.uTime, clock);
@@ -221,9 +221,9 @@ function picture() {
 const door = $("door");
 let spot = 0;
 // At the desk the button opens the merchant's own site; everywhere else the game decides what it does.
-const ask = () => { if (spot === 3) window.open(text(24), "_blank", "noopener"); else using = true; };
+const ask = () => { if (spot === 3 || spot === 5) window.open(text(30 + spot), "_blank", "noopener"); else using = true; };
 door.addEventListener("click", ask);
-addEventListener("keydown", (e) => { if (e.code === "KeyE" && !e.repeat && spot === 3) ask(); });
+addEventListener("keydown", (e) => { if (e.code === "KeyE" && !e.repeat && (spot === 3 || spot === 5)) ask(); });
 function play(dt) {
   const on = (...k) => (k.some((x) => keys.has(x)) ? 1 : 0);
   const right = on("KeyD", "ArrowRight") - on("KeyA", "ArrowLeft") + stick.x, ahead = on("KeyW", "ArrowUp") - on("KeyS", "ArrowDown") + stick.y;
@@ -233,8 +233,8 @@ function play(dt) {
   blood.nervix_step(state.at, state.n, input.at, input.n, dt);
   const now = blood.nervix_spot(state.at, state.n);
   if (now === spot) return;
-  spot = now; door.hidden = !spot; door.disabled = spot > 3;
-  if (spot) door.textContent = text(spot > 3 ? 6 + spot : 20 + spot) + (spot > 3 || touch ? "" : "  (E)");
+  spot = now; door.hidden = !spot; door.disabled = spot > 5;
+  if (spot) door.textContent = text(spot > 5 ? 4 + spot : 20 + spot) + (spot > 5 || touch ? "" : "  (E)");
 }
 // For tests and pictures: step by hand and read the numbers.
 window.nervix = { state: () => state.view, play, picture, hold: false, facts: { corners: town.corners, triangles: (town.tris + looks.reduce((a, b) => a + b.tris, 0)) / 3, detail } };

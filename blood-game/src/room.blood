@@ -4,28 +4,20 @@ namespace nervix
 pub const HALF_W: f32 = 5.4
 pub const NORTH: f32 = -4.6
 pub const SOUTH: f32 = 4.9
-const SPRING: f32 = 2.72
+pub const SPRING: f32 = 2.72
 const RISE: f32 = 1.62
 const WALNUT: V = V { x: 0.115, y: 0.048, z: 0.024 }
 
-pub fn library_room(mut m: Mesh, detail: f32) {
+/// The arched hall both houses share: floor, ceiling, end walls, sunny windows, the way out and the valley outside.
+pub fn shell(mut m: Mesh, detail: f32, seats: bool) {
     m.place = place(v(0.0, 0.0, 0.0), 0.0)
     m.use(FLOOR, rgb(190.0, 128.0, 98.0))
     m.quad(v(0.0 - HALF_W, 0.0, SOUTH), v(HALF_W, 0.0, SOUTH), v(HALF_W, 0.0, NORTH), v(0.0 - HALF_W, 0.0, NORTH))
-    rug(mut m)
     vault(mut m)
     end_wall(mut m, place(v(0.0, 0.0, NORTH), 0.0))
     end_wall(mut m, place(v(0.0, 0.0, SOUTH), std.f32.PI))
-    window_wall(mut m, detail)
-    book_wall(mut m)
-    north_wall(mut m)
+    window_wall(mut m, detail, seats)
     way_out(mut m)
-    desk(mut m)
-    for x in [-2.75f32, 2.75f32] { olive_pot(mut m, v(x, 0.0, -3.75), 1.0, detail, if x < 0.0 { 5 } else { 9 }) }
-    olive_pot(mut m, v(-4.75, 0.0, 3.9), 1.15, detail, 71)
-    globe(mut m, v(-4.35, 0.0, 0.0))
-    reading_corner(mut m)
-    lantern(mut m, v(0.0, 3.18, -0.2))
     // Thick outer walls, so no sun slips through the corners, and the valley below the windows.
     m.use(STONE, rgb(226.0, 196.0, 160.0))
     m.block(v(-6.2, -0.4, SOUTH + 0.02), v(6.2, 4.8, SOUTH + 0.5))
@@ -42,6 +34,19 @@ pub fn library_room(mut m: Mesh, detail: f32) {
         m.leaves(at.add(v(0.0, tall * 0.5, 0.0)), if i % 3 == 0 { v(1.6, 1.4, 1.6) } else { v(0.6, tall * 0.5, 0.6) }, (150.0 * detail).to_u64(), 0.32, i + 1300)
     }
     hills(mut m, detail * 0.6)
+}
+
+pub fn library_room(mut m: Mesh, detail: f32) {
+    shell(mut m, detail, true)
+    rug(mut m)
+    book_wall(mut m)
+    north_wall(mut m)
+    desk(mut m)
+    for x in [-2.75f32, 2.75f32] { olive_pot(mut m, v(x, 0.0, -3.75), 1.0, detail, if x < 0.0 { 5 } else { 9 }) }
+    olive_pot(mut m, v(-4.75, 0.0, 3.9), 1.15, detail, 71)
+    globe(mut m, v(-4.35, 0.0, 0.0))
+    reading_corner(mut m)
+    lantern(mut m, v(0.0, 3.18, -0.2))
 }
 
 /// Where the ceiling is above a place across the room.
@@ -102,7 +107,7 @@ priv fn end_wall(mut m: Mesh, at: Place) {
 }
 
 /// Two deep arched windows to the west, where the afternoon sun comes in.
-priv fn window_wall(mut m: Mesh, detail: f32) {
+priv fn window_wall(mut m: Mesh, detail: f32, seats: bool) {
     m.place = place(v(0.0 - HALF_W, 0.0, 0.0), std.f32.HALF_PI)
     let (r, sill, spring, deep) = (0.92f32, 0.78f32, 1.6f32, -0.42f32)
     let wall = rgb(238.0, 210.0, 172.0)
@@ -143,6 +148,7 @@ priv fn window_wall(mut m: Mesh, detail: f32) {
             m.block(v(mid - half, y - 0.022, z - 0.022), v(mid + half, y + 0.022, z + 0.022))
         }
         // A cushioned seat below, and flowers on the outer ledge.
+        if seats {
         m.use(WOOD, WALNUT.mul(1.2))
         m.block(v(mid - 1.0, 0.0, 0.0), v(mid + 1.0, 0.4, 0.46))
         m.use(CLOTH, rgb(40.0, 92.0, 84.0))
@@ -151,6 +157,7 @@ priv fn window_wall(mut m: Mesh, detail: f32) {
         pillow(mut m, v(mid - 0.68, 0.66, 0.15), v(0.22, 0.19, 0.1))
         m.use(CLOTH, rgb(238.0, 216.0, 178.0))
         pillow(mut m, v(mid + 0.7, 0.65, 0.15), v(0.2, 0.18, 0.09))
+        }
         m.use(LEAF, rgb(90.0, 128.0, 62.0))
         m.leaves(v(mid, sill + 0.02, deep - 0.2), v(0.8, 0.13, 0.12), (110.0 * detail).to_u64(), 0.06, 810 + (mid + 3.0).to_u64())
         m.use(LEAF, rgb(226.0, 74.0, 92.0))
@@ -171,7 +178,7 @@ priv fn window_wall(mut m: Mesh, detail: f32) {
 priv fn bend(x: f32) -> f32 { (if x < 0.0 { -1.0f32 } else { 1.0f32 }) * std.f32.pow(std.f32.abs(x), 0.45) }
 priv fn over_board(c: f32, s: f32, r: f32) -> V { v(c * (3.75 + r), 2.0 + s * (1.84 + r), NORTH + 0.05) }
 /// A soft cushion: a rounded box squashed to its size.
-priv fn pillow(mut m: Mesh, at: V, size: V) {
+pub fn pillow(mut m: Mesh, at: V, size: V) {
     let (n, k) = (18u64, 10u64)
     let base = m.count()
     for j in 0..k + 1 { for i in 0..n + 1 {
@@ -334,7 +341,7 @@ priv fn way_out(mut m: Mesh) {
     for s in [-1.0f32, 1.0f32] { sconce(mut m, v(s * 1.35, 1.9, 0.0)) }
     m.place = place(v(0.0, 0.0, 0.0), 0.0)
 }
-priv fn sconce(mut m: Mesh, at: V) {
+pub fn sconce(mut m: Mesh, at: V) {
     m.use(GOLD, rgb(206.0, 150.0, 76.0))
     m.rod(at, at.add(v(0.0, 0.0, 0.16)), 0.018, 0.018, 8)
     m.lathe(at.add(v(0.0, 0.0, 0.16)), [(0.02, -0.05), (0.07, 0.0), (0.07, 0.02)], 14)
@@ -421,7 +428,7 @@ priv fn rug(mut m: Mesh) {
     m.tri(j, j + 2, j + 3)
 }
 
-priv fn olive_pot(mut m: Mesh, at: V, k: f32, detail: f32, seed: u64) {
+pub fn olive_pot(mut m: Mesh, at: V, k: f32, detail: f32, seed: u64) {
     m.use(STONE, rgb(206.0, 108.0, 66.0))
     m.lathe(at, [(0.17 * k, 0.0), (0.27 * k, 0.14 * k), (0.3 * k, 0.3 * k), (0.24 * k, 0.46 * k), (0.23 * k, 0.5 * k), (0.28 * k, 0.54 * k), (0.28 * k, 0.58 * k), (0.22 * k, 0.58 * k), (0.0, 0.52 * k)], 26)
     for i in 0..7u64 {
@@ -472,7 +479,7 @@ priv fn reading_corner(mut m: Mesh) {
     m.place = place(v(0.0, 0.0, 0.0), 0.0)
 }
 
-priv fn lantern(mut m: Mesh, at: V) {
+pub fn lantern(mut m: Mesh, at: V) {
     m.use(GOLD, rgb(214.0, 160.0, 82.0))
     m.rod(at.add(v(0.0, 0.5, 0.0)), v(at.x, 4.34, at.z), 0.012, 0.012, 6)
     m.lathe(at, [(0.0, -0.1), (0.035, -0.06), (0.03, -0.02), (0.17, 0.0), (0.17, 0.03)], 8)

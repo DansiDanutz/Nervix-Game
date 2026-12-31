@@ -26,6 +26,7 @@ pub const RUG: f32 = 18.0
 pub const BLOCKS: f32 = 19.0
 pub const GLASS: f32 = 20.0
 pub const GLOBE: f32 = 21.0
+pub const LEATHER: f32 = 22.0
 
 pub struct Mesh {
     pub data: Vec<f32>
