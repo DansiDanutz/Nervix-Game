@@ -154,3 +154,18 @@ test("disposeSkeletons frees each skeleton of a copy once (its bone texture), ne
   shareSkeleton(shared);
   assert.equal(disposeSkeletons(shared), 1, "a shared skeleton is disposed once");
 });
+
+test("parts with the same bones but another bind pose keep their own skeleton (a face packed apart from its body)", () => {
+  const bone = new THREE.Bone();
+  const part = (offset: number) => {
+    const mesh = new THREE.SkinnedMesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial());
+    mesh.bind(new THREE.Skeleton([bone], [new THREE.Matrix4().makeTranslation(0, offset, 0)]), new THREE.Matrix4());
+    return mesh;
+  };
+  const [body, sleeve, face] = [part(0), part(0), part(1)];
+  const root = new THREE.Group().add(bone, body, sleeve, face);
+  const own = face.skeleton;
+  shareSkeleton(root);
+  assert.equal(sleeve.skeleton, body.skeleton);
+  assert.equal(face.skeleton, own);
+});
