@@ -16,17 +16,18 @@ pub struct Look {
     pub dress: bool
     pub long_hair: bool
     pub beard: bool
+    pub weave: f32
 }
 
 pub fn look(i: u64) -> Look {
     let skins: [V; 6] = [rgb(232.0, 180.0, 146.0), rgb(240.0, 194.0, 164.0), rgb(196.0, 138.0, 102.0), rgb(226.0, 170.0, 132.0), rgb(150.0, 98.0, 70.0), rgb(238.0, 190.0, 158.0)]
-    let hairs: [V; 6] = [rgb(58.0, 36.0, 26.0), rgb(112.0, 62.0, 34.0), rgb(28.0, 20.0, 18.0), rgb(168.0, 116.0, 62.0), rgb(24.0, 18.0, 18.0), rgb(92.0, 44.0, 28.0)]
-    let tops: [V; 6] = [rgb(44.0, 120.0, 124.0), rgb(236.0, 222.0, 198.0), rgb(196.0, 92.0, 62.0), rgb(240.0, 232.0, 214.0), rgb(222.0, 164.0, 66.0), rgb(166.0, 62.0, 84.0)]
+    let hairs: [V; 6] = [rgb(58.0, 36.0, 26.0), rgb(74.0, 46.0, 32.0), rgb(28.0, 20.0, 18.0), rgb(168.0, 116.0, 62.0), rgb(24.0, 18.0, 18.0), rgb(92.0, 44.0, 28.0)]
+    let tops: [V; 6] = [rgb(58.0, 104.0, 112.0), rgb(240.0, 230.0, 210.0), rgb(196.0, 92.0, 62.0), rgb(240.0, 232.0, 214.0), rgb(224.0, 186.0, 118.0), rgb(150.0, 70.0, 88.0)]
     let bottoms: [V; 6] = [rgb(72.0, 62.0, 58.0), rgb(94.0, 128.0, 154.0), rgb(196.0, 92.0, 62.0), rgb(84.0, 96.0, 74.0), rgb(62.0, 72.0, 98.0), rgb(166.0, 62.0, 84.0)]
     let eyes: [V; 6] = [rgb(88.0, 60.0, 38.0), rgb(84.0, 110.0, 126.0), rgb(62.0, 40.0, 28.0), rgb(96.0, 112.0, 82.0), rgb(54.0, 34.0, 24.0), rgb(96.0, 72.0, 40.0)]
     let k = i % LOOKS
     Look { skin: skins[k], hair: hairs[k], top: tops[k], bottom: bottoms[k], shoes: rgb(96.0, 62.0, 42.0), iris: eyes[k],
-        dress: k == 2 || k == 5, long_hair: k == 1 || k == 2 || k == 5, beard: k == 3 }
+        dress: k == 2 || k == 5, long_hair: k == 1 || k == 2 || k == 5, beard: k == 3, weave: if k == 1 || k == 4 { STRIPES } else if k == 2 || k == 5 { FLOWERS } else { 0.0 } }
 }
 
 /// Where each bone turns, in the standing pose.
@@ -57,37 +58,47 @@ priv fn join(a: f32, b: f32, k: f32) -> f32 {
 priv fn carve(a: f32, b: f32, k: f32) -> f32 { 0.0 - join(0.0 - a, b, k) }
 
 /// Half the opening between the eyelids at a sideways distance from the eye's middle.
-priv fn open_at(x: f32) -> f32 { 0.0060 * std.f32.sqrt(std.f32.max(1.0 - (x / 0.0156) * (x / 0.0156), 0.0)) }
-priv const EYE_X: f32 = 0.0298
-priv const EYE_Y: f32 = 0.011
-priv const EYE_Z: f32 = 0.0672
+priv fn open_at(x: f32) -> f32 { EYE_H * std.f32.sqrt(std.f32.max(1.0 - (x / EYE_W) * (x / EYE_W), 0.0)) }
+priv const EYE_W: f32 = 0.0182
+priv const EYE_H: f32 = 0.0104
+priv const EYE_X: f32 = 0.0312
+priv const EYE_Y: f32 = 0.0095
+priv const EYE_Z: f32 = 0.0618
 
+/// How much beard covers a place on the face: jaw, chin and lip, soft at its edge, bare round the mouth.
+priv fn beard_at(q: V) -> f32 {
+    let line = -0.034 + 1.05 * std.f32.max(q.x - 0.03, 0.0)
+    let cover = std.f32.smoothstep(0.004, -0.006, q.y - line) * std.f32.smoothstep(-0.03, -0.012, q.z)
+    let mouth = std.f32.smoothstep(0.0, 0.3, std.f32.hypot(q.x / 0.026, (q.y + 0.0505) / 0.0085) - 1.0)
+    cover * (if q.z > 0.05 { mouth } else { 1.0 }) * std.f32.smoothstep(-0.118, -0.1, q.y)
+}
 /// The face, neck and ears; the head's middle is at (0, 1.63, 0). Faces +z.
 priv fn face(p: V, l: Look) -> f32 {
     let q = v(std.f32.abs(p.x), p.y - 1.63, p.z)
     let soft: f32 = if l.long_hair { 1.0 } else { 0.0 }
     let d = ball(q, v(0.0, 0.03, -0.014), v(0.0735, 0.096, 0.092))
-    d = join(d, ball(q, v(0.0, -0.032, 0.022), v(0.0505 - 0.004 * soft, 0.062, 0.057)), 0.045)
+    d = join(d, ball(q, v(0.0, -0.032, 0.022), v(0.0485 - 0.004 * soft, 0.063, 0.057)), 0.045)
     d = join(d, ball(q, v(0.0, -0.0835, 0.0535), v(0.019 - 0.004 * soft, 0.014, 0.017)), 0.032)
-    if soft < 0.5 { d = join(d, limb(q, v(0.047, -0.052, -0.002), v(0.018, -0.0825, 0.044), 0.013, 0.012), 0.03) }
-    d = join(d, ball(q, v(0.04, -0.018, 0.054), v(0.019, 0.014, 0.016)), 0.034)
+    if soft < 0.5 { d = join(d, limb(q, v(0.043, -0.052, -0.002), v(0.016, -0.0835, 0.044), 0.012, 0.012), 0.03) }
+    d = join(d, ball(q, v(0.0405, -0.0165, 0.0555), v(0.019, 0.0145, 0.0165)), 0.03)
     d = join(d, limb(q, v(0.014, 0.0295, 0.0775), v(0.044, 0.031, 0.062), 0.0052, 0.0045), 0.016)
     d = carve(d, ball(q, v(0.031, 0.009, 0.094), v(0.019, 0.013, 0.0135)), 0.016)
     d = join(d, limb(q, v(0.0, 0.02, 0.0785), v(0.0, -0.0165, 0.0945 - 0.002 * soft), 0.0043, 0.0064 - 0.0008 * soft), 0.012)
     d = join(d, ball(q, v(0.0075, -0.0195, 0.0865), v(0.006, 0.0048, 0.0075)), 0.007)
     // Mouth, resting in a small smile.
     d = join(d, ball(q, v(0.0, -0.05, 0.067), v(0.024, 0.016, 0.016)), 0.014)
-    d = join(d, limb(q, v(0.0045, -0.046, 0.0822), v(0.0225, -0.0445, 0.0712), 0.0042 + 0.0006 * soft, 0.002), 0.004)
-    d = join(d, limb(q, v(0.0, -0.0548, 0.081), v(0.0175, -0.0498, 0.073), 0.0056 + 0.0006 * soft, 0.0026), 0.004)
+    d = join(d, limb(q, v(0.004, -0.0478, 0.0822), v(0.0255, -0.0432, 0.0695), 0.0032 + 0.0009 * soft, 0.0016), 0.004)
+    d = join(d, limb(q, v(0.0, -0.0548, 0.081), v(0.02, -0.0496, 0.0722), 0.0044 + 0.0012 * soft, 0.002), 0.004)
     // Eyelids: a cap over each eye with an almond-shaped opening.
     let e = v(q.x - EYE_X, q.y - EYE_Y, q.z - EYE_Z)
-    if e.len() < 0.03 {
-        d = join(d, e.len() - 0.0161, 0.007)
-        let slit = std.f32.max(std.f32.abs(e.y + 0.0009 - 0.1 * e.x) - open_at(e.x), std.f32.max(e.len() - 0.024, 0.0035 - e.z))
+    if e.len() < 0.034 {
+        d = join(d, e.len() - 0.0202, 0.007)
+        let slit = std.f32.max(std.f32.abs(e.y + 0.0009 - 0.1 * e.x) - open_at(e.x), std.f32.max(e.len() - 0.029, 0.0045 - e.z))
         d = std.f32.max(d, 0.0 - slit)
     }
     d = join(d, ball(q, v(0.0755, -0.004, -0.012), v(0.0075, 0.026, 0.016)), 0.01)
     d = carve(d, ball(q, v(0.085, -0.001, -0.007), v(0.0045, 0.016, 0.0085)), 0.006)
+    if l.beard { d = d - 0.0036 * beard_at(q) * (1.0 + 0.12 * std.f32.sin(q.x * 260.0 + std.f32.sin(q.y * 120.0) * 2.0)) }
     let neck = limb(p, v(0.0, 1.42, -0.024), v(0.0, 1.56, -0.012), 0.045 - 0.009 * soft, 0.041 - 0.008 * soft)
     join(d, neck, 0.03)
 }
@@ -95,25 +106,39 @@ priv fn face(p: V, l: Look) -> f32 {
 priv fn hair(p: V, l: Look) -> f32 {
     let q = v(std.f32.abs(p.x), p.y - 1.63, p.z)
     let turn = std.f32.atan2(p.x, p.z + 0.02)
-    let wave = 0.0016 * std.f32.sin(turn * 23.0 + std.f32.sin(p.y * 40.0) * 1.4) + 0.0009 * std.f32.sin(turn * 51.0 + p.y * 30.0)
+    let wave = 0.0021 * std.f32.sin(turn * 13.0 + std.f32.sin(p.y * 26.0) * 1.8) + 0.0007 * std.f32.sin(turn * 41.0 + p.y * 34.0)
     let d = ball(q, v(0.0, 0.043, -0.02), v(0.0815, 0.1005, 0.1)) + wave
     // Hairline: open over the face, lower at the sides and the back.
     let line = (if l.long_hair { 0.06 } else { 0.066 }) - 0.012 * std.f32.exp(0.0 - (p.x + 0.018) * (p.x + 0.018) * 2600.0) * (if l.long_hair { -1.0 } else { 0.0 }) - 0.8 * (0.055 - q.z) * std.f32.smoothstep(0.066, 0.01, q.z) + 0.004 * std.f32.sin(p.x * 60.0 + 1.0)
     let floor = std.f32.max(line, -0.075)
     d = std.f32.max(d, (floor - q.y) * 0.75)
+    let lock = 0.0022 * std.f32.sin(turn * 9.0 + p.y * 60.0)
     if l.long_hair {
-        let fall = ball(q, v(0.0, -0.08, -0.062), v(0.092, 0.175, 0.052)) + wave * 1.6
-        d = join(d, std.f32.max(fall, (q.z + 0.0) * 0.9), 0.03)
-        d = join(d, limb(q, v(0.07, 0.05, 0.008), v(0.077, -0.15, -0.012), 0.016, 0.006) + wave, 0.03)
+        // A side parting with one big sweep over the brow, then waves down to the shoulders.
+        d = join(d, limb(p, v(-0.026, 1.742, 0.052), v(0.07, 1.692, 0.056), 0.02, 0.018) + wave, 0.02)
+        d = join(d, limb(p, v(-0.03, 1.742, 0.05), v(-0.074, 1.682, 0.046), 0.017, 0.015) + wave, 0.02)
+        let fall = ball(q, v(0.0, -0.07, -0.062), v(0.096, 0.17, 0.054)) + wave * 1.5
+        d = join(d, std.f32.max(fall, q.z * 0.9), 0.03)
+        for k in 0..5u64 {
+            let f = k.to_f32()
+            let out: f32 = if k % 2 == 0 { 0.0 } else { 0.013 }
+            d = join(d, ball(q, v(0.08 + out + 0.004 * f, 0.036 - 0.047 * f, 0.022 - 0.008 * f - out * 0.6), v(0.023, 0.034, 0.028)) + lock, 0.014)
+            d = join(d, ball(q, v(0.045, -0.13 - 0.02 * (k % 2).to_f32(), -0.092 + 0.004 * f), v(0.04, 0.045, 0.026)) + lock, 0.02)
+        }
     } else {
-        d = join(d, ball(p, v(0.02, 1.728, 0.052), v(0.058, 0.021, 0.036)) + wave, 0.022)
-    }
-    if l.beard {
-        // A short beard keeps to the jaw: the face itself, a little thicker, below a line from ear to lip.
-        let edge = q.y + 0.031 - 0.95 * std.f32.max(q.x - 0.026, 0.0)
-        let mouth = 0.0 - ball(q, v(0.0, -0.0495, 0.08), v(0.027, 0.0105, 0.03))
-        let lip = if q.x < 0.03 { q.y + 0.0325 } else { edge }
-        d = std.f32.min(d, std.f32.max(face(p, l) - 0.0028 + wave * 0.35, std.f32.max(std.f32.max(lip, mouth), std.f32.max(0.0 - 0.112 - q.y, -0.012 - q.z))))
+        // Short tousled locks, longest over the brow, close at the sides.
+        for k in 0..7u64 {
+            let f = k.to_f32()
+            let x = -0.056 + 0.0185 * f
+            let up = 0.012 * std.f32.sin(f * 2.3 + 0.6)
+            d = join(d, limb(p, v(x * 0.75 - 0.01, 1.735 + up * 0.5, 0.012), v(x + 0.012, 1.716 + up, 0.074 - 0.5 * x * x / 0.056), 0.02, 0.0135) + lock * 0.6, 0.008)
+        }
+        for k in 0..6u64 {
+            let t = 1.3 + 0.75 * k.to_f32()
+            let (s, c) = std.f32.sin_cos(t)
+            d = join(d, ball(p, v(s * 0.066, 1.688 + 0.01 * (k % 2).to_f32(), c * 0.082 - 0.02), v(0.028, 0.034, 0.028)) + lock, 0.012)
+        }
+        d = std.f32.max(d, 0.0 - ball(q, v(0.097, -0.03, 0.004), v(0.022, 0.05, 0.07)))
     }
     d
 }
@@ -121,10 +146,12 @@ priv fn hair(p: V, l: Look) -> f32 {
 priv fn clothes(p: V, l: Look) -> f32 {
     let q = v(std.f32.abs(p.x), p.y, p.z)
     let fold = 0.0021 * std.f32.sin(p.y * 44.0 + std.f32.sin(p.x * 21.0) * 2.4 + p.z * 16.0) * std.f32.smoothstep(1.42, 1.1, p.y)
-    let d = ball(q, v(0.0, 1.27, -0.004), v(if l.long_hair { 0.137 } else { 0.152 }, 0.2, 0.102))
-    d = join(d, ball(q, v(0.0, 1.05, 0.0), v(if l.long_hair { 0.112 } else { 0.128 }, 0.17, 0.093)), 0.09)
+    let d = ball(q, v(0.0, 1.28, -0.006), v(if l.long_hair { 0.136 } else { 0.158 }, 0.185, 0.104))
+    if l.long_hair { d = join(d, ball(q, v(0.062, 1.268, 0.062), v(0.058, 0.06, 0.046)), 0.045) } else { d = join(d, ball(q, v(0.066, 1.305, 0.052), v(0.075, 0.055, 0.05)), 0.05) }
+    d = join(d, ball(q, v(0.0, 1.06, 0.0), v(if l.long_hair { 0.1 } else { 0.13 }, 0.17, 0.088)), 0.09)
     d = join(d, limb(q, v(0.05, 1.418, -0.014), v(0.158, 1.392, -0.008), 0.042, 0.045), 0.055)
-    d = std.f32.max(d, limb(p, v(0.0, 1.43, 0.0), v(0.0, 1.6, 0.03), 0.048, 0.1) * -1.0)
+    d = join(d, limb(q, v(0.028, 1.475, -0.026), v(0.14, 1.418, -0.012), 0.03, 0.034), 0.05)
+    d = std.f32.max(d, limb(p, v(0.0, 1.43, 0.0), v(0.0, 1.6, 0.03), 0.05, 0.1) * -1.0)
     if l.dress {
         let t = std.f32.clamp((1.06 - p.y) / 0.6, 0.0, 1.0)
         let round = std.f32.atan2(p.x, p.z)
@@ -141,7 +168,7 @@ priv fn clothes(p: V, l: Look) -> f32 {
 priv fn sleeves(p: V, l: Look) -> f32 {
     let q = v(std.f32.abs(p.x), p.y, p.z)
     let fold = 0.0018 * std.f32.sin(p.y * 70.0 + p.z * 30.0) * std.f32.smoothstep(0.09, 0.0, std.f32.abs(p.y - 1.15))
-    let d = limb(q, v(0.166, 1.386, -0.004), v(0.228, 1.17, 0.0), 0.0475, 0.04)
+    let d = limb(q, v(0.164, 1.39, -0.004), v(0.228, 1.17, 0.0), 0.053, 0.041)
     if l.dress { return std.f32.max(d + fold, 1.235 - p.y) }
     d = join(d, limb(q, v(0.228, 1.17, 0.0), v(0.26, 0.955, 0.022), 0.0395, 0.0295), 0.02)
     d = std.f32.min(d, limb(q, v(0.2575, 0.972, 0.02), v(0.26, 0.955, 0.022), 0.0325, 0.032))
@@ -152,10 +179,20 @@ priv fn trims(p: V, l: Look) -> f32 {
     let x = std.f32.abs(p.x)
     let neck = limb(p, v(0.0, 1.43, 0.0), v(0.0, 1.6, 0.03), 0.048, 0.1)
     let body = clothes(p, l)
-    let ring = std.f32.max(std.f32.abs(neck - 0.004) - 0.0065, std.f32.max(1.405 - p.y - 0.35 * std.f32.max(p.z, 0.0), p.y - 1.468))
+    let ring = std.f32.max(std.f32.abs(neck - 0.005) - 0.006, std.f32.max(1.425 - p.y - 0.35 * std.f32.max(p.z, 0.0), p.y - 1.487 + 0.3 * std.f32.max(p.z, 0.0)))
     let d = std.f32.max(ring, body - 0.03)
     if l.dress {
         return std.f32.min(d, std.f32.max(body - 0.007, std.f32.abs(p.y - 1.085) - 0.02))
+    }
+    if !l.long_hair {
+        // A waistcoat, open in a V at the neck, with points at the front.
+        let hem = 0.99 + 0.35 * std.f32.max(0.05 - std.f32.abs(x - 0.05), 0.0) * (if p.z > 0.0 { -1.0 } else { 0.0 })
+        let neckline = if p.z > 0.0 { p.y - (1.2 + x * 2.6) } else { p.y - 1.43 }
+        let vest = std.f32.max(body - 0.0085, std.f32.max(std.f32.max(neckline * 0.36, hem - p.y), x - 0.146))
+        let seam = if p.z > 0.0 { 0.0022 - x } else { -1.0 }
+        d = std.f32.min(d, std.f32.max(vest, seam))
+        let rung = std.f32.floor((p.y - 1.03) / 0.055 + 0.5) * 0.055 + 1.03
+        return std.f32.min(d, std.f32.max(body - 0.0125, std.f32.max(std.f32.hypot(p.x - 0.014, p.y - rung) - 0.0062, std.f32.max(p.y - 1.2, 0.03 - p.z))))
     }
     let strip = std.f32.max(x - 0.015, std.f32.max(p.y - 1.42, 0.995 - p.y))
     d = std.f32.min(d, std.f32.max(body - 0.0045, std.f32.max(strip, 0.03 - p.z)))
@@ -166,8 +203,12 @@ priv fn trousers(p: V, l: Look) -> f32 {
     if l.dress { return 1.0 }
     let q = v(std.f32.abs(p.x), p.y, p.z)
     let fold = 0.0016 * std.f32.sin(p.y * 48.0 + p.z * 22.0) * std.f32.smoothstep(0.75, 0.2, p.y)
-    let d = limb(q, v(0.082, 0.91, -0.004), v(0.098, 0.5, 0.004), 0.083, 0.06)
-    d = join(d, limb(q, v(0.098, 0.5, 0.004), v(0.1, 0.13, -0.012), 0.059, 0.05), 0.03)
+    let d = limb(q, v(0.08, 0.9, -0.006), v(0.097, 0.5, 0.006), 0.087, 0.058)
+    d = join(d, limb(q, v(0.097, 0.5, 0.006), v(0.1, 0.1, -0.014), 0.058, 0.052), 0.05)
+    // The seat, a pressed crease, and cloth breaking over the shoe.
+    d = join(d, ball(q, v(0.062, 0.915, -0.055), v(0.07, 0.085, 0.062)), 0.05)
+    d = d - 0.004 * std.f32.exp(0.0 - (q.x - 0.098) * (q.x - 0.098) * 9000.0) * std.f32.smoothstep(0.86, 0.7, p.y) * (if p.z > 0.0 { 1.0 } else { 0.3 })
+    d = d + 0.003 * std.f32.sin(p.y * 95.0 + p.z * 40.0) * std.f32.smoothstep(0.24, 0.12, p.y)
     d = join(d, ball(q, v(0.0, 0.95, -0.006), v(0.137, 0.12, 0.104)), 0.04)
     std.f32.max(std.f32.max(d + fold, 0.1 - p.y), p.y - 1.008)
 }
@@ -233,16 +274,21 @@ priv fn paint(mut m: Mesh, part: u64, l: Look, p: V) {
     let q = v(std.f32.abs(p.x), p.y - 1.63, p.z)
     if part == 1 { m.use(HAIR, l.hair); return }
     if part == 2 || part == 6 {
-        m.use(CLOTH, l.top)
+        m.use(if l.weave > 0.0 { l.weave } else { CLOTH }, l.top)
         return
     }
     if part == 7 {
-        let button = !l.dress && p.y < 1.4 && clothes(p, l) > 0.0062
-        m.use(CLOTH, if button { rgb(74.0, 50.0, 36.0) } else if l.dress { rgb(240.0, 226.0, 200.0) } else { l.top.mul(1.12) })
+        let deep = clothes(p, l)
+        let collar = p.y > 1.425 && deep > -0.02 && limb(p, v(0.0, 1.43, 0.0), v(0.0, 1.6, 0.03), 0.048, 0.1) < 0.0135
+        if l.dress { m.use(CLOTH, rgb(240.0, 226.0, 200.0)) }
+        else if collar { m.use(CLOTH, l.top.mul(1.15)) }
+        else if l.long_hair { m.use(CLOTH, if deep > 0.0062 { rgb(74.0, 50.0, 36.0) } else { l.top.mul(1.1) }) }
+        else if deep > 0.0105 { m.use(GOLD, rgb(214.0, 170.0, 96.0)) }
+        else { m.use(CLOTH, l.bottom.mul(0.62).add(v(0.012, 0.007, 0.004))) }
         return
     }
-    if part == 3 { if p.y > 0.968 { m.use(WOOD, rgb(92.0, 56.0, 36.0)) } else { m.use(CLOTH, l.bottom) }; return }
-    if part == 5 { m.use(WOOD, l.shoes); return }
+    if part == 3 { if p.y > 0.968 { m.use(WOOD, rgb(92.0, 56.0, 36.0)); m.kind = LEATHER } else { m.use(CLOTH, l.bottom) }; return }
+    if part == 5 { if p.y < 0.017 { m.use(LEATHER, rgb(52.0, 36.0, 28.0)) } else { m.use(LEATHER, l.shoes) }; return }
     let c = l.skin
     if part == 0 {
         let f = v(q.x, q.y, 0.0)
@@ -253,15 +299,16 @@ priv fn paint(mut m: Mesh, part: u64, l: Look, p: V) {
         c = c.mix(v(c.x, c.y * 0.78, c.z * 0.74), tip * 0.5)
         let nose = ball(q, v(0.0052, -0.0246, 0.0885), v(0.0027, 0.002, 0.005))
         c = c.mix(v(c.x * 0.3, c.y * 0.17, c.z * 0.15), std.f32.smoothstep(0.0012, -0.0006, nose) * 0.75)
-        let lips = std.f32.min(limb(f, v(0.0045, -0.046, 0.0), v(0.0225, -0.0445, 0.0), 0.0042, 0.0014), limb(f, v(0.0, -0.0548, 0.0), v(0.0175, -0.0498, 0.0), 0.0054, 0.002))
-        let lip = if l.long_hair { v(c.x * 0.74, c.y * 0.27, c.z * 0.3) } else { v(c.x * 0.8, c.y * 0.5, c.z * 0.5) }
+        let lips = std.f32.min(limb(f, v(0.004, -0.0478, 0.0), v(0.025, -0.0434, 0.0), 0.0034, 0.001), limb(f, v(0.0, -0.0546, 0.0), v(0.02, -0.0492, 0.0), 0.0046, 0.0014))
+        let lip = if l.long_hair { v(c.x * 0.78, c.y * 0.34, c.z * 0.36) } else { v(c.x * 0.84, c.y * 0.6, c.z * 0.58) }
         c = c.mix(lip, std.f32.smoothstep(0.0012, -0.0014, lips) * ahead * 0.9)
-        c = c.mix(v(c.x * 0.3, c.y * 0.12, c.z * 0.12), std.f32.smoothstep(0.0012, 0.0, limb(f, v(0.0, -0.0502, 0.0), v(0.0255, -0.0435, 0.0), 0.0006, 0.0004)) * ahead * 0.8)
-        let thick: f32 = if l.long_hair { 0.0021 } else { 0.0032 }
-        let brow = std.f32.min(limb(f, v(0.0135, 0.0315, 0.0), v(0.031, 0.0362, 0.0), thick, thick * 0.9), limb(f, v(0.031, 0.0362, 0.0), v(0.0485, 0.0305, 0.0), thick * 0.9, 0.0006))
+        c = c.mix(v(c.x * 0.3, c.y * 0.12, c.z * 0.12), std.f32.smoothstep(0.0012, 0.0, std.f32.min(limb(f, v(0.0, -0.051, 0.0), v(0.018, -0.0486, 0.0), 0.0007, 0.0007), limb(f, v(0.018, -0.0486, 0.0), v(0.0305, -0.0405, 0.0), 0.0007, 0.0005))) * ahead * 0.8)
+        if l.beard { c = c.mix(l.hair.mul(0.62 + 0.38 * chance((p.x * 9000.0 + 5000.0).to_u64() * 31 + (p.y * 1500.0).to_u64())), beard_at(q) * 0.93) }
+        let thick: f32 = if l.long_hair { 0.0030 } else { 0.0046 }
+        let brow = std.f32.min(limb(f, v(0.0145, 0.0362, 0.0), v(0.033, 0.0392, 0.0), thick, thick * 0.9), limb(f, v(0.033, 0.0392, 0.0), v(0.0525, 0.0325, 0.0), thick * 0.9, 0.0006))
         c = c.mix(l.hair.mul(0.8), std.f32.smoothstep(0.0018, -0.0008, brow) * ahead * 0.88)
         let (ex, ey) = (q.x - EYE_X, q.y - EYE_Y + 0.0009 - 0.1 * (q.x - EYE_X))
-        let edge = std.f32.hypot(ex / 0.0156, ey / 0.0060) - 1.0
+        let edge = std.f32.hypot(ex / EYE_W, ey / EYE_H) - 1.0
         let line = std.f32.smoothstep(if l.long_hair { 0.5 } else { 0.3 }, 0.08, std.f32.abs(edge)) * (if ey > 0.0 { 1.0 } else { 0.35 })
         c = c.mix(rgb(44.0, 26.0, 22.0), line * ahead * 0.9)
         c = c.mix(v(c.x * 0.72, c.y * 0.55, c.z * 0.52), std.f32.smoothstep(1.3, 0.3, edge) * ahead * 0.35)
@@ -342,20 +389,20 @@ pub fn person(mut m: Mesh, i: u64, detail: f32) {
         let q = k * STRIDE
         let grow = 1.0 + 0.13 * std.f32.smoothstep(1.48, 1.56, m.data[q + 1])
         m.data[q] = m.data[q] * grow
-        m.data[q + 1] = 1.5 + (m.data[q + 1] - 1.5) * grow
+        m.data[q + 1] = 1.5 + (m.data[q + 1] - 1.5) * grow - 0.17 * (grow - 1.0)
         m.data[q + 2] = m.data[q + 2] * grow
     }
     wrap_skin(mut m, Shape { part: 2, look: l }, v(-0.33, 0.43, -0.28), v(0.33, 1.49, 0.28), 0.0125 * k)
     wrap_skin(mut m, Shape { part: 6, look: l }, v(-0.31, if l.dress { 1.2 } else { 0.9 }, -0.07), v(0.31, 1.46, 0.08), 0.0105 * k)
-    wrap_skin(mut m, Shape { part: 7, look: l }, v(-0.17, 0.98, -0.13), v(0.17, 1.49, 0.14), 0.0062 * k)
-    if !l.dress { wrap_skin(mut m, Shape { part: 3, look: l }, v(-0.22, 0.08, -0.13), v(0.22, 1.03, 0.13), 0.0125 * k) }
+    wrap_skin(mut m, Shape { part: 7, look: l }, v(-0.17, 0.96, -0.13), v(0.17, 1.5, 0.14), 0.0062 * k)
+    if !l.dress { wrap_skin(mut m, Shape { part: 3, look: l }, v(-0.22, 0.06, -0.17), v(0.22, 1.03, 0.14), 0.0125 * k) }
     wrap_skin(mut m, Shape { part: 4, look: l }, v(-0.31, if l.dress { 0.07 } else { 0.75 }, -0.08), v(0.31, if l.dress { 1.34 } else { 1.01 }, 0.1), 0.0068 * k)
     wrap_skin(mut m, Shape { part: 5, look: l }, v(-0.16, -0.01, -0.09), v(0.16, 0.13, 0.18), 0.009 * k)
 }
 
 priv fn eye(mut m: Mesh, at: V, iris: V) {
-    let r: f32 = 0.0149
-    let rows: u64 = 14
+    let r: f32 = 0.0188
+    let rows: u64 = 20
     let around: u64 = 24
     let base = m.count()
     for j in 0..rows + 1 {
@@ -364,7 +411,7 @@ priv fn eye(mut m: Mesh, at: V, iris: V) {
             let (s, c) = std.f32.sin_cos(std.f32.TAU * i.to_f32() / around.to_f32())
             let n = v(c * sa, s * sa, ca)
             let d = sa * r
-            m.use(EYE, if d < 0.0029 { v(0.004, 0.004, 0.004) } else if d < 0.0069 { iris.mul(0.8 + 1.3 * d / 0.0069) } else if d < 0.0077 { iris.mul(0.25) } else { v(0.62, 0.57, 0.53) })
+            m.use(EYE, if d < 0.0052 { v(0.004, 0.004, 0.004) } else if d < 0.0108 { iris.mul(0.7 + 1.9 * (d - 0.0052) / 0.0056) } else if d < 0.0118 { iris.mul(0.22) } else { v(0.74, 0.70, 0.66) })
             m.corner(at.add(n.mul(r)), n, 2.0, 0.0)
         }
     }
