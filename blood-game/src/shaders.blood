@@ -85,7 +85,7 @@ vec4 pattern(vec3 p, vec3 n, vec2 uv){
     else { vec2 g=vec2(atan(vRest.x,vRest.z)*9.,vRest.y*26.), id=floor(g), e=fract(g)-.5+(vec2(h1(id),h1(id+7.))-.5)*.4; float r=length(e), a=atan(e.y,e.x); float bud=smoothstep(.02,-.02,r-.15-.05*cos(a*5.)); c=mix(c,mix(vec3(3.2,3.6,3.2),vec3(5.,3.2,.9),step(r,.06)),bud*.62*near); }
     return vec4(c,f*.0085); }
   if(vKind==10){ if(uBody){ vec2 q=vRest.xy+vec2(vRest.z*.7,0.); float w=sin(q.x*900.)*sin(q.y*900.)*smoothstep(3.4,1.4,length(uEye-p)); float f=fbm(q*vec2(17.,6.)+fbm(q*5.)*1.6), g=fbm(vec2(q.x*30.+q.y*12.,q.y*9.)); return vec4(vec3(.80+.24*f+.14*g)*(.96+.06*w),w*.00012+f*.0085+g*.0022); } return vec4(vec3(.93+.12*fbm(u*9.)),fbm(u*24.)*.002); }
-  if(vKind==12){ float t=atan(vRest.x,vRest.z+.02); float s=vn(vec2(t*62.+vRest.y*9.,vRest.y*16.))*.6+vn(vec2(t*150.,vRest.y*30.))*.4; return vec4(vec3(.66+.66*s),s*.0006); }
+  if(vKind==12){ float t=atan(vRest.x,vRest.z+.02); float s=vn(vec2(t*62.+vRest.y*9.,vRest.y*16.))*.6+vn(vec2(t*150.,vRest.y*30.))*.4; return vec4(vec3(.80+.40*s),s*.00022); }
   if(vKind==11){ return vec4(vec3(.985+.03*vn(vRest.xy*420.)),vn(vRest.xy*900.)*.00005); }
   if(vKind==14){ return vec4(vec3(.78+.5*fbm(p.xz*.12))*mix(vec3(1.),vec3(.76,.84,.60),smoothstep(.45,.6,fbm(p.xz*.05+3.))),0.); }
   if(vKind==17){ vec2 g=p.xz/.42, f=abs(fract(g)-.5); float k=h1(floor(g)); float top=smoothstep(.492,.468,max(f.x,f.y)); vec3 c=vec3(.74+.46*k)*(.82+.36*fbm(p.xz*2.6)); c=mix(c,c*vec3(1.06,.86,.74),step(.7,k)); return vec4(mix(vec3(.46,.42,.40),c,top),top*.004+fbm(p.xz*9.)*.0014); }
@@ -134,7 +134,11 @@ void main(){
   if(vKind!=5&&vKind!=10&&vKind!=14&&vKind!=23&&vKind!=24) col+=sunC*nl*sh*min(D,30.)*F*.25/(nv*.5+.5)+env*Fe*under*(vKind==13?.8:mix(.65,1.,metal));
   if(uBody&&(vKind==10||vKind>=23)) col+=base*(amb*.8+sunC*sh*.12)*pow(1.-max(dot(n,w),0.),3.)*.9;
   if(vKind==13&&uBody){ vec3 up=normalize(w+vec3(0.,.42,0.)+cross(vec3(0.,1.,0.),w)*.30); col+=vec3(1.7,1.55,1.4)*smoothstep(.988,.995,dot(n,up)); }
-  if(vKind==12){ vec3 tng=normalize(vec3(0.,1.,.15)-n*n.y); float th=dot(tng,hv); col+=vCol*sunC*sh*pow(max(1.-th*th,0.),30.)*.40+vec3(.9,.7,.5)*sh*pow(max(1.-th*th,0.),140.)*.035; }
+  // Everybody blinks on their own clock: a lid in their own skin comes down over the eye.
+  if(vKind==13&&uBody){ float at=mod(uTime+uDye*2.3+vUv.x*.31,4.3), shut=1.-smoothstep(.05,.13,abs(at-.13)), edge=vRest.y-(1.6485-.026*shut);
+    if(shut>.02&&edge>0.){ int k=int(vUv.x+.5)/32; vec3 lid=k==0?vec3(.80,.456,.287):k==1?vec3(.871,.539,.371):k==2?vec3(.552,.255,.133):k==3?vec3(.76,.402,.231):k==4?vec3(.305,.122,.061):vec3(.855,.515,.342);
+      if(uDye>.5) lid*=mix(vec3(1.06,1.05,1.04),vec3(.80,.74,.70),fract(uDye*.61)); col=mix(vec3(.02,.011,.009),lid*vec3(.92,.80,.77),smoothstep(.0028,.0062,edge))*(amb*1.1+sunC*.20); } }
+  if(vKind==12){ vec3 tng=normalize(vec3(0.,1.,.15)-n*n.y); float th=dot(tng,hv); col+=vCol*sunC*sh*pow(max(1.-th*th,0.),30.)*.26+vec3(.9,.7,.5)*sh*pow(max(1.-th*th,0.),140.)*.035; }
   if(vKind==6){ float room=.55+.6*vn(vUv*2.3+vPos.xz); vec3 glow=vCol*room*1.15; float F1=.06+.94*pow(1.-nv,5.); col=glow*(1.-F1)*.85+env*F1*1.1+sunC*sh*nl*pow(nh,300.)*2.; }
   if(vKind==7){ vec2 q=vPos.xz; float t=uTime; vec2 g=vec2(0.); float rr=length(q); g+=q/max(rr,.1)*cos(rr*17.-t*6.)*.075; g+=vec2(cos(q.x*8.+t*1.9+q.y*3.),sin(q.y*9.-t*2.2+q.x*4.))*.05; vec3 wn=normalize(vec3(g.x,1.,g.y)); vec3 rf=reflect(-w,wn); float F2=.03+.97*pow(1.-max(dot(wn,w),0.),5.); vec3 deep=vec3(.05,.19,.20)+vec3(.16,.20,.15)*pow(vn(q*5.+g*6.+t*.3),2.); col=mix(deep*(amb+sunC*.35*sh),sky(vec3(rf.x,abs(rf.y),rf.z)),F2)+sunC*sh*pow(max(dot(rf,uSun),0.),220.)*3.; }
   if(vKind==9) col=vCol*(3.4+.25*sin(uTime*2.+vPos.x*3.));
