@@ -17,8 +17,8 @@
       "reference": "assets/references/A13-merchant.png",
       "glb": "a13_merchant.glb",
       "height_m": 1.8,
-      "triangles": 14000,
-      "bytes": 798992,
+      "triangles": 18260,
+      "bytes": 986732,
       "k1_preset": "burgundy",
       "clips": [
         { "name": "idle", "duration_s": 8.3, "loop": true, "speed_mps": 0 },
@@ -33,8 +33,8 @@
       "reference": "assets/references/A14-cafe-keeper.png",
       "glb": "a14_cafe_keeper.glb",
       "height_m": 1.8,
-      "triangles": 14000,
-      "bytes": 1138504,
+      "triangles": 18293,
+      "bytes": 975412,
       "k1_preset": "linen",
       "clips": [
         { "name": "idle", "duration_s": 8.3, "loop": true, "speed_mps": 0 },
@@ -49,8 +49,8 @@
       "reference": "assets/references/A15-traveler.png",
       "glb": "a15_traveler.glb",
       "height_m": 1.8,
-      "triangles": 13999,
-      "bytes": 819876,
+      "triangles": 18655,
+      "bytes": 1041768,
       "k1_preset": "traveller",
       "clips": [
         { "name": "idle", "duration_s": 8.3, "loop": true, "speed_mps": 0 },
@@ -65,8 +65,8 @@
       "reference": "assets/references/ref3-character-lineup.png",
       "glb": "ref3_artisan.glb",
       "height_m": 1.8,
-      "triangles": 13999,
-      "bytes": 1202484,
+      "triangles": 18337,
+      "bytes": 977344,
       "k1_preset": "terracotta",
       "clips": [
         { "name": "idle", "duration_s": 8.3, "loop": true, "speed_mps": 0 },

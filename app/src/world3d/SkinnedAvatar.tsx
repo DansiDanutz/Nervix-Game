@@ -39,6 +39,7 @@ import { useQuality } from "../render/qualityStore";
 import { isNodeRenderer, nodeKit } from "../render/nodeKit";
 import { rimEnabled, withRimShader } from "./characterRim";
 import { applyIdleLife, createIdleClock, createIdleRig, idleSeed, stepIdleClock } from "./idleLife";
+import { applyFace, createFaceClock, findFaces, stepBlink } from "./faceLife";
 const CLIPS = ["idle", "walk", "run", "talk"] as const;
 type ClipName = (typeof CLIPS)[number];
 /** Longest mixer step (s): a stalled tab resumes mid-stride instead of skipping cycles. */
@@ -196,6 +197,11 @@ function HeroDressed({ hero, ...mixer }: HeroDressedProps) {
   }, [hero]);
   useGaitMixer(dressed.root, clips, gait, hero.id, mixer);
   useRimLight(dressed.root, mixer.rim);
+  const faces = useMemo(() => findFaces(dressed.root), [dressed]);
+  const faceClock = useMemo(() => createFaceClock(idleSeed(dressed.root.uuid)), [dressed]);
+  useFrame((_, delta) => {
+    if (faces.length > 0) applyFace(faces, stepBlink(faceClock, Math.min(delta, MAX_MIXER_STEP_S)), mixer.talk.current);
+  });
   // A GLB that does not match its manifest would stand in its bind pose: KitBoundary warns and draws K1.
   const problem = useMemo(() => heroClipProblem(hero, animations), [hero, animations]);
   if (problem) throw new Error(problem);
