@@ -1,13 +1,14 @@
 /**
  * Animated 14k-tri AV2 characters populating the OpenPlayers Casino floor (Croupier,
  * Roulette Regular, and Salon Guest). Each smoothly turns to face an approaching player,
- * crossfades into `idle_happy`, and greets them with rotating salon lines.
+ * crossfades into the `talk` clip, and greets them with rotating salon lines.
  */
 import { Component, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useFrame } from "@react-three/fiber";
 import { useGLTF } from "@react-three/drei";
 import * as THREE from "three";
 import { AV2_KIT_DIR, dressHero, heroClips } from "../world3d/heroDress";
+import { useFaceLife } from "../world3d/useFaceLife";
 import { useRimLight } from "../world3d/SkinnedAvatar";
 import { SpeechBubble } from "../world3d/SpeechBubble";
 import { ContactShadow } from "./ContactShadow";
@@ -28,12 +29,13 @@ function SalonNpc({ spec }: { spec: SalonNpcSpec }) {
   const actionsRef = useRef<{ idle?: THREE.AnimationAction; happy?: THREE.AnimationAction }>({});
 
   useRimLight(dressed.root, true);
+  useFaceLife(dressed.root, nearRef);
   useEffect(() => () => dressed.dispose(), [dressed]);
 
   useEffect(() => {
     const list = clips as THREE.AnimationClip[];
     const idleClip = THREE.AnimationClip.findByName(list, "idle");
-    const happyClip = THREE.AnimationClip.findByName(list, "idle_happy") ?? idleClip;
+    const happyClip = THREE.AnimationClip.findByName(list, "talk") ?? idleClip;
     const idle = idleClip ? mixer.clipAction(idleClip) : undefined;
     const happy = happyClip && happyClip !== idleClip ? mixer.clipAction(happyClip) : undefined;
     idle?.play();

@@ -3,6 +3,7 @@ import { useFrame } from "@react-three/fiber";
 import { useGLTF } from "@react-three/drei";
 import * as THREE from "three";
 import { AV2_KIT_DIR, dressHero, heroClips } from "../world3d/heroDress";
+import { useFaceLife } from "../world3d/useFaceLife";
 import { useRimLight } from "../world3d/SkinnedAvatar";
 import { SpeechBubble } from "../world3d/SpeechBubble";
 import { ContactShadow } from "./ContactShadow";
@@ -27,12 +28,13 @@ function Hostess({ spot, houseLabel, onApproach }: { spot: Spot; houseLabel: str
   const actionsRef = useRef<{ idle?: THREE.AnimationAction; happy?: THREE.AnimationAction }>({});
   const desk = useSyncExternalStore(casinoAdmission.subscribe, casinoAdmission.get);
   useRimLight(dressed.root, true);
+  useFaceLife(dressed.root, speaking);
   useEffect(() => () => dressed.dispose(), [dressed]);
 
   useEffect(() => {
     const list = clips as THREE.AnimationClip[];
     const idleClip = THREE.AnimationClip.findByName(list, "idle") ?? THREE.AnimationClip.findByName(list, RECEPTIONIST.clip);
-    const happyClip = THREE.AnimationClip.findByName(list, RECEPTIONIST.clip) ?? idleClip;
+    const happyClip = THREE.AnimationClip.findByName(list, "talk") ?? THREE.AnimationClip.findByName(list, RECEPTIONIST.clip) ?? idleClip;
     const idle = idleClip ? mixer.clipAction(idleClip) : undefined;
     const happy = happyClip && happyClip !== idleClip ? mixer.clipAction(happyClip) : undefined;
     idle?.play();

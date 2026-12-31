@@ -218,7 +218,7 @@ const SCRIPT: Script = {
     greeting: [
       "Good day! Forgive my dusty hands, I've been at the workbench.",
       "Hello, friend. Take your time; this square is best seen slowly.",
-      "Good day to you. Mind the chalk lines, they're mine.",
+      "Good day to you! Do step over my chalk lines, if you please.",
       "Good day! Start at the compass rose; its brass disc says you've arrived.",
     ],
     fountain: [

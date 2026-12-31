@@ -40,14 +40,19 @@ export function dressHero(scene: THREE.Object3D): DressedHero {
   return Object.freeze({ root, dispose: () => void disposeSkeletons(root) });
 }
 
+/** The authored happy clip throws the head back and to the side, which reads as haughty. */
+const HEAD_TRACK = /(^|[./])(Head|Neck)\.quaternion$/;
+
 /**
  * The hero clips under the names the gait mixer binds: idle, walk and run as authored, and
- * idle_happy as the talk clip (the merchant brightens while the player is near).
+ * idle_happy as the talk clip (the merchant brightens while the player is near), its body only: the
+ * head stays level, on the person spoken to.
  */
 export function heroClips(animations: readonly THREE.AnimationClip[]): readonly THREE.AnimationClip[] {
   const happy = THREE.AnimationClip.findByName(animations as THREE.AnimationClip[], "idle_happy");
   if (!happy) return animations;
   const talk = happy.clone();
   talk.name = "talk";
+  talk.tracks = talk.tracks.filter((track) => !HEAD_TRACK.test(track.name));
   return Object.freeze([...animations, talk]);
 }
