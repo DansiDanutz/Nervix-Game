@@ -1,0 +1,248 @@
+/// The game itself: walking, the camera, the townsfolk's manners, and doors.
+namespace nervix
+
+pub const PEOPLE: u64 = 13
+pub const STATE: u64 = 32 + 13 * 12
+pub const FRAME: u64 = 40 + 13 * 13 * 12 + 13
+
+// The player's numbers, then twelve for each of the townsfolk.
+const X: u64 = 0
+const Z: u64 = 1
+const YAW: u64 = 2
+const SPEED: u64 = 3
+const STRIDE_AT: u64 = 4
+const CLOCK: u64 = 5
+const CAM_YAW: u64 = 6
+const CAM_PITCH: u64 = 7
+const CAM_FAR: u64 = 8
+const DOOR: u64 = 9
+const TALK: u64 = 10
+const WAVE: u64 = 11
+const FOLK: u64 = 32
+
+pub fn start(mut s: [f32]) {
+    for i in 0..s.len() { s[i] = 0.0 }
+    s[X] = 0.6
+    s[Z] = 16.5
+    s[YAW] = std.f32.PI
+    s[CAM_YAW] = std.f32.PI
+    s[CAM_PITCH] = 0.16
+    s[CAM_FAR] = 4.6
+    s[DOOR] = -1.0
+    s[TALK] = -1.0
+    for i in 0..PEOPLE - 1 {
+        let q = FOLK + i * 12
+        let t = std.f32.TAU * (i.to_f32() + between(i + 300, 0.0, 0.7)) / 12.0
+        let r = between(i + 320, 5.9, 14.0)
+        s[q] = std.f32.sin(t) * r
+        s[q + 1] = std.f32.cos(t) * r
+        s[q + 2] = between(i + 340, 0.0, 6.0)
+        s[q + 4] = between(i + 350, 0.0, 6.0)
+        s[q + 6] = between(i + 360, 0.0, 5.0)
+        s[q + 7] = s[q]
+        s[q + 8] = s[q + 1]
+        s[q + 11] = i.to_f32()
+    }
+}
+
+/// Keep a body out of the fountain, planters, tables, posts and houses.
+pub fn settle(p: V) -> V {
+    let q = push_out(p, 0.0, 0.0, 4.65)
+    for k in 0..4u64 {
+        let t = std.f32.HALF_PI * k.to_f32() + std.f32.PI / 4.0
+        q = push_out(q, std.f32.sin(t) * 8.6, std.f32.cos(t) * 8.6, 1.75)
+    }
+    for k in 0..6u64 {
+        let t = std.f32.TAU * (k.to_f32() + 0.5) / 6.0 + 0.26
+        q = push_out(q, std.f32.sin(t) * 12.4, std.f32.cos(t) * 12.4, 0.5)
+    }
+    for k in 0..5u64 {
+        let t = 1.32 + 0.17 * k.to_f32()
+        let r = 15.6 - (k % 2).to_f32() * 2.3
+        q = push_out(q, std.f32.sin(t) * r, 0.0 - std.f32.cos(t) * r, 1.35)
+    }
+    q = push_out(q, std.f32.sin(4.35) * 14.6, 0.0 - std.f32.cos(4.35) * 14.6, 1.6)
+    let r = q.len()
+    let edge: f32 = if q.z > 0.0 && std.f32.abs(q.x) < 1.7 { 21.6 } else { 19.3 }
+    if q.z < 0.0 && std.f32.abs(q.x) < 6.6 { edge = 18.0 }
+    if r > edge { q = q.mul(edge / r) }
+    q
+}
+priv fn push_out(p: V, x: f32, z: f32, r: f32) -> V {
+    let d = v(p.x - x, 0.0, p.z - z)
+    let far = d.len()
+    if far >= r { p } else { v(x, 0.0, z).add(d.unit().mul(r)) }
+}
+/// The shortest way round from one heading to another.
+pub fn turn_to(a: f32, b: f32) -> f32 {
+    let d = std.f32.rem_euclid(b - a + std.f32.PI, std.f32.TAU) - std.f32.PI
+    d
+}
+priv fn ease(rate: f32, dt: f32) -> f32 { 1.0 - std.f32.exp(0.0 - rate * dt) }
+
+/// One step. Input: right, forward, run, camera turn, camera tilt, camera distance.
+pub fn step(mut s: [f32], input: [f32], dt: f32) {
+    let t = std.f32.clamp(dt, 0.0, 0.05)
+    s[CLOCK] = s[CLOCK] + t
+    s[CAM_YAW] = s[CAM_YAW] + input[3]
+    s[CAM_PITCH] = std.f32.clamp(s[CAM_PITCH] + input[4], -0.12, 0.85)
+    s[CAM_FAR] = std.f32.clamp(s[CAM_FAR] + input[5], 2.2, 8.0)
+    let push = std.f32.min(std.f32.hypot(input[0], input[1]), 1.0)
+    let goal = push * (if input[2] > 0.5 { 4.4 } else { 1.9 })
+    if push > 0.05 {
+        let (sy, cy) = std.f32.sin_cos(s[CAM_YAW])
+        let ahead = std.f32.atan2(sy * input[1] - cy * input[0], cy * input[1] + sy * input[0])
+        s[YAW] = s[YAW] + turn_to(s[YAW], ahead) * ease(9.0, t)
+    }
+    s[SPEED] = s[SPEED] + (goal - s[SPEED]) * ease(8.0, t)
+    let (dx, dz) = std.f32.sin_cos(s[YAW])
+    let want = v(s[X] + dx * s[SPEED] * t, 0.0, s[Z] + dz * s[SPEED] * t)
+    let at = settle(want)
+    for i in 0..PEOPLE - 1 { let q = FOLK + i * 12; at = push_out(at, s[q], s[q + 1], 0.52) }
+    s[X] = at.x
+    s[Z] = at.z
+    s[STRIDE_AT] = std.f32.rem_euclid(s[STRIDE_AT] + s[SPEED] * t * (if s[SPEED] > 2.8 { 3.1 } else { 4.3 }), std.f32.TAU)
+    s[WAVE] = s[WAVE] + ((if input[6] > 0.5 { 1.0f32 } else { 0.0f32 }) - s[WAVE]) * ease(7.0, t)
+    s[TALK] = -1.0
+    let close: f32 = 2.6
+    for i in 0..PEOPLE - 1 { let d = folk(mut s, i, t); if d < close { close = d; s[TALK] = i.to_f32() } }
+    s[DOOR] = -1.0
+    for i in 0..HOUSES {
+        let h = house(i)
+        if h.sign >= 0 {
+            let front = h.place.point(v(0.0, 0.0, if i == 0 { 3.0 } else { 1.6 }))
+            if std.f32.hypot(front.x - s[X], front.z - s[Z]) < 2.3 { s[DOOR] = i.to_f32() }
+        }
+    }
+}
+
+/// Townsfolk stroll between spots, and stop, turn and wave when the player comes near.
+priv fn folk(mut s: [f32], i: u64, t: f32) -> f32 {
+    let q = FOLK + i * 12
+    let me = v(s[q], 0.0, s[q + 1])
+    let to_player = v(s[X] - me.x, 0.0, s[Z] - me.z)
+    let near = to_player.len()
+    let to_goal = v(s[q + 7] - me.x, 0.0, s[q + 8] - me.z)
+    let greeting = near < 3.1 && s[q + 9] < 6.0
+    s[q + 9] = if near < 3.1 { s[q + 9] + t } else { std.f32.max(s[q + 9] - t * 0.5, 0.0) }
+    let pace: f32 = 0.0
+    let facing = s[q + 2]
+    if greeting { facing = std.f32.atan2(to_player.x, to_player.z) }
+    else if to_goal.len() < 0.45 {
+        s[q + 6] = s[q + 6] - t
+        if s[q + 6] <= 0.0 {
+            // A new spot a little way round the square.
+            s[q + 10] = s[q + 10] + 1.0
+            let k = i * 97 + s[q + 10].to_u64() * 13
+            let a = std.f32.atan2(me.x, me.z) + between(k, 0.35, 1.1) * (if i % 2 == 0 { 1.0 } else { -1.0 })
+            let r = between(k + 1, 5.9, 15.5)
+            let spot = settle(v(std.f32.sin(a) * r, 0.0, std.f32.cos(a) * r))
+            s[q + 7] = spot.x
+            s[q + 8] = spot.z
+            s[q + 6] = between(k + 2, 1.5, 7.0)
+        }
+    } else {
+        facing = std.f32.atan2(to_goal.x, to_goal.z)
+        pace = between(i + 400, 0.95, 1.35)
+    }
+    s[q + 2] = s[q + 2] + turn_to(s[q + 2], facing) * ease(if greeting { 3.4 } else { 3.0 }, t)
+    s[q + 3] = s[q + 3] + (pace - s[q + 3]) * ease(4.0, t)
+    let (dx, dz) = std.f32.sin_cos(s[q + 2])
+    let at = settle(v(me.x + dx * s[q + 3] * t, 0.0, me.z + dz * s[q + 3] * t))
+    for k in 0..PEOPLE - 1 { if k != i { let o = FOLK + k * 12; at = push_out(at, s[o], s[o + 1], 0.6) } }
+    // Someone in the way for long: choose another spot.
+    if pace > 0.0 && std.f32.hypot(at.x - me.x, at.z - me.z) < pace * t * 0.25 && s[q + 3] > 0.6 { s[q + 7] = at.x; s[q + 8] = at.z; s[q + 6] = 0.4 }
+    s[q] = at.x
+    s[q + 1] = at.z
+    s[q + 4] = std.f32.rem_euclid(s[q + 4] + s[q + 3] * t * 4.3, std.f32.TAU)
+    let hello: f32 = if greeting && s[q + 9] > 0.5 && s[q + 9] < 2.4 { 1.0 } else { 0.0 }
+    s[q + 5] = s[q + 5] + (hello - s[q + 5]) * ease(6.0, t)
+    near
+}
+
+/// What the picture needs: view matrix, eye, light matrix, then everybody's bones and looks.
+pub fn frame(s: [f32], aspect: f32, mut out: [f32]) {
+    let body = v(s[X], 0.0, s[Z])
+    let focus = body.add(v(0.0, 1.38, 0.0))
+    let (sy, cy) = std.f32.sin_cos(s[CAM_YAW])
+    let (sp, cp) = std.f32.sin_cos(s[CAM_PITCH])
+    let back = v(0.0 - sy * cp, sp, 0.0 - cy * cp)
+    let far = s[CAM_FAR] * (if aspect < 0.8 { 1.18 } else { 1.0 })
+    let eye = focus
+    // Pull the camera in before it leaves the square or enters something solid.
+    for k in 0..24u64 {
+        let p = focus.add(back.mul(far * (k + 1).to_f32() / 24.0))
+        let flat = v(p.x, 0.0, p.z)
+        let gate = p.z > 0.0 && std.f32.abs(p.x) < 1.6
+        let blocked = p.y < 0.25 || (flat.len() > 19.7 && !gate) || (p.y < 3.1 && flat.len() < 1.3) || planter_near(p)
+        if blocked { break }
+        eye = p
+    }
+    let view: [f32; 16] = [0.0; 16]
+    let lens: [f32; 16] = [0.0; 16]
+    let both: [f32; 16] = [0.0; 16]
+    look_at(eye, focus.add(v(0.0, 0.12, 0.0)), mut view)
+    perspective(if aspect < 0.8 { 1.05 } else { 0.86 }, aspect, 0.08, 700.0, mut lens)
+    times(lens, view, mut both)
+    for k in 0..16u64 { out[k] = both[k] }
+    out[16] = eye.x
+    out[17] = eye.y
+    out[18] = eye.z
+    out[19] = s[CLOCK]
+    look_at(sun().mul(90.0), v(0.0, 0.0, 0.0), mut view)
+    ortho(33.0, 20.0, 170.0, mut lens)
+    times(lens, view, mut both)
+    for k in 0..16u64 { out[20 + k] = both[k] }
+    out[36] = std.f32.tan((if aspect < 0.8 { 1.05f32 } else { 0.86f32 }) / 2.0)
+    for i in 0..PEOPLE {
+        let at = 40 + i * BONES * 12
+        if i == 0 {
+            let o = Pose { stride: s[STRIDE_AT], speed: s[SPEED], clock: s[CLOCK], wave: s[WAVE] }
+            bones(o, body, s[YAW], mut out[at..at + BONES * 12])
+        } else {
+            let q = FOLK + (i - 1) * 12
+            let d = v(s[X] - s[q], 0.0, s[Z] - s[q + 1])
+            let gaze = if d.len() < 4.5 { std.f32.clamp(turn_to(s[q + 2], std.f32.atan2(d.x, d.z)), -0.85, 0.85) * std.f32.smoothstep(4.5, 3.4, d.len()) } else { 0.0 }
+            let nod = s[q + 5] * 0.1 * std.f32.max(std.f32.sin(s[CLOCK] * 4.0), 0.0)
+            let o = Pose { stride: s[q + 4], speed: s[q + 3], clock: s[CLOCK] + i.to_f32() * 1.7, wave: s[q + 5], look_yaw: gaze, nod }
+            bones(o, v(s[q], 0.0, s[q + 1]), s[q + 2], mut out[at..at + BONES * 12])
+        }
+        out[40 + PEOPLE * BONES * 12 + i] = ((i * 5) % LOOKS).to_f32()
+    }
+}
+priv fn planter_near(p: V) -> bool {
+    if p.y > 1.2 && p.y < 1.9 { return false }
+    for k in 0..4u64 {
+        let t = std.f32.HALF_PI * k.to_f32() + std.f32.PI / 4.0
+        let r: f32 = if p.y > 1.9 { 2.0 } else { 1.4 }
+        if std.f32.hypot(p.x - std.f32.sin(t) * 8.6, p.z - std.f32.cos(t) * 8.6) < r { return true }
+    }
+    false
+}
+
+/// Toward the late-afternoon sun, over the visitor's left shoulder as they arrive.
+pub fn sun() -> V { v(-0.62, 0.46, 0.64).unit() }
+
+test "walking forward from the gate brings the player toward the fountain, never into it" {
+    let s = Vec.filled<f32>(STATE, 0.0f32)
+    start(mut s.slice_mut(0, STATE))
+    let input: [f32; 7] = [0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+    for i in 0..1200u64 {
+        step(mut s.slice_mut(0, STATE), input, 1.0 / 60.0)
+        assert std.f32.hypot(s[X], s[Z]) > 4.5
+        assert std.f32.hypot(s[X], s[Z]) < 22.0
+    }
+    assert s[Z] < 6.0
+}
+test "someone near the player stops, faces them and waves" {
+    let s = Vec.filled<f32>(STATE, 0.0f32)
+    start(mut s.slice_mut(0, STATE))
+    s[X] = s[FOLK] + 1.8
+    s[Z] = s[FOLK + 1]
+    let input: [f32; 7] = [0.0; 7]
+    let waved: f32 = 0.0
+    for i in 0..150u64 { step(mut s.slice_mut(0, STATE), input, 1.0 / 60.0); waved = std.f32.max(waved, s[FOLK + 5]) }
+    let d = std.f32.atan2(s[X] - s[FOLK], s[Z] - s[FOLK + 1])
+    assert std.f32.abs(turn_to(s[FOLK + 2], d)) < 0.25
+    assert waved > 0.8
+}

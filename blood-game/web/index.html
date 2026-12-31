@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Nervix World</title>
+<style>
+html,body{margin:0;height:100%;background:#2a1d1a;overflow:hidden;font:600 16px/1.35 ui-rounded,"SF Pro Rounded",system-ui,sans-serif;color:#fff3dd;-webkit-user-select:none;user-select:none}
+canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:none;outline:none}
+#load{position:fixed;inset:0;display:grid;place-items:center;background:#2a1d1a;transition:opacity .7s;letter-spacing:.02em}
+#load.gone{opacity:0;pointer-events:none}
+#hint,#door{position:fixed;left:50%;transform:translateX(-50%);background:rgba(43,26,20,.82);border-radius:14px;padding:11px 18px;text-align:center;max-width:min(86vw,440px);box-sizing:border-box}
+#hint{bottom:calc(22px + env(safe-area-inset-bottom));font-weight:500;font-size:15px;transition:opacity .6s}
+#door{bottom:calc(84px + env(safe-area-inset-bottom));font-size:18px}
+#stick{position:fixed;left:calc(22px + env(safe-area-inset-left));bottom:calc(26px + env(safe-area-inset-bottom));width:124px;height:124px;border-radius:50%;background:rgba(43,26,20,.34);border:2px solid rgba(255,236,200,.5);box-sizing:border-box;touch-action:none}
+#knob{position:absolute;left:50%;top:50%;width:54px;height:54px;margin:-27px;border-radius:50%;background:rgba(255,236,200,.85)}
+#wave{position:fixed;right:calc(22px + env(safe-area-inset-right));bottom:calc(40px + env(safe-area-inset-bottom));min-width:88px;height:56px;border:0;border-radius:28px;background:#e9b45f;color:#2b1a14;font:inherit;touch-action:none}
+[hidden]{display:none!important}
+</style></head>
+<body><canvas id="view" tabindex="0" aria-label="Nervix World"></canvas>
+<div id="door" role="status" hidden></div><div id="hint"></div>
+<div id="stick" hidden><div id="knob"></div></div><button id="wave" type="button" hidden>Wave</button>
+<div id="load" role="status">Building the square…</div>
+<script type="module" src="./page.js"></script></body></html>
