@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from "react";
+import { Suspense, useCallback, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { WorldLabel } from "./WorldLabel";
 import { useFrame } from "@react-three/fiber";
@@ -12,6 +12,8 @@ import { interiorRoomLayout, ROOM_FRAME, type InteriorRoomLayout } from "../worl
 import { useHouseSnapshot } from "../world/useHouseSnapshot";
 import { productSelection } from "../ui/ProductCardModel";
 import { useQuality } from "../render/qualityStore";
+import { bakedRoomFor, type BakedRoom } from "../world/bakedRooms";
+import { BakedRoomScene } from "./BakedRoomScene";
 import { CAFE, CafeShellDressing, FurnitureDressing } from "./InteriorDressing";
 import { FLOOR_TILE, speckleSequence } from "./floorTile";
 import { sharedInteriorTextures } from "./interiorTextures";
@@ -104,12 +106,7 @@ function RoomShell({ accent, nearExit }: { accent: string; nearExit: boolean }) 
         <boxGeometry args={[1.8, 2.4, 0.12]} />
         <meshStandardMaterial color={accent} roughness={0.6} />
       </mesh>
-      <WorldLabel position={[0, 3.0, -ROOM.d / 2 + 0.3]} center distanceFactor={9}>
-        <div className="door-label">
-          <strong>Exit to plaza</strong>
-          <small>{nearExit ? "press E" : "walk here"}</small>
-        </div>
-      </WorldLabel>
+      <ExitLabel z={-ROOM.d / 2 + 0.3} near={nearExit} />
     </>
   );
 }
@@ -151,27 +148,67 @@ function TemplateContents({ door, house, template, accent }: { door: HouseDoor; 
   );
 }
 
+const EXIT_FRONT_Z = ROOM.d / 2 - 0.25;
+
+/** Follows whether the local player is within reach of the exit at `z`. */
+function useNearExit(z: number): boolean {
+  const [near, setNear] = useState(false);
+  const last = useRef(false);
+  useFrame(({ scene }) => {
+    const player = scene.getObjectByName("player");
+    if (!player) return;
+    const now = Math.hypot(player.position.x, player.position.z - z) < EXIT_REACH;
+    if (now === last.current) return;
+    last.current = now;
+    setNear(now);
+  });
+  return near;
+}
+
+function ExitLabel({ z, near }: { z: number; near: boolean }) {
+  return (
+    <WorldLabel position={[0, 3.0, z]} center distanceFactor={9}>
+      <div className="door-label">
+        <strong>Exit to plaza</strong>
+        <small>{near ? "press E" : "walk here"}</small>
+      </div>
+    </WorldLabel>
+  );
+}
+
+/** A house with its own room built and lit in Blender (world/bakedRooms.ts); its one exit is the door you came in by. */
+function OwnRoom({ door, house, room }: { door: HouseDoor; house: WorldHouse | null; room: BakedRoom }) {
+  const near = useNearExit(EXIT_FRONT_Z);
+  const listings = useHouseSnapshot(door.propertyId);
+  const onSelect = useCallback((id: string) => productSelection.select(door.propertyId, id), [door.propertyId]);
+  return (
+    <group name="nervix_interior" userData={{ room: room.id }}>
+      <Suspense fallback={null}>
+        <BakedRoomScene room={room} name={house?.merchantName ?? door.label} accent={house?.accent ?? door.trim} />
+      </Suspense>
+      <ProductDisplays house={listings} slots={room.template.displaySlots} onSelect={onSelect} />
+      <InteriorMerchantNpc house={house} station={room.template.npcStation} />
+      <ExitLabel z={EXIT_FRONT_Z} near={near} />
+    </group>
+  );
+}
+
+export function InteriorRoom(props: { door: HouseDoor; house: WorldHouse | null }) {
+  const room = bakedRoomFor(props.door.propertyId);
+  return room ? <OwnRoom {...props} room={room} /> : <SharedRoom {...props} />;
+}
+
 /**
  * A physical walk-in room: the shell keeps its frame, bounds and exits; the furnishings come from
  * the K2 interior template (B4) with live listings (P3/P4) and the AI representative (C8).
  * `house` is the world-directory entry (null: not listed, so no NPC). Identity is never baked here.
  */
-export function InteriorRoom({ door, house }: { door: HouseDoor; house: WorldHouse | null }) {
-  const [nearExit, setNearExit] = useState(false);
+function SharedRoom({ door, house }: { door: HouseDoor; house: WorldHouse | null }) {
+  const nearExit = useNearExit(EXIT_Z);
   const kit = useK2Kit();
   const template = useMemo(() => (kit ? interiorTemplate(selectVariant(kit, door.propertyId, ROOM_SIZE_CLASS)) : null), [kit, door.propertyId]);
-  const nearRef = useRef(false);
   const accent = house?.accent ?? door.trim;
   const shadows = SHADOW_TIERS.has(useQuality().tier);
-
-  useFrame(({ scene }) => {
-    const player = scene.getObjectByName("player");
-    if (!player) return;
-    const near = Math.hypot(player.position.x, player.position.z - EXIT_Z) < EXIT_REACH;
-    if (near === nearRef.current) return;
-    nearRef.current = near;
-    setNearExit(near);
-  });
 
   return (
     <group name="nervix_interior">

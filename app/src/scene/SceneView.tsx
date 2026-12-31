@@ -20,6 +20,7 @@ import { DevRaycast } from "./DevRaycast";
 import { DevCamera } from "./devCamera";
 import { HouseDoors, type HouseDoor } from "./HouseDoors";
 import { InteriorRoom } from "./InteriorRoom";
+import { bakedRoomFor } from "../world/bakedRooms";
 import { FacadeModel, SalonScene } from "./OpenPokerScene";
 import { SALON_FILL, salonCameraBlockers } from "./salonLook";
 import { ArrivalBoundary, ArrivalLighting, ArrivalProbe, ArrivalSquare } from "./ArrivalSquare";
@@ -200,23 +201,25 @@ export default function SceneView(props: SceneProps) {
   const venue = place.kind === "venue" && layout;
   const arrival = plaza && !arrivalFailed ? layout?.plaza ?? null : null;
   const plazaBounds = layout?.plaza?.bounds ?? NO_ARRIVAL_BOUNDS;
-  const bounds = place.kind === "house" ? ROOM_BOUNDS : venue ? layout.salon.bounds : plazaBounds;
-  const obstacles = venue ? layout.salon.obstacles : plaza ? layout?.plaza?.obstacles ?? [] : [];
+  const ownRoom = place.kind === "house" ? bakedRoomFor(place.door.propertyId) : null;
+  const bounds = place.kind === "house" ? ownRoom?.bounds ?? ROOM_BOUNDS : venue ? layout.salon.bounds : plazaBounds;
+  const obstacles = venue ? layout.salon.obstacles : plaza ? layout?.plaza?.obstacles ?? [] : [...(ownRoom?.obstacles ?? [])];
   // CT5: low plaza boxes (fountain basin, posts, benches) never pull the boom in; only walls do.
   const plazaLayout = plaza ? layout?.plaza ?? null : null;
   const cameraBlockers = useMemo(
     () => {
+      if (ownRoom) return roomWalls(ownRoom.bounds);
       if (place.kind === "house") return ROOM_WALLS;
       if (plazaLayout) return plazaCameraBlockers(plazaLayout.obstacles, plazaLayout.fountain);
       return venue ? salonCameraBlockers(obstacles, roomWalls(layout.salon.bounds)) : obstacles;
     },
-    [place.kind, plazaLayout, obstacles, venue, layout],
+    [place.kind, ownRoom, plazaLayout, obstacles, venue, layout],
   );
   const arrivalLighting = arrival?.lighting;
   const glView = useMemo(() => (arrivalLighting ? arrivalGl(arrivalLighting) : venue ? BLENDER_VIEW : undefined), [arrivalLighting, venue]);
   const far = arrival ? Math.max(MIN_FAR, arrival.lighting.fog.far * 1.5) : MIN_FAR;
-  // Figures on the baked square lay their own cast shadows (ContactShadow); other places use shadow maps.
-  const shadowSun = useMemo(() => (arrivalLighting ? sunDirection(arrivalRig(arrivalLighting).sun.position) : null), [arrivalLighting]);
+  // Figures on the baked square and in a baked room lay their own cast shadows (ContactShadow); other places use shadow maps.
+  const shadowSun = useMemo(() => (arrivalLighting ? sunDirection(arrivalRig(arrivalLighting).sun.position) : ownRoom?.sun ?? null), [arrivalLighting, ownRoom]);
   const preset = useMyPreset(props.selfId);
   const quality = useQuality();
   const cameraFar = far * quality.settings.drawDistance;
@@ -254,7 +257,7 @@ export default function SceneView(props: SceneProps) {
       )}
       {place.kind === "house" && (
         <>
-          <directionalLight position={[-6, 8, 4]} intensity={1.6} color="#ffd2a1" />
+          {!ownRoom && <directionalLight position={[-6, 8, 4]} intensity={1.6} color="#ffd2a1" />}
           <InteriorRoom door={place.door} house={directoryHouse(props.directory, place.door.propertyId)} />
         </>
       )}

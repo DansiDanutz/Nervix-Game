@@ -4,6 +4,7 @@ import { near, type Anchor, type Place, type SliceLayout } from "../scene/slice"
 import { nearCasinoEntrance } from "../player/groundHeight";
 import { VENUE_LABEL } from "./place";
 import { nearestFreeSeat, SEAT_SPEC, type Seat } from "./seats";
+import { atHouseExit } from "./bakedRooms";
 import { MARKET_ROOM, nearestFreeMarketSeat, type MarketSeat } from "./marketRoom";
 
 export type Target =
@@ -24,8 +25,6 @@ export interface OpenDoors {
   readonly salonDoors: readonly HouseDoor[];
 }
 
-const ROOM_EXIT: Anchor = Object.freeze({ x: 0, z: 4.3 });
-const ROOM_BACK_EXIT: Anchor = Object.freeze({ x: 0, z: -4.0 });
 const SALON_DOOR_REACH = 2.4;
 const PLAZA_DOOR_REACH = 2.8;
 
@@ -44,7 +43,7 @@ export function targetAt(
   place: Place, layout: SliceLayout | null, x: number, z: number, doors: OpenDoors, occupied: ReadonlySet<string> = NO_SEATS_TAKEN,
 ): Target | null {
   if (place.kind === "house") {
-    return near(ROOM_EXIT, x, z, 2.2) || near(ROOM_BACK_EXIT, x, z, 2.2) ? { kind: "exit", label: "Plaza" } : null;
+    return atHouseExit(place.door.propertyId, x, z) ? { kind: "exit", label: "Plaza" } : null;
   }
   if (!layout) return null;
   if (place.kind === "venue") {
