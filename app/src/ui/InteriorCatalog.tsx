@@ -4,6 +4,7 @@ import type { HouseDoor } from "../scene/HouseDoors";
 import { HouseEditor } from "./HouseEditor";
 import { HouseSiteLinks, HouseSiteWindow } from "./HouseSiteWindow";
 import { useHouseSite } from "./useHouseSite";
+import { merchantStanding } from "./merchantStanding";
 import { ProductCard, useSelectedProduct } from "./ProductCard";
 import { findCardListing, productSelection, type CardListing } from "./ProductCardModel";
 
@@ -67,7 +68,7 @@ export function InteriorCatalog({ door, onHouse }: { door: HouseDoor; onHouse?: 
       <div className="catalog-overlay__head">
         <strong data-testid="house-name">{name}</strong>
         <small>
-          {house?.merchantVerified ? "Verified NervixPay merchant" : house ? "Merchant not verified" : "…"}
+          {house ? merchantStanding(house) : "…"}
           {" · "}
           {canEdit ? "you own this house" : "visitor · read-only"}
         </small>

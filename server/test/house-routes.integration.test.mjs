@@ -82,6 +82,7 @@ it("visitor can read a house but is told it cannot edit", async () => {
   assert.equal(r.status, 200);
   assert.equal(r.body.house.merchantName, "OpenPlayers");
   assert.equal(r.body.house.merchantVerified, true);
+  assert.equal(r.body.house.nervixpayConfirmed, false, "the seed verifies the shop; NervixPay never confirmed it");
   assert.equal(r.body.canEdit, false);
   assert.ok(r.body.house.listings.length >= 2);
 });

@@ -70,6 +70,7 @@
   "listProperties",
   "listPublishedProperties",
   "markVerified",
+  "nervixpayConfirmed",
   "nervixpayHeldElsewhere",
   "paymentLinkFor",
   "pendingMembershipOrder",

@@ -249,6 +249,7 @@
         ],
         "merchantName": "OpenPlayers",
         "merchantVerified": true,
+        "nervixpayConfirmed": false,
         "profile": {
           "welcome": null,
           "decor": {},
@@ -299,6 +300,7 @@
         ],
         "merchantName": "OpenPlayers",
         "merchantVerified": true,
+        "nervixpayConfirmed": false,
         "profile": {
           "welcome": null,
           "decor": {},
@@ -338,6 +340,7 @@
         ],
         "merchantName": "Test Builder",
         "merchantVerified": true,
+        "nervixpayConfirmed": false,
         "profile": {
           "welcome": null,
           "decor": {},
@@ -1665,6 +1668,7 @@
         ],
         "merchantName": "OpenPlayers",
         "merchantVerified": true,
+        "nervixpayConfirmed": false,
         "profile": {
           "welcome": "Snapshot welcome",
           "decor": {
