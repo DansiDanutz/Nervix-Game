@@ -5,8 +5,8 @@
  "render": {
   "calls": 3773,
   "frameCalls": 16,
-  "drawCalls": 107,
-  "triangles": 289604,
+  "drawCalls": 112,
+  "triangles": 295168,
   "points": 0,
   "lines": 0,
   "timestamp": 0

@@ -3,7 +3,7 @@
  "tier": "medium",
  "backend": "webgl",
  "render": {
-  "frame": 4728,
+  "frame": 5308,
   "calls": 208,
   "triangles": 578866,
   "points": 0,

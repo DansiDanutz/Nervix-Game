@@ -30,6 +30,7 @@ const inFrontOf = (id: string, metres: number): Pt => {
 test("a new visitor arrives and finds all three seals in the round square", async ({ page }) => {
   test.setTimeout(240_000);
   await signUpThroughGate(page, "square");
+  await page.locator("canvas").waitFor(); // signed in; leaving sooner can cut the sign-in off
   await page.goto("/?view=square");
   await page.locator("canvas").waitFor();
   await worldReady(page);

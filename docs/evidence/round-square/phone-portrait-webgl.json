@@ -3,9 +3,9 @@
  "tier": "medium",
  "backend": "webgl",
  "render": {
-  "frame": 5288,
-  "calls": 197,
-  "triangles": 568266,
+  "frame": 5308,
+  "calls": 206,
+  "triangles": 578842,
   "points": 0,
   "lines": 0
  },

@@ -3,7 +3,7 @@
  "tier": "medium",
  "backend": "webgpu",
  "render": {
-  "calls": 3773,
+  "calls": 3798,
   "frameCalls": 16,
   "drawCalls": 113,
   "triangles": 295180,
