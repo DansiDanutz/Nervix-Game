@@ -178,13 +178,21 @@ async function walkToPool(page: Page) {
   }
 }
 
-/** Hold W for exactly `ms` inside one rAF callback: both edges are stamped `ms` apart. */
+/**
+ * Hold W for exactly `ms`: the key-up is sent right after the key-down, stamped `ms` later (the game
+ * stamps edges with performance.now() and applies each at its own time). Never by keeping the page
+ * busy: that froze the game for up to 100 ms per pulse, and the quality guard rightly shed a tier.
+ */
 const pulseW = (page: Page, ms: number) =>
   page.evaluate((hold) => new Promise<void>((done) => requestAnimationFrame(() => {
     window.dispatchEvent(new KeyboardEvent("keydown", { key: "w" }));
-    const until = performance.now() + hold;
-    while (performance.now() < until);
-    window.dispatchEvent(new KeyboardEvent("keyup", { key: "w" }));
+    const up = performance.now() + hold;
+    performance.now = () => up;
+    try {
+      window.dispatchEvent(new KeyboardEvent("keyup", { key: "w" }));
+    } finally {
+      delete (performance as { now?: unknown }).now;
+    }
     done();
   })), ms);
 
