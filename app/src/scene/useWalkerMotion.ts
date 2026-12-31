@@ -1,10 +1,11 @@
 /**
  * Moves one figure of the arrival cast: its place and facing (walkerGait.ts), its manners
- * (walkerManners.ts), its clips, and its head (headLook.ts).
+ * (walkerManners.ts), its clips, its head (headLook.ts) and its face (useFaceLife.ts).
  */
 import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
+import { useFaceLife } from "../world3d/useFaceLife";
 import { WAKE_DISTANCE_M, type GroundPoint } from "../world/townsfolkLines";
 import { shortestAngleDelta } from "./npcTurn";
 import { INITIAL_LOOK, nodAngle, stepLook } from "./headLook";
@@ -106,6 +107,8 @@ export function useWalkerMotion(
   const greetedS = useRef(Infinity);
   const livedS = useRef(plan.offset + plan.path[0][0]);
   const playerSpot = usePlayerSpot();
+  const friendly = useRef(false);
+  useFaceLife(root, friendly);
 
   useEffect(() => {
     const find = (name: string) => THREE.AnimationClip.findByName(animations as THREE.AnimationClip[], name);
@@ -152,6 +155,7 @@ export function useWalkerMotion(
       });
     }
     const attending = manners.current.phase === "attending";
+    friendly.current = attending;
     greetedS.current = attending && before !== "attending" ? 0 : greetedS.current + dtS;
     gait.current = stepGait(gait.current, plan, { dtS, hold: attending, blocked, faceYaw: attending ? toPlayer : null, mayRest: player !== null });
     place(root, plan, gait.current);

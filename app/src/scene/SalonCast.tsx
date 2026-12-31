@@ -8,6 +8,7 @@ import { useFrame } from "@react-three/fiber";
 import { useGLTF } from "@react-three/drei";
 import * as THREE from "three";
 import { AV2_KIT_DIR, dressHero, heroClips } from "../world3d/heroDress";
+import { useFaceLife } from "../world3d/useFaceLife";
 import { useRimLight } from "../world3d/SkinnedAvatar";
 import { SpeechBubble } from "../world3d/SpeechBubble";
 import { ContactShadow } from "./ContactShadow";
@@ -28,6 +29,7 @@ function SalonNpc({ spec }: { spec: SalonNpcSpec }) {
   const actionsRef = useRef<{ idle?: THREE.AnimationAction; happy?: THREE.AnimationAction }>({});
 
   useRimLight(dressed.root, true);
+  useFaceLife(dressed.root, nearRef);
   useEffect(() => () => dressed.dispose(), [dressed]);
 
   useEffect(() => {
