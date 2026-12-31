@@ -25,6 +25,11 @@ priv fn hand_over(m: Mesh, mut corners: [f32], mut tris: [u32]) -> u64 {
 @export("nervix_start") pub fn nervix_start(mut s: [f32]) { start(mut s) }
 @export("nervix_step") pub fn nervix_step(mut s: [f32], input: [f32], dt: f32) { step(mut s, input, dt) }
 @export("nervix_frame") pub fn nervix_frame(s: [f32], aspect: f32, mut out: [f32]) { frame(s, aspect, mut out) }
+/// Sound: how long each is, the sound itself, how many samples a second, and what the player hears now.
+@export("nervix_sound_len") pub fn nervix_sound_len(id: u32) -> u32 { sound_len(id.to_u64()).to_u32() }
+@export("nervix_sound") pub fn nervix_sound(id: u32, mut out: [f32]) { sound(id.to_u64(), mut out) }
+@export("nervix_sound_rate") pub fn nervix_sound_rate() -> u32 { RATE.to_u32() }
+@export("nervix_hear") pub fn nervix_hear(s: [f32], mut out: [f32]) { hear(s, mut out) }
 /// Other players: news of one, a wave from one, and how the player themselves is dressed.
 @export("nervix_mates") pub fn nervix_mates() -> u32 { MATES.to_u32() }
 @export("nervix_meet") pub fn nervix_meet(mut s: [f32], i: u32, here: u32, x: f32, z: f32, yaw: f32, who: f32, dye: f32) { meet(mut s, i.to_u64(), here > 0, x, z, yaw, who, dye) }

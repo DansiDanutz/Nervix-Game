@@ -1,6 +1,7 @@
 // The page around the game. The town, people, movement and shaders all come from nervix.wasm, written in Blood;
 // this file only hands it time and input, and hands its numbers to the graphics chip. others.js talks to the server.
 import { meetOthers } from "./others.js";
+import { listen } from "./sound.js";
 const $ = (id) => document.getElementById(id);
 const canvas = $("view");
 const asked = new URLSearchParams(location.search);
@@ -231,6 +232,12 @@ const others = meetOthers({
   wear: (look, dye) => blood.nervix_wear(state.at, state.n, look, dye),
   tags: () => frame.view.subarray(40 + people * 182),
 });
+const ears = floats(8);
+const sound = listen({
+  rate: blood.nervix_sound_rate(),
+  make: (id) => { const s = floats(blood.nervix_sound_len(id)); blood.nervix_sound(id, s.at, s.n); const copy = s.view.slice(); blood.blood_free(s.at, s.n * 4); return copy; },
+  hear: () => { blood.nervix_hear(state.at, state.n, ears.at, ears.n); return ears.view; },
+});
 const door = $("door");
 let spot = 0;
 // At the desk the button opens the merchant's own site; everywhere else the game decides what it does.
@@ -250,9 +257,9 @@ function play(dt) {
   if (spot) door.textContent = text(40 + spot) + (touch ? "" : "  (E)");
 }
 // For tests and pictures: step by hand and read the numbers.
-window.nervix = { others, state: () => state.view, play, picture, hold: false, facts: { corners: town.corners, triangles: (town.tris + looks.reduce((a, b) => a + b.tris, 0)) / 3, detail } };
+window.nervix = { others, sound, state: () => state.view, play, picture, hold: false, facts: { corners: town.corners, triangles: (town.tris + looks.reduce((a, b) => a + b.tris, 0)) / 3, detail } };
 let then = performance.now();
-function tick(now) { if (!window.nervix.hold) { play(Math.min((now - then) / 1000, 0.05)); picture(); others.show(); } then = now; requestAnimationFrame(tick); }
+function tick(now) { if (!window.nervix.hold) { play(Math.min((now - then) / 1000, 0.05)); picture(); others.show(); sound.play(); } then = now; requestAnimationFrame(tick); }
 picture();
 window.nervix.facts.ready = Math.round(performance.now() - began);
 $("load").classList.add("gone");

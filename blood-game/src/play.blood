@@ -35,6 +35,9 @@ const LEAN: u64 = 19
 /// How the player looks, once the server has said so.
 const MY_LOOK: u64 = 20
 const MY_DYE: u64 = 21
+/// Footsteps so far, and doors gone through.
+const STEPS: u64 = 22
+const DOORS: u64 = 23
 const FOLK: u64 = 32
 /// For each other player: x, z, yaw, speed, stride, wave, where they really are (x, z, yaw), look, dye, here or not, time left to wave.
 const MATE: u64 = 32 + 12 * 12
@@ -143,7 +146,11 @@ pub fn step(mut s: [f32], input: [f32], dt: f32) {
     if !indoors { for i in 0..STROLLERS { let q = FOLK + i * 12; at = push_out(at, s[q], s[q + 1], 0.52) } }
     s[X] = at.x
     s[Z] = at.z
+    let foot = std.f32.floor(s[STRIDE_AT] / std.f32.PI + 0.5)
     s[STRIDE_AT] = std.f32.rem_euclid(s[STRIDE_AT] + s[SPEED] * t * (if s[SPEED] > 2.8 { 3.1 } else { 4.3 }), std.f32.TAU)
+    // A foot lands each time the legs are furthest apart.
+    let lands = std.f32.floor(s[STRIDE_AT] / std.f32.PI + 0.5)
+    if s[SPEED] > 0.35 && lands != foot && !(lands == 0.0 && foot == 2.0) { s[STEPS] = std.f32.rem_euclid(s[STEPS] + 1.0, 4096.0) }
     s[WAVE] = s[WAVE] + ((if input[6] > 0.5 { 1.0f32 } else { 0.0f32 }) - s[WAVE]) * ease(7.0, t)
     s[TALK] = -1.0
     s[DOOR] = -1.0
@@ -182,6 +189,7 @@ priv fn host(inside: f32) -> V { if inside > 5.5 { v(-0.85, 0.0, -3.72) } else i
 priv fn move_to(mut s: [f32], goal: f32) {
     let from = HOMES[(std.f32.max(s[INSIDE], 1.0) - 1.0).to_u64()]
     s[INSIDE] = goal
+    s[DOORS] = s[DOORS] + 1.0
     s[SPEED] = 0.0
     s[STAY] = 0.0
     s[HELLO] = 0.0
@@ -304,6 +312,24 @@ priv fn follow(mut s: [f32], i: u64, t: f32) {
     s[q + 4] = std.f32.rem_euclid(s[q + 4] + s[q + 3] * t * (if s[q + 3] > 2.8 { 3.1 } else { 4.3 }), std.f32.TAU)
     s[q + 12] = std.f32.max(s[q + 12] - t, 0.0)
     s[q + 5] = s[q + 5] + ((if s[q + 12] > 0.0 { 1.0f32 } else { 0.0f32 }) - s[q + 5]) * ease(7.0, t)
+}
+
+/// What the player hears now: how loud the fountain is and from which side, the open square, the room they are in and
+/// how loud, then counts of footsteps and doors, and how hard a foot lands.
+pub fn hear(s: [f32], mut out: [f32]) {
+    if out.len() < 8 { return }
+    let indoors = s[INSIDE] > 0.5
+    let far = std.f32.hypot(s[X], s[Z])
+    let (look_x, look_z) = std.f32.sin_cos(s[CAM_YAW])
+    out[0] = if indoors { 0.012 } else { std.f32.clamp(3.4 / std.f32.max(far - 1.6, 1.0), 0.0, 1.0) }
+    // The fountain is at the middle, so its direction is minus where the player stands.
+    out[1] = if indoors || far < 0.1 { 0.0 } else { 0.7 * (s[X] * look_z - s[Z] * look_x) / far }
+    out[2] = if indoors { 0.05 } else { 1.0 }
+    out[3] = s[INSIDE]
+    out[4] = 1.0 - std.f32.min(s[DARK], 1.0)
+    out[5] = s[STEPS]
+    out[6] = s[DOORS]
+    out[7] = std.f32.clamp(0.3 + s[SPEED] * 0.16, 0.0, 1.0)
 }
 
 /// Which look and which dye a person wears: in the square (room 0), or as the host (1) and visitors (2 and 3) of a room.
@@ -620,4 +646,32 @@ test "nonsense from the network moves nobody" {
     meet(mut s.slice_mut(0, STATE), 1, true, 1000.0, 2.0, 0.0, 0.0, 0.0)
     meet(mut s.slice_mut(0, STATE), 99, true, 1.0, 2.0, 0.0, 0.0, 0.0)
     assert s[MATE + 11] == 0.0 && s[MATE + MATE_LEN + 11] == 0.0
+}
+
+test "footsteps keep time with the legs, and the fountain is louder up close and on its own side" {
+    let s = Vec.filled<f32>(STATE, 0.0f32)
+    start(mut s.slice_mut(0, STATE))
+    let ears: [f32; 8] = [0.0; 8]
+    let walk: [f32; 8] = [0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+    let still: [f32; 8] = [0.0; 8]
+    hear(s, mut ears)
+    let away = ears[0]
+    for i in 0..300u64 { step(mut s.slice_mut(0, STATE), walk, 1.0 / 60.0) }
+    hear(s, mut ears)
+    // Five seconds at walking pace is about two and a half steps a second.
+    assert ears[5] >= 10.0 && ears[5] <= 15.0
+    assert ears[0] > away * 1.5
+    let steps = ears[5]
+    for i in 0..120u64 { step(mut s.slice_mut(0, STATE), still, 1.0 / 60.0) }
+    hear(s, mut ears)
+    assert ears[5] - steps <= 1.0
+    // Standing south of the fountain and looking east, the water is on the left; north is minus z.
+    s[X] = 0.0
+    s[Z] = 8.0
+    s[CAM_YAW] = std.f32.HALF_PI
+    hear(s, mut ears)
+    assert ears[1] < -0.5
+    s[CAM_YAW] = 0.0 - std.f32.HALF_PI
+    hear(s, mut ears)
+    assert ears[1] > 0.5
 }
