@@ -29,13 +29,13 @@ test("each hero's K1 stand-in is a K1 preset (drawn while the hero GLB loads and
   for (const hero of kit.heroes) assert.ok(k1.presets.some((p) => p.id === hero.k1Preset), hero.id);
 });
 
-test("shipped heroes stay inside the web budget (<= 2.5 MB, 12-15k triangles) and the bytes recorded are the file's", () => {
+test("shipped heroes stay inside the web budget (<= 2.5 MB, 12-19k triangles with a modelled face) and the bytes recorded are the file's", () => {
   for (const hero of kit.heroes) {
     const bytes = readFileSync(new URL(`../../public/kits/av2/${hero.glb}`, import.meta.url)).byteLength;
     const recorded = manifest.heroes.find((h: { id: string }) => h.id === hero.id);
     assert.equal(bytes, recorded.bytes, hero.id);
     assert.ok(bytes <= 2.5 * 1024 * 1024, `${hero.id} ${bytes}`);
-    assert.ok(recorded.triangles >= 12000 && recorded.triangles <= 15000, hero.id);
+    assert.ok(recorded.triangles >= 12000 && recorded.triangles <= 19000, hero.id);
   }
 });
 
@@ -93,4 +93,19 @@ test("heroClipProblem: the GLB must carry every manifest clip at its stated leng
   assert.match(heroClipProblem(a13, glb.map((c) => (c.name === "run" ? { ...c, name: "Run" } : c))) ?? "", /run.*missing/);
   assert.match(heroClipProblem(a13, glb.map((c) => (c.name === "run" ? { ...c, duration: 2 } : c))) ?? "", /run.*2\.000 s.*1\.0667 s/);
   assert.equal(heroClipProblem(a13, [...glb, { name: "extra", duration: 1 }]), null, "extra GLB clips are fine");
+});
+
+test("a hero's body and face share one bind pose, so the game can draw both from one skeleton", () => {
+  for (const hero of kit.heroes) {
+    const glb = readFileSync(new URL(`../../public/kits/av2/${hero.glb}`, import.meta.url));
+    const jsonLength = glb.readUInt32LE(12);
+    const json = JSON.parse(glb.subarray(20, 20 + jsonLength).toString("utf8"));
+    const inverses = json.skins.map((skin: { inverseBindMatrices: number }) => {
+      const accessor = json.accessors[skin.inverseBindMatrices];
+      const start = 28 + jsonLength + (json.bufferViews[accessor.bufferView].byteOffset ?? 0) + (accessor.byteOffset ?? 0);
+      return glb.subarray(start, start + accessor.count * 64).toString("hex");
+    });
+    assert.ok(inverses.length >= 1, hero.id);
+    assert.equal(new Set(inverses).size, 1, hero.id);
+  }
 });

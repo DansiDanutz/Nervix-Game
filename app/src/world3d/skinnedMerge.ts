@@ -29,14 +29,17 @@ function skinnedMeshes(root: THREE.Object3D): THREE.SkinnedMesh[] {
 }
 
 const sameBones = (a: readonly THREE.Bone[], b: readonly THREE.Bone[]) => a.length === b.length && a.every((bone, i) => bone === b[i]);
+/** Quantized meshes can carry their own scale in the inverse bind matrices: those need their own skeleton. */
+const sameInverses = (a: readonly THREE.Matrix4[], b: readonly THREE.Matrix4[]) =>
+  a.length === b.length && a.every((m, i) => m.elements.every((v, k) => Math.abs(v - b[i].elements[k]) < 1e-5));
 
-/** Rebinds every SkinnedMesh under `root` that drives the same bones to one Skeleton. Returns it. */
+/** Rebinds every SkinnedMesh under `root` that drives the same bones from the same bind pose to one Skeleton. Returns it. */
 export function shareSkeleton(root: THREE.Object3D): THREE.Skeleton | null {
   const meshes = skinnedMeshes(root);
   if (meshes.length === 0) return null;
   const shared = meshes[0].skeleton;
   for (const mesh of meshes) {
-    if (mesh.skeleton === shared || !sameBones(mesh.skeleton.bones, shared.bones)) continue;
+    if (mesh.skeleton === shared || !sameBones(mesh.skeleton.bones, shared.bones) || !sameInverses(mesh.skeleton.boneInverses, shared.boneInverses)) continue;
     mesh.bind(shared, mesh.bindMatrix);
   }
   return shared;
