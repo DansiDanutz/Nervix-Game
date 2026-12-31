@@ -65,12 +65,14 @@ priv fn skull(az: f32, up: f32, out: f32) -> V {
     v(0.079 * sa * cu * out, 1.668 + 0.096 * su * out, -0.018 + 0.095 * ca * cu * out)
 }
 /// One lock of hair along a curve through four points: full in the middle, tapering to its tip, grooved along its length.
-priv fn lock(mut m: Mesh, a: V, b: V, c: V, d: V, wide: f32, flat: f32, tint: V, seed: u64) {
-    let rows: u64 = 11
-    let around: u64 = 16
+priv fn lock(mut m: Mesh, fine: f32, a: V, b: V, c: V, d: V, wide: f32, flat: f32, tint: V, seed: u64) {
+    // Phones get the same locks with fewer corners.
+    let rows: u64 = if fine < 0.8 { 7 } else { 11 }
+    let around: u64 = if fine < 0.8 { 10 } else { 16 }
     let base = m.count()
     let mid = v(0.0, 1.66, -0.015)
     let shade = between(seed + 11000, 0.92, 1.09)
+    // The bone number carries where a strand lies across the lock in its fraction.
     let bone: f32 = 2.0 + 1.0 * 32.0
     for j in 0..rows + 1 {
         let left = 1.0 - j.to_f32() / rows.to_f32()
@@ -85,10 +87,10 @@ priv fn lock(mut m: Mesh, a: V, b: V, c: V, d: V, wide: f32, flat: f32, tint: V,
         for i in 0..around {
             let th = std.f32.TAU * i.to_f32() / around.to_f32()
             let (s, k) = std.f32.sin_cos(th)
-            let ridge = 1.0 + 0.055 * std.f32.cos(th * 5.0 + seed.to_f32())
+            let ridge = 1.0 + 0.03 * std.f32.cos(th * 5.0 + seed.to_f32())
             let n = side.mul(k * flat).add(out.mul(s)).unit()
             m.use(HAIR, tint.mul(shade * (0.72 + 0.28 * ridge * ridge) * (0.62 + 0.38 * std.f32.smoothstep(-0.7, 0.5, s)) * (0.8 + 0.35 * t)))
-            m.corner(p.add(side.mul(k * w * ridge)).add(out.mul(s * w * flat * ridge)), n, bone, if p.y < 1.5 { std.f32.smoothstep(1.52, 1.4, p.y) * 0.6 } else { 0.0 })
+            m.corner(p.add(side.mul(k * w * ridge)).add(out.mul(s * w * flat * ridge)), n, bone + 0.4 * k, if p.y < 1.5 { std.f32.smoothstep(1.52, 1.4, p.y) * 0.6 } else { 0.0 })
         }
     }
     let ring = around.to_u32()
@@ -99,13 +101,13 @@ priv fn lock(mut m: Mesh, a: V, b: V, c: V, d: V, wide: f32, flat: f32, tint: V,
     } }
 }
 
-pub fn comb(mut m: Mesh, l: Look, who: u64) {
-    match l.style { 0 => curls(mut m, l, who), 1 => bob(mut m, l, who), _ => bun(mut m, l, who) }
+pub fn comb(mut m: Mesh, l: Look, who: u64, fine: f32) {
+    match l.style { 0 => curls(mut m, l, who, fine), 1 => bob(mut m, l, who, fine), _ => bun(mut m, l, who, fine) }
 }
 
 /// Short thick curls, tips flicking up and out, with a big one falling over the brow.
-priv fn curls(mut m: Mesh, l: Look, who: u64) {
-    let rows: [(f32, u64, f32); 8] = [(1.4, 7, 0.0), (1.08, 12, 0.0), (0.8, 16, 0.0), (0.52, 15, 0.75), (0.24, 14, 1.15), (-0.04, 13, 1.72), (-0.3, 11, 1.85), (-0.54, 9, 2.0)]
+priv fn curls(mut m: Mesh, l: Look, who: u64, fine: f32) {
+    let rows: [(f32, u64, f32); 8] = [(1.4, 6, 0.0), (1.08, 10, 0.0), (0.8, 13, 0.0), (0.52, 13, 0.75), (0.24, 12, 1.15), (-0.02, 11, 1.74), (-0.26, 9, 1.85), (-0.48, 8, 2.0)]
     for r in 0..8u64 {
         let (up, n, from) = rows[r]
         for i in 0..n {
@@ -114,11 +116,11 @@ priv fn curls(mut m: Mesh, l: Look, who: u64) {
             let az = if from > 0.0 { from + f * (std.f32.TAU - 2.0 * from) } else { f * std.f32.TAU + 0.3 * r.to_f32() }
             let turn: f32 = if chance(seed + 5) < 0.5 { -1.0 } else { 1.0 }
             let long = between(seed + 9, 0.85, 1.15)
-            let a = skull(az, up + 0.16, 0.96)
-            let b = skull(az + turn * 0.06, up + 0.02, 1.2)
-            let c = skull(az + turn * 0.34, up - 0.34 * long, 1.2)
-            let d = skull(az + turn * 0.5, up - 0.2 * long, 1.3 + 0.07 * chance(seed + 3))
-            lock(mut m, a, b, c, d, 0.0172, 0.5, l.hair, seed)
+            let a = skull(az, up + 0.2, 0.95)
+            let b = skull(az + turn * 0.02, up - 0.02, 1.3)
+            let c = skull(az + turn * 0.34, up - 0.5 * long, 1.06)
+            let d = skull(az + turn * 0.56, up - 0.3 * long, 1.36 + 0.1 * chance(seed + 3))
+            lock(mut m, fine, a, b, c, d, 0.0212, 0.52, l.hair, seed)
         }
     }
     // The front: a loose quiff rolling away from a side parting, each lock its own length.
@@ -126,23 +128,23 @@ priv fn curls(mut m: Mesh, l: Look, who: u64) {
         let f = i.to_f32()
         let seed = who * 1000 + 500 + i
         let (reach, lift) = (between(seed, 0.75, 1.25), between(seed + 20, -0.006, 0.008) + 0.005 * std.f32.min(f, 3.0))
-        lock(mut m, v(-0.034 + 0.007 * f, 1.724 + 0.006 * std.f32.min(f, 3.0), 0.064 - 0.013 * f), v(-0.03 + 0.012 * f, 1.766 + lift, 0.098 - 0.015 * f), v(0.03 + 0.036 * reach, 1.768 + lift, 0.11 - 0.016 * f), v(0.026 + 0.05 * reach, 1.71 + 0.004 * f + lift, 0.082 - 0.012 * f), 0.0195, 0.5, l.hair, seed)
+        lock(mut m, fine, v(-0.034 + 0.007 * f, 1.724 + 0.006 * std.f32.min(f, 3.0), 0.064 - 0.013 * f), v(-0.03 + 0.012 * f, 1.766 + lift, 0.098 - 0.015 * f), v(0.03 + 0.036 * reach, 1.768 + lift, 0.11 - 0.016 * f), v(0.026 + 0.05 * reach, 1.71 + 0.004 * f + lift, 0.082 - 0.012 * f), 0.0195, 0.5, l.hair, seed)
     }
     for i in 0..5u64 {
         let f = i.to_f32()
-        lock(mut m, v(-0.03, 1.724 + 0.006 * f, 0.064 - 0.015 * f), v(-0.042, 1.762, 0.092 - 0.018 * f), v(-0.08, 1.75, 0.084 - 0.019 * f), v(-0.079 - 0.004 * f, 1.698 + 0.007 * f, 0.055 - 0.018 * f), 0.0178, 0.5, l.hair, who * 1000 + 540 + i)
+        lock(mut m, fine, v(-0.03, 1.724 + 0.006 * f, 0.064 - 0.015 * f), v(-0.042, 1.762, 0.092 - 0.018 * f), v(-0.08, 1.75, 0.084 - 0.019 * f), v(-0.079 - 0.004 * f, 1.698 + 0.007 * f, 0.055 - 0.018 * f), 0.0178, 0.5, l.hair, who * 1000 + 540 + i)
     }
     // Three short curls loose on the forehead.
     for i in 0..3u64 {
         let x = -0.03 + 0.034 * i.to_f32()
         let bow: f32 = if i == 1 { -1.0 } else { 1.0 }
-        lock(mut m, v(x - 0.006 * bow, 1.732, 0.07), v(x - 0.016 * bow, 1.734, 0.1), v(x - 0.012 * bow, 1.702, 0.098), v(x + 0.012 * bow, 1.703, 0.09), 0.0112, 0.6, l.hair, who * 1000 + 520 + i)
+        lock(mut m, fine, v(x - 0.006 * bow, 1.732, 0.07), v(x - 0.016 * bow, 1.734, 0.1), v(x - 0.012 * bow, 1.702, 0.098), v(x + 0.012 * bow, 1.703, 0.09), 0.0112, 0.6, l.hair, who * 1000 + 520 + i)
     }
-    for s in [-1.0f32, 1.0f32] { lock(mut m, v(s * 0.074, 1.68, 0.024), v(s * 0.08, 1.66, 0.03), v(s * 0.079, 1.635, 0.028), v(s * 0.075, 1.607, 0.026), 0.0095, 0.45, l.hair, who * 1000 + 530) }
+    for s in [-1.0f32, 1.0f32] { lock(mut m, fine, v(s * 0.074, 1.68, 0.024), v(s * 0.08, 1.66, 0.03), v(s * 0.079, 1.635, 0.028), v(s * 0.075, 1.607, 0.026), 0.0095, 0.45, l.hair, who * 1000 + 530) }
 }
 
 /// A full wavy bob with a deep side parting, tips turning out at the jaw, and gold earrings.
-priv fn bob(mut m: Mesh, l: Look, who: u64) {
+priv fn bob(mut m: Mesh, l: Look, who: u64, fine: f32) {
     let part: f32 = -0.03
     for layer in 0..3u64 { for i in 0..24u64 {
         let seed = who * 1000 + layer * 60 + i
@@ -155,48 +157,48 @@ priv fn bob(mut m: Mesh, l: Look, who: u64) {
         let b = v(0.142 * s * full, 1.792, -0.022 + 0.14 * c * full)
         let e = v(0.136 * s * full, 1.535 + low, -0.024 + 0.132 * c * full)
         let d = v(0.074 * s * full, 1.538 + low, -0.022 + 0.078 * c * full)
-        lock(mut m, a, b, e, d, 0.0235, 0.5, l.hair, seed)
+        lock(mut m, fine, a, b, e, d, 0.0235, 0.5, l.hair, seed)
     } }
     for i in 0..13u64 {
         let seed = who * 1000 + 240 + i
         let az = 1.1 + (std.f32.TAU - 2.2) * i.to_f32() / 12.0 + between(seed, -0.08, 0.08)
         let (s, c) = std.f32.sin_cos(az)
         let low = between(seed + 3, -0.006, 0.022)
-        lock(mut m, v(0.112 * s, 1.648 + low, -0.022 + 0.11 * c), v(0.132 * s, 1.6 + low, -0.022 + 0.13 * c), v(0.112 * s, 1.545 + low, -0.022 + 0.112 * c), v(0.148 * s, 1.562 + low, -0.024 + 0.142 * c), 0.0185, 0.55, l.hair, seed)
+        lock(mut m, fine, v(0.112 * s, 1.648 + low, -0.022 + 0.11 * c), v(0.132 * s, 1.6 + low, -0.022 + 0.13 * c), v(0.112 * s, 1.545 + low, -0.022 + 0.112 * c), v(0.148 * s, 1.562 + low, -0.024 + 0.142 * c), 0.0185, 0.55, l.hair, seed)
     }
     // The big sweep across the brow, and a smaller one on the near side.
     for i in 0..9u64 {
         let f = i.to_f32() - 1.0
-        lock(mut m, v(part + 0.002, 1.728 + 0.007 * std.f32.min(f, 3.0), 0.068 - 0.013 * f), v(part + 0.034, 1.772 + 0.006 * std.f32.min(f, 3.0), 0.106 - 0.014 * f), v(0.106 + 0.004 * f, 1.742 - 0.002 * f, 0.094 - 0.016 * f), v(0.09 + 0.008 * f, 1.662 - 0.014 * f, 0.048 - 0.01 * f), 0.0215, 0.45, l.hair, who * 1000 + 200 + i)
+        lock(mut m, fine, v(part + 0.002, 1.728 + 0.007 * std.f32.min(f, 3.0), 0.068 - 0.013 * f), v(part + 0.034, 1.772 + 0.006 * std.f32.min(f, 3.0), 0.106 - 0.014 * f), v(0.106 + 0.004 * f, 1.742 - 0.002 * f, 0.094 - 0.016 * f), v(0.09 + 0.008 * f, 1.662 - 0.014 * f, 0.048 - 0.01 * f), 0.0215, 0.45, l.hair, who * 1000 + 200 + i)
     }
     for i in 0..7u64 {
         let f = i.to_f32() - 1.0
-        lock(mut m, v(part, 1.728 + 0.007 * std.f32.min(f, 3.0), 0.066 - 0.013 * f), v(part - 0.02, 1.766 + 0.006 * std.f32.min(f, 3.0), 0.09 - 0.013 * f), v(-0.106 - 0.004 * f, 1.73, 0.074 - 0.015 * f), v(-0.087 - 0.008 * f, 1.65 - 0.014 * f, 0.042 - 0.01 * f), 0.0205, 0.45, l.hair, who * 1000 + 220 + i)
+        lock(mut m, fine, v(part, 1.728 + 0.007 * std.f32.min(f, 3.0), 0.066 - 0.013 * f), v(part - 0.02, 1.766 + 0.006 * std.f32.min(f, 3.0), 0.09 - 0.013 * f), v(-0.106 - 0.004 * f, 1.73, 0.074 - 0.015 * f), v(-0.087 - 0.008 * f, 1.65 - 0.014 * f, 0.042 - 0.01 * f), 0.0205, 0.45, l.hair, who * 1000 + 220 + i)
     }
     earrings(mut m, 1.0)
 }
 
 /// Hair gathered into a high bun with a gold band, loose at the temples.
-priv fn bun(mut m: Mesh, l: Look, who: u64) {
+priv fn bun(mut m: Mesh, l: Look, who: u64, fine: f32) {
     let knot = v(0.0, 1.783, -0.052)
     for i in 0..18u64 {
         let seed = who * 1000 + i
         let az = 1.35 + (std.f32.TAU - 2.7) * i.to_f32() / 17.0
         let (s, c) = std.f32.sin_cos(az)
-        lock(mut m, v(0.074 * s, 1.612 - 0.03 * std.f32.smoothstep(0.0, -1.0, c), -0.018 + 0.086 * c), v(0.108 * s, 1.655, -0.02 + 0.115 * c), v(0.09 * s, 1.74, -0.035 + 0.088 * c), knot.add(v(0.018 * s, -0.022, 0.018 * c)), 0.0205, 0.55, l.hair, seed)
+        lock(mut m, fine, v(0.074 * s, 1.612 - 0.03 * std.f32.smoothstep(0.0, -1.0, c), -0.018 + 0.086 * c), v(0.108 * s, 1.655, -0.02 + 0.115 * c), v(0.09 * s, 1.74, -0.035 + 0.088 * c), knot.add(v(0.018 * s, -0.022, 0.018 * c)), 0.0205, 0.55, l.hair, seed)
     }
     // Two soft wings from the middle parting, over the temples and back.
     for s in [-1.0f32, 1.0f32] { for i in 0..6u64 {
         let f = i.to_f32()
-        lock(mut m, v(s * 0.003, 1.73 + 0.005 * f, 0.068 - 0.015 * f), v(s * (0.04 + 0.002 * f), 1.762 + 0.003 * f, 0.094 - 0.017 * f), v(s * 0.112, 1.716 + 0.01 * f, 0.074 - 0.018 * f), v(s * (0.084 - 0.007 * f), 1.64 + 0.02 * f, 0.002 - 0.012 * f), 0.0205, 0.5, l.hair, who * 1000 + 40 + i + (if s > 0.0 { 20 } else { 0 }))
+        lock(mut m, fine, v(s * 0.003, 1.73 + 0.005 * f, 0.068 - 0.015 * f), v(s * (0.04 + 0.002 * f), 1.762 + 0.003 * f, 0.094 - 0.017 * f), v(s * 0.112, 1.716 + 0.01 * f, 0.074 - 0.018 * f), v(s * (0.084 - 0.007 * f), 1.64 + 0.02 * f, 0.002 - 0.012 * f), 0.0205, 0.5, l.hair, who * 1000 + 40 + i + (if s > 0.0 { 20 } else { 0 }))
     }
-        lock(mut m, v(s * 0.072, 1.7, 0.046), v(s * 0.1, 1.668, 0.062), v(s * 0.077, 1.602, 0.05), v(s * 0.104, 1.548, 0.05), 0.0088, 0.6, l.hair, who * 1000 + 90)
+        lock(mut m, fine, v(s * 0.072, 1.7, 0.046), v(s * 0.1, 1.668, 0.062), v(s * 0.077, 1.602, 0.05), v(s * 0.104, 1.548, 0.05), 0.0088, 0.6, l.hair, who * 1000 + 90)
     }
     for i in 0..9u64 {
         let t = std.f32.TAU * i.to_f32() / 9.0
         let (s, c) = std.f32.sin_cos(t)
         let (s2, c2) = std.f32.sin_cos(t + 1.2)
-        lock(mut m, knot.add(v(0.03 * s, -0.006, 0.03 * c)), knot.add(v(0.062 * s, 0.018, 0.062 * c)), knot.add(v(0.05 * s2, 0.07, 0.05 * c2)), knot.add(v(-0.008 * s, 0.052, -0.008 * c)), 0.0185, 0.75, l.hair, who * 1000 + 120 + i)
+        lock(mut m, fine, knot.add(v(0.03 * s, -0.006, 0.03 * c)), knot.add(v(0.062 * s, 0.018, 0.062 * c)), knot.add(v(0.05 * s2, 0.07, 0.05 * c2)), knot.add(v(-0.008 * s, 0.052, -0.008 * c)), 0.0185, 0.75, l.hair, who * 1000 + 120 + i)
     }
     m.use(GOLD, rgb(250.0, 200.0, 104.0))
     let base = m.count()

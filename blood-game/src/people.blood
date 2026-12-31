@@ -313,7 +313,7 @@ pub fn person(mut m: Mesh, i: u64, detail: f32) {
     let k = 1.0 / detail
     wrap_skin(mut m, Shape { part: 0, look: l }, v(-0.1, 1.42, -0.12), v(0.1, 1.76, 0.12), 0.0026 * k)
     wrap_skin(mut m, Shape { part: 1, look: l }, v(-0.12, 1.36, -0.14), v(0.12, 1.79, 0.12), 0.0058 * k)
-    comb(mut m, l, i % LOOKS)
+    comb(mut m, l, i % LOOKS, detail)
     for s in [-1.0f32, 1.0f32] { eye(mut m, v(s * EYE_X, 1.63 + EYE_Y, EYE_Z), i % LOOKS) }
     // A slightly larger head reads as friendlier from the walking camera.
     for k in 0..m.count().to_u64() {
