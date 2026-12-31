@@ -1,7 +1,7 @@
 /**
  * Animated 14k-tri AV2 characters populating the OpenPlayers Casino floor (Croupier,
  * Roulette Regular, and Salon Guest). Each smoothly turns to face an approaching player,
- * crossfades into `idle_happy`, and greets them with rotating salon lines.
+ * crossfades into the `talk` clip, and greets them with rotating salon lines.
  */
 import { Component, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useFrame } from "@react-three/fiber";
@@ -33,7 +33,7 @@ function SalonNpc({ spec }: { spec: SalonNpcSpec }) {
   useEffect(() => {
     const list = clips as THREE.AnimationClip[];
     const idleClip = THREE.AnimationClip.findByName(list, "idle");
-    const happyClip = THREE.AnimationClip.findByName(list, "idle_happy") ?? idleClip;
+    const happyClip = THREE.AnimationClip.findByName(list, "talk") ?? idleClip;
     const idle = idleClip ? mixer.clipAction(idleClip) : undefined;
     const happy = happyClip && happyClip !== idleClip ? mixer.clipAction(happyClip) : undefined;
     idle?.play();

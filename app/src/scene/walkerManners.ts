@@ -1,9 +1,9 @@
 /**
  * How the townsfolk of the arrival square treat a player: one who comes close is noticed, faced and
- * smiled at, and nobody walks through them. After a moment a walker turns back to the path and goes on.
+ * greeted, and nobody walks through them. After a moment a walker turns back to the path and goes on.
  *
  * It starts at the distance at which they greet (townsfolkLines.ts), so the greeting and the stop
- * come together. Pure and immutable: Pedestrians.tsx moves the figures.
+ * come together. Pure and immutable: useWalkerMotion.ts moves the figures.
  *
  * No runtime imports: unit-tested with Node type stripping.
  */
