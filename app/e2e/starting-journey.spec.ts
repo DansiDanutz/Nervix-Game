@@ -221,6 +221,8 @@ test("a brand-new user goes from sign-up to an open shop without a reload or a d
   // 2. The Burgundy preset: the player wears it at once, and again after a reload (B6).
   await menuButton(page, "Appearance");
   const picker = page.getByTestId("avatar-picker");
+  // A new player starts in a sculpted hero body; the colours dress the classic one.
+  await picker.getByTestId("avatar-body-k1").click();
   await picker.locator(`[data-preset="${PRESET}"]`).click();
   await picker.getByRole("button", { name: "Save appearance" }).click();
   await expect(picker).toHaveAttribute("data-saved-preset", PRESET, { timeout: 15_000 });

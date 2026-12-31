@@ -51,6 +51,8 @@ export const GUIDE_MAP_HINT = "Walk up for a tip on what to do.";
 
 /** The pointer, with its key between backticks as in a guide tip (ui/handbookModel.ts segmentsOf). */
 export const GUIDE_POINTER_LINE = "A town guide is waiting on the arrival street, behind where you came in. Press `M` for the map.";
+/** The same line for a finger: there is no key to press. */
+export const GUIDE_POINTER_TOUCH_LINE = GUIDE_POINTER_LINE.replace("Press `M` for the map.", "The map is in the Menu.");
 /** How long the pointer stays on screen (ms). */
 export const GUIDE_POINTER_MS = 12_000;
 

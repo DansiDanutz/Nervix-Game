@@ -67,9 +67,9 @@ test("on a touch phone the notice keeps off the chat field, and what sat a row a
   // The desktop slots are as they were.
   assert.match(rule(css, ".journal-notice"), /bottom: 180px;/);
   assert.match(css, /@media \(min-width: 1000px\) \{[^}]*\.journal-notice \{\s*bottom: 108px;/);
-  // The pointer to the guide keeps a row (46px) above the notice, or on a short screen waits unseen while it shows.
+  // The pointer to the guide keeps at least a row (46px) above the notice, and over the head of an upright phone's figure, or on a short screen waits unseen while it shows.
   const pointer = read("ui", "GuidePointer.css");
-  assert.match(pointer, /@media \(max-width: 999px\) and \(min-height: 601px\) and \(not \(\(hover: hover\) and \(pointer: fine\)\)\) \{\s*\.guide-pointer \{\s*bottom: calc\(var\(--sheet-bottom\) \+ 12px \+ 46px\);/);
+  assert.match(pointer, /@media \(max-width: 999px\) and \(min-height: 601px\) and \(not \(\(hover: hover\) and \(pointer: fine\)\)\) \{\s*\.guide-pointer \{[^}]*bottom: max\(calc\(var\(--sheet-bottom\) \+ 12px \+ 46px\), 41dvh\);/);
   assert.match(block(pointer, short), /\.app:has\(\.journal-notice__text\) \.guide-pointer__text \{\s*opacity: 0;/);
   assert.doesNotMatch(block(pointer, short), /display: none|visibility/, "the line is still read out");
   // The town guide's card waits a row above the notice, upright and on a short screen.

@@ -1,4 +1,4 @@
-import { Component, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Component, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import { usePrefetchedGLTF } from "../loading/usePrefetchedGLTF";
@@ -16,6 +16,7 @@ import {
 } from "./districtMood";
 import { atmosphereStyle, buildPlazaParticles } from "./plazaAtmosphere";
 import { isWindSwayNode, windPhaseFromName, windSwayAngle } from "./plazaWind";
+import { glowStrength } from "./daylightGlow";
 import { skyMaterial } from "./skyShader";
 import { sunDirection } from "./fountainWater";
 import { useArrivalMaterials } from "./arrivalMaterials";
@@ -158,7 +159,25 @@ function PlazaAtmosphere({ mood }: { mood: DistrictMood }) {
     pos.needsUpdate = true;
     material.opacity = style.opacity * (1 - style.pulseDepth * (0.5 + 0.5 * Math.sin(t * 2.2)));
   });
-  return <points name="plaza_atmosphere" frustumCulled={false} geometry={geometry} material={material} />;
+  // Dust is not a thing to hit: three gives every point a 1 m wide ray target, so it would block sight lines.
+  return <points name="plaza_atmosphere" frustumCulled={false} geometry={geometry} material={material} raycast={() => null} />;
+}
+
+/** Caps the lamps' and windows' glow by day (daylightGlow.ts), before the first draw; the export's strength is kept for the night. */
+function useGlow(root: THREE.Object3D, mood: DistrictMood) {
+  useLayoutEffect(() => {
+    root.traverse((o) => {
+      const mesh = o as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      for (const m of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) {
+        const std = m as THREE.MeshStandardMaterial;
+        if (!std.isMeshStandardMaterial) continue;
+        const exported = (std.userData.exportedGlow as number | undefined) ?? std.emissiveIntensity;
+        std.userData.exportedGlow = exported;
+        std.emissiveIntensity = glowStrength(std.name, exported, mood);
+      }
+    });
+  }, [root, mood]);
 }
 
 /** The Blender arrival square (A01), drawn exactly where Blender placed it (district frame). */
@@ -183,6 +202,7 @@ export function ArrivalSquare({ plaza, base }: { plaza: PlazaLayout; base: strin
   // Dual-lightmap Festival Night swap (N key or ?mood=night): loads ar_lightmap_night.jpg on demand.
   const [mood, setMood] = useState<DistrictMood>(() => districtMoodStore.get());
   useEffect(() => districtMoodStore.subscribe(setMood), []);
+  useGlow(root, mood);
   const nightTexRef = useRef<THREE.Texture | null>(null);
   useEffect(() => {
     let cancelled = false;

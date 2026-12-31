@@ -57,7 +57,7 @@ const noticeBoxes = (page: Page) =>
       const r = el.getBoundingClientRect();
       return { x: r.x, y: r.y, width: r.width, height: r.height };
     };
-    return { line: rect(".journal-notice__text"), chat: rect('[data-testid="player-chat-input"]'), menu: rect('[data-testid="side-menu"]') };
+    return { line: rect(".journal-notice__text"), chat: rect('[data-testid="player-chat-toggle"], [data-testid="player-chat-input"]'), menu: rect('[data-testid="side-menu"]') };
   });
 
 /**
@@ -130,7 +130,7 @@ for (const { width, height, phone } of SIZES) {
         await expect(page.locator(".journal-notice__text"), `${size}: leaving the spawn adds the Compass Rose`).toBeVisible({ timeout: NOTICE_WAIT_MS });
         const { line, chat, menu } = await noticeBoxes(page);
         expect(line, `${size}: the notice is still showing`).not.toBeNull();
-        expect(chat, `${size}: the chat field is in the page`).not.toBeNull();
+        expect(chat, `${size}: the folded chat is in the page`).not.toBeNull();
         expect(menu, `${size}: the Menu button is in the page`).not.toBeNull();
         // Soft from here: the other two checks still run and report.
         expect.soft(line!.x, `${size}: inside the left edge`).toBeGreaterThanOrEqual(0);

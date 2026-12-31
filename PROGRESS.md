@@ -19,6 +19,14 @@ Omit secrets. Record evidence, not intentions.
 | Email | Resend, from nervix.space | sends when `RESEND_API_KEY` is set, otherwise a labelled `devCode` |
 | Public demo | live | https://world.nervixpay.live, launchd + Tailscale Funnel, deployed from `12aaa77`; see `DEPLOY.md` |
 
+## Browser suite repaired (2026-12-30)
+
+The full suite on unchanged `main` (`0f275c4`) had 10 failures of 187. Causes and state are in STATUS.md. Three were game bugs (steering cut short by a HUD item, a merchant name in the source, dust in the sight line), five were tests or set-up overtaken by accepted changes, and two are the first-frame clarity gates.
+
+- The clarity drop was traced by measuring the first frame at `a9c2179`, `224226c`, `b74d1d5` and `f08b7a6`, then with the old square on today's code (both gates pass) and without dust (no difference).
+- What was left of it was the lantern's colour, not the baked light: swapping single materials of the square for the earlier ones, only the lantern's emissive colour brought `buildings` back. By day it sat just over the bloom's threshold. A unit test now checks the shipped square's lamps against that threshold.
+- Daytime lamp and window glow is capped at the accepted strength; Festival Night keeps the brighter export. Before and after: `docs/evidence/e2e-2026-12-30/`.
+
 ## The Market Corner, W7 (2026-12-06)
 
 The owner asked for a place where anyone can watch the free market tips SemeOS writes, plus a market summary, and chose three things: a public page for guests and the in-world spot for players; an open-air corner now; a 4-hour refresh. Six PRs, in the order the plan of record requires. Each was verified by the lead on its own branch merged with `main`, and merged after CI and `danslab-workflow qa-check`:

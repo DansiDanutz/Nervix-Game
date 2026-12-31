@@ -8,12 +8,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { MARKET_ROOM, seatedLookYaw, type FrameAt, type MarketSeat } from "./marketRoom";
 import { VIEW, thirdPersonFrame } from "../player/cameraRig";
+import { viewForAspect } from "../player/portraitView";
 import type { Place } from "./place";
 import { sitAtMarket } from "./seatActivation";
 import { announcer, MARKET_SEATED_ANNOUNCEMENT, MARKET_STOOD_ANNOUNCEMENT } from "./announce";
 
 /** The exterior camera the player sees through (PlayerController.tsx), for centring the screen. */
-const frameAt: FrameAt = (at, yaw) => thirdPersonFrame(at, { yaw, pitch: VIEW.exterior.pitch }, VIEW.exterior);
+const frameAt: FrameAt = (at, yaw) => thirdPersonFrame(at, { yaw, pitch: VIEW.exterior.pitch }, viewForAspect(VIEW.exterior, window.innerWidth / window.innerHeight, false));
 
 export interface MarketSeatEffects {
   /** Onto the seat: `yaw` is the look, turned so the over-the-shoulder camera centres the screen. */

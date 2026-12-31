@@ -73,7 +73,8 @@
  */
 @media (max-width: 999px) and (min-height: 601px) and (not ((hover: hover) and (pointer: fine))) {
   .guide-pointer {
-    bottom: calc(var(--sheet-bottom) + 12px + 46px);
+    /* Upright, the figure stands in the lower two fifths: the line stays over their head. */
+    bottom: max(calc(var(--sheet-bottom) + 12px + 46px), 41dvh);
   }
 }
 

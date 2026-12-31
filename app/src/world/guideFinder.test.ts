@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
-  GUIDE_FINDER_STORAGE_KEY, GUIDE_MAP_HINT, GUIDE_POINTER_LINE, GUIDE_POINTER_MS, NO_GUIDE_MEMORY,
+  GUIDE_FINDER_STORAGE_KEY, GUIDE_MAP_HINT, GUIDE_POINTER_LINE, GUIDE_POINTER_TOUCH_LINE, GUIDE_POINTER_MS, NO_GUIDE_MEMORY,
   createValueStore, guideSpot, pointerDue, pointerShowing, pointerSpoken, pointerStays, readGuideMemory, remember, writeGuideMemory,
   type PointerInput,
 } from "./guideFinder.ts";
@@ -74,6 +74,10 @@ test("remembering returns a new frozen record, or the same one when nothing chan
 test("the key is namespaced and versioned like the client's other keys", () => {
   assert.equal(GUIDE_FINDER_STORAGE_KEY, "nervix.guideFinder.v1");
   assert.match(source("./noticeBoard.ts"), /NOTICE_STORAGE_KEY = "nervix\.notices\.v1"/);
+});
+
+test("a finger is sent to the Menu for the map, not to a key", () => {
+  assert.equal(GUIDE_POINTER_TOUCH_LINE, "A town guide is waiting on the arrival street, behind where you came in. The map is in the Menu.");
 });
 
 test("the line says where the guide is and names the map's key, which is the key the shell listens for", () => {

@@ -167,7 +167,19 @@ test("an in-world label over the canvas (a merchant door label) is still the wor
   close(r.aims.at(-1)!, 0.89, 1e-9);
   assert.equal(r.rebases.at(-1), false, "the move onto the label keeps steering");
   r.canvas.emit("pointerleave", { pointerType: "mouse", relatedTarget: {} });
-  assert.equal(r.aims.at(-1), null, "leaving for the HUD clears it");
+  r.move(950, { target: {} });
+  assert.equal(r.aims.at(-1), null, "moving onto the HUD clears it");
+});
+
+test("a HUD element that slides under a still cursor does not cancel the turn; the next real move on it does", () => {
+  const r = rig();
+  r.move(300);
+  const before = r.aims.length;
+  // The browser reports the leave when the layout changes, with no pointermove: the cursor has not moved.
+  r.canvas.emit("pointerleave", { pointerType: "mouse", relatedTarget: {} });
+  assert.equal(r.aims.length, before, "the pending turn is kept");
+  r.move(301, { target: {} });
+  assert.equal(r.aims.at(-1), null, "a real move over the HUD stops it");
 });
 
 test("hovering the HUD, a touch or pen, a held button and a zero-movement layout move give no aim", () => {
