@@ -10,11 +10,11 @@ priv fn hand_over(m: Mesh, mut corners: [f32], mut tris: [u32]) -> u64 {
     a / STRIDE * 4294967296 + b
 }
 
-/// Part 0 is the town; 1 and up are people. Returns corners in the high half and triangle corners in the low half.
+/// Part 0 is the town, 1 and up are people, 100 is the inside of the Fake / Real house. Returns corners in the high half and triangle corners in the low half.
 /// Nothing is written when the space is too small, so a first call with none asks for the size.
 @export("nervix_build") pub fn nervix_build(part: u32, detail: f32, mut corners: [f32], mut tris: [u32]) -> u64 {
     let m = Mesh.new()
-    if part == 0 { town(mut m, detail) } else { person(mut m, part.to_u64() - 1, detail) }
+    if part == 0 { town(mut m, detail) } else if part == 100 { library_room(mut m, detail) } else { person(mut m, part.to_u64() - 1, detail) }
     hand_over(m, mut corners, mut tris)
 }
 @export("nervix_state_len") pub fn nervix_state_len() -> u32 { STATE.to_u32() }
@@ -30,13 +30,12 @@ priv fn hand_over(m: Mesh, mut corners: [f32], mut tris: [u32]) -> u64 {
 @export("nervix_text") pub fn nervix_text(id: u32, mut out: [u8]) -> u32 {
     let t: str = match id {
         0 => solid_vertex(), 1 => solid_fragment(), 2 => shadow_fragment(), 3 => screen_vertex(), 4 => sky_fragment(), 5 => glow_fragment(), 6 => final_fragment(), 7 => contact_fragment()
-        10 => "OpenPlayers Casino", 11 => "Fake / Real", 12 => "OpenGames", 13 => "Corner Café", 14 => "Market House", 15 => "The Inn", _ => ""
+        10 => "OpenPlayers Casino", 11 => "Fake / Real", 12 => "OpenGames", 13 => "Corner Café", 14 => "Market House", 15 => "The Inn", 16 => "Real", 17 => "Fake"
+        21 => "Go into Fake / Real", 22 => "Go outside", 23 => "Check a link with Fake / Real", 24 => "https://www.fake-real.live/", _ => ""
     }
     let n = std.num.min(t.len(), out.len())
     for i in 0..n { out[i] = t.byte(i) }
     t.len().to_u32()
 }
-/// The sign of the house whose door is near, or -1.
-@export("nervix_door") pub fn nervix_door(s: [f32]) -> i32 {
-    if s[9] < 0.0 { -1 } else { house(s[9].to_u64()).sign.to_i32() }
-}
+/// What the player can do here; see `spot`.
+@export("nervix_spot") pub fn nervix_spot(s: [f32]) -> u32 { spot(s).to_u32() }

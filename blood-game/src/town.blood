@@ -188,17 +188,19 @@ priv fn window_at(mut m: Mesh, at: V, w: f32, h: f32, trim: V, shutters: bool, b
 }
 
 /// A board over a door; `row` picks its painted words.
-priv fn board(mut m: Mesh, at: V, w: f32, h: f32, row: i64) {
+pub fn board(mut m: Mesh, at: V, w: f32, h: f32, row: i64) {
     m.use(WOOD, rgb(70.0, 44.0, 30.0))
     m.box_at(at.add(v(0.0, 0.0, 0.05)), w, h, 0.1)
     m.use(GOLD, rgb(226.0, 170.0, 84.0))
     for y in [0.0f32, h - 0.04] { m.box_at(at.add(v(0.0, y, 0.08)), w + 0.04, 0.04, 0.08) }
     m.use(SIGN, rgb(250.0, 216.0, 146.0))
     let z = v(0.0, 0.0, 0.106)
-    let j = m.corner(at.add(z).add(v(0.0 - w / 2.0 + 0.08, 0.05, 0.0)), v(0.0, 0.0, 1.0), 0.0, row.to_f32() + 0.98)
-    m.corner(at.add(z).add(v(w / 2.0 - 0.08, 0.05, 0.0)), v(0.0, 0.0, 1.0), 1.0, row.to_f32() + 0.98)
-    m.corner(at.add(z).add(v(w / 2.0 - 0.08, h - 0.05, 0.0)), v(0.0, 0.0, 1.0), 1.0, row.to_f32() + 0.02)
-    m.corner(at.add(z).add(v(0.0 - w / 2.0 + 0.08, h - 0.05, 0.0)), v(0.0, 0.0, 1.0), 0.0, row.to_f32() + 0.02)
+    // One short word fills a small board.
+    let (u0, u1) = if row >= 6 { (0.36f32, 0.64f32) } else { (0.0f32, 1.0f32) }
+    let j = m.corner(at.add(z).add(v(0.0 - w / 2.0 + 0.08, 0.05, 0.0)), v(0.0, 0.0, 1.0), u0, row.to_f32() + 0.98)
+    m.corner(at.add(z).add(v(w / 2.0 - 0.08, 0.05, 0.0)), v(0.0, 0.0, 1.0), u1, row.to_f32() + 0.98)
+    m.corner(at.add(z).add(v(w / 2.0 - 0.08, h - 0.05, 0.0)), v(0.0, 0.0, 1.0), u1, row.to_f32() + 0.02)
+    m.corner(at.add(z).add(v(0.0 - w / 2.0 + 0.08, h - 0.05, 0.0)), v(0.0, 0.0, 1.0), u0, row.to_f32() + 0.02)
     m.tri(j, j + 1, j + 2)
     m.tri(j, j + 2, j + 3)
 }
@@ -461,7 +463,7 @@ priv fn gateway(mut m: Mesh, detail: f32) {
 priv fn lights(mut m: Mesh) {
     m.place = place(v(0.0, 0.0, 0.0), 0.0)
     for i in 0..HOUSES {
-        if i % 2 == 1 {
+        if i % 2 == 1 && (i + 4) % HOUSES != 0 {
             let a = house(i).place.point(v(0.0, 5.6, 0.2))
             let b = house((i + 4) % HOUSES).place.point(v(0.0, 5.6, 0.2))
             let last = a
@@ -530,7 +532,6 @@ priv fn casino(mut m: Mesh, h: House) {
     m.box_at(v(0.0, 4.64, 0.55), h.width + 0.3, 0.06, 0.05)
     m.box_at(v(0.0, 8.74, 0.52), h.width + 0.5, 0.06, 0.05)
     for x in [-6.2f32, 6.2f32] { wall_lamp(mut m, v(x, 2.9, 0.05)) }
-    for x in [-1.75f32, 1.75f32] { wall_lamp(mut m, v(x, 3.0, 0.05)) }
     m.use(CLOTH, rgb(150.0, 26.0, 36.0))
     m.quad(v(-1.1, 0.47, 1.2), v(1.1, 0.47, 1.2), v(1.1, 0.47, 0.1), v(-1.1, 0.47, 0.1))
     m.quad(v(-1.1, 0.012, 5.4), v(1.1, 0.012, 5.4), v(1.1, 0.012, 2.0), v(-1.1, 0.012, 2.0))
@@ -586,7 +587,7 @@ priv fn back_street(mut m: Mesh) {
 }
 
 /// Rolling hills to the horizon, higher toward the north.
-priv fn hills(mut m: Mesh, detail: f32) {
+pub fn hills(mut m: Mesh, detail: f32) {
     m.place = place(v(0.0, 0.0, 0.0), 0.0)
     let around: u64 = 120
     let rings: u64 = 22

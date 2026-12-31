@@ -64,6 +64,7 @@ const began = performance.now();
 const solid = program(0, 1), dark = program(0, 2), skyProgram = program(3, 4), glow = program(3, 5), last = program(3, 6), contact = program(3, 7);
 await new Promise((r) => setTimeout(r));
 const town = shape(0, detail);
+let room = null;
 const looks = Array.from({ length: blood.nervix_looks() }, (_, i) => shape(i + 1, touch ? 0.72 : 1));
 const nothing = gl.createVertexArray();
 
@@ -122,7 +123,7 @@ const people = blood.nervix_people(), sun = [0, 1, 2].map((i) => blood.nervix_su
 
 // Keys, mouse, touch and the on-screen stick, all as the same few numbers.
 const keys = new Set(), stick = { x: 0, y: 0, id: null };
-let turn = 0, tilt = 0, zoom = 0, waving = false, moved = false;
+let using = false, turn = 0, tilt = 0, zoom = 0, waving = false, moved = false;
 addEventListener("keydown", (e) => { keys.add(e.code); if (e.code.startsWith("Arrow") || e.code === "Space") e.preventDefault(); });
 addEventListener("keyup", (e) => keys.delete(e.code));
 addEventListener("blur", () => { keys.clear(); waving = false; });
@@ -167,21 +168,22 @@ function invert(m) {
 }
 const bind = (slot, texture, at) => { gl.activeTexture(gl.TEXTURE0 + slot); gl.bindTexture(gl.TEXTURE_2D, texture); if (at) gl.uniform1i(at, slot); };
 
-function drawTown(at) { gl.uniform1i(at.uBody, 0); gl.bindVertexArray(town.vao); gl.drawElements(gl.TRIANGLES, town.tris, gl.UNSIGNED_INT, 0); }
+function drawTown(at) { gl.uniform1i(at.uBody, 0); const here = inside ? room : town; gl.bindVertexArray(here.vao); gl.drawElements(gl.TRIANGLES, here.tris, gl.UNSIGNED_INT, 0); }
 function drawFolk(at, f) {
   gl.uniform1i(at.uBody, 1);
   for (let i = 0; i < people; i++) {
-    const body = looks[f[40 + people * 156 + i]];
+    const body = looks[(i ? null : window.nervix?.cast) ?? f[40 + people * 156 + i]];
     gl.uniform4fv(at.uBone, f, 40 + i * 156, 156);
     gl.bindVertexArray(body.vao);
     gl.drawElements(gl.TRIANGLES, body.tris, gl.UNSIGNED_INT, 0);
   }
 }
-let shaded = false;
+let shaded = false, inside = false;
 function picture() {
   resize();
   blood.nervix_frame(state.at, state.n, canvas.width / canvas.height, frame.at, frame.n);
   const f = frame.view, view = f.subarray(0, 16), eye = f.subarray(16, 19), clock = f[19], light = f.subarray(20, 36);
+  if (inside !== f[37] > 0.5) { inside = !inside; shaded = false; room ??= shape(100, detail); }
   gl.enable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.depthMask(true);
   gl.useProgram(dark.p); gl.uniformMatrix4fv(dark.at.uView, false, light);
   gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(1.6, 2.5);
@@ -195,7 +197,7 @@ function picture() {
   gl.useProgram(solid.p);
   const at = solid.at;
   gl.uniformMatrix4fv(at.uView, false, view); gl.uniformMatrix4fv(at.uLight, false, light);
-  gl.uniform3fv(at.uEye, eye); gl.uniform3fv(at.uSun, sun); gl.uniform1f(at.uTime, clock);
+  gl.uniform3fv(at.uEye, eye); gl.uniform3fv(at.uSun, sun); gl.uniform1f(at.uTime, clock); gl.uniform1i(at.uRoom, inside ? 1 : 0);
   bind(0, townShade.depth, at.uTownShade); bind(1, folkShade.depth, at.uFolkShade); bind(2, signs, at.uSigns);
   drawFolk(at, f);
   gl.useProgram(skyProgram.p); gl.uniformMatrix4fv(skyProgram.at.uInverse, false, invert(view)); gl.uniform3fv(skyProgram.at.uEye, eye); gl.uniform3fv(skyProgram.at.uSun, sun); gl.uniform1f(skyProgram.at.uTime, clock);
@@ -214,18 +216,25 @@ function picture() {
   bind(0, scene.depth, contact.at.uDepth); gl.uniform2f(contact.at.uPixel, 1 / corners.w, 1 / corners.h); gl.uniform1f(contact.at.uAspect, aspect); gl.uniform1f(contact.at.uTan, f[36]); gl.drawArrays(gl.TRIANGLES, 0, 3);
   gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, canvas.width, canvas.height); gl.useProgram(last.p);
   bind(0, scene.colour, last.at.uPic); bind(1, glowB.colour, last.at.uGlow); bind(2, scene.depth, last.at.uDepth); bind(3, corners.colour, last.at.uContact);
-  gl.uniform2f(last.at.uPixel, 1 / canvas.width, 1 / canvas.height); gl.drawArrays(gl.TRIANGLES, 0, 3);
+  gl.uniform1f(last.at.uFade, f[38]); gl.uniform2f(last.at.uPixel, 1 / canvas.width, 1 / canvas.height); gl.drawArrays(gl.TRIANGLES, 0, 3);
 }
+const door = $("door");
+let spot = 0;
+// At the desk the button opens the merchant's own site; everywhere else the game decides what it does.
+const ask = () => { if (spot === 3) window.open(text(24), "_blank", "noopener"); else using = true; };
+door.addEventListener("click", ask);
+addEventListener("keydown", (e) => { if (e.code === "KeyE" && !e.repeat && spot === 3) ask(); });
 function play(dt) {
   const on = (...k) => (k.some((x) => keys.has(x)) ? 1 : 0);
   const right = on("KeyD", "ArrowRight") - on("KeyA", "ArrowLeft") + stick.x, ahead = on("KeyW", "ArrowUp") - on("KeyS", "ArrowDown") + stick.y;
   if (!moved && Math.hypot(right, ahead) > 0.1) { moved = true; setTimeout(() => { $("hint").style.opacity = 0; }, 2500); }
-  input.view.set([right, ahead, on("ShiftLeft", "ShiftRight") || Math.hypot(stick.x, stick.y) > 0.97 ? 1 : 0, turn, tilt, zoom, waving || on("KeyF") ? 1 : 0, 0]);
-  turn = tilt = zoom = 0;
+  input.view.set([right, ahead, on("ShiftLeft", "ShiftRight") || Math.hypot(stick.x, stick.y) > 0.97 ? 1 : 0, turn, tilt, zoom, waving || on("KeyF") ? 1 : 0, using || on("KeyE", "Enter") ? 1 : 0]);
+  using = false; turn = tilt = zoom = 0;
   blood.nervix_step(state.at, state.n, input.at, input.n, dt);
-  const near = blood.nervix_door(state.at, state.n), door = $("door");
-  door.hidden = near < 0;
-  if (near >= 0 && door.dataset.near !== String(near)) { door.dataset.near = String(near); door.textContent = text(10 + near); }
+  const now = blood.nervix_spot(state.at, state.n);
+  if (now === spot) return;
+  spot = now; door.hidden = !spot; door.disabled = spot > 3;
+  if (spot) door.textContent = text(spot > 3 ? 6 + spot : 20 + spot) + (spot > 3 || touch ? "" : "  (E)");
 }
 // For tests and pictures: step by hand and read the numbers.
 window.nervix = { state: () => state.view, play, picture, hold: false, facts: { corners: town.corners, triangles: (town.tris + looks.reduce((a, b) => a + b.tris, 0)) / 3, detail } };

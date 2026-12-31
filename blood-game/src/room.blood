@@ -1,0 +1,507 @@
+/// The Fake / Real library: where a visitor brings a claim and learns if it holds. Metres, the desk to the north (-z).
+namespace nervix
+
+pub const HALF_W: f32 = 5.4
+pub const NORTH: f32 = -4.6
+pub const SOUTH: f32 = 4.9
+const SPRING: f32 = 2.72
+const RISE: f32 = 1.62
+const WALNUT: V = V { x: 0.115, y: 0.048, z: 0.024 }
+
+pub fn library_room(mut m: Mesh, detail: f32) {
+    m.place = place(v(0.0, 0.0, 0.0), 0.0)
+    m.use(FLOOR, rgb(190.0, 128.0, 98.0))
+    m.quad(v(0.0 - HALF_W, 0.0, SOUTH), v(HALF_W, 0.0, SOUTH), v(HALF_W, 0.0, NORTH), v(0.0 - HALF_W, 0.0, NORTH))
+    rug(mut m)
+    vault(mut m)
+    end_wall(mut m, place(v(0.0, 0.0, NORTH), 0.0))
+    end_wall(mut m, place(v(0.0, 0.0, SOUTH), std.f32.PI))
+    window_wall(mut m, detail)
+    book_wall(mut m)
+    north_wall(mut m)
+    way_out(mut m)
+    desk(mut m)
+    for x in [-2.75f32, 2.75f32] { olive_pot(mut m, v(x, 0.0, -3.75), 1.0, detail, if x < 0.0 { 5 } else { 9 }) }
+    olive_pot(mut m, v(-4.75, 0.0, 3.9), 1.15, detail, 71)
+    globe(mut m, v(-4.35, 0.0, 0.0))
+    reading_corner(mut m)
+    lantern(mut m, v(0.0, 3.18, -0.2))
+    // Thick outer walls, so no sun slips through the corners, and the valley below the windows.
+    m.use(STONE, rgb(226.0, 196.0, 160.0))
+    m.block(v(-6.2, -0.4, SOUTH + 0.02), v(6.2, 4.8, SOUTH + 0.5))
+    m.block(v(-6.2, -0.4, NORTH - 0.5), v(6.2, 4.8, NORTH - 0.02))
+    m.block(v(0.0 - HALF_W - 0.4, 2.62, NORTH - 0.4), v(0.0 - HALF_W - 0.02, 4.8, SOUTH + 0.4))
+    m.block(v(-6.2, 4.36, NORTH), v(6.2, 4.8, SOUTH))
+    for (a, b) in [(NORTH - 0.4, -2.95f32), (-1.05f32, 1.05f32), (2.95f32, SOUTH + 0.4)] { m.block(v(0.0 - HALF_W - 0.4, -0.4, a), v(0.0 - HALF_W - 0.02, 2.7, b)) }
+    m.use(HILL, rgb(126.0, 138.0, 78.0))
+    m.quad(v(-260.0, -3.0, 260.0), v(-7.0, -3.0, 260.0), v(-7.0, -3.0, -260.0), v(-260.0, -3.0, -260.0))
+    for i in 0..26u64 {
+        let at = v(between(i + 1200, -46.0, -13.0), -3.0, between(i + 1240, -30.0, 30.0))
+        let tall = between(i + 1280, 3.2, 6.5)
+        m.use(LEAF, rgb(66.0, 92.0, 52.0))
+        m.leaves(at.add(v(0.0, tall * 0.5, 0.0)), if i % 3 == 0 { v(1.6, 1.4, 1.6) } else { v(0.6, tall * 0.5, 0.6) }, (150.0 * detail).to_u64(), 0.32, i + 1300)
+    }
+    hills(mut m, detail * 0.6)
+}
+
+/// Where the ceiling is above a place across the room.
+priv fn ceiling(x: f32) -> f32 { SPRING + RISE * std.f32.sqrt(std.f32.max(1.0 - x * x / (HALF_W * HALF_W), 0.0)) }
+
+priv fn vault(mut m: Mesh) {
+    let steps: u64 = 40
+    // Plaster shell, then three timber ribs standing below it.
+    let bands: [(f32, f32, f32); 5] = [(NORTH, SOUTH, 0.0), (-4.55, -4.2, 0.17), (-1.65, -1.35, 0.17), (1.35, 1.65, 0.17), (4.5, 4.85, 0.17)]
+    for b in 0..5u64 {
+        let (z0, z1, down) = bands[b]
+        if b == 0 { m.use(PLASTER, rgb(240.0, 214.0, 178.0)) } else { m.use(WOOD, WALNUT.mul(1.35)) }
+        for side in 0..3u64 {
+            if b == 0 && side > 0 { break }
+            let base = m.count()
+            for i in 0..steps + 1 {
+                let (s, c) = std.f32.sin_cos(std.f32.PI * i.to_f32() / steps.to_f32())
+                let n = v(0.0 - c / HALF_W, 0.0 - s / RISE, 0.0).unit()
+                let outer = v(c * HALF_W, SPRING + s * RISE, 0.0)
+                let inner = outer.add(n.mul(down))
+                let run = i.to_f32() * 0.3
+                if side == 0 {
+                    m.corner(inner.add(v(0.0, 0.0, z0)), n, run, 0.0)
+                    m.corner(inner.add(v(0.0, 0.0, z1)), n, run, 0.3)
+                } else {
+                    let z = if side == 1 { z0 } else { z1 }
+                    let d = v(0.0, 0.0, if side == 1 { -1.0 } else { 1.0 })
+                    m.corner(inner.add(v(0.0, 0.0, z)), d, run, 0.0)
+                    m.corner(outer.add(v(0.0, 0.0, z)), d, run, 0.17)
+                }
+            }
+            for i in 0..steps { let j = base + (i * 2).to_u32(); m.tri(j, j + 1, j + 3); m.tri(j, j + 3, j + 2) }
+        }
+    }
+    // A stone ledge where the vault rests, and a corbel under each rib.
+    m.use(STONE, rgb(226.0, 196.0, 160.0))
+    for x in [-1.0f32, 1.0f32] {
+        let inner = x * (HALF_W - 0.07)
+        m.block(v(std.f32.min(inner, x * HALF_W) - 0.04, SPRING - 0.1, NORTH), v(std.f32.max(inner, x * HALF_W) + 0.04, SPRING + 0.02, SOUTH))
+        for z in [-4.38f32, -1.5f32, 1.5f32, 4.68f32] {
+            m.box_at(v(x * (HALF_W - 0.14), SPRING - 0.1, z), 0.3, 0.14, 0.46)
+            m.box_at(v(x * (HALF_W - 0.1), SPRING - 0.26, z), 0.2, 0.17, 0.36)
+        }
+    }
+}
+
+priv fn end_wall(mut m: Mesh, at: Place) {
+    m.place = at
+    m.use(BLOCKS, rgb(236.0, 206.0, 168.0))
+    let steps: u64 = 36
+    for i in 0..steps {
+        let (a, b) = (0.0 - HALF_W + 2.0 * HALF_W * i.to_f32() / steps.to_f32(), 0.0 - HALF_W + 2.0 * HALF_W * (i + 1).to_f32() / steps.to_f32())
+        m.quad(v(a, 0.0, 0.0), v(b, 0.0, 0.0), v(b, ceiling(b) + 0.05, 0.0), v(a, ceiling(a) + 0.05, 0.0))
+    }
+    m.use(STONE, rgb(206.0, 164.0, 124.0))
+    m.block(v(0.0 - HALF_W, 0.0, 0.0), v(HALF_W, 0.16, 0.05))
+    m.place = place(v(0.0, 0.0, 0.0), 0.0)
+}
+
+/// Two deep arched windows to the west, where the afternoon sun comes in.
+priv fn window_wall(mut m: Mesh, detail: f32) {
+    m.place = place(v(0.0 - HALF_W, 0.0, 0.0), std.f32.HALF_PI)
+    let (r, sill, spring, deep) = (0.92f32, 0.78f32, 1.6f32, -0.42f32)
+    let wall = rgb(238.0, 210.0, 172.0)
+    m.use(BLOCKS, wall)
+    let edges: [(f32, f32); 3] = [(0.0 - SOUTH, -2.92), (-1.08, 1.08), (2.92, 0.0 - NORTH)]
+    for (a, b) in edges { m.quad(v(a, 0.0, 0.0), v(b, 0.0, 0.0), v(b, SPRING, 0.0), v(a, SPRING, 0.0)) }
+    for mid in [-2.0f32, 2.0f32] {
+        let steps: u64 = 20
+        m.use(BLOCKS, wall)
+        m.quad(v(mid - r, 0.0, 0.0), v(mid + r, 0.0, 0.0), v(mid + r, sill, 0.0), v(mid - r, sill, 0.0))
+        for i in 0..steps {
+            let (s0, c0) = std.f32.sin_cos(std.f32.PI * i.to_f32() / steps.to_f32())
+            let (s1, c1) = std.f32.sin_cos(std.f32.PI * (i + 1).to_f32() / steps.to_f32())
+            let (a, b) = (v(mid + c0 * r, spring + s0 * r, 0.0), v(mid + c1 * r, spring + s1 * r, 0.0))
+            m.use(BLOCKS, wall)
+            m.quad(b, a, v(a.x, SPRING, 0.0), v(b.x, SPRING, 0.0))
+            m.use(PLASTER, rgb(246.0, 226.0, 194.0))
+            m.quad(b, v(b.x, b.y, deep), v(a.x, a.y, deep), a)
+            // Stones round the arch.
+            m.use(STONE, rgb(214.0, 172.0, 132.0).mul(between(i + 900, 0.86, 1.12)))
+            let (p, q) = (v(mid + c0 * (r + 0.2), spring + s0 * (r + 0.2), 0.035), v(mid + c1 * (r + 0.2), spring + s1 * (r + 0.2), 0.035))
+            m.quad(v(b.x, b.y, 0.035), v(a.x, a.y, 0.035), p, q)
+        }
+        m.use(PLASTER, rgb(246.0, 226.0, 194.0))
+        m.quad(v(mid - r, sill, 0.0), v(mid - r, sill, deep), v(mid - r, spring, deep), v(mid - r, spring, 0.0))
+        m.quad(v(mid + r, sill, deep), v(mid + r, sill, 0.0), v(mid + r, spring, 0.0), v(mid + r, spring, deep))
+        m.use(STONE, rgb(230.0, 200.0, 164.0))
+        m.block(v(mid - r - 0.12, sill - 0.08, deep - 0.1), v(mid + r + 0.12, sill, 0.12))
+        // Timber bars in the opening.
+        m.use(WOOD, WALNUT.mul(1.6))
+        let z = deep + 0.08
+        for x in [-0.89f32, -0.31f32, 0.31f32, 0.89f32] {
+            let top = spring + std.f32.sqrt(std.f32.max(r * r - x * x, 0.0))
+            m.block(v(mid + x - 0.022, sill, z - 0.025), v(mid + x + 0.022, top, z + 0.025))
+        }
+        for y in [sill + 0.03, 1.2f32, 1.6f32, 2.05f32] {
+            let half = if y > spring { std.f32.sqrt(r * r - (y - spring) * (y - spring)) } else { r }
+            m.block(v(mid - half, y - 0.022, z - 0.022), v(mid + half, y + 0.022, z + 0.022))
+        }
+        // A cushioned seat below, and flowers on the outer ledge.
+        m.use(WOOD, WALNUT.mul(1.2))
+        m.block(v(mid - 1.0, 0.0, 0.0), v(mid + 1.0, 0.4, 0.46))
+        m.use(CLOTH, rgb(40.0, 92.0, 84.0))
+        pillow(mut m, v(mid, 0.46, 0.24), v(0.99, 0.075, 0.23))
+        m.use(CLOTH, rgb(206.0, 120.0, 66.0))
+        pillow(mut m, v(mid - 0.68, 0.66, 0.15), v(0.22, 0.19, 0.1))
+        m.use(CLOTH, rgb(238.0, 216.0, 178.0))
+        pillow(mut m, v(mid + 0.7, 0.65, 0.15), v(0.2, 0.18, 0.09))
+        m.use(LEAF, rgb(90.0, 128.0, 62.0))
+        m.leaves(v(mid, sill + 0.02, deep - 0.2), v(0.8, 0.13, 0.12), (110.0 * detail).to_u64(), 0.06, 810 + (mid + 3.0).to_u64())
+        m.use(LEAF, rgb(226.0, 74.0, 92.0))
+        m.leaves(v(mid, sill + 0.09, deep - 0.2), v(0.78, 0.11, 0.12), (70.0 * detail).to_u64(), 0.042, 820 + (mid + 3.0).to_u64())
+    }
+    // A picture between the windows.
+    m.use(WOOD, WALNUT)
+    m.block(v(-0.5, 1.35, 0.0), v(0.5, 2.2, 0.05))
+    m.use(GOLD, rgb(214.0, 160.0, 82.0))
+    m.block(v(-0.44, 1.41, 0.03), v(0.44, 2.14, 0.06))
+    m.use(PLASTER, rgb(196.0, 150.0, 104.0))
+    m.quad(v(-0.4, 1.45, 0.065), v(0.4, 1.45, 0.065), v(0.4, 2.1, 0.065), v(-0.4, 2.1, 0.065))
+    m.use(PLASTER, rgb(92.0, 112.0, 84.0))
+    for i in 0..5u64 { m.arch(v(-0.3 + 0.15 * i.to_f32(), 1.45, 0.0), 0.15, 0.1 + 0.14 * chance(i + 77), 0.068) }
+    m.place = place(v(0.0, 0.0, 0.0), 0.0)
+}
+
+priv fn bend(x: f32) -> f32 { (if x < 0.0 { -1.0f32 } else { 1.0f32 }) * std.f32.pow(std.f32.abs(x), 0.45) }
+priv fn over_board(c: f32, s: f32, r: f32) -> V { v(c * (3.75 + r), 2.0 + s * (1.84 + r), NORTH + 0.05) }
+/// A soft cushion: a rounded box squashed to its size.
+priv fn pillow(mut m: Mesh, at: V, size: V) {
+    let (n, k) = (18u64, 10u64)
+    let base = m.count()
+    for j in 0..k + 1 { for i in 0..n + 1 {
+        let (sy, cy) = std.f32.sin_cos(std.f32.PI * (j.to_f32() / k.to_f32() - 0.5))
+        let (s, c) = std.f32.sin_cos(std.f32.TAU * i.to_f32() / n.to_f32())
+        let p = v(bend(s) * bend(cy), bend(sy) * (0.75 + 0.25 * std.f32.abs(cy)), bend(c) * bend(cy))
+        let d = v(s * cy / size.x, sy / size.y, c * cy / size.z).unit()
+        m.corner(at.add(v(p.x * size.x, p.y * size.y, p.z * size.z)), d, s, sy)
+    } }
+    for j in 0..k { for i in 0..n {
+        let a = base + (j * (n + 1) + i).to_u32()
+        let up = (n + 1).to_u32()
+        m.tri(a, a + 1, a + 1 + up)
+        m.tri(a, a + 1 + up, a + up)
+    } }
+}
+
+/// A row of upright books between two ends, some leaning, some places empty.
+priv fn books(mut m: Mesh, x0: f32, x1: f32, y: f32, z: f32, tall: f32, seed: u64) {
+    let hues: [V; 8] = [rgb(134.0, 38.0, 40.0), rgb(34.0, 82.0, 72.0), rgb(38.0, 58.0, 98.0), rgb(178.0, 122.0, 52.0), rgb(92.0, 50.0, 34.0), rgb(214.0, 190.0, 148.0), rgb(86.0, 40.0, 74.0), rgb(62.0, 88.0, 50.0)]
+    let x = x0 + 0.01
+    let k = seed * 101
+    while x < x1 - 0.05 {
+        k = k + 1
+        let run = k / 5
+        if chance(run * 13 + 3) < 0.07 { x = x + 0.05; continue }
+        let w = between(k * 7, 0.026, 0.054)
+        let h = tall * between(run * 7 + 1, 0.68, 0.9) * between(k * 7 + 2, 0.96, 1.04)
+        let front = z + between(k * 7 + 3, -0.02, 0.012)
+        let hue = hues[(chance(run * 7 + 4) * 8.0).to_u64() % 8].mul(between(k * 7 + 5, 0.8, 1.2))
+        m.use(CLOTH, hue)
+        m.block(v(x, y, z - 0.22), v(x + w - 0.002, y + h, front))
+        m.use(GOLD, rgb(220.0, 170.0, 92.0))
+        for g in [0.16f32, 0.8f32] {
+            m.quad(v(x + 0.002, y + h * g, front + 0.0015), v(x + w - 0.004, y + h * g, front + 0.0015), v(x + w - 0.004, y + h * g + 0.009, front + 0.0015), v(x + 0.002, y + h * g + 0.009, front + 0.0015))
+        }
+        x = x + w
+    }
+}
+
+/// Three tall arched bookcases along the east wall.
+priv fn book_wall(mut m: Mesh) {
+    m.place = place(v(HALF_W, 0.0, 0.0), 0.0 - std.f32.HALF_PI)
+    m.use(BLOCKS, rgb(236.0, 206.0, 168.0))
+    m.quad(v(NORTH, 0.0, 0.0), v(SOUTH, 0.0, 0.0), v(SOUTH, SPRING, 0.0), v(NORTH, SPRING, 0.0))
+    for c in 0..3u64 {
+        let mid = -2.9 + 2.55 * c.to_f32()
+        let (w, deep) = (2.3f32, 0.42f32)
+        m.use(WOOD, WALNUT)
+        m.quad(v(mid - w / 2.0, 0.0, 0.03), v(mid + w / 2.0, 0.0, 0.03), v(mid + w / 2.0, 2.5, 0.03), v(mid - w / 2.0, 2.5, 0.03))
+        for x in [-1.0f32, 1.0f32] {
+            m.box_at(v(mid + x * (w / 2.0), 0.0, deep / 2.0), 0.1, 2.5, deep)
+            m.box_at(v(mid + x * (w / 2.0), 0.0, deep), 0.13, 0.62, 0.06)
+            m.use(GOLD, rgb(214.0, 160.0, 82.0))
+            m.box_at(v(mid + x * (w / 2.0), 2.36, deep), 0.12, 0.05, 0.03)
+            m.use(WOOD, WALNUT)
+        }
+        m.box_at(v(mid, 2.5, deep / 2.0), w + 0.22, 0.07, deep + 0.1)
+        m.box_at(v(mid, 2.44, deep / 2.0), w + 0.14, 0.06, deep + 0.05)
+        // Cupboards at the foot.
+        m.box_at(v(mid, 0.0, deep / 2.0), w, 0.6, deep - 0.02)
+        for d in 0..3u64 {
+            let x = mid + (d.to_f32() - 1.0) * 0.73
+            m.use(WOOD, WALNUT.mul(1.7))
+            m.box_at(v(x, 0.1, deep), 0.62, 0.42, 0.03)
+            m.use(WOOD, WALNUT.mul(1.15))
+            m.box_at(v(x, 0.17, deep + 0.01), 0.46, 0.28, 0.03)
+            m.use(GOLD, rgb(214.0, 160.0, 82.0))
+            m.lathe(v(x + 0.26, 0.31, deep + 0.03), [(0.0, -0.016), (0.016, 0.0), (0.0, 0.016)], 8)
+        }
+        for s in 0..5u64 {
+            let y = 0.6 + 0.37 * s.to_f32()
+            m.use(WOOD, WALNUT.mul(1.25))
+            m.box_at(v(mid, y - 0.03, deep / 2.0), w - 0.08, 0.03, deep - 0.03)
+            let left = mid - w / 2.0 + 0.06
+            let right = mid + w / 2.0 - 0.06
+            let seed = c * 9 + s + 1
+            if (c + s) % 3 == 1 {
+                // A vase or a stack breaks the row.
+                let x = mid + between(seed + 640, -0.4, 0.4)
+                books(mut m, left, x - 0.2, y, 0.33, 0.33, seed)
+                books(mut m, x + 0.2, right, y, 0.33, 0.33, seed + 50)
+                if s % 2 == 0 {
+                    m.use(STONE, rgb(196.0, 112.0, 74.0))
+                    m.lathe(v(x, y, 0.24), [(0.05, 0.0), (0.1, 0.07), (0.11, 0.13), (0.06, 0.21), (0.05, 0.24), (0.07, 0.27)], 18)
+                } else { stack(mut m, v(x, y, 0.22), 4, seed) }
+            } else { books(mut m, left, right, y, 0.33, 0.33, seed) }
+        }
+        // Pots along the top.
+        m.use(STONE, rgb(202.0, 120.0, 80.0))
+        m.lathe(v(mid + 0.6, 2.57, 0.22), [(0.07, 0.0), (0.13, 0.06), (0.14, 0.1), (0.1, 0.14)], 16)
+    }
+    m.place = place(v(0.0, 0.0, 0.0), 0.0)
+}
+priv fn stack(mut m: Mesh, at: V, n: u64, seed: u64) {
+    let hues: [V; 4] = [rgb(34.0, 82.0, 72.0), rgb(150.0, 52.0, 42.0), rgb(206.0, 164.0, 92.0), rgb(40.0, 58.0, 94.0)]
+    let y = at.y
+    for i in 0..n {
+        let k = seed * 17 + i
+        let (w, h, d) = (between(k, 0.2, 0.27), between(k + 40, 0.028, 0.045), between(k + 80, 0.15, 0.19))
+        let x = at.x + between(k + 120, -0.015, 0.015)
+        m.use(CLOTH, hues[(i + seed) % 4])
+        m.box_at(v(x, y, at.z), w, 0.005, d)
+        m.box_at(v(x, y + h - 0.005, at.z), w, 0.005, d)
+        m.box_at(v(x - w / 2.0 + 0.004, y, at.z), 0.008, h, d)
+        m.use(PLASTER, rgb(244.0, 230.0, 200.0))
+        m.box_at(v(x + 0.002, y + 0.005, at.z), w - 0.012, h - 0.01, d - 0.012)
+        y = y + h
+    }
+}
+
+/// The board where a claim is shown, with the green and the red window either side of it.
+priv fn north_wall(mut m: Mesh) {
+    let z = NORTH
+    m.use(WOOD, WALNUT)
+    m.block(v(-1.62, 1.28, z), v(1.62, 3.02, z + 0.08))
+    m.use(GOLD, rgb(222.0, 168.0, 88.0))
+    m.block(v(-1.53, 1.37, z + 0.05), v(1.53, 2.93, z + 0.09))
+    m.use(CLOTH, rgb(248.0, 236.0, 212.0))
+    m.quad(v(-1.5, 1.4, z + 0.094), v(1.5, 1.4, z + 0.094), v(1.5, 2.9, z + 0.094), v(-1.5, 2.9, z + 0.094))
+    board(mut m, v(0.0, 3.2, z), 2.1, 0.42, 1)
+    for s in [-1.0f32, 1.0f32] {
+        let at = v(s * 2.75, 2.3, z)
+        let steps: u64 = 18
+        for i in 0..steps {
+            let (s0, c0) = std.f32.sin_cos(std.f32.TAU * (i.to_f32() + 0.04) / steps.to_f32())
+            let (s1, c1) = std.f32.sin_cos(std.f32.TAU * (i.to_f32() + 0.96) / steps.to_f32())
+            m.use(STONE, rgb(214.0, 166.0, 122.0).mul(between(i + 940, 0.88, 1.12)))
+            let p = at.add(v(0.0, 0.0, 0.07))
+            let (a, b, c, d) = (v(c0, s0, 0.0), v(c1, s1, 0.0), v(c1, s1, 0.0), v(c0, s0, 0.0))
+            m.quad(p.add(a.mul(0.52)), p.add(d.mul(0.72)), p.add(c.mul(0.72)), p.add(b.mul(0.52)))
+            m.quad(p.add(d.mul(0.72)), at.add(d.mul(0.72)), at.add(c.mul(0.72)), p.add(c.mul(0.72)))
+        }
+        m.use(GLASS, if s < 0.0 { rgb(70.0, 170.0, 74.0) } else { rgb(222.0, 58.0, 66.0) })
+        let mid = m.corner(at.add(v(0.0, 0.0, 0.03)), v(0.0, 0.0, 1.0), 0.0, 0.0)
+        for i in 0..41u64 { let (a, b) = std.f32.sin_cos(std.f32.TAU * i.to_f32() / 40.0); m.corner(at.add(v(b * 0.54, a * 0.54, 0.03)), v(0.0, 0.0, 1.0), b, a) }
+        for i in 1..41u32 { m.tri(mid, mid + i, mid + i + 1) }
+        board(mut m, v(s * 2.75, 1.22, z), 0.86, 0.24, if s < 0.0 { 6 } else { 7 })
+    }
+    // The big blind arch over it all.
+    m.use(STONE, rgb(206.0, 160.0, 118.0))
+    for i in 0..34u64 {
+        let (s0, c0) = std.f32.sin_cos(std.f32.PI * (i.to_f32() + 0.03) / 34.0)
+        let (s1, c1) = std.f32.sin_cos(std.f32.PI * (i.to_f32() + 0.97) / 34.0)
+        m.colour = rgb(206.0, 160.0, 118.0).mul(between(i + 980, 0.86, 1.14))
+        m.quad(over_board(c0, s0, 0.0), over_board(c0, s0, 0.2), over_board(c1, s1, 0.2), over_board(c1, s1, 0.0))
+    }
+}
+
+priv fn way_out(mut m: Mesh) {
+    m.place = place(v(0.0, 0.0, SOUTH), std.f32.PI)
+    m.use(STONE, rgb(212.0, 168.0, 126.0))
+    m.arch_frame(v(0.0, 0.0, 0.0), 1.5, 1.7, 0.22, 0.09)
+    m.use(WOOD, WALNUT.mul(1.8))
+    m.arch(v(0.0, 0.0, 0.0), 1.5, 1.7, 0.03)
+    m.use(WOOD, WALNUT)
+    for x in [-0.5f32, 0.0f32, 0.5f32] { m.box_at(v(x, 0.0, 0.035), 0.025, 2.3, 0.02) }
+    m.use(GOLD, rgb(214.0, 160.0, 82.0))
+    for x in [-0.12f32, 0.12f32] { m.rod(v(x, 0.95, 0.09), v(x, 1.25, 0.09), 0.014, 0.014, 8) }
+    for s in [-1.0f32, 1.0f32] { sconce(mut m, v(s * 1.35, 1.9, 0.0)) }
+    m.place = place(v(0.0, 0.0, 0.0), 0.0)
+}
+priv fn sconce(mut m: Mesh, at: V) {
+    m.use(GOLD, rgb(206.0, 150.0, 76.0))
+    m.rod(at, at.add(v(0.0, 0.0, 0.16)), 0.018, 0.018, 8)
+    m.lathe(at.add(v(0.0, 0.0, 0.16)), [(0.02, -0.05), (0.07, 0.0), (0.07, 0.02)], 14)
+    m.use(LAMP, rgb(255.0, 200.0, 128.0).mul(0.8))
+    m.lathe(at.add(v(0.0, 0.02, 0.16)), [(0.05, 0.0), (0.06, 0.07), (0.035, 0.15), (0.0, 0.17)], 14)
+}
+
+priv fn desk(mut m: Mesh) {
+    let (z0, z1) = (-3.15f32, -2.4f32)
+    m.use(WOOD, WALNUT.mul(1.2))
+    m.block(v(-1.85, 0.08, z0), v(1.85, 0.9, z1))
+    m.use(WOOD, WALNUT)
+    m.block(v(-1.95, 0.0, z0 - 0.04), v(1.95, 0.1, z1 + 0.06))
+    m.use(WOOD, WALNUT.mul(1.5))
+    m.block(v(-2.02, 0.92, z0 - 0.08), v(2.02, 0.985, z1 + 0.13))
+    m.use(GOLD, rgb(220.0, 166.0, 88.0))
+    m.block(v(-1.88, 0.885, z1), v(1.88, 0.91, z1 + 0.05))
+    m.block(v(-1.96, 0.1, z1 + 0.03), v(1.96, 0.115, z1 + 0.066))
+    for i in 0..4u64 {
+        let x = -1.23 + 0.82 * i.to_f32()
+        m.use(WOOD, WALNUT.mul(0.8))
+        m.box_at(v(x, 0.2, z1), 0.66, 0.6, 0.05)
+        m.use(WOOD, WALNUT.mul(2.1))
+        m.box_at(v(x, 0.26, z1 + 0.01), 0.54, 0.48, 0.055)
+    }
+    for x in [-1.86f32, 1.86f32] {
+        m.use(WOOD, WALNUT.mul(1.45))
+        m.lathe(v(x, 0.0, z1), [(0.13, 0.0), (0.13, 0.12), (0.09, 0.16), (0.085, 0.76), (0.12, 0.82), (0.12, 0.92)], 20)
+        m.use(GOLD, rgb(220.0, 166.0, 88.0))
+        m.lathe(v(x, 0.0, z1), [(0.1, 0.155), (0.105, 0.17), (0.1, 0.185)], 20)
+        m.lathe(v(x, 0.0, z1), [(0.095, 0.745), (0.1, 0.76), (0.095, 0.775)], 20)
+    }
+    let top: f32 = 0.985
+    // A great magnifying glass on a stand.
+    let g = v(-1.15, top, -2.62)
+    m.use(GOLD, rgb(230.0, 174.0, 90.0))
+    m.lathe(g, [(0.12, 0.0), (0.12, 0.015), (0.03, 0.04), (0.018, 0.12)], 20)
+    for i in 0..28u64 {
+        let (s0, c0) = std.f32.sin_cos(std.f32.TAU * i.to_f32() / 28.0)
+        let (s1, c1) = std.f32.sin_cos(std.f32.TAU * (i + 1).to_f32() / 28.0)
+        m.rod(g.add(v(c0 * 0.19, 0.31 + s0 * 0.19, 0.0)), g.add(v(c1 * 0.19, 0.31 + s1 * 0.19, 0.0)), 0.016, 0.016, 7)
+    }
+    m.use(WOOD, WALNUT)
+    m.rod(g.add(v(-0.15, 0.18, 0.0)), g.add(v(-0.34, 0.03, 0.02)), 0.02, 0.028, 10)
+    stack(mut m, v(-0.5, top, -2.72), 3, 3)
+    stack(mut m, v(1.0, top, -2.8), 4, 8)
+    // An open book.
+    for s in [-1.0f32, 1.0f32] {
+        m.use(PLASTER, rgb(250.0, 238.0, 212.0))
+        let a = v(0.12, top + 0.035, -2.52)
+        let edge = s * 0.19
+        if s > 0.0 { m.quad(a, a.add(v(edge, -0.015, 0.0)), a.add(v(edge, -0.005, -0.24)), a.add(v(0.0, 0.01, -0.24))) }
+        else { m.quad(a.add(v(edge, -0.015, 0.0)), a, a.add(v(0.0, 0.01, -0.24)), a.add(v(edge, -0.005, -0.24))) }
+        m.use(WOOD, rgb(108.0, 84.0, 62.0))
+        for k in 0..6u64 { let zz = -2.56 - 0.03 * k.to_f32(); let x = 0.12 + s * 0.095; m.box_at(v(x, top + 0.0285 + 0.0015 * k.to_f32(), zz), 0.13, 0.002, 0.005) }
+    }
+    m.use(CLOTH, rgb(120.0, 44.0, 40.0))
+    m.block(v(-0.09, top, -2.78), v(0.33, top + 0.014, -2.5))
+    // The desk lamp.
+    let l = v(1.55, top, -2.75)
+    m.use(GOLD, rgb(230.0, 174.0, 90.0))
+    m.lathe(l, [(0.1, 0.0), (0.1, 0.02), (0.02, 0.04), (0.014, 0.36)], 18)
+    m.use(CLOTH, rgb(36.0, 104.0, 82.0))
+    m.lathe(l, [(0.19, 0.3), (0.17, 0.38), (0.06, 0.45), (0.0, 0.46)], 22)
+    m.use(LAMP, rgb(255.0, 206.0, 136.0).mul(0.8))
+    m.lathe(l, [(0.0, 0.29), (0.045, 0.32), (0.03, 0.37), (0.0, 0.38)], 12)
+    // Two stamps, one for each answer.
+    for (x, c) in [(0.52f32, rgb(56.0, 140.0, 66.0)), (0.66f32, rgb(196.0, 48.0, 54.0))] {
+        m.use(WOOD, WALNUT.mul(2.0))
+        m.lathe(v(x, top, -2.52), [(0.036, 0.03), (0.014, 0.05), (0.012, 0.085), (0.026, 0.11), (0.0, 0.135)], 14)
+        m.use(CLOTH, c)
+        m.lathe(v(x, top, -2.52), [(0.04, 0.0), (0.04, 0.03), (0.0, 0.03)], 14)
+    }
+}
+
+priv fn rug(mut m: Mesh) {
+    m.use(RUG, v(1.0, 1.0, 1.0))
+    let (w, h, z) = (2.75f32, 1.95f32, 0.35f32)
+    let j = m.corner(v(0.0 - w, 0.014, z + h), v(0.0, 1.0, 0.0), 0.0 - w, 0.0 - h)
+    m.corner(v(w, 0.014, z + h), v(0.0, 1.0, 0.0), w, 0.0 - h)
+    m.corner(v(w, 0.014, z - h), v(0.0, 1.0, 0.0), w, h)
+    m.corner(v(0.0 - w, 0.014, z - h), v(0.0, 1.0, 0.0), 0.0 - w, h)
+    m.tri(j, j + 1, j + 2)
+    m.tri(j, j + 2, j + 3)
+}
+
+priv fn olive_pot(mut m: Mesh, at: V, k: f32, detail: f32, seed: u64) {
+    m.use(STONE, rgb(206.0, 108.0, 66.0))
+    m.lathe(at, [(0.17 * k, 0.0), (0.27 * k, 0.14 * k), (0.3 * k, 0.3 * k), (0.24 * k, 0.46 * k), (0.23 * k, 0.5 * k), (0.28 * k, 0.54 * k), (0.28 * k, 0.58 * k), (0.22 * k, 0.58 * k), (0.0, 0.52 * k)], 26)
+    for i in 0..7u64 {
+        let t = std.f32.TAU * i.to_f32() / 7.0
+        let tip = at.add(v(std.f32.sin(t) * 0.3 * k, between(seed * 9 + i, 0.95, 1.3) * k, std.f32.cos(t) * 0.26 * k))
+        m.use(WOOD, rgb(112.0, 82.0, 52.0))
+        m.rod(at.add(v(0.0, 0.5 * k, 0.0)), tip, 0.012, 0.006, 5)
+        m.use(LEAF, rgb(98.0, 132.0, 72.0).mul(between(seed * 9 + i + 30, 0.85, 1.2)))
+        m.leaves(tip.add(v(0.0, -0.08, 0.0)), v(0.2 * k, 0.24 * k, 0.2 * k), (70.0 * detail).to_u64(), 0.062, seed * 31 + i)
+    }
+}
+
+priv fn globe(mut m: Mesh, at: V) {
+    m.use(WOOD, WALNUT.mul(1.5))
+    m.lathe(at, [(0.24, 0.0), (0.24, 0.04), (0.06, 0.1), (0.04, 0.5), (0.08, 0.58), (0.0, 0.62)], 20)
+    let o = at.add(v(0.0, 0.94, 0.0))
+    m.use(GLOBE, rgb(60.0, 112.0, 124.0))
+    let ring: [(f32, f32); 15] = [(0.0, 0.0); 15]
+    for i in 0..15u64 { let (s, c) = std.f32.sin_cos(std.f32.PI * i.to_f32() / 14.0); ring[i] = (0.29 * s, 0.0 - 0.29 * c) }
+    m.lathe(o, ring, 28)
+    m.use(GOLD, rgb(220.0, 166.0, 88.0))
+    for i in 0..24u64 {
+        let (s0, c0) = std.f32.sin_cos(std.f32.PI * (i.to_f32() / 24.0 - 0.0))
+        let (s1, c1) = std.f32.sin_cos(std.f32.PI * ((i + 1).to_f32() / 24.0))
+        m.rod(o.add(v(0.0, c0 * 0.33, s0 * -0.33)), o.add(v(0.0, c1 * 0.33, s1 * -0.33)), 0.011, 0.011, 6)
+    }
+}
+
+/// Two armchairs and a small table by the books.
+priv fn reading_corner(mut m: Mesh) {
+    m.use(WOOD, WALNUT.mul(1.6))
+    m.lathe(v(3.35, 0.0, 2.75), [(0.22, 0.0), (0.2, 0.04), (0.05, 0.08), (0.04, 0.46), (0.12, 0.52), (0.38, 0.54), (0.4, 0.56), (0.4, 0.585), (0.0, 0.59)], 30)
+    stack(mut m, v(3.42, 0.59, 2.68), 2, 12)
+    m.use(PLASTER, rgb(250.0, 238.0, 220.0))
+    m.lathe(v(3.16, 0.59, 2.86), [(0.05, 0.0), (0.075, 0.008), (0.03, 0.012), (0.034, 0.02), (0.045, 0.06), (0.04, 0.06), (0.0, 0.045)], 18)
+    for (x, z, yaw) in [(3.0f32, 1.55f32, 0.25f32), (3.05f32, 4.0f32, 2.75f32)] {
+        m.place = place(v(x, 0.0, z), yaw)
+        m.use(CLOTH, rgb(150.0, 84.0, 58.0))
+        pillow(mut m, v(0.0, 0.26, 0.0), v(0.42, 0.13, 0.4))
+        pillow(mut m, v(0.0, 0.44, 0.05), v(0.31, 0.09, 0.34))
+        pillow(mut m, v(0.0, 0.7, -0.33), v(0.42, 0.42, 0.12))
+        for s in [-1.0f32, 1.0f32] { pillow(mut m, v(s * 0.38, 0.45, 0.02), v(0.1, 0.19, 0.38)) }
+        m.use(CLOTH, rgb(240.0, 220.0, 184.0))
+        pillow(mut m, v(0.05, 0.66, -0.16), v(0.19, 0.17, 0.08))
+        m.use(WOOD, WALNUT)
+        for a in [-0.32f32, 0.32f32] { for b in [-0.3f32, 0.32f32] { m.rod(v(a, 0.0, b), v(a, 0.16, b), 0.02, 0.03, 8) } }
+    }
+    m.place = place(v(0.0, 0.0, 0.0), 0.0)
+}
+
+priv fn lantern(mut m: Mesh, at: V) {
+    m.use(GOLD, rgb(214.0, 160.0, 82.0))
+    m.rod(at.add(v(0.0, 0.5, 0.0)), v(at.x, 4.34, at.z), 0.012, 0.012, 6)
+    m.lathe(at, [(0.0, -0.1), (0.035, -0.06), (0.03, -0.02), (0.17, 0.0), (0.17, 0.03)], 8)
+    m.lathe(at, [(0.25, 0.36), (0.25, 0.39), (0.1, 0.5), (0.03, 0.54)], 8)
+    for i in 0..8u64 {
+        let (s, c) = std.f32.sin_cos(std.f32.TAU * i.to_f32() / 8.0)
+        m.rod(at.add(v(s * 0.17, 0.02, c * 0.17)), at.add(v(s * 0.24, 0.37, c * 0.24)), 0.009, 0.009, 5)
+    }
+    m.use(LAMP, rgb(255.0, 208.0, 142.0).mul(0.75))
+    m.lathe(at, [(0.0, 0.06), (0.09, 0.1), (0.11, 0.2), (0.06, 0.31), (0.0, 0.33)], 16)
+}
+
+/// Keep a body off the furniture and inside the walls.
+pub fn settle_in(p: V) -> V {
+    let q = p
+    for (x, z, w, d) in [(0.0f32, -2.75f32, 2.35f32, 0.75f32), (-5.1f32, -2.0f32, 0.55f32, 1.3f32), (-5.1f32, 2.0f32, 0.55f32, 1.3f32)] {
+        let (a, b) = (q.x - x, q.z - z)
+        if std.f32.abs(a) < w && std.f32.abs(b) < d {
+            if w - std.f32.abs(a) < d - std.f32.abs(b) { q.x = x + (if a < 0.0 { 0.0 - w } else { w }) } else { q.z = z + (if b < 0.0 { 0.0 - d } else { d }) }
+        }
+    }
+    for (x, z, r) in [(-4.35f32, 0.0f32, 0.65f32), (3.35f32, 2.75f32, 0.75f32), (3.0f32, 1.55f32, 0.8f32), (3.05f32, 4.0f32, 0.8f32), (-4.75f32, 3.9f32, 0.65f32)] { q = push_out(q, x, z, r) }
+    v(std.f32.clamp(q.x, -5.0, 4.55), 0.0, std.f32.clamp(q.z, -2.0, 4.5))
+}
+
+test "nobody in the library stands in the desk, a chair or a wall" {
+    for i in 0..400u64 {
+        let p = settle_in(v(between(i, -7.0, 7.0), 0.0, between(i + 500, -7.0, 7.0)))
+        assert std.f32.abs(p.x) < 5.1 && p.z > -2.1 && p.z < 4.6
+        assert !(std.f32.abs(p.x) < 2.0 && p.z < -2.3)
+    }
+}
