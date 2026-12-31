@@ -174,6 +174,7 @@ function drawFolk(at, f) {
   for (let i = 0; i < people; i++) {
     const body = looks[(i ? null : window.nervix?.cast) ?? f[40 + people * 156 + i]];
     gl.uniform4fv(at.uBone, f, 40 + i * 156, 156);
+    if (at.uDye) gl.uniform1f(at.uDye, f[40 + people * 157 + i]);
     gl.bindVertexArray(body.vao);
     gl.drawElements(gl.TRIANGLES, body.tris, gl.UNSIGNED_INT, 0);
   }
@@ -221,9 +222,9 @@ function picture() {
 const door = $("door");
 let spot = 0;
 // At the desk the button opens the merchant's own site; everywhere else the game decides what it does.
-const ask = () => { if (spot === 3 || spot === 5) window.open(text(30 + spot), "_blank", "noopener"); else using = true; };
+const ask = () => { if (spot === 3 || spot === 5 || spot === 7) window.open(text(30 + spot), "_blank", "noopener"); else using = true; };
 door.addEventListener("click", ask);
-addEventListener("keydown", (e) => { if (e.code === "KeyE" && !e.repeat && (spot === 3 || spot === 5)) ask(); });
+addEventListener("keydown", (e) => { if (e.code === "KeyE" && !e.repeat && (spot === 3 || spot === 5 || spot === 7)) ask(); });
 function play(dt) {
   const on = (...k) => (k.some((x) => keys.has(x)) ? 1 : 0);
   const right = on("KeyD", "ArrowRight") - on("KeyA", "ArrowLeft") + stick.x, ahead = on("KeyW", "ArrowUp") - on("KeyS", "ArrowDown") + stick.y;
@@ -233,8 +234,8 @@ function play(dt) {
   blood.nervix_step(state.at, state.n, input.at, input.n, dt);
   const now = blood.nervix_spot(state.at, state.n);
   if (now === spot) return;
-  spot = now; door.hidden = !spot; door.disabled = spot > 5;
-  if (spot) door.textContent = text(spot > 5 ? 4 + spot : 20 + spot) + (spot > 5 || touch ? "" : "  (E)");
+  spot = now; door.hidden = !spot; $("hint").hidden = !!spot; door.disabled = spot > 7;
+  if (spot) door.textContent = text(spot > 7 ? 2 + spot : 20 + spot) + (spot > 7 || touch ? "" : "  (E)");
 }
 // For tests and pictures: step by hand and read the numbers.
 window.nervix = { state: () => state.view, play, picture, hold: false, facts: { corners: town.corners, triangles: (town.tris + looks.reduce((a, b) => a + b.tris, 0)) / 3, detail } };

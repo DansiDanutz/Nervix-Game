@@ -99,7 +99,7 @@ priv fn poker_table(mut m: Mesh, at: V, seed: u64) {
         }
         // Two cards for each player.
         for k in 0..2u64 { card(mut m, at.add(v(soft(s) * (hx - 0.42) + 0.035 * k.to_f32(), 0.797 + 0.001 * k.to_f32(), soft(c) * (hz - 0.4))), t + 0.2 * k.to_f32(), true) }
-        chair(mut m, at.add(v(s * (hx + 0.36), 0.0, c * (hz + 0.4))), t + std.f32.PI)
+        chair(mut m, at.add(v(s * (hx + 0.36), 0.0, c * (hz + 0.4))), t + std.f32.PI, WINE)
     }
     for k in 0..5u64 { card(mut m, at.add(v(-0.2 + 0.1 * k.to_f32(), 0.798, 0.02)), 0.02 * k.to_f32(), false) }
     m.place = place(v(0.0, 0.0, 0.0), 0.0)
@@ -120,11 +120,11 @@ priv fn card(mut m: Mesh, at: V, yaw: f32, back: bool) {
 }
 
 /// A leather tub chair facing its own +z.
-priv fn chair(mut m: Mesh, at: V, yaw: f32) {
+pub fn chair(mut m: Mesh, at: V, yaw: f32, hide: V) {
     m.place = place(at, yaw)
-    m.use(LEATHER, WINE.mul(1.0))
+    m.use(LEATHER, hide)
     pillow(mut m, v(0.0, 0.43, 0.02), v(0.22, 0.07, 0.22))
-    m.use(LEATHER, WINE.mul(0.8))
+    m.use(LEATHER, hide.mul(0.8))
     let steps: u64 = 18
     let base = m.count()
     // The back wraps round from arm to arm, highest behind.
@@ -152,7 +152,7 @@ priv fn chair(mut m: Mesh, at: V, yaw: f32) {
     m.place = place(v(0.0, 0.0, 0.0), 0.0)
 }
 
-priv fn pendant(mut m: Mesh, at: V) {
+pub fn pendant(mut m: Mesh, at: V) {
     m.use(GOLD, BRASS)
     m.rod(at.add(v(0.0, 0.36, 0.0)), v(at.x, 4.1, at.z), 0.012, 0.012, 6)
     m.lathe(at, [(0.42, -0.012), (0.43, 0.0), (0.42, 0.014)], 32)

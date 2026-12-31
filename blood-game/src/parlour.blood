@@ -1,0 +1,291 @@
+/// The OpenGames parlour: board games under green lamps, arcade cabinets along the wall, prizes behind the counter.
+namespace nervix
+
+const OAK: V = V { x: 0.33, y: 0.16, z: 0.07 }
+const SEA: V = V { x: 0.020, y: 0.12, z: 0.125 }
+const SHINE: V = V { x: 0.76, y: 0.44, z: 0.14 }
+
+priv fn bright(i: u64) -> V {
+    let hues: [V; 6] = [rgb(216.0, 84.0, 60.0), rgb(48.0, 138.0, 140.0), rgb(236.0, 178.0, 72.0), rgb(92.0, 142.0, 84.0), rgb(92.0, 96.0, 160.0), rgb(204.0, 104.0, 140.0)]
+    hues[i % 6]
+}
+
+pub fn games_room(mut m: Mesh, detail: f32) {
+    shell(mut m, detail, false)
+    checker_rug(mut m)
+    for s in [-1.0f32, 1.0f32] {
+        let z = games_table(s)
+        round_table(mut m, v(s * 2.95, 0.0, z), s > 0.0)
+        pendant(mut m, v(s * 2.95, 2.02, z))
+        olive_pot(mut m, v(s * 4.7, 0.0, 4.25), 1.0, detail, if s < 0.0 { 41 } else { 45 })
+        m.place = place(v(0.0, 0.0, NORTH), 0.0)
+        sconce(mut m, v(s * 3.0, 2.2, 0.0))
+        m.place = place(v(0.0, 0.0, 0.0), 0.0)
+        // A tall chess king and queen stand guard.
+        chess_piece(mut m, v(s * 3.75, 0.0, -3.9), 1.9, if s < 0.0 { rgb(244.0, 226.0, 190.0) } else { rgb(70.0, 42.0, 32.0) }, s > 0.0)
+    }
+    prizes(mut m)
+    cabinets(mut m)
+    bunting(mut m)
+    lantern(mut m, v(0.0, 3.18, 1.5))
+}
+
+priv fn checker_rug(mut m: Mesh) {
+    m.use(CLOTH, rgb(222.0, 190.0, 130.0))
+    m.block(v(-0.94, 0.0, -1.95), v(0.94, 0.012, 3.85))
+    for i in 0..6u64 { for j in 0..19u64 {
+        m.use(CLOTH, if (i + j) % 2 == 0 { rgb(40.0, 104.0, 106.0) } else { rgb(240.0, 224.0, 190.0) })
+        let (x, z) = (-0.87 + 0.29 * i.to_f32(), -1.86 + 0.295 * j.to_f32())
+        m.quad(v(x, 0.015, z + 0.295), v(x + 0.29, 0.015, z + 0.295), v(x + 0.29, 0.015, z), v(x, 0.015, z))
+    } }
+}
+
+/// One turned chess piece; the king has a cross, the queen a crown.
+priv fn chess_piece(mut m: Mesh, at: V, tall: f32, colour: V, king: bool) {
+    m.use(LEATHER, colour)
+    let k = tall
+    m.lathe(at, [(0.2 * k, 0.0), (0.2 * k, 0.05 * k), (0.15 * k, 0.08 * k), (0.16 * k, 0.12 * k), (0.09 * k, 0.2 * k), (0.065 * k, 0.45 * k), (0.075 * k, 0.6 * k), (0.13 * k, 0.63 * k), (0.13 * k, 0.66 * k), (0.08 * k, 0.69 * k), (0.12 * k, 0.86 * k), (0.1 * k, 0.88 * k), (0.0, 0.92 * k)], 24)
+    m.use(GOLD, SHINE)
+    if king { m.box_at(at.add(v(0.0, 0.9 * k, 0.0)), 0.025 * k, 0.12 * k, 0.025 * k); m.box_at(at.add(v(0.0, 0.95 * k, 0.0)), 0.08 * k, 0.025 * k, 0.025 * k) }
+    else { for i in 0..8u64 { let (s, c) = std.f32.sin_cos(std.f32.TAU * i.to_f32() / 8.0); m.lathe(at.add(v(s * 0.105 * k, 0.88 * k, c * 0.105 * k)), [(0.0, -0.018 * k), (0.018 * k, 0.0), (0.0, 0.018 * k)], 8) } }
+    m.lathe(at, [(0.152 * k, 0.085 * k), (0.165 * k, 0.1 * k), (0.162 * k, 0.115 * k)], 24)
+}
+
+priv fn round_table(mut m: Mesh, at: V, chess: bool) {
+    m.use(WOOD, OAK)
+    m.lathe(at, [(0.42, 0.0), (0.4, 0.05), (0.12, 0.12), (0.09, 0.4), (0.13, 0.6), (0.4, 0.7), (0.96, 0.71), (1.0, 0.73), (1.0, 0.77), (0.96, 0.79), (0.0, 0.791)], 44)
+    m.use(GOLD, SHINE)
+    m.lathe(at, [(1.0, 0.742), (1.006, 0.75), (1.0, 0.758)], 44)
+    let top = at.add(v(0.0, 0.792, 0.0))
+    if chess {
+        m.use(WOOD, OAK.mul(0.4))
+        m.box_at(top, 0.86, 0.025, 0.86)
+        for i in 0..8u64 { for j in 0..8u64 {
+            let p = top.add(v(-0.336 + 0.096 * i.to_f32(), 0.0265, -0.336 + 0.096 * j.to_f32()))
+            m.use(PLASTER, if (i + j) % 2 == 0 { rgb(238.0, 214.0, 170.0) } else { rgb(116.0, 66.0, 42.0) })
+            m.quad(p.add(v(-0.048, 0.0, 0.048)), p.add(v(0.048, 0.0, 0.048)), p.add(v(0.048, 0.0, -0.048)), p.add(v(-0.048, 0.0, -0.048)))
+            // Both armies, a few moves into a game.
+            let q = j * 8 + i
+            let front = j < 2 || j > 5
+            let moved = q == 11 || q == 52 || q == 57 || q == 12
+            if (front && !moved) || q == 27 || q == 36 || q == 42 {
+                let pale = j > 3
+                m.use(LEATHER, if pale { rgb(246.0, 230.0, 196.0) } else { rgb(58.0, 34.0, 28.0) })
+                let h: f32 = if j == 1 || j == 6 || !front { 0.07 } else { 0.1 + 0.015 * (3 - std.num.min(i, 7 - i)).to_f32() * -1.0 + 0.045 }
+                m.lathe(p, [(0.03, 0.0), (0.03, 0.01), (0.014, 0.025), (0.011, h * 0.6), (0.02, h * 0.68), (0.012, h * 0.74), (0.02, h * 0.88), (0.0, h)], 10)
+            }
+        } }
+    } else {
+        // A winding path of coloured squares, with dice and counters.
+        m.use(PLASTER, rgb(246.0, 230.0, 196.0))
+        m.box_at(top, 0.96, 0.014, 0.8)
+        for i in 0..30u64 {
+            let t = i.to_f32() / 29.0
+            let row = (i / 6)
+            let col = if row % 2 == 0 { i % 6 } else { 5 - i % 6 }
+            let p = top.add(v(-0.375 + 0.15 * col.to_f32(), 0.0155, 0.29 - 0.145 * row.to_f32()))
+            m.use(PLASTER, bright(i + (t * 2.0).to_u64()))
+            m.quad(p.add(v(-0.066, 0.0, 0.063)), p.add(v(0.066, 0.0, 0.063)), p.add(v(0.066, 0.0, -0.063)), p.add(v(-0.066, 0.0, -0.063)))
+            if i % 7 == 3 {
+                m.use(LEATHER, bright(i / 7 + 1).mul(0.8))
+                m.lathe(p, [(0.032, 0.0), (0.012, 0.05), (0.022, 0.066), (0.022, 0.082), (0.0, 0.098)], 12)
+            }
+        }
+        for k in 0..2u64 { die(mut m, top.add(v(0.62 + 0.12 * k.to_f32(), 0.0, 0.18 - 0.2 * k.to_f32())), 0.06, 0.4 + k.to_f32(), rgb(250.0, 242.0, 226.0)) }
+        for k in 0..4u64 {
+            m.use(PLASTER, bright(k + 2))
+            m.box_at(top.add(v(-0.68, 0.003 * k.to_f32(), 0.02 * k.to_f32())), 0.13, 0.004, 0.18)
+        }
+    }
+    for i in 0..5u64 {
+        let t = std.f32.TAU * (i.to_f32() + 0.25) / 5.0
+        let (s, c) = std.f32.sin_cos(t)
+        chair(mut m, at.add(v(s * 1.3, 0.0, c * 1.22)), t + std.f32.PI, SEA)
+    }
+}
+
+/// A die with its pips, turned a little on the table.
+priv fn die(mut m: Mesh, at: V, size: f32, yaw: f32, colour: V) {
+    let was = m.place
+    m.place = place(was.point(at), yaw)
+    m.use(LEATHER, colour)
+    m.box_at(v(0.0, 0.0, 0.0), size, size, size)
+    m.use(PLASTER, rgb(40.0, 30.0, 34.0))
+    let h = size / 2.0
+    let r = size * 0.085
+    for (a, b) in [(-0.25f32, -0.25f32), (0.25f32, 0.25f32), (0.0f32, 0.0f32), (-0.25f32, 0.25f32), (0.25f32, -0.25f32)] {
+        let (x, y) = (a * size, b * size)
+        m.quad(v(x - r, size + 0.0006, y + r), v(x + r, size + 0.0006, y + r), v(x + r, size + 0.0006, y - r), v(x - r, size + 0.0006, y - r))
+        if a * b > 0.0 || a == 0.0 { m.quad(v(x - r, h + y - r, h + 0.0006), v(x + r, h + y - r, h + 0.0006), v(x + r, h + y + r, h + 0.0006), v(x - r, h + y + r, h + 0.0006)) }
+        if a * b < 0.0 { m.quad(v(h + 0.0006, h + y - r, x + r), v(h + 0.0006, h + y - r, x - r), v(h + 0.0006, h + y + r, x - r), v(h + 0.0006, h + y + r, x + r)) }
+    }
+    m.place = was
+}
+
+/// Shelves of game boxes and gold cups behind the counter, and the house's name above.
+priv fn prizes(mut m: Mesh) {
+    let z = NORTH
+    m.use(WOOD, OAK.mul(0.6))
+    m.block(v(-2.1, 0.0, z), v(2.1, 2.95, z + 0.05))
+    for x in [-2.1f32, -0.7f32, 0.7f32, 2.1f32] { m.use(WOOD, OAK); m.box_at(v(x, 0.0, z + 0.17), 0.09, 2.95, 0.34) }
+    m.box_at(v(0.0, 2.95, z + 0.19), 4.5, 0.1, 0.46)
+    for row in 0..5u64 {
+        let y = 0.95 + 0.42 * row.to_f32()
+        m.use(WOOD, OAK.mul(1.1))
+        m.block(v(-2.1, y - 0.035, z + 0.03), v(2.1, y, z + 0.34))
+        for bay in 0..3u64 {
+            let mid = -1.4 + 1.4 * bay.to_f32()
+            let k = row * 3 + bay
+            if k % 4 == 1 {
+                for c in 0..3u64 {
+                    let p = v(mid - 0.38 + 0.38 * c.to_f32(), y, z + 0.18)
+                    let h: f32 = if c == 1 { 1.25 } else { 1.0 }
+                    m.use(GOLD, SHINE.mul(2.2))
+                    m.lathe(p, [(0.06 * h, 0.0), (0.06 * h, 0.03 * h), (0.02 * h, 0.05 * h), (0.02 * h, 0.1 * h), (0.075 * h, 0.15 * h), (0.09 * h, 0.25 * h), (0.095 * h, 0.255 * h), (0.0, 0.2 * h)], 18)
+                    for s in [-1.0f32, 1.0f32] { m.rod(p.add(v(s * 0.08 * h, 0.23 * h, 0.0)), p.add(v(s * 0.125 * h, 0.19 * h, 0.0)), 0.009, 0.009, 6); m.rod(p.add(v(s * 0.125 * h, 0.19 * h, 0.0)), p.add(v(s * 0.06 * h, 0.14 * h, 0.0)), 0.009, 0.009, 6) }
+                }
+            } else {
+                let x = mid - 0.6
+                let j: u64 = 0
+                while x < mid + 0.5 {
+                    let q = k * 20 + j
+                    let w = between(q + 7000, 0.07, 0.13)
+                    let h = between(q + 7100, 0.24, 0.35)
+                    m.use(CLOTH, bright(q * 5 + k))
+                    m.block(v(x, y, z + 0.06), v(x + w - 0.006, y + h, z + 0.29))
+                    m.use(PLASTER, rgb(250.0, 236.0, 206.0))
+                    m.quad(v(x + 0.014, y + h * 0.55, z + 0.2915), v(x + w - 0.02, y + h * 0.55, z + 0.2915), v(x + w - 0.02, y + h * 0.82, z + 0.2915), v(x + 0.014, y + h * 0.82, z + 0.2915))
+                    x = x + w
+                    j = j + 1
+                }
+            }
+        }
+    }
+    board(mut m, v(0.0, 3.25, z + 0.02), 2.6, 0.5, 2)
+    // The counter, with coloured panels, a bell and two great dice.
+    let (z0, z1) = (-3.35f32, -2.75f32)
+    m.use(WOOD, OAK.mul(0.85))
+    m.block(v(-1.7, 0.06, z0), v(1.7, 0.95, z1))
+    m.use(WOOD, OAK.mul(0.5))
+    m.block(v(-1.76, 0.0, z0), v(1.76, 0.09, z1 + 0.05))
+    m.use(WOOD, OAK.mul(1.35))
+    m.block(v(-1.84, 0.95, z0 - 0.05), v(1.84, 1.02, z1 + 0.12))
+    for i in 0..6u64 {
+        let x = -1.4 + 0.56 * i.to_f32()
+        m.use(WOOD, OAK.mul(0.5))
+        m.box_at(v(x, 0.18, z1), 0.48, 0.68, 0.03)
+        m.use(PLASTER, bright(i).mul(0.85))
+        m.box_at(v(x, 0.22, z1 + 0.005), 0.41, 0.6, 0.035)
+        m.use(PLASTER, rgb(250.0, 236.0, 206.0))
+        // One shape on each panel: a cross, a ring of dots, a triangle.
+        let c = v(x, 0.52, z1 + 0.026)
+        if i % 3 == 0 { for s in [-1.0f32, 1.0f32] { m.rod(c.add(v(-0.1, -0.1 * s, 0.0)), c.add(v(0.1, 0.1 * s, 0.0)), 0.018, 0.018, 6) } }
+        else if i % 3 == 1 { for k in 0..16u64 { let (s0, c0) = std.f32.sin_cos(std.f32.TAU * k.to_f32() / 16.0); let (s1, c1) = std.f32.sin_cos(std.f32.TAU * (k + 1).to_f32() / 16.0); m.rod(c.add(v(s0 * 0.11, c0 * 0.11, 0.0)), c.add(v(s1 * 0.11, c1 * 0.11, 0.0)), 0.018, 0.018, 6) } }
+        else { let pts: [V; 4] = [v(-0.12, -0.09, 0.0), v(0.12, -0.09, 0.0), v(0.0, 0.12, 0.0), v(-0.12, -0.09, 0.0)]; for k in 0..3u64 { m.rod(c.add(pts[k]), c.add(pts[k + 1]), 0.018, 0.018, 6) } }
+    }
+    die(mut m, v(-1.3, 1.02, -3.0), 0.24, 0.5, rgb(216.0, 70.0, 58.0))
+    die(mut m, v(-0.98, 1.02, -2.9), 0.16, 1.1, rgb(250.0, 242.0, 226.0))
+    m.use(GOLD, SHINE)
+    m.lathe(v(1.25, 1.02, -2.9), [(0.075, 0.0), (0.075, 0.015), (0.065, 0.03), (0.05, 0.06), (0.02, 0.078), (0.0, 0.1)], 18)
+}
+
+/// Four arcade cabinets in painted wood, their screens showing little pictures of games.
+priv fn cabinets(mut m: Mesh) {
+    m.place = place(v(HALF_W, 0.0, 0.0), 0.0 - std.f32.HALF_PI)
+    m.use(BLOCKS, rgb(236.0, 206.0, 168.0))
+    m.quad(v(NORTH, 0.0, 0.0), v(SOUTH, 0.0, 0.0), v(SOUTH, SPRING, 0.0), v(NORTH, SPRING, 0.0))
+    for i in 0..4u64 {
+        let x = -3.2 + i.to_f32()
+        let paint = bright(i)
+        m.use(WOOD, paint.mul(0.9))
+        m.box_at(v(x, 0.0, 0.36), 0.9, 0.85, 0.7)
+        m.box_at(v(x, 0.85, 0.2), 0.9, 1.2, 0.38)
+        for s in [-1.0f32, 1.0f32] { m.box_at(v(x + s * 0.44, 0.8, 0.3), 0.05, 1.3, 0.62) }
+        m.box_at(v(x, 1.8, 0.32), 0.9, 0.3, 0.62)
+        m.use(GOLD, SHINE)
+        m.box_at(v(x, 0.86, 0.7), 0.92, 0.025, 0.03)
+        // The lit name strip and the screen, leaning back.
+        m.use(LAMP, rgb(255.0, 214.0, 150.0).mul(0.28))
+        m.quad(v(x - 0.38, 1.85, 0.635), v(x + 0.38, 1.85, 0.635), v(x + 0.38, 2.05, 0.635), v(x - 0.38, 2.05, 0.635))
+        m.use(WOOD, rgb(36.0, 28.0, 30.0))
+        m.quad(v(x - 0.41, 0.98, 0.54), v(x + 0.41, 0.98, 0.54), v(x + 0.41, 1.8, 0.4), v(x - 0.41, 1.8, 0.4))
+        for a in 0..8u64 { for b in 0..8u64 {
+            let q = i * 64 + b * 8 + a
+            let lit = match i {
+                0 => if (a + b * 3) % 5 == 0 { 3 } else if b < 2 { 1 } else { 9 },
+                1 => if b == 0 || (b < 4 && a > 2 && a < 6 && (a + b) % 2 == 0) { 2 } else if b == 7 && a % 3 == 0 { 0 } else { 9 },
+                2 => if a == b || a + b == 7 { 0 } else if (a + b) % 4 == 0 { 1 } else { 9 },
+                _ => if chance(q + 7300) < 0.35 { q % 6 } else { 9 }
+            }
+            m.use(LAMP, if lit == 9 { rgb(28.0, 44.0, 70.0).mul(0.12) } else { bright(lit).mul(0.3) })
+            let (x0, f) = (x - 0.36 + 0.09 * a.to_f32(), b.to_f32() / 8.0)
+            let (y0, y1) = (1.03 + 0.7 * f, 1.03 + 0.7 * f + 0.08)
+            let (z0, z1) = (0.548 - 0.17 * (y0 - 0.98), 0.548 - 0.17 * (y1 - 0.98))
+            m.quad(v(x0, y0, z0), v(x0 + 0.083, y0, z0), v(x0 + 0.083, y1, z1), v(x0, y1, z1))
+        } }
+        // Stick and buttons.
+        m.use(LEATHER, rgb(34.0, 28.0, 30.0))
+        m.box_at(v(x, 0.88, 0.56), 0.82, 0.035, 0.26)
+        m.rod(v(x - 0.22, 0.91, 0.58), v(x - 0.2, 1.02, 0.57), 0.012, 0.012, 6)
+        m.use(LEATHER, rgb(214.0, 58.0, 50.0))
+        m.lathe(v(x - 0.2, 1.03, 0.57), [(0.0, -0.032), (0.032, 0.0), (0.0, 0.032)], 12)
+        for k in 0..3u64 { m.use(LEATHER, bright(k + i + 1)); m.lathe(v(x + 0.05 + 0.11 * k.to_f32(), 0.915, 0.57), [(0.035, 0.0), (0.03, 0.018), (0.0, 0.02)], 12) }
+        // Someone is standing at the third one; the others have a stool.
+        if i == 2 { continue }
+        m.use(WOOD, OAK)
+        m.lathe(v(x, 0.0, 0.98), [(0.16, 0.0), (0.14, 0.03), (0.03, 0.06), (0.03, 0.5)], 14)
+        m.use(LEATHER, SEA)
+        m.lathe(v(x, 0.5, 0.98), [(0.12, 0.0), (0.17, 0.03), (0.17, 0.07), (0.1, 0.1), (0.0, 0.1)], 18)
+    }
+    m.place = place(v(0.0, 0.0, 0.0), 0.0)
+}
+
+/// Strings of small flags under the ceiling.
+priv fn bunting(mut m: Mesh) {
+    for line in 0..2u64 {
+        let z = 1.0 + 2.5 * line.to_f32()
+        let last = v(-5.0, 2.9, z)
+        for i in 0..24u64 {
+            let t = (i + 1).to_f32() / 24.0
+            let p = v(-5.0 + 10.0 * t, 2.9 + 0.55 * (1.0 - (2.0 * t - 1.0) * (2.0 * t - 1.0)) * 1.0, z)
+            m.use(WOOD, OAK.mul(0.5))
+            m.rod(last, p, 0.006, 0.006, 4)
+            m.use(CLOTH, bright(i + line * 2))
+            let n = v(0.0, 0.0, 1.0)
+            let j = m.corner(last.add(v(0.05, 0.0, 0.0)), n, 0.0, 0.0)
+            m.corner(p.sub(v(0.05, 0.0, 0.0)), n, 0.0, 0.0)
+            m.corner(last.mix(p, 0.5).sub(v(0.0, 0.3, 0.0)), n, 0.0, 0.0)
+            m.tri(j, j + 1, j + 2)
+            last = p
+        }
+    }
+}
+
+/// How far into the room the table on one side stands; the right one leaves space for the cabinets.
+pub fn games_table(side: f32) -> f32 { if side > 0.0 { 2.1 } else { 0.75 } }
+
+/// Keep a body off the tables, the counter, the cabinets and the guests.
+pub fn settle_games(p: V) -> V {
+    let q = v(std.f32.clamp(p.x, -5.0, 4.9), 0.0, std.f32.clamp(p.z, -2.28, 4.5))
+    for s in [-1.0f32, 1.0f32] {
+        let z = games_table(s)
+        let (a, b) = (q.x * s - 2.95, q.z - z)
+        if a * a + b * b < 3.06 {
+            // On the wall side there is no room to pass, so slide along the wall instead.
+            if a > 0.0 { q.z = z + std.f32.sqrt(3.0625 - a * a) * (if b < 0.0 { -1.0 } else { 1.0 }) }
+            else { q = push_out(q, s * 2.95, z, 1.75) }
+        }
+        q = push_out(q, s * 4.7, 4.25, 0.65)
+    }
+    if q.z < 0.45 { q.x = std.f32.min(q.x, 3.5) }
+    v(std.f32.clamp(q.x, -5.0, 4.9), 0.0, std.f32.clamp(q.z, -2.28, 4.5))
+}
+
+test "nobody in the games parlour stands in a table, a cabinet or the counter" {
+    for i in 0..400u64 {
+        let p = settle_games(v(between(i, -7.0, 7.0), 0.0, between(i + 500, -7.0, 7.0)))
+        for s in [-1.0f32, 1.0f32] { assert std.f32.hypot(p.x - s * 2.95, p.z - games_table(s)) > 1.35 }
+        assert !(p.z < 0.3 && p.x > 3.6)
+        assert p.z > -2.3 && p.z < 4.6
+    }
+}

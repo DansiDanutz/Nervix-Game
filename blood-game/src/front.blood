@@ -208,8 +208,7 @@ priv fn entrance(mut m: Mesh) {
         m.use(CLOTH, colour)
         let last: f32 = 0.0
         for (y, reach) in [(0.45f32, 2.0f32), (0.3f32, 2.35f32), (0.15f32, 2.7f32), (0.0f32, 5.2f32)] {
-            m.quad(v(0.0 - w, y + lift, reach), v(w, y + lift, reach), v(w, y + lift, last), v(0.0 - w, y + lift, last))
-            if y > 0.1 { m.quad(v(0.0 - w, y - 0.15, reach + lift), v(w, y - 0.15, reach + lift), v(w, y + lift, reach + lift), v(0.0 - w, y + lift, reach + lift)) }
+            m.block(v(0.0 - w, std.f32.max(y - 0.16, 0.0), last - 0.02), v(w, y + lift, reach + lift))
             last = reach
         }
     }

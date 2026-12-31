@@ -42,7 +42,7 @@ pub fn library_room(mut m: Mesh, detail: f32) {
     book_wall(mut m)
     north_wall(mut m)
     desk(mut m)
-    for x in [-2.75f32, 2.75f32] { olive_pot(mut m, v(x, 0.0, -3.75), 1.0, detail, if x < 0.0 { 5 } else { 9 }) }
+    for x in [-2.75f32, 2.75f32] { olive_pot(mut m, v(x * 1.08, 0.0, -3.75), 0.72, detail, if x < 0.0 { 5 } else { 9 }) }
     olive_pot(mut m, v(-4.75, 0.0, 3.9), 1.15, detail, 71)
     globe(mut m, v(-4.35, 0.0, 0.0))
     reading_corner(mut m)
@@ -300,6 +300,7 @@ priv fn north_wall(mut m: Mesh) {
     m.use(CLOTH, rgb(248.0, 236.0, 212.0))
     m.quad(v(-1.5, 1.4, z + 0.094), v(1.5, 1.4, z + 0.094), v(1.5, 2.9, z + 0.094), v(-1.5, 2.9, z + 0.094))
     board(mut m, v(0.0, 3.2, z), 2.1, 0.42, 1)
+    evidence(mut m, z + 0.1)
     for s in [-1.0f32, 1.0f32] {
         let at = v(s * 2.75, 2.3, z)
         let steps: u64 = 18
@@ -316,7 +317,7 @@ priv fn north_wall(mut m: Mesh) {
         let mid = m.corner(at.add(v(0.0, 0.0, 0.03)), v(0.0, 0.0, 1.0), 0.0, 0.0)
         for i in 0..41u64 { let (a, b) = std.f32.sin_cos(std.f32.TAU * i.to_f32() / 40.0); m.corner(at.add(v(b * 0.54, a * 0.54, 0.03)), v(0.0, 0.0, 1.0), b, a) }
         for i in 1..41u32 { m.tri(mid, mid + i, mid + i + 1) }
-        board(mut m, v(s * 2.75, 1.22, z), 0.86, 0.24, if s < 0.0 { 6 } else { 7 })
+        board(mut m, v(s * 2.75, 1.32, z + 0.06), 1.15, 0.32, if s < 0.0 { 6 } else { 7 })
     }
     // The big blind arch over it all.
     m.use(STONE, rgb(206.0, 160.0, 118.0))
@@ -326,6 +327,46 @@ priv fn north_wall(mut m: Mesh) {
         m.colour = rgb(206.0, 160.0, 118.0).mul(between(i + 980, 0.86, 1.14))
         m.quad(over_board(c0, s0, 0.0), over_board(c0, s0, 0.2), over_board(c1, s1, 0.2), over_board(c1, s1, 0.0))
     }
+}
+
+/// Claims pinned to the board, joined by red thread, each with its verdict.
+priv fn evidence(mut m: Mesh, z: f32) {
+    let spots: [(f32, f32, f32); 6] = [(-1.08, 2.42, 0.05), (-0.36, 2.5, -0.04), (0.42, 2.4, 0.03), (1.08, 2.5, -0.05), (-0.75, 1.76, -0.03), (0.85, 1.74, 0.05)]
+    let hues: [V; 6] = [rgb(116.0, 158.0, 168.0), rgb(206.0, 144.0, 92.0), rgb(128.0, 150.0, 96.0), rgb(186.0, 112.0, 104.0), rgb(212.0, 180.0, 112.0), rgb(110.0, 124.0, 164.0)]
+    for i in 0..6u64 {
+        let (x, y, lean) = spots[i]
+        let (s, c) = std.f32.sin_cos(lean)
+        let at = v(x, y, z)
+        let r = v(c, s, 0.0)
+        let u = v(0.0 - s, c, 0.0)
+        flat(mut m, at, r, u, -0.27, -0.23, 0.27, 0.23, 0.002, PLASTER, rgb(255.0, 252.0, 242.0))
+        flat(mut m, at, r, u, -0.24, -0.06, 0.24, 0.2, 0.004, PLASTER, hues[i])
+        flat(mut m, at, r, u, -0.24, -0.06, 0.24, 0.02, 0.005, PLASTER, hues[(i + 2) % 6].mul(0.55))
+        flat(mut m, at, r, u, -0.12 + 0.05 * chance(i + 60), -0.02, 0.02 + 0.05 * chance(i + 60), 0.12, 0.006, PLASTER, hues[(i + 4) % 6].mul(0.8))
+        for k in 0..2u64 { flat(mut m, at, r, u, -0.24, -0.12 - 0.045 * k.to_f32(), 0.02 + 0.08 * chance(i * 2 + k + 70), -0.105 - 0.045 * k.to_f32(), 0.004, PLASTER, rgb(120.0, 104.0, 90.0)) }
+        // A tick or a cross.
+        let mid = at.add(r.mul(0.2)).add(u.mul(-0.145)).add(v(0.0, 0.0, 0.012))
+        if i % 2 == 0 {
+            m.use(CLOTH, rgb(40.0, 146.0, 66.0))
+            m.rod(mid.add(v(-0.05, 0.0, 0.0)), mid.add(v(-0.015, -0.04, 0.0)), 0.012, 0.012, 6)
+            m.rod(mid.add(v(-0.015, -0.04, 0.0)), mid.add(v(0.055, 0.05, 0.0)), 0.012, 0.012, 6)
+        } else {
+            m.use(CLOTH, rgb(206.0, 44.0, 50.0))
+            m.rod(mid.add(v(-0.04, -0.04, 0.0)), mid.add(v(0.04, 0.04, 0.0)), 0.012, 0.012, 6)
+            m.rod(mid.add(v(-0.04, 0.04, 0.0)), mid.add(v(0.04, -0.04, 0.0)), 0.012, 0.012, 6)
+        }
+        let pin = at.add(u.mul(0.21)).add(v(0.0, 0.0, 0.02))
+        m.use(GOLD, rgb(226.0, 170.0, 84.0))
+        m.lathe(pin, [(0.0, -0.014), (0.016, 0.0), (0.0, 0.014)], 8)
+        let (x2, y2, _) = spots[(i * 5 + 4) % 6]
+        m.use(CLOTH, rgb(190.0, 34.0, 40.0))
+        m.rod(pin, v(x2, y2 + 0.21, z + 0.02), 0.0045, 0.0045, 4)
+    }
+}
+priv fn flat(mut m: Mesh, at: V, r: V, u: V, x0: f32, y0: f32, x1: f32, y1: f32, lift: f32, kind: f32, colour: V) {
+    m.use(kind, colour)
+    let o = at.add(v(0.0, 0.0, lift))
+    m.quad(o.add(r.mul(x0)).add(u.mul(y0)), o.add(r.mul(x1)).add(u.mul(y0)), o.add(r.mul(x1)).add(u.mul(y1)), o.add(r.mul(x0)).add(u.mul(y1)))
 }
 
 priv fn way_out(mut m: Mesh) {
