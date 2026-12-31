@@ -10,7 +10,8 @@ test("the guide is drawn as a member of the cast, on the GPU tier only, and only
   const guide = source("../scene/TownGuide.tsx");
   assert.match(guide, /<CastMember plan=\{plan\} heroKit=\{heroKit\} kit=\{kit\} \/>/, "the pedestrians' own figure: no new asset");
   assert.match(guide, /if \(tier !== "gpu" \|\| !placed \|\| \(!heroKit && !kit\)\) return null;/);
-  assert.match(guide, /clearWalkers\(\[TOWN_GUIDE\], plaza\.obstacles, plaza\.bounds\)/);
+  assert.match(guide, /standing = TOWN_GUIDE \}/, "the live square's own guide unless a view names another spot");
+  assert.match(guide, /clearWalkers\(\[standing\], plaza\.obstacles, plaza\.bounds\)/);
   assert.doesNotMatch(guide, /useGLTF|\.glb|\.png|\.jpg|\.webp/, "no asset of its own");
   assert.match(source("../scene/SceneView.tsx"), /<Pedestrians plaza=\{plaza\} \/>\s*<TownGuide plaza=\{plaza\} \/>/);
 });

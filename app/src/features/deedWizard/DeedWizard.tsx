@@ -9,7 +9,7 @@ import { useKeepInColumn } from "../../ui/useKeepInColumn";
 import { call } from "../../net/api/http";
 import { THEMES, deedEndpoints, type Deed, type DeedCalls, type StreetPlot, type Theme } from "../../net/api/deed";
 import { useEscapeLayer } from "../../input/useEscapeLayer";
-import { loadSliceLayout } from "../../scene/slice";
+import { loadLayout } from "../../scene/loadLayout";
 import type { District } from "../../scene/districts";
 import { worldRefresh } from "../../world/worldRefresh";
 import {
@@ -60,7 +60,7 @@ function PlotStep({ deed, plots, district, busy, onHold, onRelease }: {
   const mine = deed.hold?.plotId ?? null;
   useEffect(() => {
     let live = true;
-    loadSliceLayout({ base: district.base, district: district.id })
+    loadLayout({ base: district.base, district: district.id })
       .then((layout) => live && setPoints(plotMap(layout.plots ?? [], plots, mine))).catch(() => live && setPoints([]));
     return () => { live = false; };
   }, [plots, mine, district]);

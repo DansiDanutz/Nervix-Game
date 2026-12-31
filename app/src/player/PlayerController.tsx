@@ -55,6 +55,8 @@ export interface PlayerControllerProps {
   interior?: boolean;
   /** Place kind for stair/landing ground elevation (defaults from `interior`). */
   placeKind?: "plaza" | "venue" | "house";
+  /** Floor height of a place groundHeight.ts does not know (the DEV corner view); default: by `placeKind`. */
+  groundAt?: (x: number, z: number) => number;
   spawn?: { x: number; z: number; yaw?: number };
   /** The player's avatar preset (null: default). */
   preset?: string | null;
@@ -92,16 +94,16 @@ const MIN_PLANE_FALLBACK_RAY_Y = -0.02;
  */
 function ClickWalkRing({
   target,
-  placeKind,
+  floorY,
   reducedMotion,
 }: {
   target: ClickWalkTarget;
-  placeKind: "plaza" | "venue" | "house";
+  floorY: number;
   reducedMotion: boolean;
 }) {
   const ringRef = useRef<THREE.Mesh>(null);
   const pulse = useRef(0);
-  const y = groundYAt(placeKind, target.x, target.z) + CLICK_WALK_RING_LIFT;
+  const y = floorY + CLICK_WALK_RING_LIFT;
 
   useFrame((_, rawDelta) => {
     const mesh = ringRef.current;
@@ -165,6 +167,7 @@ export function PlayerController({
   onPosition,
   interior = false,
   placeKind = interior ? "house" : "plaza",
+  groundAt = (x, z) => groundYAt(placeKind, x, z),
   spawn = { x: 3.2, z: 7.5 },
   preset = null,
   cameraBlockers = obstacles,
@@ -200,8 +203,8 @@ export function PlayerController({
   waitForWorldRef.current = waitForWorld;
   const boundsRef = useRef(bounds);
   boundsRef.current = bounds;
-  const placeKindRef = useRef(placeKind);
-  placeKindRef.current = placeKind;
+  const groundAtRef = useRef(groundAt);
+  groundAtRef.current = groundAt;
   const spawnRef = useRef(spawn);
   spawnRef.current = spawn;
 
@@ -269,7 +272,7 @@ export function PlayerController({
       } else if (tools.raycaster.ray.direction.y < MIN_PLANE_FALLBACK_RAY_Y) {
         const groundY = Number.isFinite(g.position.y)
           ? g.position.y
-          : groundYAt(placeKindRef.current, spawnRef.current.x, spawnRef.current.z);
+          : groundAtRef.current(spawnRef.current.x, spawnRef.current.z);
         tools.plane.setComponents(0, 1, 0, -groundY);
         if (tools.raycaster.ray.intersectPlane(tools.plane, tools.planeHit)) {
           dest = { x: tools.planeHit.x, z: tools.planeHit.z };
@@ -351,7 +354,7 @@ export function PlayerController({
       pivot.current = null;
       snapped.current = false;
       simMs.current += TELEPORT_RESYNC_MS;
-      g.position.set(teleportTo.x, groundYAt(placeKind, teleportTo.x, teleportTo.z), teleportTo.z);
+      g.position.set(teleportTo.x, groundAt(teleportTo.x, teleportTo.z), teleportTo.z);
       if (teleportTo.yaw !== undefined) look.current = { ...look.current, yaw: teleportTo.yaw };
     }
 
@@ -419,7 +422,7 @@ export function PlayerController({
     });
 
     // Follow walkable stairs and landings smoothly (groundHeight.ts).
-    const targetY = groundYAt(placeKind, g.position.x, g.position.z);
+    const targetY = groundAt(g.position.x, g.position.z);
     g.position.y = snapped.current ? easeGroundY(g.position.y, targetY, delta, reducedMotion) : targetY;
 
     const wall = performance.now();
@@ -480,11 +483,11 @@ export function PlayerController({
 
   return (
     <>
-      <group ref={group} name="player" position={[spawn.x, groundYAt(placeKind, spawn.x, spawn.z), spawn.z]}>
+      <group ref={group} name="player" position={[spawn.x, groundAt(spawn.x, spawn.z), spawn.z]}>
         {/* Remounted on sitting down so the figure faces the table at once. */}
         <LocalAvatar preset={preset} key={seated ? "seated" : "standing"} spawnYaw={seated?.yaw ?? spawn.yaw ?? 0} seated={seated} />
       </group>
-      {walkTarget && <ClickWalkRing target={walkTarget} placeKind={placeKind} reducedMotion={reducedMotion} />}
+      {walkTarget && <ClickWalkRing target={walkTarget} floorY={groundAt(walkTarget.x, walkTarget.z)} reducedMotion={reducedMotion} />}
     </>
   );
 }

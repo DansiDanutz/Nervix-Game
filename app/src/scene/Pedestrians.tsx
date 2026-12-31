@@ -291,13 +291,13 @@ function TownsfolkVoices({ cast, castGroup }: { cast: readonly WalkerPlan[]; cas
 }
 
 /** Mounts the cast on GPU renderers once the kit manifest has loaded. */
-export function Pedestrians({ plaza }: { plaza: PlazaLayout }) {
+export function Pedestrians({ plaza, plans = PLAZA_WALKERS }: { plaza: PlazaLayout; plans?: readonly WalkerPlan[] }) {
   const castGroup = useRef<THREE.Group>(null);
   const gl = useThree((s) => s.gl);
   const tier = useMemo(() => gpuTierOf(gl), [gl]);
   const { kit: heroKit } = useHeroKit(tier === "gpu");
   const { kit } = useK1Kit();
-  const cast = useMemo(() => clearWalkers(PLAZA_WALKERS, plaza.obstacles, plaza.bounds), [plaza.obstacles, plaza.bounds]);
+  const cast = useMemo(() => clearWalkers(plans, plaza.obstacles, plaza.bounds), [plans, plaza.obstacles, plaza.bounds]);
   if (tier !== "gpu" || (!heroKit && !kit)) return null;
   return (
     <PedestrianBoundary>

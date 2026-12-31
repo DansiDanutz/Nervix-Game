@@ -46,6 +46,8 @@ export default defineConfig(({ command }) => {
     optimizeDeps: { include: THREE_ENTRIES },
     server: {
       port: 5173,
+      // The DEV corner view (src/corner) and round square (src/square) read their models and pictures from the repo's assets, outside app/.
+      fs: { allow: [".", "../assets/models", "../assets/textures/corner"] },
       // xfwd: changeOrigin rewrites Host to the API's own, so the API can tell
       // a client on another machine (a Vite server reached over the LAN or
       // Funnel) only from the X-Forwarded-For hop the proxy appends. A devCode

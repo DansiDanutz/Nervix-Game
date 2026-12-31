@@ -161,10 +161,13 @@ export function SalonScene({
   );
 }
 
-/** A16 facade from Blender, drawn exactly where Blender placed it (district frame). */
-export function FacadeModel({ door, onClickDoor }: { door: Anchor; onClickDoor: () => void }) {
+function Facade() {
   // The facade stands on the arrival square: same gold/plum correction as the square itself.
-  const root = useShadowed(FACADE_GLB, ARRIVAL_MATERIAL_GRADE);
+  return <primitive object={useShadowed(FACADE_GLB, ARRIVAL_MATERIAL_GRADE)} />;
+}
+
+/** A16 facade from Blender, drawn exactly where Blender placed it (district frame), and both casino doors. `drawn`: false where the plaza has its own casino front. */
+export function FacadeModel({ door, onClickDoor, drawn = true }: { door: Anchor; onClickDoor: () => void; drawn?: boolean }) {
   const label = useNearFade<HTMLDivElement>(door.x, door.z);
   const east = CASINO_EAST_PORTAL_DOOR;
   const eastLabel = useNearFade<HTMLDivElement>(east.x, east.z);
@@ -176,7 +179,7 @@ export function FacadeModel({ door, onClickDoor }: { door: Anchor; onClickDoor: 
   };
   return (
     <group name="openpoker_facade">
-      <primitive object={root} />
+      {drawn && <Facade />}
       {/* Main fountain-facing casino doorway: hitbox spans the full visual reveal and door arch. */}
       <mesh position={[door.x, 2.2, door.z + 0.55]} onClick={handleDoorClick} userData-door="openpoker">
         <boxGeometry args={[2.6, 3.4, 1.3]} />

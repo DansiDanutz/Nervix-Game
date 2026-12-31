@@ -1,0 +1,24 @@
+{
+  "contract": "house-plots",
+  "version": 2,
+  "frozen": false,
+  "status": "proposed",
+  "note": "PROPOSAL for the round square. Nothing in the live game reads it: house-plots.json (version 1) stays in force until this is approved and migrated. Every version 1 id keeps its meaning; slot-14 stays reserved for tests; slot-19..slot-24 are new street plots with no house yet.",
+  "plots": [
+    { "id": "slot-12" },
+    { "id": "slot-13" },
+    { "id": "slot-14" },
+    { "id": "slot-15" },
+    { "id": "slot-16" },
+    { "id": "slot-17" },
+    { "id": "slot-18" },
+    { "id": "slot-19", "since": 2 },
+    { "id": "slot-20", "since": 2 },
+    { "id": "slot-21", "since": 2 },
+    { "id": "slot-22", "since": 2 },
+    { "id": "slot-23", "since": 2 },
+    { "id": "slot-24", "since": 2 }
+  ],
+  "salon_plots": ["slot-11"],
+  "reserved": { "slot-14": "tests" }
+}

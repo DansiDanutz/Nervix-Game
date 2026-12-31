@@ -57,6 +57,10 @@ export interface PlazaLayout {
   /** District chunks the arrival square supersedes; never drawn together with it. */
   replacesChunks: string[];
   lighting: PlazaLighting;
+  /** Raised oval floors (m), such as a cafe terrace. Only the DEV round square has any (square/). */
+  floors?: readonly { x: number; z: number; rx: number; rz: number; y: number }[];
+  /** This plaza's own models hold the casino front and `floors` its steps, so the live ones are left out; both doors stay. */
+  ownCasino?: boolean;
 }
 
 export interface SliceLayout {

@@ -22,13 +22,11 @@ import type { PlazaLayout } from "./slice";
  * The spot is behind the arrival camera, so the first untouched frame (AGENTS.md) never holds the
  * figure, and nothing is said until the player has walked up (scene/townGuideSpot.test.ts).
  */
-const [GUIDE_X, GUIDE_Z] = TOWN_GUIDE.path[0];
-/** Reported while the figure is in the scene, so the map and the compass strip mark a guide who is really there. */
-const GUIDE_SPOT = Object.freeze({ x: GUIDE_X, z: GUIDE_Z });
 /** The guide's body in the scene: absent while its model is still loading, or when it failed and there is no fallback. */
 const GUIDE_BODY = walkerNode(TOWN_GUIDE.id);
 const NOBODY: GuideInput = Object.freeze({ distanceM: Number.POSITIVE_INFINITY, errand: null });
-const TALKING_PLAN: WalkerPlan = Object.freeze({ ...TOWN_GUIDE, clip: "talk" });
+
+type GuideSpot = Readonly<{ x: number; z: number }>;
 
 /** DEV only: window.__nervixTownGuide for e2e/town-guide.spec.ts (where the guide stands, how far the player is). */
 export interface TownGuideProbeState {
@@ -47,7 +45,7 @@ const round = (n: number) => +n.toFixed(2);
  * guide's head. The player is the scene's own "player" group, as for the townsfolk: it never holds
  * the position of a place the player has just left.
  */
-function GuideVoice() {
+function GuideVoice({ spot }: { spot: GuideSpot }) {
   const lastStepS = useRef(-Infinity);
   /** Drawn world time: the fiber clock restarts when the frame loop mode changes (worldSeconds.ts). */
   const worldS = useRef(0);
@@ -75,43 +73,45 @@ function GuideVoice() {
     const shown = scene.getObjectByName(GUIDE_BODY) !== undefined;
     if (shown !== bodyShown.current) {
       bodyShown.current = shown;
-      guideSpot.set(shown ? GUIDE_SPOT : null);
+      guideSpot.set(shown ? spot : null);
     }
     if (!playerNode.current?.parent) playerNode.current = scene.getObjectByName(PLAYER_NODE) ?? null;
     if (!playerNode.current) return;
-    const distanceM = Math.hypot(playerNode.current.position.x - GUIDE_X, playerNode.current.position.z - GUIDE_Z);
+    const distanceM = Math.hypot(playerNode.current.position.x - spot.x, playerNode.current.position.z - spot.z);
     tellGuide(stepGuide(townGuide.get(), { distanceM, errand: questErrand.get() }));
     if (import.meta.env.DEV) {
       const { talking, told } = townGuide.get();
-      const probe: TownGuideProbeState = { x: GUIDE_X, z: GUIDE_Z, distance: round(distanceM), talking, told };
+      const probe: TownGuideProbeState = { ...spot, distance: round(distanceM), talking, told };
       (window as unknown as Record<string, unknown>)[PROBE_KEY] = probe;
     }
   });
 
   if (visits === 0) return null;
   return (
-    <group key={visits} name="town_guide_caption" position={[GUIDE_X, 0, GUIDE_Z]}>
+    <group key={visits} name="town_guide_caption" position={[spot.x, 0, spot.z]}>
       <SpeechBubble name={GUIDE_NAME} text={greetingFor(visits)} data-testid="town-guide-bubble" />
     </group>
   );
 }
 
 /** Mounts the guide on GPU renderers once a kit manifest has loaded, if the spot is still clear in this export. */
-export function TownGuide({ plaza }: { plaza: PlazaLayout }) {
+export function TownGuide({ plaza, standing = TOWN_GUIDE }: { plaza: PlazaLayout; standing?: WalkerPlan }) {
   const gl = useThree((s) => s.gl);
   const tier = useMemo(() => gpuTierOf(gl), [gl]);
   const { kit: heroKit } = useHeroKit(tier === "gpu");
   const { kit } = useK1Kit();
-  const placed = useMemo(() => clearWalkers([TOWN_GUIDE], plaza.obstacles, plaza.bounds).length === 1, [plaza.obstacles, plaza.bounds]);
+  const placed = useMemo(() => clearWalkers([standing], plaza.obstacles, plaza.bounds).length === 1, [standing, plaza.obstacles, plaza.bounds]);
   const talking = useSyncExternalStore(townGuide.subscribe, () => townGuide.get().talking);
-  if (tier !== "gpu" || !placed || (!heroKit && !kit)) return null;
   // Talking, the figure plays the kit's talk clip (the hero's idle_happy), as a merchant does.
-  const plan = talking ? TALKING_PLAN : TOWN_GUIDE;
+  const plan = useMemo<WalkerPlan>(() => (talking ? { ...standing, clip: "talk" } : standing), [talking, standing]);
+  // Reported while the figure is in the scene, so the map and the compass strip mark a guide who is really there.
+  const spot = useMemo<GuideSpot>(() => ({ x: standing.path[0][0], z: standing.path[0][1] }), [standing]);
+  if (tier !== "gpu" || !placed || (!heroKit && !kit)) return null;
   return (
     <PedestrianBoundary>
       <group name="town_guide">
         <CastMember plan={plan} heroKit={heroKit} kit={kit} />
-        <GuideVoice />
+        <GuideVoice spot={spot} />
       </group>
     </PedestrianBoundary>
   );

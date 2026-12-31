@@ -1,4 +1,4 @@
-import { Suspense, useCallback, useLayoutEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { Suspense, lazy, useCallback, useLayoutEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { ACESFilmicToneMapping, AgXToneMapping, CustomToneMapping, NeutralToneMapping, SRGBColorSpace, type ToneMapping } from "three";
 import { createRenderer } from "../render/createRenderer";
@@ -37,6 +37,11 @@ import { isDefaultDistrict, type District } from "./districts";
 import { arrivalView, type ToneMappingName } from "./postFx";
 import { installAgxPunchy } from "./agxToneMapping";
 import type { RemotePlayer } from "../net/presence";
+import { groundYAt } from "../player/groundHeight";
+import { raisedFloor, squareRequested } from "../square/squareFacts";
+
+/** DEV only: ?view=square draws the round square's walkable first version instead of the live square. */
+const SquareWorld = import.meta.env.DEV && squareRequested(window.location.search) ? lazy(() => import("../square/SquareWorld")) : null;
 
 export interface SceneProps {
   markers: Marker[];
@@ -136,21 +141,25 @@ function PlazaWorld({ props, plaza, far, onArrivalFailed }: { props: SceneProps;
   const openPoker = isDefaultDistrict(district);
   return (
     <>
-      <ArrivalLighting lighting={plaza.lighting} far={far} bounds={plaza.bounds} />
+      {!SquareWorld && <ArrivalLighting lighting={plaza.lighting} far={far} bounds={plaza.bounds} />}
       <ArrivalAmbientOcclusion lighting={plaza.lighting} />
       <ArrivalBoundary onError={onArrivalFailed}>
         <Suspense fallback={null}>
-          <ArrivalSquare plaza={plaza} base={district.base} />
+          {SquareWorld ? <SquareWorld plaza={plaza} base={district.base} /> : <ArrivalSquare plaza={plaza} base={district.base} />}
         </Suspense>
       </ArrivalBoundary>
-      <Pedestrians plaza={plaza} />
-      <TownGuide plaza={plaza} />
+      {!SquareWorld && (
+        <>
+          <Pedestrians plaza={plaza} />
+          <TownGuide plaza={plaza} />
+        </>
+      )}
       {/* The Market Corner (world/marketRoom.ts): mounts only after the square is drawn, behind the arrival camera. */}
       {props.onOpenMarket && <MarketScreen onOpen={props.onOpenMarket} />}
       <SealBeacons markers={props.markers} toward={plaza.fountain} />
       {layout && openPoker && (
         <Suspense fallback={null}>
-          <FacadeModel door={layout.facadeDoor} onClickDoor={props.onEnterVenue} />
+          <FacadeModel door={layout.facadeDoor} drawn={!plaza.ownCasino} onClickDoor={props.onEnterVenue} />
         </Suspense>
       )}
       <HouseDoors doors={[...props.directory.plazaDoors]} onDoorClick={props.onEnterHouse} blockout={false} />
@@ -212,6 +221,9 @@ export default function SceneView(props: SceneProps) {
     },
     [place.kind, plazaLayout, obstacles, venue, layout],
   );
+  const floors = plazaLayout?.floors;
+  const ownCasino = plazaLayout?.ownCasino;
+  const groundAt = useMemo(() => floors && ((x: number, z: number) => Math.max(ownCasino ? 0 : groundYAt("plaza", x, z), raisedFloor(floors, x, z))), [floors, ownCasino]);
   const arrivalLighting = arrival?.lighting;
   const glView = useMemo(() => (arrivalLighting ? arrivalGl(arrivalLighting) : venue ? BLENDER_VIEW : undefined), [arrivalLighting, venue]);
   const far = arrival ? Math.max(MIN_FAR, arrival.lighting.fog.far * 1.5) : MIN_FAR;
@@ -272,6 +284,7 @@ export default function SceneView(props: SceneProps) {
         interior={!plaza}
         placeKind={place.kind}
         spawn={props.spawn}
+        groundAt={groundAt}
         preset={preset}
         cameraBlockers={cameraBlockers}
         waitForWorld={!!arrival}
@@ -282,7 +295,8 @@ export default function SceneView(props: SceneProps) {
       {/* Follow-up: the A01 pose file lives in /slice/; pinned only in the default district for now. */}
       {import.meta.env.DEV && isDefaultDistrict(props.district) && <DevCamera />}
       <PerfMeter onFps={props.onFps} />
-      {import.meta.env.DEV && <DevRaycast />}
+      {/* It looks for the live square's fountain; in the round square that is a costly test of every triangle, for nothing. */}
+      {import.meta.env.DEV && !SquareWorld && <DevRaycast />}
       {import.meta.env.DEV && <DevSceneHook />}
       </ContactShadowSun.Provider>
     </Canvas>

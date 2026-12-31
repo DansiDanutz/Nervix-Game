@@ -790,7 +790,7 @@ body,
 
 @media (max-width: 559px) and (not ((hover: hover) and (pointer: fine))) {
   .hint-stack {
-    top: calc(var(--sheet-top) + 60px);
+    top: calc(var(--sheet-top) + 78px); /* under the compass strip and its caption (CompassStrip.css), 71px in all */
     bottom: auto;
     left: 16px;
     right: 16px;

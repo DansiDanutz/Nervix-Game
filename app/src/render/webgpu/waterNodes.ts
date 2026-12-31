@@ -88,7 +88,7 @@ function streamMaterial(kind: Exclude<WaterKind, "pool">, ctx: WaterContext, nam
     const streak: Tsl = pow(clamp(float(1).sub(abs(fract(along).sub(0.5)).mul(2)), 0, 1), 3);
     const v: Tsl = normalize(cameraPosition.sub(positionWorld));
     const rim: Tsl = pow(float(1).sub(abs(dot(normalize(normalWorld), v))), 2);
-    const rgb: Tsl = mix(color(WATER_LOOK.shallow), color(WATER_LOOK.foam), clamp(streak.mul(0.7).add(foamMix), 0, 1)).add(color(ctx.sky).mul(rim.mul(0.25)));
+    const rgb: Tsl = mix(color(ctx.fallColor ?? WATER_LOOK.shallow), color(WATER_LOOK.foam), clamp(streak.mul(0.7).add(foamMix), 0, 1)).add(color(ctx.sky).mul(rim.mul(0.25)));
     return { rgb, alpha: clamp(streak.mul(0.55).add(0.45).mul(alpha).add(rim.mul(0.2)), 0, 1) };
   };
   const out = shading();
