@@ -1,11 +1,15 @@
 /// The game itself: walking, the camera, the townsfolk's manners, and doors.
 namespace nervix
 
-pub const PEOPLE: u64 = 13
-pub const STATE: u64 = 32 + 13 * 12
-pub const FRAME: u64 = 40 + 13 * 15 * 12 + 13 + 13
+/// The player, twelve strollers, and room for eight other players.
+pub const PEOPLE: u64 = 21
+const STROLLERS: u64 = 12
+pub const MATES: u64 = 8
+pub const STATE: u64 = 32 + 12 * 12 + 8 * 13
+/// Matrices and settings, everybody's bones, looks and dyes, then where each other player's name goes.
+pub const FRAME: u64 = 40 + 21 * 15 * 12 + 21 + 21 + 8 * 3
 
-// The player's numbers, then twelve for each of the townsfolk.
+// The player's numbers, twelve for each of the townsfolk, then thirteen for each other player.
 const X: u64 = 0
 const Z: u64 = 1
 const YAW: u64 = 2
@@ -28,7 +32,13 @@ const HOST_YAW: u64 = 17
 const STAY: u64 = 18
 /// How far the indoor camera has leaned to the player's other side: 0 is over the right shoulder, 1 over the left.
 const LEAN: u64 = 19
+/// How the player looks, once the server has said so.
+const MY_LOOK: u64 = 20
+const MY_DYE: u64 = 21
 const FOLK: u64 = 32
+/// For each other player: x, z, yaw, speed, stride, wave, where they really are (x, z, yaw), look, dye, here or not, time left to wave.
+const MATE: u64 = 32 + 12 * 12
+const MATE_LEN: u64 = 13
 const LIBRARY: u64 = 10
 const CASINO: u64 = 0
 const GAMES: u64 = 1
@@ -49,7 +59,7 @@ pub fn start(mut s: [f32]) {
     s[DOOR] = -1.0
     s[TALK] = -1.0
     s[GOING] = -1.0
-    for i in 0..PEOPLE - 1 {
+    for i in 0..STROLLERS {
         let q = FOLK + i * 12
         let t = std.f32.TAU * (i.to_f32() + between(i + 300, 0.0, 0.7)) / 12.0
         let r = between(i + 320, 5.9, 14.0)
@@ -130,13 +140,14 @@ pub fn step(mut s: [f32], input: [f32], dt: f32) {
     if indoors { for i in 2..4u64 { let (g, turn) = guest(s[INSIDE].to_u64(), i); if g.y > -1.0 { want = push_out(want, g.x, g.z, 0.52) } } }
     let at = if s[INSIDE] > 5.5 { settle_inn(want) } else if s[INSIDE] > 4.5 { settle_market(want) } else if s[INSIDE] > 3.5 { settle_cafe(want) } else if s[INSIDE] > 2.5 { settle_games(want) } else if s[INSIDE] > 1.5 { settle_salon(want) } else if indoors { settle_in(want) } else { settle(want) }
     if indoors { at = settle_door(at) }
-    if !indoors { for i in 0..PEOPLE - 1 { let q = FOLK + i * 12; at = push_out(at, s[q], s[q + 1], 0.52) } }
+    if !indoors { for i in 0..STROLLERS { let q = FOLK + i * 12; at = push_out(at, s[q], s[q + 1], 0.52) } }
     s[X] = at.x
     s[Z] = at.z
     s[STRIDE_AT] = std.f32.rem_euclid(s[STRIDE_AT] + s[SPEED] * t * (if s[SPEED] > 2.8 { 3.1 } else { 4.3 }), std.f32.TAU)
     s[WAVE] = s[WAVE] + ((if input[6] > 0.5 { 1.0f32 } else { 0.0f32 }) - s[WAVE]) * ease(7.0, t)
     s[TALK] = -1.0
     s[DOOR] = -1.0
+    for i in 0..MATES { follow(mut s, i, t) }
     if indoors {
         // The librarian looks up, turns to the visitor and says hello.
         s[STAY] = s[STAY] + t
@@ -154,7 +165,7 @@ pub fn step(mut s: [f32], input: [f32], dt: f32) {
         return
     }
     let close: f32 = 2.6
-    for i in 0..PEOPLE - 1 { let d = folk(mut s, i, t); if d < close { close = d; s[TALK] = i.to_f32() } }
+    for i in 0..STROLLERS { let d = folk(mut s, i, t); if d < close { close = d; s[TALK] = i.to_f32() } }
     for i in 0..HOUSES {
         let h = house(i)
         if h.sign >= 0 {
@@ -241,7 +252,8 @@ priv fn folk(mut s: [f32], i: u64, t: f32) -> f32 {
     s[q + 3] = s[q + 3] + (pace - s[q + 3]) * ease(4.0, t)
     let (dx, dz) = std.f32.sin_cos(s[q + 2])
     let at = settle(v(me.x + dx * s[q + 3] * t, 0.0, me.z + dz * s[q + 3] * t))
-    for k in 0..PEOPLE - 1 { if k != i { let o = FOLK + k * 12; at = push_out(at, s[o], s[o + 1], 0.6) } }
+    for k in 0..STROLLERS { if k != i { let o = FOLK + k * 12; at = push_out(at, s[o], s[o + 1], 0.6) } }
+    for k in 0..MATES { let o = MATE + k * MATE_LEN; if s[o + 11] > 0.5 { at = push_out(at, s[o], s[o + 1], 0.6) } }
     // Someone in the way for long: choose another spot.
     if pace > 0.0 && std.f32.hypot(at.x - me.x, at.z - me.z) < pace * t * 0.25 && s[q + 3] > 0.6 { s[q + 7] = at.x; s[q + 8] = at.z; s[q + 6] = 0.4 }
     s[q] = at.x
@@ -250,6 +262,48 @@ priv fn folk(mut s: [f32], i: u64, t: f32) -> f32 {
     let hello: f32 = if greeting && s[q + 9] > 0.5 && s[q + 9] < 2.4 { 1.0 } else { 0.0 }
     s[q + 5] = s[q + 5] + (hello - s[q + 5]) * ease(6.0, t)
     near
+}
+
+/// News of another player in the same place: they are here at x, z, or they have left.
+pub fn meet(mut s: [f32], i: u64, here: bool, x: f32, z: f32, yaw: f32, who: f32, dye: f32) {
+    if i >= MATES { return }
+    let q = MATE + i * MATE_LEN
+    if !here { s[q + 11] = 0.0; return }
+    let sane = x > -60.0 && x < 60.0 && z > -60.0 && z < 60.0 && yaw > -10.0 && yaw < 10.0
+    if !sane { return }
+    s[q + 6] = x
+    s[q + 7] = z
+    s[q + 8] = yaw
+    s[q + 9] = std.f32.clamp(std.f32.floor(who), 0.0, LOOKS.to_f32() - 1.0)
+    s[q + 10] = std.f32.clamp(dye, 0.0, 4.5)
+    // Newly arrived, or too far to have walked: be there at once.
+    if s[q + 11] < 0.5 || std.f32.hypot(x - s[q], z - s[q + 1]) > 6.0 {
+        s[q] = x
+        s[q + 1] = z
+        s[q + 2] = yaw
+        for k in 3..6u64 { s[q + k] = 0.0 }
+        s[q + 12] = 0.0
+    }
+    s[q + 11] = 1.0
+}
+pub fn mate_waves(mut s: [f32], i: u64) { if i < MATES { s[MATE + i * MATE_LEN + 12] = 1.9 } }
+pub fn wear(mut s: [f32], who: f32, dye: f32) {
+    s[MY_LOOK] = std.f32.clamp(std.f32.floor(who), 0.0, LOOKS.to_f32() - 1.0)
+    s[MY_DYE] = std.f32.clamp(dye, 0.0, 4.5)
+}
+/// Walk another player to where the last news put them, legs and all.
+priv fn follow(mut s: [f32], i: u64, t: f32) {
+    let q = MATE + i * MATE_LEN
+    if s[q + 11] < 0.5 { return }
+    let (dx, dz) = ((s[q + 6] - s[q]) * ease(8.0, t), (s[q + 7] - s[q + 1]) * ease(8.0, t))
+    s[q] = s[q] + dx
+    s[q + 1] = s[q + 1] + dz
+    let pace = if t > 0.0 { std.f32.min(std.f32.hypot(dx, dz) / t, 5.0) } else { 0.0 }
+    s[q + 3] = s[q + 3] + (pace - s[q + 3]) * ease(7.0, t)
+    s[q + 2] = s[q + 2] + turn_to(s[q + 2], s[q + 8]) * ease(9.0, t)
+    s[q + 4] = std.f32.rem_euclid(s[q + 4] + s[q + 3] * t * (if s[q + 3] > 2.8 { 3.1 } else { 4.3 }), std.f32.TAU)
+    s[q + 12] = std.f32.max(s[q + 12] - t, 0.0)
+    s[q + 5] = s[q + 5] + ((if s[q + 12] > 0.0 { 1.0f32 } else { 0.0f32 }) - s[q + 5]) * ease(7.0, t)
 }
 
 /// Which look and which dye a person wears: in the square (room 0), or as the host (1) and visitors (2 and 3) of a room.
@@ -349,6 +403,20 @@ pub fn frame(s: [f32], aspect: f32, mut out: [f32]) {
         if i == 0 {
             let o = Pose { stride: s[STRIDE_AT], speed: s[SPEED], clock: s[CLOCK], wave: s[WAVE] }
             bones(o, body, s[YAW], mut out[at..at + BONES * 12])
+        } else if i > STROLLERS {
+            let m = i - 1 - STROLLERS
+            let q = MATE + m * MATE_LEN
+            let o = Pose { stride: s[q + 4], speed: s[q + 3], clock: s[CLOCK] + i.to_f32() * 1.7, wave: s[q + 5] }
+            let hidden = s[q + 11] < 0.5 || (std.f32.hypot(s[q] - eye.x, s[q + 1] - eye.z) < 1.15 && eye.y < 2.1)
+            bones(o, v(s[q], if hidden { -60.0 } else { 0.0 }, s[q + 1]), s[q + 2], mut out[at..at + BONES * 12])
+            // Their name floats just above the head: across and down the picture from 0 to 1, and how clearly it shows.
+            let tag = 40 + PEOPLE * BONES * 12 + PEOPLE * 2 + m * 3
+            let high: f32 = 2.02
+            let w = out[3] * s[q] + out[7] * high + out[11] * s[q + 1] + out[15]
+            let shows = !hidden && w > 0.6
+            out[tag] = if shows { 0.5 + 0.5 * (out[0] * s[q] + out[4] * high + out[8] * s[q + 1] + out[12]) / w } else { 0.0 }
+            out[tag + 1] = if shows { 0.5 - 0.5 * (out[1] * s[q] + out[5] * high + out[9] * s[q + 1] + out[13]) / w } else { 0.0 }
+            out[tag + 2] = if shows { std.f32.smoothstep(17.0, 13.0, w) } else { 0.0 }
         } else if indoors {
             let o = Pose { stride: 0.0, speed: 0.0, clock: s[CLOCK] + i.to_f32() * 1.7, wave: if i == 1 { s[HELLO] } else { 0.0 }, look_yaw: 0.0, nod: s[HELLO] * 0.08 * std.f32.max(std.f32.sin(s[CLOCK] * 4.0), 0.0) }
             let (spot_at, yaw) = guest(s[INSIDE].to_u64(), i)
@@ -365,6 +433,8 @@ pub fn frame(s: [f32], aspect: f32, mut out: [f32]) {
         }
         // A different look and dye for everybody, so nobody meets their twin.
         let (who, dye) = dressed(if indoors { s[INSIDE].to_u64() } else { 0 }, i)
+        if i == 0 { who = s[MY_LOOK]; dye = s[MY_DYE] }
+        if i > STROLLERS { let q = MATE + (i - 1 - STROLLERS) * MATE_LEN; who = s[q + 9]; dye = s[q + 10] }
         out[40 + PEOPLE * BONES * 12 + i] = who
         out[40 + PEOPLE * BONES * 12 + PEOPLE + i] = dye
     }
@@ -461,7 +531,7 @@ test "someone near the player stops, faces them and waves" {
 test "the view stays level in every corner of every room, whichever way the player looks" {
     let s = Vec.filled<f32>(STATE, 0.0f32)
     start(mut s.slice_mut(0, STATE))
-    let out = Vec.filled<f32>(40 + PEOPLE * BONES * 12 + PEOPLE * 2, 0.0f32)
+    let out = Vec.filled<f32>(FRAME, 0.0f32)
     let n = out.len()
     s[CAM_PITCH] = 0.1
     s[CAM_FAR] = 3.0
@@ -512,4 +582,42 @@ test "the camera leans toward the innkeeper when they stand to the left" {
     s[X] = -1.6
     for i in 0..120u64 { step(mut s.slice_mut(0, STATE), input, 1.0 / 60.0) }
     assert s[LEAN] < 0.1
+}
+
+test "another player walks smoothly to where the news puts them, waves, and leaves" {
+    let s = Vec.filled<f32>(STATE, 0.0f32)
+    let out = Vec.filled<f32>(FRAME, 0.0f32)
+    start(mut s.slice_mut(0, STATE))
+    let still: [f32; 8] = [0.0; 8]
+    let q = MATE + 2 * MATE_LEN
+    let bone = 40 + (1 + STROLLERS + 2) * BONES * 12 + 7
+    meet(mut s.slice_mut(0, STATE), 2, true, 0.0, 10.0, 3.14, 3.0, 1.0)
+    assert s[q + 1] == 10.0
+    // Ten pieces of news a second, walking toward the gate.
+    let last = s[q + 1]
+    for i in 0..120u64 {
+        if i % 6 == 0 { meet(mut s.slice_mut(0, STATE), 2, true, 0.0, 10.0 + i.to_f32() / 60.0 * 1.5, 0.0, 3.0, 1.0) }
+        step(mut s.slice_mut(0, STATE), still, 1.0 / 60.0)
+        assert s[q + 1] >= last && s[q + 1] - last < 0.06
+        last = s[q + 1]
+    }
+    assert s[q + 3] > 1.0 && s[q + 3] < 2.0
+    mate_waves(mut s.slice_mut(0, STATE), 2)
+    for i in 0..40u64 { step(mut s.slice_mut(0, STATE), still, 1.0 / 60.0) }
+    assert s[q + 5] > 0.8
+    frame(s, 1.7, mut out.slice_mut(0, FRAME))
+    assert out[bone] > -1.0
+    let tag = 40 + PEOPLE * BONES * 12 + PEOPLE * 2 + 2 * 3
+    assert out[tag] > 0.3 && out[tag] < 0.7 && out[tag + 2] > 0.5
+    meet(mut s.slice_mut(0, STATE), 2, false, 0.0, 0.0, 0.0, 0.0, 0.0)
+    frame(s, 1.7, mut out.slice_mut(0, FRAME))
+    assert out[bone] < -50.0 && out[tag + 2] == 0.0
+}
+test "nonsense from the network moves nobody" {
+    let s = Vec.filled<f32>(STATE, 0.0f32)
+    start(mut s.slice_mut(0, STATE))
+    meet(mut s.slice_mut(0, STATE), 0, true, std.f32.NAN, 2.0, 0.0, 0.0, 0.0)
+    meet(mut s.slice_mut(0, STATE), 1, true, 1000.0, 2.0, 0.0, 0.0, 0.0)
+    meet(mut s.slice_mut(0, STATE), 99, true, 1.0, 2.0, 0.0, 0.0, 0.0)
+    assert s[MATE + 11] == 0.0 && s[MATE + MATE_LEN + 11] == 0.0
 }

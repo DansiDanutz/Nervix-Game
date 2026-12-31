@@ -3,7 +3,8 @@
  * beyond reading the two frozen contracts once at load.
  *
  * A place id is valid when it is in shared/contracts/place-ids.json, or when it
- * is a well-formed property id (prop_*) that the store knows. Each place has
+ * is a well-formed property id (prop_*) that the store knows, or when it is one
+ * of the Blood game's rooms in blood-places.json. Each place has
  * its own bounds: the plaza, the OpenPoker salon and the house room box (all
  * house interiors share one room size today).
  */
@@ -14,6 +15,10 @@ import { readFileSync } from "node:fs";
 const loadContract = (name) => JSON.parse(readFileSync(new URL(`../../shared/contracts/${name}.json`, import.meta.url), "utf8"));
 
 export const CONTRACT_PLACE_IDS = Object.freeze(loadContract("place-ids").places.map((p) => p.id));
+const BLOOD_PLACES = loadContract("blood-places").places;
+/** Rooms of the game written in Blood (blood-game/): separate from the TypeScript client's, whose layout differs. */
+export const BLOOD_PLACE_IDS = Object.freeze(BLOOD_PLACES.map((p) => p.id));
+const isFixedPlace = (id) => CONTRACT_PLACE_IDS.includes(id) || BLOOD_PLACE_IDS.includes(id);
 export const PRESET_IDS = Object.freeze(loadContract("avatar-presets").presets.map((p) => p.id));
 export const DEFAULT_PLACE = "plaza";
 
@@ -32,6 +37,7 @@ export const DEFAULT_PLACE_BOUNDS = Object.freeze({
   plaza: box(-42, 40, -40, 40),
   openpoker: box(-6.9, 6.9, -8.9, 6.9),
   [HOUSE]: box(-5.6, 5.6, -4.2, 4.2),
+  ...Object.fromEntries(BLOOD_PLACES.map(({ id, bounds: b }) => [id, box(b.minX, b.maxX, b.minZ, b.maxZ)])),
 });
 
 const noop = () => {};
@@ -41,7 +47,7 @@ export const PROPERTY_LOOKUP_TTL_MS = 30_000;
 const PROPERTY_CACHE_MAX = 500;
 
 /** Is `value` shaped like a place id (contract id or prop_*)? Says nothing about whether it exists. */
-export const isPlaceShaped = (value) => typeof value === "string" && (CONTRACT_PLACE_IDS.includes(value) || PROPERTY_ID.test(value));
+export const isPlaceShaped = (value) => typeof value === "string" && (isFixedPlace(value) || PROPERTY_ID.test(value));
 
 /** A small TTL cache of property lookups, oldest entry evicted first when full. */
 function createLookupCache(now) {
@@ -76,7 +82,7 @@ export function createPlaceValidator({ isKnownProperty = async () => false, onEr
   };
   return async (value) => {
     if (typeof value !== "string") return null;
-    if (CONTRACT_PLACE_IDS.includes(value)) return value;
+    if (isFixedPlace(value)) return value;
     if (!PROPERTY_ID.test(value)) return null;
     try {
       return (await known(value)) ? value : null;

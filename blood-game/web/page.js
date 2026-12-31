@@ -1,5 +1,6 @@
 // The page around the game. The town, people, movement and shaders all come from nervix.wasm, written in Blood;
-// this file only hands it time and input, and hands its numbers to the graphics chip.
+// this file only hands it time and input, and hands its numbers to the graphics chip. others.js talks to the server.
+import { meetOthers } from "./others.js";
 const $ = (id) => document.getElementById(id);
 const canvas = $("view");
 const asked = new URLSearchParams(location.search);
@@ -124,7 +125,8 @@ const people = blood.nervix_people(), sun = [0, 1, 2].map((i) => blood.nervix_su
 // Keys, mouse, touch and the on-screen stick, all as the same few numbers.
 const keys = new Set(), stick = { x: 0, y: 0, id: null };
 let using = false, turn = 0, tilt = 0, zoom = 0, waving = false, moved = false;
-addEventListener("keydown", (e) => { keys.add(e.code); if (e.code.startsWith("Arrow") || e.code === "Space") e.preventDefault(); });
+const typing = (e) => e.target instanceof HTMLInputElement || $("sign").open;
+addEventListener("keydown", (e) => { if (typing(e)) return; keys.add(e.code); if (e.code.startsWith("Arrow") || e.code === "Space") e.preventDefault(); });
 addEventListener("keyup", (e) => keys.delete(e.code));
 addEventListener("blur", () => { keys.clear(); waving = false; });
 const drags = new Map();
@@ -172,6 +174,7 @@ function drawTown(at) { gl.uniform1i(at.uBody, 0); const here = inside ? rooms[i
 function drawFolk(at, f) {
   gl.uniform1i(at.uBody, 1);
   for (let i = 0; i < people; i++) {
+    if (f[47 + i * 180] < -30) continue; // nobody there
     const body = looks[(i ? null : window.nervix?.cast) ?? f[40 + people * 180 + i]];
     gl.uniform4fv(at.uBone, f, 40 + i * 180, 180);
     if (at.uLook !== undefined) gl.uniform1i(at.uLook, (i ? null : window.nervix?.cast) ?? f[40 + people * 180 + i]);
@@ -220,12 +223,20 @@ function picture() {
   bind(0, scene.colour, last.at.uPic); bind(1, glowB.colour, last.at.uGlow); bind(2, scene.depth, last.at.uDepth); bind(3, corners.colour, last.at.uContact);
   gl.uniform1f(last.at.uFade, f[38]); gl.uniform2f(last.at.uPixel, 1 / canvas.width, 1 / canvas.height); gl.drawArrays(gl.TRIANGLES, 0, 3);
 }
+const others = meetOthers({
+  slots: blood.nervix_mates(), place: (room) => text(60 + room),
+  me: () => { const s = state.view; return { x: s[0], z: s[1], yaw: s[2], room: s[12], waves: s[11] > 0.3 }; },
+  meet: (i, p) => blood.nervix_meet(state.at, state.n, i, p ? 1 : 0, p?.x ?? 0, p?.z ?? 0, p?.yaw ?? 0, p?.look ?? 0, p?.dye ?? 0),
+  wave: (i) => blood.nervix_mate_waves(state.at, state.n, i),
+  wear: (look, dye) => blood.nervix_wear(state.at, state.n, look, dye),
+  tags: () => frame.view.subarray(40 + people * 182),
+});
 const door = $("door");
 let spot = 0;
 // At the desk the button opens the merchant's own site; everywhere else the game decides what it does.
 const ask = () => { if (spot === 3 || spot === 5 || spot === 7) window.open(text(30 + spot), "_blank", "noopener"); else using = true; };
 door.addEventListener("click", ask);
-addEventListener("keydown", (e) => { if (e.code === "KeyE" && !e.repeat && (spot === 3 || spot === 5 || spot === 7)) ask(); });
+addEventListener("keydown", (e) => { if (!typing(e) && e.code === "KeyE" && !e.repeat && (spot === 3 || spot === 5 || spot === 7)) ask(); });
 function play(dt) {
   const on = (...k) => (k.some((x) => keys.has(x)) ? 1 : 0);
   const right = on("KeyD", "ArrowRight") - on("KeyA", "ArrowLeft") + stick.x, ahead = on("KeyW", "ArrowUp") - on("KeyS", "ArrowDown") + stick.y;
@@ -239,9 +250,9 @@ function play(dt) {
   if (spot) door.textContent = text(40 + spot) + (touch ? "" : "  (E)");
 }
 // For tests and pictures: step by hand and read the numbers.
-window.nervix = { state: () => state.view, play, picture, hold: false, facts: { corners: town.corners, triangles: (town.tris + looks.reduce((a, b) => a + b.tris, 0)) / 3, detail } };
+window.nervix = { others, state: () => state.view, play, picture, hold: false, facts: { corners: town.corners, triangles: (town.tris + looks.reduce((a, b) => a + b.tris, 0)) / 3, detail } };
 let then = performance.now();
-function tick(now) { if (!window.nervix.hold) { play(Math.min((now - then) / 1000, 0.05)); picture(); } then = now; requestAnimationFrame(tick); }
+function tick(now) { if (!window.nervix.hold) { play(Math.min((now - then) / 1000, 0.05)); picture(); others.show(); } then = now; requestAnimationFrame(tick); }
 picture();
 window.nervix.facts.ready = Math.round(performance.now() - began);
 $("load").classList.add("gone");

@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
 import {
-  CONTRACT_PLACE_IDS, DEFAULT_PLACE, PRESET_IDS, boundsFor, clampTo, createPlaceValidator,
+  BLOOD_PLACE_IDS, CONTRACT_PLACE_IDS, DEFAULT_PLACE, PRESET_IDS, boundsFor, clampTo, createPlaceValidator,
   defaultPreset, normalizeYaw, presetOrDefault, isNewerSeq,
 } from "../src/presence-places.mjs";
 import { presenceStoreResolvers } from "../src/presence-resolvers.mjs";
@@ -111,4 +111,15 @@ test("store resolvers read properties and the stored preset from the store", asy
 test("store resolvers tolerate a store without the avatar method yet", async () => {
   const { resolvePreset } = presenceStoreResolvers({ db: { store: { getProperty: async () => null } } });
   assert.equal(await resolvePreset("usr_openplayers"), null);
+});
+
+test("the Blood game's rooms are known, bounded, and named as its own code names them", async () => {
+  const validate = createPlaceValidator();
+  for (const id of BLOOD_PLACE_IDS) assert.equal(await validate(id), id);
+  assert.equal(await validate("blood_attic"), null);
+  assert.deepEqual(clampTo(boundsFor("blood_square"), 99, -99), { x: 22, z: -22 });
+  assert.deepEqual(clampTo(boundsFor("blood_inn"), 99, -99), { x: 6, z: -6 });
+  const gate = readFileSync(new URL("../../blood-game/src/gate.blood", import.meta.url), "utf8");
+  const named = BLOOD_PLACE_IDS.map((_, i) => gate.match(new RegExp(`${60 + i} => "([a-z_]+)"`))?.[1]);
+  assert.deepEqual(named, [...BLOOD_PLACE_IDS]);
 });

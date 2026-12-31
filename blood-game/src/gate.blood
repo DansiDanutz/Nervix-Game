@@ -25,15 +25,21 @@ priv fn hand_over(m: Mesh, mut corners: [f32], mut tris: [u32]) -> u64 {
 @export("nervix_start") pub fn nervix_start(mut s: [f32]) { start(mut s) }
 @export("nervix_step") pub fn nervix_step(mut s: [f32], input: [f32], dt: f32) { step(mut s, input, dt) }
 @export("nervix_frame") pub fn nervix_frame(s: [f32], aspect: f32, mut out: [f32]) { frame(s, aspect, mut out) }
+/// Other players: news of one, a wave from one, and how the player themselves is dressed.
+@export("nervix_mates") pub fn nervix_mates() -> u32 { MATES.to_u32() }
+@export("nervix_meet") pub fn nervix_meet(mut s: [f32], i: u32, here: u32, x: f32, z: f32, yaw: f32, who: f32, dye: f32) { meet(mut s, i.to_u64(), here > 0, x, z, yaw, who, dye) }
+@export("nervix_mate_waves") pub fn nervix_mate_waves(mut s: [f32], i: u32) { mate_waves(mut s, i.to_u64()) }
+@export("nervix_wear") pub fn nervix_wear(mut s: [f32], who: f32, dye: f32) { wear(mut s, who, dye) }
 @export("nervix_sun") pub fn nervix_sun(axis: u32) -> f32 { let d = sun(); if axis == 0 { d.x } else if axis == 1 { d.y } else { d.z } }
 
-/// Shaders (0 to 6) and the houses' names (10 and up).
+/// Shaders (0 to 7), the houses' names (10 and up), sites, buttons, and what the server calls each place (60 and up).
 @export("nervix_text") pub fn nervix_text(id: u32, mut out: [u8]) -> u32 {
     let t: str = match id {
         0 => solid_vertex(), 1 => solid_fragment(), 2 => shadow_fragment(), 3 => screen_vertex(), 4 => sky_fragment(), 5 => glow_fragment(), 6 => final_fragment(), 7 => contact_fragment()
         10 => "OpenPlayers Casino", 11 => "Fake / Real", 12 => "OpenGames", 13 => "Corner Café", 14 => "Market House", 15 => "The Inn", 16 => "Real", 17 => "Fake"
         41 => "Go into Fake / Real", 42 => "Go outside", 43 => "Check a link with Fake / Real", 44 => "Go into OpenPlayers Casino", 45 => "Open OpenPlayers", 46 => "Go into OpenGames", 47 => "Play on OpenGames"
         48 => "Go into the Corner Café", 49 => "Ask for a coffee", 50 => "Go into the Market House", 51 => "Greet the shopkeeper", 52 => "Go into the Inn", 53 => "Ask for a room"
+        60 => "blood_square", 61 => "blood_library", 62 => "blood_casino", 63 => "blood_parlour", 64 => "blood_cafe", 65 => "blood_market", 66 => "blood_inn"
         33 => "https://www.fake-real.live/", 35 => "https://openplayers.live/", 37 => "https://play.opengames.live/play", _ => ""
     }
     let n = std.num.min(t.len(), out.len())

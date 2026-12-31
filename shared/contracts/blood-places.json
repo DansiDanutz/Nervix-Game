@@ -1,0 +1,14 @@
+{
+  "contract": "blood-places",
+  "version": 1,
+  "note": "Presence rooms of the game written in Blood (blood-game/). Its square and rooms have their own shapes, so its players never share a room with players of the TypeScript client. The ids also appear in blood-game/src/gate.blood (nervix_text 60 to 66), in this order. bounds is the server's clamp.",
+  "places": [
+    { "id": "blood_square", "label": "Fountain Square", "bounds": { "minX": -22, "maxX": 22, "minZ": -22, "maxZ": 22 } },
+    { "id": "blood_library", "label": "Fake / Real", "bounds": { "minX": -6, "maxX": 6, "minZ": -6, "maxZ": 6 } },
+    { "id": "blood_casino", "label": "OpenPlayers Casino", "bounds": { "minX": -6, "maxX": 6, "minZ": -6, "maxZ": 6 } },
+    { "id": "blood_parlour", "label": "OpenGames", "bounds": { "minX": -6, "maxX": 6, "minZ": -6, "maxZ": 6 } },
+    { "id": "blood_cafe", "label": "Corner Café", "bounds": { "minX": -6, "maxX": 6, "minZ": -6, "maxZ": 6 } },
+    { "id": "blood_market", "label": "Market House", "bounds": { "minX": -6, "maxX": 6, "minZ": -6, "maxZ": 6 } },
+    { "id": "blood_inn", "label": "The Inn", "bounds": { "minX": -6, "maxX": 6, "minZ": -6, "maxZ": 6 } }
+  ]
+}

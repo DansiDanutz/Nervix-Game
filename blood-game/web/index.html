@@ -16,10 +16,31 @@ button#door{border:0;color:inherit;font-family:inherit;font-weight:inherit;min-h
 #wave{position:fixed;right:calc(22px + env(safe-area-inset-right));bottom:calc(40px + env(safe-area-inset-bottom));min-width:88px;height:56px;border:0;border-radius:28px;background:#e9b45f;color:#2b1a14;font:inherit;touch-action:none}
 @media (pointer:coarse) and (min-height:481px){#door{bottom:calc(176px + env(safe-area-inset-bottom));white-space:nowrap}}
 @media (max-height:480px){#hint{pointer-events:none;bottom:auto!important;top:calc(12px + env(safe-area-inset-top))}#door{bottom:calc(20px + env(safe-area-inset-bottom))}}
+#who{position:fixed;top:calc(14px + env(safe-area-inset-top));right:calc(14px + env(safe-area-inset-right));display:flex;gap:10px;align-items:center;max-width:calc(100vw - 28px)}
+#who button,#sign button{min-height:44px;border:0;border-radius:22px;padding:0 18px;font:inherit;background:#e9b45f;color:#2b1a14;cursor:pointer;touch-action:manipulation}
+#me{max-width:min(46vw,170px);box-sizing:border-box;background:rgba(43,26,20,.82);border-radius:22px;padding:10px 16px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#names span{position:fixed;left:0;top:0;padding:3px 10px;border-radius:11px;background:rgba(43,26,20,.72);font-size:14px;white-space:nowrap;max-width:180px;overflow:hidden;text-overflow:ellipsis;pointer-events:none;will-change:transform}
+#sign{border:0;border-radius:20px;padding:24px;width:min(90vw,380px);max-height:92dvh;overflow:auto;box-sizing:border-box;background:#fff6e6;color:#2b1a14}
+#sign::backdrop{background:rgba(30,18,14,.55)}
+#sign h2{margin:0 0 6px;font-size:22px}#sign p{margin:0 0 14px;font-weight:500}#sign label{display:block;margin:0 0 14px}
+#sign input{display:block;width:100%;box-sizing:border-box;margin-top:6px;min-height:46px;border:2px solid #8a6a4c;border-radius:12px;padding:0 12px;font:500 17px system-ui,sans-serif;background:#fff;color:#2b1a14;-webkit-user-select:text;user-select:text}
+#sign .row{display:flex;flex-wrap:wrap;gap:10px}#sign button.plain{background:none;color:#6b3d1c;text-decoration:underline;padding:0 2px}#sign button:disabled{opacity:.6}
+#wrong{color:#a3201a}
+:focus-visible{outline:3px solid #147a72;outline-offset:2px}canvas:focus-visible{outline:none}
 [hidden]{display:none!important}
 </style></head>
 <body><canvas id="view" tabindex="0" aria-label="Nervix World"></canvas>
 <button id="door" type="button" hidden></button><div id="hint"></div>
 <div id="stick" hidden><div id="knob"></div></div><button id="wave" type="button" hidden>Wave</button>
+<div id="names" aria-hidden="true"></div>
+<div id="who" hidden><span id="me" hidden></span><button id="enter" type="button">Sign in</button></div>
+<dialog id="sign" aria-labelledby="sign-title"><form id="sign-form" method="dialog" novalidate>
+<h2 id="sign-title"></h2><p id="sign-text"></p>
+<label id="name-row">Name other players see<input id="name" autocomplete="nickname" maxlength="24"></label>
+<label id="email-row">Email<input id="email" type="email" autocomplete="email" inputmode="email"></label>
+<label id="code-row">6-digit code<input id="code" autocomplete="one-time-code" inputmode="numeric" maxlength="6"></label>
+<p id="wrong" role="alert" hidden></p>
+<div class="row"><button id="go" type="submit"></button><button id="swap" class="plain" type="button"></button><button id="close" class="plain" type="button">Close</button></div>
+</form></dialog>
 <div id="load" role="status">Building the square…</div>
 <script type="module" src="./page.js"></script></body></html>
