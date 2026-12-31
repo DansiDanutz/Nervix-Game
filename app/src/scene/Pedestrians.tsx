@@ -14,11 +14,14 @@ import { ContactShadow } from "./ContactShadow";
 import { FIGURE_HEIGHT_M } from "../player/avatarShape";
 import { SpeechBubble } from "../world3d/SpeechBubble";
 import { advanceSeconds } from "./worldSeconds";
+import { shortestAngleDelta, stepNpcYaw } from "./npcTurn";
+import { INITIAL_MANNERS, blocksWay, stepManners, yawTo } from "./walkerManners";
 import { errandLine, questErrand, speaksOfErrand } from "../world/questErrand";
 import { announcer } from "../world/announce";
 import { tallyStore } from "../world/tallyStore";
 import {
   INITIAL_TOWNSFOLK,
+  WAKE_DISTANCE_M,
   type ErrandSpeech,
   ROLE_LABELS,
   roleOfHero,
@@ -40,8 +43,15 @@ import {
  * They have voices (W2): a figure the player walks up to shows one caption bubble, drawn like a
  * player chat bubble. Who speaks, what and when is decided by world/townsfolkLines.ts; captions
  * only, never audio.
+ *
+ * They have manners (walkerManners.ts): a player who comes close is faced and smiled at, and a
+ * walker waits rather than walk through them.
  */
 const CROSSFADE_S = 0.3;
+/** Within this of its heading a figure faces along its path again. */
+const FACING_RAD = 0.12;
+/** The friendly clip: the hero's, else the K1 kit's. */
+const FRIENDLY_CLIPS = ["idle_happy", "talk", "idle"] as const;
 /** Scene name of the group that holds the cast. */
 const CAST_NODE = "arrival_pedestrians";
 /** Scene name of one walker's root, a direct child of the cast group. */
@@ -51,11 +61,28 @@ export const PLAYER_NODE = "player";
 /** The voices run at 10 Hz: distances change slowly, and every step makes a new state. */
 export const VOICE_STEP_S = 0.1;
 
+const headingOf = (plan: WalkerPlan, travelled: number) => (plan.speed > 0 ? samplePath(plan.path, travelled).heading : plan.yaw ?? 0);
+
 /** Stands a figure on its path, `travelled` metres into its walk. */
 function placeOnPath(root: THREE.Object3D, plan: WalkerPlan, travelled: number) {
   const pose = samplePath(plan.path, travelled);
   root.position.set(pose.x, 0, pose.z);
-  root.rotation.y = plan.speed > 0 ? pose.heading : plan.yaw ?? 0;
+  root.rotation.y = headingOf(plan, travelled);
+}
+
+/** The player's place on the ground, and whether they have left the spot they were first seen on. */
+function usePlayerSpot() {
+  const node = useRef<THREE.Object3D | null>(null);
+  const first = useRef<GroundPoint | null>(null);
+  const awake = useRef(false);
+  return (scene: THREE.Scene): (GroundPoint & { awake: boolean }) | null => {
+    if (!node.current?.parent) node.current = scene.getObjectByName(PLAYER_NODE) ?? null;
+    if (!node.current) return null;
+    const { x, z } = node.current.position;
+    first.current ??= { x, z };
+    awake.current ||= Math.hypot(x - first.current.x, z - first.current.z) >= WAKE_DISTANCE_M;
+    return { x, z, awake: awake.current };
+  };
 }
 
 function useWalkerMotion(
@@ -63,9 +90,13 @@ function useWalkerMotion(
   animations: readonly THREE.AnimationClip[],
   plan: WalkerPlan,
   walkClipSpeedMps: number | null,
+  polite: boolean,
 ) {
   const mixer = useMemo(() => new THREE.AnimationMixer(root), [root]);
   const travelled = useRef(plan.offset);
+  const manners = useRef(INITIAL_MANNERS);
+  const actions = useRef<{ own: THREE.AnimationAction; friendly: THREE.AnimationAction } | null>(null);
+  const playerSpot = usePlayerSpot();
 
   useEffect(() => {
     const list = animations as THREE.AnimationClip[];
@@ -79,8 +110,11 @@ function useWalkerMotion(
     // De-phase identical clips so the cast does not step in unison.
     action.reset().fadeIn(CROSSFADE_S).play();
     action.time = (plan.offset * 0.37) % clip.duration;
+    const friendly = FRIENDLY_CLIPS.map((name) => THREE.AnimationClip.findByName(list, name)).find(Boolean) ?? clip;
+    actions.current = { own: action, friendly: mixer.clipAction(friendly) };
     return () => {
-      action.stop();
+      actions.current = null;
+      mixer.stopAllAction();
       mixer.uncacheRoot(root);
     };
   }, [animations, mixer, plan.clip, plan.offset, plan.speed, walkClipSpeedMps, root]);
@@ -88,21 +122,52 @@ function useWalkerMotion(
   // On the path from the first commit: the voices measure to a walker before its first frame has run.
   useLayoutEffect(() => placeOnPath(root, plan, travelled.current), [root, plan]);
 
-  useFrame((_, delta) => {
+  useFrame(({ scene }, delta) => {
     const dt = Math.min(delta, 0.1);
     mixer.update(dt);
-    travelled.current += plan.speed * dt;
-    placeOnPath(root, plan, travelled.current);
+    const player = polite ? playerSpot(scene) : null;
+    const heading = headingOf(plan, travelled.current);
+    const before = manners.current.phase;
+    if (player) {
+      const standing = plan.speed === 0;
+      manners.current = stepManners(manners.current, {
+        dtS: dt,
+        awake: player.awake,
+        standing,
+        distanceM: Math.hypot(player.x - root.position.x, player.z - root.position.z),
+        blocked: !standing && blocksWay(heading, root.position, player),
+        facingPath: Math.abs(shortestAngleDelta(root.rotation.y, heading)) < FACING_RAD,
+      });
+    }
+    const { phase } = manners.current;
+    const clips = actions.current;
+    if (clips && clips.own !== clips.friendly) {
+      if (phase === "attending" && before !== "attending") swapClip(clips.own, clips.friendly);
+      if (phase === "walking" && before !== "walking") swapClip(clips.friendly, clips.own);
+    }
+    if (phase === "walking") {
+      travelled.current += plan.speed * dt;
+      placeOnPath(root, plan, travelled.current);
+      return;
+    }
+    root.rotation.y = stepNpcYaw(root.rotation.y, phase === "attending" && player ? yawTo(root.position, player) : heading, dt);
   });
 }
 
-function HeroWalker({ plan, hero }: { plan: WalkerPlan; hero: Hero }) {
+/** Crossfades to another clip, keeping the stride rate the clip was given. */
+function swapClip(from: THREE.AnimationAction, to: THREE.AnimationAction) {
+  to.enabled = true;
+  to.stopFading().setEffectiveWeight(1).fadeIn(CROSSFADE_S).play();
+  from.fadeOut(CROSSFADE_S);
+}
+
+function HeroWalker({ plan, hero, polite }: { plan: WalkerPlan; hero: Hero; polite: boolean }) {
   const { scene, animations } = useGLTF(`${AV2_KIT_DIR}/${hero.glb}`);
   const dressed = useMemo(() => dressHero(scene), [scene]);
   const clips = useMemo(() => heroClips(animations), [animations]);
   const walkSpeed = useMemo(() => heroClipSpeeds(hero).walk, [hero]);
   useEffect(() => () => dressed.dispose(), [dressed]);
-  useWalkerMotion(dressed.root, clips, plan, walkSpeed);
+  useWalkerMotion(dressed.root, clips, plan, walkSpeed, polite);
   useRimLight(dressed.root, true);
 
   return (
@@ -112,11 +177,11 @@ function HeroWalker({ plan, hero }: { plan: WalkerPlan; hero: Hero }) {
   );
 }
 
-function Walker({ plan, kit }: { plan: WalkerPlan; kit: K1Kit }) {
+function Walker({ plan, kit, polite }: { plan: WalkerPlan; kit: K1Kit; polite: boolean }) {
   const { scene, animations } = useGLTF(`${K1_KIT_DIR}/${kit.glb}`);
   const dressed = useMemo(() => dressK1(scene, kit, plan.preset), [scene, kit, plan.preset]);
   useEffect(() => () => dressed.dispose(), [dressed]);
-  useWalkerMotion(dressed.root, animations, plan, null);
+  useWalkerMotion(dressed.root, animations, plan, null, polite);
   useRimLight(dressed.root, true);
 
   return (
@@ -145,20 +210,21 @@ export class PedestrianBoundary extends Component<{ children: ReactNode; fallbac
 
 /**
  * One figure of the cast (a walker, or the town guide of scene/TownGuide.tsx): its AV2 hero body,
- * and the K1 body while that loads, if its GLB fails or when there is no hero kit.
+ * and the K1 body while that loads, if its GLB fails or when there is no hero kit. `polite`: it
+ * stops for the player (the guide has manners of its own).
  */
-export function CastMember({ plan, heroKit, kit }: { plan: WalkerPlan; heroKit: HeroKit | null; kit: K1Kit | null }) {
+export function CastMember({ plan, heroKit, kit, polite = false }: { plan: WalkerPlan; heroKit: HeroKit | null; kit: K1Kit | null; polite?: boolean }) {
   const hero = heroKit ? heroById(heroKit, plan.hero) : null;
   const k1Fallback = kit ? (
     <Suspense fallback={null}>
-      <Walker plan={plan} kit={kit} />
+      <Walker plan={plan} kit={kit} polite={polite} />
     </Suspense>
   ) : null;
   if (!hero) return k1Fallback;
   return (
     <PedestrianBoundary fallback={k1Fallback}>
       <Suspense fallback={k1Fallback}>
-        <HeroWalker plan={plan} hero={hero} />
+        <HeroWalker plan={plan} hero={hero} polite={polite} />
       </Suspense>
     </PedestrianBoundary>
   );
@@ -302,7 +368,7 @@ export function Pedestrians({ plaza }: { plaza: PlazaLayout }) {
   return (
     <PedestrianBoundary>
       <group name={CAST_NODE} ref={castGroup}>
-        {cast.map((plan) => <CastMember key={plan.id} plan={plan} heroKit={heroKit} kit={kit} />)}
+        {cast.map((plan) => <CastMember key={plan.id} plan={plan} heroKit={heroKit} kit={kit} polite />)}
         <TownsfolkVoices cast={cast} castGroup={castGroup} />
       </group>
     </PedestrianBoundary>
