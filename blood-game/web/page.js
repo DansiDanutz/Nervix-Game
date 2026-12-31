@@ -234,8 +234,8 @@ function play(dt) {
   blood.nervix_step(state.at, state.n, input.at, input.n, dt);
   const now = blood.nervix_spot(state.at, state.n);
   if (now === spot) return;
-  spot = now; door.hidden = !spot; $("hint").hidden = !!spot; door.disabled = spot > 9;
-  if (spot) door.textContent = text(spot > 9 ? spot : 20 + spot) + (spot > 9 || touch ? "" : "  (E)");
+  spot = now; door.hidden = !spot; $("hint").hidden = !!spot;
+  if (spot) door.textContent = text(40 + spot) + (touch ? "" : "  (E)");
 }
 // For tests and pictures: step by hand and read the numbers.
 window.nervix = { state: () => state.view, play, picture, hold: false, facts: { corners: town.corners, triangles: (town.tris + looks.reduce((a, b) => a + b.tris, 0)) / 3, detail } };

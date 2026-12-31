@@ -311,7 +311,7 @@ priv fn bentwood(mut m: Mesh, at: V, yaw: f32) {
 }
 
 /// Green shutters and flowers round the windows, over the benches.
-priv fn window_side(mut m: Mesh, detail: f32) {
+pub fn window_side(mut m: Mesh, detail: f32) {
     m.place = place(v(0.0 - HALF_W, 0.0, 0.0), std.f32.HALF_PI)
     for mid in [-2.0f32, 2.0f32] { for s in [-1.0f32, 1.0f32] {
         let x = mid + s * 1.33
