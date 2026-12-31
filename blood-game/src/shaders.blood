@@ -4,7 +4,7 @@ namespace nervix
 pub fn solid_vertex() -> str { r#"#version 300 es
 precision highp float;
 layout(location=0) in vec3 aPos; layout(location=1) in vec3 aNor; layout(location=2) in vec3 aCol; layout(location=3) in vec3 aInfo;
-uniform mat4 uView; uniform float uTime; uniform bool uBody; uniform vec4 uBone[39];
+uniform mat4 uView; uniform float uTime; uniform bool uBody; uniform vec4 uBone[45];
 out vec3 vPos; out vec3 vNor; out vec3 vCol; out vec2 vUv; flat out int vKind; out vec3 vRest;
 mat3x4 bone(int b){ return mat3x4(uBone[b*3], uBone[b*3+1], uBone[b*3+2]); }
 void main(){

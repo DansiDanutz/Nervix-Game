@@ -1,10 +1,10 @@
-/// People, modelled as one smooth skin from rounded shapes, then bent by thirteen bones.
+/// People, modelled as one smooth skin from rounded shapes, then bent by fifteen bones.
 namespace nervix
 
-pub const BONES: u64 = 13
+pub const BONES: u64 = 15
 pub const LOOKS: u64 = 6
 
-// Bones: 0 hips, 1 chest, 2 head, 3/4 left arm, 5/6 right arm, 7/8/9 left leg and foot, 10/11/12 right leg and foot.
+// Bones: 0 hips, 1 chest, 2 head, 3/4 left arm, 5/6 right arm, 7/8/9 left leg and foot, 10/11/12 right leg and foot, 13 left hand, 14 right hand.
 @derive(Copy)
 pub struct Look {
     pub skin: V
@@ -40,12 +40,12 @@ pub fn look(i: u64) -> Look {
 
 /// Where each bone turns, in the standing pose.
 pub fn joint(b: u64) -> V {
-    let at: [V; 13] = [v(0.0, 0.95, 0.0), v(0.0, 1.12, 0.0), v(0.0, 1.5, 0.0), v(0.185, 1.4, 0.0), v(0.245, 1.14, 0.0), v(-0.185, 1.4, 0.0), v(-0.245, 1.14, 0.0),
-        v(0.09, 0.93, 0.0), v(0.1, 0.5, 0.0), v(0.1, 0.09, -0.01), v(-0.09, 0.93, 0.0), v(-0.1, 0.5, 0.0), v(-0.1, 0.09, -0.01)]
+    let at: [V; 15] = [v(0.0, 0.95, 0.0), v(0.0, 1.12, 0.0), v(0.0, 1.5, 0.0), v(0.185, 1.4, 0.0), v(0.245, 1.14, 0.0), v(-0.185, 1.4, 0.0), v(-0.245, 1.14, 0.0),
+        v(0.09, 0.93, 0.0), v(0.1, 0.5, 0.0), v(0.1, 0.09, -0.01), v(-0.09, 0.93, 0.0), v(-0.1, 0.5, 0.0), v(-0.1, 0.09, -0.01), v(0.262, 0.935, 0.024), v(-0.262, 0.935, 0.024)]
     at[b]
 }
 pub fn parent(b: u64) -> u64 {
-    let of: [u64; 13] = [0, 0, 1, 1, 3, 1, 5, 0, 7, 8, 0, 10, 11]
+    let of: [u64; 15] = [0, 0, 1, 1, 3, 1, 5, 0, 7, 8, 0, 10, 11, 4, 6]
     of[b]
 }
 
@@ -222,18 +222,35 @@ priv fn trousers(p: V, l: Look) -> f32 {
 }
 priv fn bare(p: V, l: Look) -> f32 {
     let q = v(std.f32.abs(p.x), p.y, p.z)
-    let d = limb(q, v(0.255, 0.98, 0.018), v(0.264, 0.92, 0.026), 0.024, 0.021)
-    d = join(d, ball(q, v(0.266, 0.868, 0.032), v(0.017, 0.045, 0.034)), 0.02)
-    for k in 0..4u64 {
-        let z = 0.055 - 0.0155 * k.to_f32()
-        d = join(d, limb(q, v(0.266, 0.838, z), v(0.259, 0.775 + 0.006 * std.f32.abs(k.to_f32() - 1.5), z - 0.004), 0.0085, 0.0068), 0.006)
-    }
-    d = join(d, limb(q, v(0.262, 0.885, 0.058), v(0.25, 0.835, 0.078), 0.0095, 0.0075), 0.01)
+    let d = limb(q, v(0.2, 1.29, 0.0), v(0.232, 1.14, 0.004), 0.037, 0.0335)
+    d = join(d, limb(q, v(0.232, 1.14, 0.004), v(0.26, 0.95, 0.022), 0.0345, 0.0225), 0.03)
     if l.dress {
-        d = std.f32.min(d, limb(q, v(0.2, 1.29, 0.0), v(0.26, 0.955, 0.02), 0.037, 0.025))
         d = std.f32.min(d, join(limb(q, v(0.09, 0.62, 0.0), v(0.098, 0.44, -0.012), 0.058, 0.05), limb(q, v(0.098, 0.4, -0.016), v(0.1, 0.1, -0.012), 0.048, 0.028), 0.05))
     }
     d
+}
+/// A relaxed hand hanging with its palm to the thigh: four fingers with a soft curl and a real thumb.
+priv fn hand(p: V, l: Look) -> f32 {
+    let q = v(std.f32.abs(p.x), p.y, p.z)
+    let slim: f32 = if l.long_hair { 0.92 } else { 1.04 }
+    let d = limb(q, v(0.258, 0.985, 0.02), v(0.264, 0.915, 0.027), 0.0225 * slim, 0.0195 * slim)
+    if q.y > 0.95 { return d }
+    d = join(d, ball(q, v(0.2655, 0.877, 0.031), v(0.0165 * slim, 0.045, 0.0375 * slim)), 0.03)
+    d = join(d, limb(q, v(0.2645, 0.85, 0.056), v(0.2645, 0.846, 0.008), 0.0118 * slim, 0.0105 * slim), 0.016)
+    let long: [f32; 4] = [0.071, 0.079, 0.073, 0.057]
+    for k in 0..4u64 {
+        let f = k.to_f32()
+        let (z, spread) = (0.0605 - 0.0186 * f, 0.0052 - 0.0042 * f)
+        let curl = 0.0145 + 0.0035 * f
+        let base = v(0.2655, 0.848 + 0.003 * std.f32.min(f, 1.0) - 0.0025 * std.f32.max(f - 1.0, 0.0), z)
+        let mid = base.add(v(0.0 - curl * 0.22, long[k] * -0.5, spread * 0.55))
+        let tip = mid.add(v(0.0 - curl, long[k] * -0.44, spread * 0.45))
+        let r = (if k == 3 { 0.0072f32 } else { 0.0082f32 }) * slim
+        d = join(d, std.f32.min(limb(q, base, mid, r * 1.05, r), limb(q, mid, tip, r, r * 0.8)), 0.005)
+    }
+    let knuckle = v(0.249, 0.862, 0.0785)
+    d = join(d, limb(q, v(0.26, 0.902, 0.05), knuckle, 0.0145 * slim, 0.0098 * slim), 0.014)
+    join(d, limb(q, knuckle, v(0.243, 0.829, 0.087), 0.0095 * slim, 0.0074 * slim), 0.004)
 }
 priv fn shoes(p: V) -> f32 {
     let q = v(std.f32.abs(p.x), p.y, p.z)
@@ -245,7 +262,7 @@ priv enum Part { Face, Hair, Clothes, Trousers, Bare, Shoes }
 @derive(Copy)
 priv struct Shape { part: u64, look: Look }
 priv fn field(s: Shape, p: V) -> f32 {
-    match s.part { 0 => face(p, s.look), 1 => hair(p, s.look), 2 => clothes(p, s.look), 3 => trousers(p, s.look), 4 => bare(p, s.look), 6 => sleeves(p, s.look), 7 => trims(p, s.look), _ => shoes(p) }
+    match s.part { 0 => face(p, s.look), 1 => hair(p, s.look), 2 => clothes(p, s.look), 3 => trousers(p, s.look), 4 => bare(p, s.look), 6 => sleeves(p, s.look), 7 => trims(p, s.look), 8 => hand(p, s.look), _ => shoes(p) }
 }
 
 /// Which bone moves a point, and how much of a second one.
@@ -257,6 +274,10 @@ priv fn hold(part: u64, p: V) -> (f32, f32) {
     let left = p.x > 0.0
     let x = std.f32.abs(p.x)
     if part == 5 { return (if left { 9.0 } else { 12.0 }, 0.0) }
+    if part == 8 {
+        let k = if left { 4.0f32 } else { 6.0f32 }
+        return ((if left { 13.0 } else { 14.0 }) + k * 32.0, std.f32.smoothstep(0.915, 0.958, p.y))
+    }
     if part == 4 && p.y < 0.72 {
         let k = if left { 7.0f32 } else { 10.0f32 }
         return (k + 1.0 + k * 32.0, std.f32.smoothstep(0.45, 0.55, p.y))
@@ -406,7 +427,8 @@ pub fn person(mut m: Mesh, i: u64, detail: f32) {
     wrap_skin(mut m, Shape { part: 6, look: l }, v(-0.31, if l.dress { 1.2 } else { 0.9 }, -0.07), v(0.31, 1.46, 0.08), 0.0105 * k)
     wrap_skin(mut m, Shape { part: 7, look: l }, v(-0.17, 0.96, -0.13), v(0.17, 1.5, 0.14), 0.0062 * k)
     if !l.dress { wrap_skin(mut m, Shape { part: 3, look: l }, v(-0.22, 0.06, -0.17), v(0.22, 1.03, 0.14), 0.0125 * k) }
-    wrap_skin(mut m, Shape { part: 4, look: l }, v(-0.31, if l.dress { 0.07 } else { 0.75 }, -0.08), v(0.31, if l.dress { 1.34 } else { 1.01 }, 0.1), 0.0068 * k)
+    if l.dress { wrap_skin(mut m, Shape { part: 4, look: l }, v(-0.31, 0.07, -0.08), v(0.31, 1.34, 0.08), 0.0078 * k) }
+    for s in [-1.0f32, 1.0f32] { wrap_skin(mut m, Shape { part: 8, look: l }, v(if s < 0.0 { -0.297 } else { 0.225 }, 0.752, -0.022), v(if s < 0.0 { -0.225 } else { 0.297 }, 0.985, 0.105), 0.0036 * k) }
     wrap_skin(mut m, Shape { part: 5, look: l }, v(-0.16, -0.01, -0.09), v(0.16, 0.13, 0.18), 0.009 * k)
 }
 
@@ -459,22 +481,31 @@ pub fn bones(o: Pose, at: V, yaw: f32, mut out: [f32]) {
     let swing = g * (0.44 + 0.26 * run)
     let knee_l = g * (0.12 + (0.62 + 0.55 * run) * std.f32.max(0.0, std.f32.cos(o.stride + 0.35)))
     let knee_r = g * (0.12 + (0.62 + 0.55 * run) * std.f32.max(0.0, 0.0 - std.f32.cos(o.stride + 0.35)))
-    let bend = 0.1 + g * 0.22 + run * 1.0
-    let arm_l = Turn { x: 0.0 - swing * 0.85 * s * -1.0 + 0.02 * breath, z: -0.085 + 0.01 * breath }
-    let arm_r = Turn { x: 0.0 - swing * 0.85 * s + 0.02 * breath, z: 0.085 - 0.01 * breath }
-    let fore_r = Turn { x: 0.0 - bend }
+    let bend = 0.1 + 0.13 * (1.0 - g) + g * 0.16 + run * 0.95
+    // Forearms swing a little later and further than the arms, and hands trail behind them.
+    let (ahead_l, ahead_r) = (g * 0.24 * (0.5 - 0.5 * std.f32.sin(o.stride - 0.4)), g * 0.24 * (0.5 + 0.5 * std.f32.sin(o.stride - 0.4)))
+    let trail = g * 0.16 * std.f32.sin(o.stride - 0.95)
+    let ease_l = 0.05 * std.f32.sin(o.clock * 0.47) * (1.0 - g)
+    let arm_l = Turn { x: 0.0 - swing * 0.85 * s * -1.0 + 0.02 * breath + ease_l, y: -0.06, z: -0.085 + 0.01 * breath }
+    let arm_r = Turn { x: 0.0 - swing * 0.85 * s + 0.02 * breath - ease_l * 0.6, y: 0.06, z: 0.085 - 0.01 * breath }
+    let fore_l = Turn { x: 0.0 - bend - ahead_l - ease_l, z: -0.05 }
+    let fore_r = Turn { x: 0.0 - bend - ahead_r + ease_l * 0.5, z: 0.05 }
+    let hand_l = Turn { x: trail - 0.06, y: -0.3 - 0.1 * breath * (1.0 - g), z: 0.04 }
+    let hand_r = Turn { x: 0.0 - trail - 0.06, y: 0.3, z: -0.04 }
     if o.wave > 0.0 {
         let w = o.wave
-        arm_r = Turn { x: arm_r.x * (1.0 - w) - 0.35 * w, z: arm_r.z * (1.0 - w) - 1.15 * w }
-        fore_r = Turn { x: fore_r.x * (1.0 - w) - 0.3 * w, z: w * (-1.55 + 0.3 * std.f32.sin(o.clock * 8.5)) }
+        arm_r = Turn { x: arm_r.x * (1.0 - w) - 0.35 * w, y: arm_r.y * (1.0 - w), z: arm_r.z * (1.0 - w) - 1.15 * w }
+        fore_r = Turn { x: fore_r.x * (1.0 - w) - 0.3 * w, z: w * (-1.55 + 0.26 * std.f32.sin(o.clock * 8.5)) }
+        // Turn the palm to the person being greeted; the hand follows a beat behind the arm.
+        hand_r = Turn { x: hand_r.x * (1.0 - w) + w * 0.24 * std.f32.sin(o.clock * 8.5 - 0.8), y: hand_r.y * (1.0 - w) - 1.35 * w, z: hand_r.z * (1.0 - w) }
     }
-    let turns: [Turn; 13] = [
+    let turns: [Turn; 15] = [
         Turn { y: g * 0.09 * s, z: 0.018 * sway * (1.0 - g) + g * 0.03 * c },
         Turn { x: 0.03 * g + 0.16 * run + 0.008 * breath, y: 0.0 - g * 0.17 * s, z: 0.0 - 0.022 * sway * (1.0 - g) - g * 0.03 * c },
         Turn { x: o.nod - 0.02 * g - 0.12 * run, y: o.look_yaw + g * 0.08 * s, z: 0.02 * std.f32.sin(o.clock * 0.41) },
-        arm_l, Turn { x: 0.0 - bend }, arm_r, fore_r,
+        arm_l, fore_l, arm_r, fore_r,
         Turn { x: 0.0 - swing * s - 0.06 * g }, Turn { x: knee_l }, Turn { x: swing * s * 0.35 - knee_l * 0.3 },
-        Turn { x: swing * s - 0.06 * g }, Turn { x: knee_r }, Turn { x: 0.0 - swing * s * 0.35 - knee_r * 0.3 }]
+        Turn { x: swing * s - 0.06 * g }, Turn { x: knee_r }, Turn { x: 0.0 - swing * s * 0.35 - knee_r * 0.3 }, hand_l, hand_r]
     let bob = g * (0.018 + 0.03 * run) * std.f32.cos(o.stride * 2.0) - 0.014 * g
     let root = place(v(at.x, at.y + bob, at.z), yaw)
     for b in 0..BONES {

@@ -172,9 +172,9 @@ function drawTown(at) { gl.uniform1i(at.uBody, 0); const here = inside ? rooms[i
 function drawFolk(at, f) {
   gl.uniform1i(at.uBody, 1);
   for (let i = 0; i < people; i++) {
-    const body = looks[(i ? null : window.nervix?.cast) ?? f[40 + people * 156 + i]];
-    gl.uniform4fv(at.uBone, f, 40 + i * 156, 156);
-    if (at.uDye) gl.uniform1f(at.uDye, f[40 + people * 157 + i]);
+    const body = looks[(i ? null : window.nervix?.cast) ?? f[40 + people * 180 + i]];
+    gl.uniform4fv(at.uBone, f, 40 + i * 180, 180);
+    if (at.uDye) gl.uniform1f(at.uDye, f[40 + people * 181 + i]);
     gl.bindVertexArray(body.vao);
     gl.drawElements(gl.TRIANGLES, body.tris, gl.UNSIGNED_INT, 0);
   }

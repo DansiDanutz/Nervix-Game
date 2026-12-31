@@ -3,7 +3,7 @@ namespace nervix
 
 pub const PEOPLE: u64 = 13
 pub const STATE: u64 = 32 + 13 * 12
-pub const FRAME: u64 = 40 + 13 * 13 * 12 + 13 + 13
+pub const FRAME: u64 = 40 + 13 * 15 * 12 + 13 + 13
 
 // The player's numbers, then twelve for each of the townsfolk.
 const X: u64 = 0
