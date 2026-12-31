@@ -27,7 +27,7 @@ pub fn solid_fragment() -> str { r#"#version 300 es
 precision highp float; precision highp sampler2DShadow;
 in vec3 vPos; in vec3 vNor; in vec3 vCol; in vec2 vUv; flat in int vKind; in vec3 vRest;
 uniform vec3 uEye; uniform vec3 uSun; uniform float uTime; uniform mat4 uLight; uniform bool uBody;
-uniform int uRoom; uniform float uDye; uniform sampler2DShadow uTownShade; uniform sampler2DShadow uFolkShade; uniform sampler2D uSigns;
+uniform int uRoom; uniform float uDye; uniform int uLook; uniform sampler2DShadow uTownShade; uniform sampler2DShadow uFolkShade; uniform sampler2D uSigns;
 layout(location=0) out vec4 oCol;
 float h1(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); }
 float vn(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h1(i),h1(i+vec2(1,0)),f.x),mix(h1(i+vec2(0,1)),h1(i+vec2(1,1)),f.x),f.y); }
@@ -112,54 +112,112 @@ vec4 pattern(vec3 p, vec3 n, vec2 uv){
   if(vKind==21){ float t=atan(n.x,n.z); float land=smoothstep(.50,.53,fbm(vec2(t*1.4+3.,n.y*2.6+5.)*1.3)); vec3 c=mix(vec3(1.),vec3(4.4,1.35,.55),land); float grid=min(abs(fract(t*1.9099)-.5),abs(fract(n.y*3.)-.5)); return vec4(mix(c*.6,c,smoothstep(.0,.04,grid)),0.); }
   return vec4(1.,1.,1.,0.);
 }
+// A face, drawn per pixel in the head's own measure so it stays crisp close up and on every device.
+bool painted=false;
+vec3 srgb(float r,float g,float b){ return pow(vec3(r,g,b)/255.,vec3(2.2)); }
+vec3 hairdye(vec3 t){ if(uDye<=.5) return t; float a=fract(uDye*.37); return a<.33?t*vec3(.34,.3,.3):a<.66?mix(t,vec3(.42,.24,.09),.6):mix(t,vec3(.16,.055,.022),.7); }
+vec3 skintone(){
+  vec3 skin=uLook==0?srgb(228.,166.,124.):uLook==1?srgb(226.,164.,124.):uLook==2?srgb(200.,136.,98.):uLook==3?srgb(230.,172.,132.):uLook==4?srgb(152.,98.,70.):srgb(234.,178.,142.);
+  if(uDye>.5) skin*=mix(vec3(1.06,1.05,1.04),vec3(.80,.74,.70),fract(uDye*.61)); return skin; }
+// Clothes: open necks, piping, aprons and hems, cut per pixel so every edge is clean.
+void attire(inout int K, inout vec3 tint, inout float lift){
+  vec3 p=vRest; float x=abs(p.x), s=0.; if(p.y>1.5||p.y<.4) return; vec3 cream=srgb(242.,222.,178.), gold=srgb(222.,170.,92.);
+  bool her=uLook==1||uLook==2||uLook==5; float v=(p.y-(her?1.318:1.352)-(her?1.55:1.9)*x)*(her?.54:.46);
+  if(p.z>0.&&x<.13&&p.y>1.2){ if(v>0.){ K=11; tint=skintone()*mix(.72,1.,smoothstep(0.,.012,v)); painted=true; return; } if(v>-.0125&&uLook!=0){ tint=uLook==5?gold:cream; lift=.0012*smoothstep(-.0125,-.010,v); } }
+  if(uLook==2||uLook==5){
+    float w=(uLook==2?.052:.030)+(uLook==2?.105:.15)*(1.06-p.y);
+    if(p.z>0.&&p.y<1.06&&x<w){ float e=min(w-x,uLook==2?p.y-.585:1.); if(e>0.){ vec3 cloth=uLook==2?srgb(62.,116.,116.):cream; bool rim=e<.011; vec2 u=vec2(x,p.y-.70); float leaf=1.; for(int i=0;i<4;i++){ float y=.03*float(i)-.035; vec2 d=u-vec2(.004+.02*(1.-float(i)*.2),y+.012); d=mat2(.62,-.78,.78,.62)*d; leaf=min(leaf,length(d*vec2(1./.0058,1./.0165))-1.); } leaf=min(leaf,(max(x-.0014,abs(u.y)-.055))*300.);
+        tint=rim?(uLook==2?cream:gold):uLook==2&&leaf<0.?gold:cloth; lift=e<.002?0.:.0012; } }
+    if(p.y<.535){ if(uLook==2) tint=cream; } else if(p.y<.62&&!(p.z>0.&&x<w)){ float a=atan(p.x,p.z)*9.; float vine=abs(p.y-.578-.007*sin(a*2.)); vec2 l=vec2(fract(a)-.5,(p.y-.578-.007*sin(a*2.))/.016-(fract(a*.5)<.5?.62:-.62)); if(p.y<.546||vine<.0016||length(l*vec2(2.6,1.7))<.62) tint=uLook==2?cream:gold; }
+    if(x>.165&&p.y>1.236&&p.y<1.262) tint=p.y>1.241&&p.y<1.257?cream:gold;
+  }
+  if(uLook==4&&x<.13) return;
+}
+void features(inout int K, inout vec3 tint, vec3 n){
+  const float G=1.27; vec3 r=vec3(vRest.x/G,(vRest.y-1.48)/G-.13,vRest.z/G), q=vec3(abs(r.x),r.yz);
+  if(K==11&&(q.y<-.115||q.z<-.04)) return;
+  bool her=uLook==1||uLook==2||uLook==5; float side=r.x<0.?-1.:1.;
+  vec3 skin=skintone();
+  vec3 hair=uLook==0?srgb(50.,35.,29.):uLook==1?srgb(58.,38.,31.):uLook==2?srgb(34.,25.,24.):uLook==3?srgb(104.,70.,46.):uLook==4?srgb(28.,21.,20.):srgb(76.,41.,33.); hair=hairdye(hair);
+  painted=true;
+  // The opening between the lids: an almond, higher above than below; both lids meet for a blink.
+  vec2 e=vec2(q.x-.0345,q.y-.012); float W=her?.0228:.0212, H=her?.0156:.0136; float u=e.x/W, arc=sqrt(max(1.-u*u,0.)); float tilt=.10*e.x;
+  float top=H*pow(arc,.82)+tilt, bot=-.80*H*pow(arc,.95)+tilt; float at=mod(uTime+uDye*2.3+float(uLook)*.31,4.3), shut=1.-smoothstep(.05,.13,abs(at-.13)); top=mix(top,bot+.0004,shut);
+  float over=e.y-top, under=bot-e.y; bool open=abs(u)<1.&&over<0.&&under<0.;
+  if(K==13&&open){
+    vec2 g=vec2(e.x-.0004,e.y-.0006); float d=length(g), a=atan(g.y,g.x), px=.0005; vec3 iris=uLook==0?srgb(96.,52.,26.):uLook==1?srgb(92.,50.,26.):uLook==2?srgb(80.,42.,24.):uLook==3?srgb(84.,98.,66.):uLook==4?srgb(70.,38.,24.):srgb(100.,58.,28.);
+    vec3 white=vec3(.80,.76,.72)*mix(vec3(1.),vec3(.92,.70,.66),smoothstep(.70,1.,abs(u)));
+    float R=.0129; vec3 c=iris*(.75+.35*vn(vec2(a*9.,d*300.)))*mix(1.9,.75,smoothstep(-.8,.7,g.y/R)); c=mix(c,iris*.16,smoothstep(.72,1.,d/R)); c=mix(vec3(.006,.005,.005),c,smoothstep(.0062-px,.0062+px,d));
+    tint=mix(c,white,smoothstep(R-px,R+px,d)); tint*=mix(.42,1.,smoothstep(0.,.0062,-over)); return; }
+  vec3 c=skin; bool lid=K==13; K=11;
+  float cheek=exp(-dot(vec2(q.x-.047,(q.y+.025)*1.25),vec2(q.x-.047,(q.y+.025)*1.25))/.00034);
+  c=mix(c,c*vec3(1.05,.60,.52),cheek*(her?.50:.38)); c=mix(c,c*vec3(1.02,.70,.62),exp(-dot(vec3(q.x,q.y+.028,q.z-.097),vec3(q.x,q.y+.028,q.z-.097))/.00016)*.42);
+  c=mix(c,c*vec3(1.,.66,.58),smoothstep(.074,.082,q.x)*.5);
+  if(q.z>.0||lid){
+    // Around the eye: a warm shadow in the fold, then a dark lash line that ends in a small wing.
+    float near=length(e/vec2(W,H)); c=mix(c,c*(her?vec3(.70,.46,.42):vec3(.80,.62,.56)),smoothstep(1.75,1.0,near)*smoothstep(-.006,.002,e.y)*(her?.62:.45)); c*=1.-.16*smoothstep(1.35,1.,near)*smoothstep(-.002,-.008,e.y);
+    float thick=(her?.0040:.0023)*(.55+.45*smoothstep(-1.,.6,u)); float ink=0.; if(abs(u)<1.) ink=smoothstep(thick+.0004,thick-.0004,over)*step(-.0001,over)*step(0.,e.y-bot);
+    if(abs(u)<1.) ink=max(ink,smoothstep(her?.0012:.0008,.0002,under)*step(0.,under)*.55);
+    if(her){ vec2 w=vec2(e.x-W*.93,e.y-.0026), dir=normalize(vec2(.72,.69)); float t=clamp(dot(w,dir)/.0105,0.,1.); ink=max(ink,smoothstep(.0004,-.0004,length(w-dir*t*.0105)-.0024*(1.-t))); }
+    c=mix(c,vec3(.018,.010,.008),ink*.95);
+    // Brows: full, tapering outward, a little lifted.
+    float t=(q.x-(her?.0165:.0135))/(her?.040:.0405), yb=(her?.0440:.0425)+(her?.0085:.0060)*sin(clamp(t,0.,1.)*2.5)-.003*t, th=(her?.0047:.0068)*(1.-.72*smoothstep(.45,1.,t))*smoothstep(-.06,.08,t);
+    float brow=smoothstep(.0007,-.0007,abs(q.y-yb)-th)*step(-.05,t)*step(t,1.02)*(.86+.14*vn(vec2(r.x*900.+q.y*500.,q.y*260.))); c=mix(c,hair*.5,brow*step(.03,q.z));
+    // Nostrils, lips and the smile between them.
+    float drop=uLook==1?-.0022:uLook==3?.0024:uLook==5?-.0032:uLook==4?.0006:0.; c=mix(c,c*vec3(.35,.18,.15),smoothstep(1.,.5,length(vec2((q.x-.0062)/.0036,(q.y+.0362+drop)/.0017)))*.8*step(.07,q.z));
+    float w=her?.0275:.0315, s=q.x/w, part=q.y+.0565-11.*q.x*q.x, rnd=max(1.-s*s,0.); float upper=(her?.0050:.0032)*pow(rnd,.8)*(1.-.22*exp(-q.x*q.x/.000012)), lower=(her?.0078:.0056)*pow(max(1.-s*s*1.25,0.),.7);
+    float lips=(part>0.?smoothstep(.0005,-.0005,part-upper):smoothstep(.0006,-.0006,-part-lower))*step(s,1.)*step(.03,q.z); vec3 lipc=her?c*vec3(.86,.36,.34):c*vec3(.92,.58,.52); c=mix(c,part>0.?lipc*.86:lipc,lips*(her?.92:.7));
+    c=mix(c,c*vec3(.22,.09,.08),smoothstep(.0011,.0002,abs(part)-.0004*(1.-s))*smoothstep(1.12,1.0,s)*step(.03,q.z)*.9);
+    if(!her&&uLook!=0){ float jaw=smoothstep(-.036,-.064,q.y-.55*max(q.x-.03,0.))*smoothstep(-.02,.01,q.z)*smoothstep(-.115,-.098,q.y)*smoothstep(.0,.004,max(abs(part)-lower-.001,q.x-w*1.05)); float must=smoothstep(.0050,.0025,abs(q.y+.0430-9.*q.x*q.x*-.6))*step(q.x,.027); float full=uLook==3?.66:.26; c=mix(c,hair*(.75+.5*vn(r.xy*1500.)),max(jaw,must*(uLook==3?1.:.6))*full*step(lips,.5)); }
+    if(uLook==5||uLook==1) c*=1.-.20*smoothstep(.80,.90,vn(r.xy*330.+4.))*cheek;
+  }
+  tint=c; }
+
 void main(){
+  int K=vKind;
   vec3 n=normalize(vNor), e=uEye-vPos; float far=length(e); vec3 w=e/far;
-  if(!gl_FrontFacing && vKind!=5) n=n; 
-  if(vKind==5||vKind==10) if(dot(n,w)<0.) n=vKind==5?normalize(n+w*.6):-n;
-  vec4 pat=pattern(vPos,n,vUv); vec3 tint=vCol;
+  if(!gl_FrontFacing && K!=5) n=n; 
+  if(K==5||K==10) if(dot(n,w)<0.) n=K==5?normalize(n+w*.6):-n;
+  vec4 pat=pattern(vPos,n,vUv); vec3 tint=vCol; float lift=0.; if(uBody){ if(K==11||K==13) features(K,tint,n); else if(K==10||K==23||K==24) attire(K,tint,lift); if(K==11&&vKind!=11) pat=vec4(1.,1.,1.,0.); }
   if(uBody&&uDye>.5){
-    if(vKind==10||vKind>=23){ float a=uDye*1.32, m=dot(tint,vec3(.333)); vec3 k=vec3(.57735); tint=max(tint*cos(a)+cross(k,tint)*sin(a)+k*dot(k,tint)*(1.-cos(a)),m*.18); tint=mix(tint,vec3(dot(tint,vec3(.3,.6,.1))),.22); }
-    if(vKind==12){ float a=fract(uDye*.37); tint=a<.33?tint*vec3(.34,.3,.3):a<.66?mix(tint,vec3(.42,.24,.09),.6):mix(tint,vec3(.16,.055,.022),.7); }
-    if(vKind==11) tint*=mix(vec3(1.06,1.05,1.04),vec3(.80,.74,.70),fract(uDye*.61));
+    if(K==10||K>=23){ float a=uDye*1.32, m=dot(tint,vec3(.333)); vec3 k=vec3(.57735); tint=max(tint*cos(a)+cross(k,tint)*sin(a)+k*dot(k,tint)*(1.-cos(a)),m*.18); tint=mix(tint,vec3(dot(tint,vec3(.3,.6,.1))),.22); }
+    if(K==12){ tint=hairdye(tint); }
+    if(K==11&&!painted) tint*=mix(vec3(1.06,1.05,1.04),vec3(.80,.74,.70),fract(uDye*.61));
   }
   vec3 base=tint*pat.rgb;
   vec3 dx=dFdx(vPos), dy=dFdy(vPos); float hx=dFdx(pat.a), hy=dFdy(pat.a);
   vec3 r1=cross(dy,n), r2=cross(n,dx); float det=dot(dx,r1);
-  float fade=smoothstep(38.,6.,far); if(vKind<5||vKind>9) n=normalize(abs(det)*n-sign(det)*(hx*r1+hy*r2)*fade*(vKind==2?1.15:1.)+n*1e-9);
+  float fade=smoothstep(38.,6.,far); if(K<5||K>9) n=normalize(abs(det)*n-sign(det)*(hx*r1+hy*r2)*fade*(K==2?1.15:1.)+n*1e-9);
   float rough=.88, metal=0., gloss=.04;
-  if(vKind==2){ rough=.62; } if(vKind==4) rough=.52; if(vKind==8){ rough=.26; metal=1.; } if(vKind==11){ rough=.46; gloss=.028; } if(vKind==12) rough=.6; if(vKind==13){ rough=.05; } if(vKind==3) rough=.74;
-  float nl=max(dot(n,uSun),0.), sh=nl>0.||vKind==5||vKind==11?shade(vPos,normalize(vNor)):0.;
+  if(K==2){ rough=.62; } if(K==4) rough=.52; if(K==8){ rough=.26; metal=1.; } if(K==11){ rough=.46; gloss=.028; } if(K==12){ rough=.74; gloss=.018; } if(K==13){ rough=.05; } if(K==3) rough=.74;
+  float nl=max(dot(n,uSun),0.), sh=nl>0.||K==5||K==11?shade(vPos,normalize(vNor)):0.;
   vec3 sunC=uRoom>0?vec3(9.5,7.0,4.6):vec3(5.4,3.55,1.95);
   // Light bounced off warm stone from below and from the sunny side, and the sky from above.
-  float under=vKind==2?1.:mix(.52,1.,smoothstep(0.,1.7,vPos.y)); if(uBody) under=mix(.6,1.,smoothstep(0.,1.0,vPos.y));
-  float wall=vKind==2?mix(.50,1.,smoothstep(20.6,17.2,length(vPos.xz)))*mix(.6,1.,smoothstep(4.25,5.2,length(vPos.xz))):1.;
+  float under=K==2?1.:mix(.52,1.,smoothstep(0.,1.7,vPos.y)); if(uBody) under=mix(.6,1.,smoothstep(0.,1.0,vPos.y));
+  float wall=K==2?mix(.50,1.,smoothstep(20.6,17.2,length(vPos.xz)))*mix(.6,1.,smoothstep(4.25,5.2,length(vPos.xz))):1.;
   vec3 amb=(mix(vec3(.62,.44,.30),vec3(.50,.58,.76),n.y*.5+.5)*.92+vec3(.44,.27,.15)*max(dot(n,normalize(vec3(-uSun.x,.1,-uSun.z))),0.)*.55)*under*wall;
   if(uRoom>0&&vPos.x>-5.9) amb=indoors(vPos,n);
-  if(vKind==17){ rough=.34; gloss=.045; } if(vKind==21) rough=.3; if(vKind==22){ rough=.4; gloss=.05; } if(uRoom>0&&vKind==4) rough=.36;
+  if(K==17){ rough=.34; gloss=.045; } if(K==21) rough=.3; if(K==22){ rough=.4; gloss=.05; } if(uRoom>0&&K==4) rough=.36;
   vec3 col;
-  if(vKind==5){ float thin=pow(max(dot(-w,uSun),0.),3.); float wrap=clamp(dot(n,uSun)*.6+.4,0.,1.); col=base*(amb*mix(.55,1.05,vUv.x)+sunC*sh*(wrap*.62+thin*.9)*mix(.4,1.,vUv.x)); }
-  else if(vKind==11){ vec3 wrap=clamp((vec3(dot(n,uSun))+vec3(.42,.20,.12))/(1.+vec3(.42,.20,.12)),0.,1.); wrap*=wrap; col=base*(amb*1.12+sunC*.70*wrap*mix(.0,1.,sh)); float rim=pow(1.-max(dot(n,w),0.),3.5); col+=base*vec3(1.,.55,.36)*rim*.32; }
+  if(K==5){ float thin=pow(max(dot(-w,uSun),0.),3.); float wrap=clamp(dot(n,uSun)*.6+.4,0.,1.); col=base*(amb*mix(.55,1.05,vUv.x)+sunC*sh*(wrap*.62+thin*.9)*mix(.4,1.,vUv.x)); }
+  else if(K==11){ vec3 wrap=clamp((vec3(dot(n,uSun))+vec3(.42,.20,.12))/(1.+vec3(.42,.20,.12)),0.,1.); wrap*=wrap; col=base*(amb*1.12+sunC*.70*wrap*mix(.0,1.,sh)); float rim=pow(1.-max(dot(n,w),0.),3.5); col+=base*vec3(1.,.55,.36)*rim*.32; }
   else col=base*(1.-metal)*(amb+sunC*nl*sh);
   vec3 hv=normalize(w+uSun); float nh=max(dot(n,hv),0.), nv=max(dot(n,w),.02), a2=rough*rough*rough*rough; float dd=nh*nh*(a2-1.)+1.; float D=a2/(3.1416*dd*dd);
   vec3 f0=mix(vec3(gloss),base,metal), F=f0+(1.-f0)*pow(1.-max(dot(hv,w),0.),5.);
   vec3 rfl=reflect(-w,n); vec3 env=uRoom>0&&vPos.x>-5.9?roomSky(vPos,rfl,rough):rfl.y>0.?sky(rfl):mix(vec3(.72,.46,.29),vec3(1.05,.70,.44),smoothstep(-.4,0.,rfl.y)); vec3 Fe=f0+(max(vec3(1.-rough),f0)-f0)*pow(1.-nv,5.);
-  if(vKind!=5&&vKind!=10&&vKind!=14&&vKind!=23&&vKind!=24) col+=sunC*nl*sh*min(D,30.)*F*.25/(nv*.5+.5)+env*Fe*under*(vKind==13?.8:mix(.65,1.,metal));
-  if(uBody&&(vKind==10||vKind>=23)) col+=base*(amb*.8+sunC*sh*.12)*pow(1.-max(dot(n,w),0.),3.)*.9;
-  if(vKind==13&&uBody){ vec3 up=normalize(w+vec3(0.,.42,0.)+cross(vec3(0.,1.,0.),w)*.30); col+=vec3(1.7,1.55,1.4)*smoothstep(.988,.995,dot(n,up)); }
-  // Everybody blinks on their own clock: a lid in their own skin comes down over the eye.
-  if(vKind==13&&uBody){ float at=mod(uTime+uDye*2.3+vUv.x*.31,4.3), shut=1.-smoothstep(.05,.13,abs(at-.13)), edge=vRest.y-(1.6485-.026*shut);
-    if(shut>.02&&edge>0.){ int k=int(vUv.x+.5)/32; vec3 lid=k==0?vec3(.80,.456,.287):k==1?vec3(.871,.539,.371):k==2?vec3(.552,.255,.133):k==3?vec3(.76,.402,.231):k==4?vec3(.305,.122,.061):vec3(.855,.515,.342);
-      if(uDye>.5) lid*=mix(vec3(1.06,1.05,1.04),vec3(.80,.74,.70),fract(uDye*.61)); col=mix(vec3(.02,.011,.009),lid*vec3(.92,.80,.77),smoothstep(.0028,.0062,edge))*(amb*1.1+sunC*.20); } }
-  if(vKind==12){ vec3 tng=normalize(vec3(0.,1.,.15)-n*n.y); float th=dot(tng,hv); col+=vCol*sunC*sh*pow(max(1.-th*th,0.),30.)*.26+vec3(.9,.7,.5)*sh*pow(max(1.-th*th,0.),140.)*.035; }
-  if(vKind==6){ float room=.55+.6*vn(vUv*2.3+vPos.xz); vec3 glow=vCol*room*1.15; float F1=.06+.94*pow(1.-nv,5.); col=glow*(1.-F1)*.85+env*F1*1.1+sunC*sh*nl*pow(nh,300.)*2.; }
-  if(vKind==7){ vec2 q=vPos.xz; float t=uTime; vec2 g=vec2(0.); float rr=length(q); g+=q/max(rr,.1)*cos(rr*17.-t*6.)*.075; g+=vec2(cos(q.x*8.+t*1.9+q.y*3.),sin(q.y*9.-t*2.2+q.x*4.))*.05; vec3 wn=normalize(vec3(g.x,1.,g.y)); vec3 rf=reflect(-w,wn); float F2=.03+.97*pow(1.-max(dot(wn,w),0.),5.); vec3 deep=vec3(.05,.19,.20)+vec3(.16,.20,.15)*pow(vn(q*5.+g*6.+t*.3),2.); col=mix(deep*(amb+sunC*.35*sh),sky(vec3(rf.x,abs(rf.y),rf.z)),F2)+sunC*sh*pow(max(dot(rf,uSun),0.),220.)*3.; }
-  if(vKind==9) col=vCol*(3.4+.25*sin(uTime*2.+vPos.x*3.));
-  if(vKind==20){ float r=length(vUv), t=atan(vUv.y,vUv.x), leaf=.88*(.55+.45*abs(cos(t*4.))), inner=.42*(.6+.4*abs(sin(t*4.))); float line=min(min(abs(r-leaf),abs(r-inner)),abs(r-.93)); line=min(line,r*abs(sin(t*4.))*.35+.004); vec3 c=vCol*(r<inner?1.7:r<leaf?1.05:.32)*(.75+.5*vn(vUv*9.)); if(r<.13) c=vec3(1.4,.8,.25); col=mix(vec3(.28,.17,.07)*amb,c*1.5,smoothstep(.012,.03,line)); }
+  if(K!=5&&K!=10&&K!=14&&K!=23&&K!=24) col+=sunC*nl*sh*min(D,30.)*F*.25/(nv*.5+.5)+env*Fe*under*(K==13?.8:mix(.65,1.,metal));
+  if(uBody&&(K==10||K>=23)) col+=base*(amb*.8+sunC*sh*.12)*pow(1.-max(dot(n,w),0.),3.)*.9;
+  if(K==13&&uBody){ vec3 up=normalize(w+vec3(0.,.42,0.)+cross(vec3(0.,1.,0.),w)*.30); col+=vec3(1.7,1.55,1.4)*smoothstep(.988,.995,dot(n,up)); }
+  if(K==12){ vec3 tng=normalize(vec3(0.,1.,.15)-n*n.y); float th=dot(tng,hv); col+=vCol*sunC*sh*pow(max(1.-th*th,0.),14.)*.13; }
+  if(K==6){ float room=.55+.6*vn(vUv*2.3+vPos.xz); vec3 glow=vCol*room*1.15; float F1=.06+.94*pow(1.-nv,5.); col=glow*(1.-F1)*.85+env*F1*1.1+sunC*sh*nl*pow(nh,300.)*2.; }
+  if(K==7){ vec2 q=vPos.xz; float t=uTime; vec2 g=vec2(0.); float rr=length(q); g+=q/max(rr,.1)*cos(rr*17.-t*6.)*.075; g+=vec2(cos(q.x*8.+t*1.9+q.y*3.),sin(q.y*9.-t*2.2+q.x*4.))*.05; vec3 wn=normalize(vec3(g.x,1.,g.y)); vec3 rf=reflect(-w,wn); float F2=.03+.97*pow(1.-max(dot(wn,w),0.),5.); vec3 deep=vec3(.05,.19,.20)+vec3(.16,.20,.15)*pow(vn(q*5.+g*6.+t*.3),2.); col=mix(deep*(amb+sunC*.35*sh),sky(vec3(rf.x,abs(rf.y),rf.z)),F2)+sunC*sh*pow(max(dot(rf,uSun),0.),220.)*3.; }
+  if(K==9) col=vCol*(3.4+.25*sin(uTime*2.+vPos.x*3.));
+  if(K==20){ float r=length(vUv), t=atan(vUv.y,vUv.x), leaf=.88*(.55+.45*abs(cos(t*4.))), inner=.42*(.6+.4*abs(sin(t*4.))); float line=min(min(abs(r-leaf),abs(r-inner)),abs(r-.93)); line=min(line,r*abs(sin(t*4.))*.35+.004); vec3 c=vCol*(r<inner?1.7:r<leaf?1.05:.32)*(.75+.5*vn(vUv*9.)); if(r<.13) c=vec3(1.4,.8,.25); col=mix(vec3(.28,.17,.07)*amb,c*1.5,smoothstep(.012,.03,line)); }
   float alpha=1.;
-  if(vKind==15){ float s=vn(vec2(vUv.x*5.+vPos.x*3.,vUv.y*7.-uTime*3.6+vPos.z*3.)); alpha=smoothstep(.36,.72,s)*(1.-pow(abs(vUv.x*2.-1.),2.))*.62; col=vec3(.86,.92,.95)*(amb+sunC*.45*sh)+sunC*pow(s,8.)*.3; }
-  if(vKind==16){ vec4 t=texture(uSigns,vec2(vUv.x,vUv.y/8.)); vec3 board=vec3(.10,.028,.018); col=mix(board*(amb+sunC*nl*sh),vCol*(1.0+.55*(amb+sunC*nl*sh)),t.a); }
+  if(K==15){ float s=vn(vec2(vUv.x*5.+vPos.x*3.,vUv.y*7.-uTime*3.6+vPos.z*3.)); alpha=smoothstep(.36,.72,s)*(1.-pow(abs(vUv.x*2.-1.),2.))*.62; col=vec3(.86,.92,.95)*(amb+sunC*.45*sh)+sunC*pow(s,8.)*.3; }
+  if(K==16){ vec4 t=texture(uSigns,vec2(vUv.x,vUv.y/8.)); vec3 board=vec3(.10,.028,.018); col=mix(board*(amb+sunC*nl*sh),vCol*(1.0+.55*(amb+sunC*nl*sh)),t.a); }
   // Warm haze, thicker toward the sun and the horizon.
-  float haze=1.-exp(-max(far-22.,0.)*.0021); vec3 air=sky(normalize(vec3(-w.x,max(-w.y,.03),-w.z)))*.74; if(vKind==14||vKind==5) haze=min(haze*1.1,.8); col=mix(col,air,clamp(haze,0.,.92));
+  float haze=1.-exp(-max(far-22.,0.)*.0021); vec3 air=sky(normalize(vec3(-w.x,max(-w.y,.03),-w.z)))*.74; if(K==14||K==5) haze=min(haze*1.1,.8); col=mix(col,air,clamp(haze,0.,.92));
   if(uRoom>0){ // Dust in the sunbeams.
     float j=h1(gl_FragCoord.xy+7.), beam=0.; for(int i=0;i<12;i++){ vec3 p=uEye-w*far*(float(i)+j)/12.; if(p.x<-5.4) continue; vec4 q=uLight*vec4(p,1.); beam+=texture(uTownShade,vec3(q.xy*.5+.5,q.z*.5+.5)); }
     col+=vec3(1.,.66,.36)*beam/12.*min(far,9.)*(.020+.05*pow(max(dot(-w,uSun),0.),4.)); }

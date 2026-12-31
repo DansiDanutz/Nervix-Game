@@ -174,6 +174,7 @@ function drawFolk(at, f) {
   for (let i = 0; i < people; i++) {
     const body = looks[(i ? null : window.nervix?.cast) ?? f[40 + people * 180 + i]];
     gl.uniform4fv(at.uBone, f, 40 + i * 180, 180);
+    if (at.uLook !== undefined) gl.uniform1i(at.uLook, (i ? null : window.nervix?.cast) ?? f[40 + people * 180 + i]);
     if (at.uDye) gl.uniform1f(at.uDye, f[40 + people * 181 + i]);
     gl.bindVertexArray(body.vao);
     gl.drawElements(gl.TRIANGLES, body.tris, gl.UNSIGNED_INT, 0);
