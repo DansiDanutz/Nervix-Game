@@ -1,0 +1,420 @@
+/// The Corner Café, from Dan's picture: a curved green counter, three arches of cups, window benches and a lemon tree.
+namespace nervix
+
+const PINE: V = V { x: 0.010, y: 0.105, z: 0.075 }
+const CHESTNUT: V = V { x: 0.20, y: 0.075, z: 0.032 }
+const BRONZE: V = V { x: 1.55, y: 0.98, z: 0.38 }
+const CREAM: V = V { x: 0.86, y: 0.74, z: 0.56 }
+
+pub fn coffee_room(mut m: Mesh, detail: f32) {
+    shell(mut m, detail, true)
+    floor_border(mut m)
+    arches(mut m, detail)
+    curved_counter(mut m)
+    machine(mut m, v(-1.15, 1.03, -3.02))
+    pastry_case(mut m, v(1.72, 1.03, -3.0))
+    window_side(mut m, detail)
+    leather_corner(mut m)
+    lemon_tree(mut m, v(4.45, 0.0, 3.95), detail)
+    for x in [-2.1f32, 2.1f32] { globe_lamp(mut m, v(x, 2.32, -2.55)) }
+    for (x, z) in [(-4.15f32, -2.0f32), (-4.15f32, 2.0f32), (3.85f32, 1.5f32), (-1.45f32, 1.55f32)] { bistro_table(mut m, v(x, 0.0, z), detail) }
+    for z in [-2.0f32, 2.0f32] { bentwood(mut m, v(-3.45, 0.0, z + 0.12), -1.45) }
+    bentwood(mut m, v(-4.1, 0.0, 0.98), 0.12)
+    bentwood(mut m, v(3.15, 0.0, 1.55), 1.5)
+    bentwood(mut m, v(-1.7, 0.0, 2.25), 2.8)
+    bentwood(mut m, v(-1.35, 0.0, 0.86), 0.1)
+    hall_rug(mut m, v(0.0, 0.0, 1.0), 2.15, 1.9, rgb(52.0, 104.0, 88.0), rgb(228.0, 200.0, 152.0))
+}
+
+/// A strip of painted tiles down each side.
+priv fn floor_border(mut m: Mesh) {
+    for x in [-2.75f32, 2.45f32] {
+        m.use(PLASTER, BRONZE.mul(0.55))
+        m.quad(v(x - 0.2, 0.003, 4.75), v(x + 0.2, 0.003, 4.75), v(x + 0.2, 0.003, -2.35), v(x - 0.2, 0.003, -2.35))
+        for i in 0..20u64 {
+            let p = v(x, 0.006, -2.15 + 0.355 * i.to_f32())
+            m.use(PLASTER, rgb(236.0, 212.0, 172.0).mul(between(i + 8000, 0.9, 1.05)))
+            m.quad(p.add(v(-0.17, 0.0, 0.17)), p.add(v(0.17, 0.0, 0.17)), p.add(v(0.17, 0.0, -0.17)), p.add(v(-0.17, 0.0, -0.17)))
+            m.use(PLASTER, rgb(38.0, 104.0, 88.0))
+            for k in 0..6u64 {
+                let (s, c) = std.f32.sin_cos(std.f32.TAU * k.to_f32() / 6.0)
+                let along = v(s, 0.0, c)
+                let side = v(c, 0.0, 0.0 - s)
+                let q = p.add(v(0.0, 0.003, 0.0))
+                m.quad(q.add(along.mul(0.025)), q.add(along.mul(0.08)).add(side.mul(0.03)), q.add(along.mul(0.135)), q.add(along.mul(0.08)).sub(side.mul(0.03)))
+            }
+        }
+    }
+}
+
+/// A coffee cup on its saucer.
+priv fn cup(mut m: Mesh, at: V, saucer: bool) {
+    m.use(LEATHER, rgb(250.0, 242.0, 228.0))
+    if saucer { m.lathe(at, [(0.04, 0.0), (0.085, 0.012), (0.08, 0.014), (0.0, 0.008)], 18) }
+    m.lathe(at.add(v(0.0, 0.01, 0.0)), [(0.024, 0.0), (0.04, 0.02), (0.048, 0.065), (0.043, 0.065), (0.038, 0.05)], 16)
+    m.rod(at.add(v(0.045, 0.06, 0.0)), at.add(v(0.07, 0.045, 0.0)), 0.006, 0.006, 5)
+    m.rod(at.add(v(0.07, 0.045, 0.0)), at.add(v(0.042, 0.028, 0.0)), 0.006, 0.006, 5)
+    m.use(WOOD, rgb(92.0, 50.0, 28.0))
+    m.lathe(at.add(v(0.0, 0.062, 0.0)), [(0.04, 0.0), (0.0, 0.001)], 14)
+}
+
+/// Three stone arches in the end wall with shelves of cups, coffee pots, jugs and a trailing plant.
+priv fn arches(mut m: Mesh, detail: f32) {
+    m.place = place(v(0.0, 0.0, NORTH), 0.0)
+    m.use(WOOD, CHESTNUT)
+    m.block(v(-3.0, 0.0, 0.0), v(3.0, 0.96, 0.36))
+    m.use(STONE, rgb(240.0, 222.0, 194.0))
+    m.block(v(-3.05, 0.96, 0.0), v(3.05, 1.01, 0.4))
+    for a in 0..3u64 {
+        let x = -1.95 + 1.95 * a.to_f32()
+        m.use(STONE, rgb(222.0, 182.0, 140.0))
+        m.arch_frame(v(x, 1.01, 0.0), 1.56, 0.98, 0.19, 0.12)
+        m.use(PLASTER, rgb(222.0, 172.0, 124.0))
+        m.arch(v(x, 1.01, 0.0), 1.56, 0.98, 0.012)
+        // Painted tiles behind the counter.
+        for i in 0..8u64 { for j in 0..2u64 {
+            let hue = match (i * 3 + j * 5 + a) % 4 { 0 => rgb(46.0, 122.0, 104.0), 1 => rgb(236.0, 206.0, 158.0), 2 => rgb(206.0, 122.0, 62.0), _ => rgb(96.0, 148.0, 124.0) }
+            let c = v(x - 0.665 + 0.19 * i.to_f32(), 1.115 + 0.19 * j.to_f32(), 0.02)
+            m.use(PLASTER, rgb(232.0, 206.0, 164.0))
+            m.quad(c.add(v(-0.09, -0.09, 0.0)), c.add(v(0.09, -0.09, 0.0)), c.add(v(0.09, 0.09, 0.0)), c.add(v(-0.09, 0.09, 0.0)))
+            m.use(PLASTER, hue)
+            m.quad(c.add(v(0.0, -0.082, 0.003)), c.add(v(0.082, 0.0, 0.003)), c.add(v(0.0, 0.082, 0.003)), c.add(v(-0.082, 0.0, 0.003)))
+        } }
+        for (row, y) in [(0u64, 1.45f32), (1u64, 1.93f32)] {
+            m.use(WOOD, CHESTNUT.mul(1.15))
+            m.block(v(x - 0.77, y - 0.045, 0.0), v(x + 0.77, y, 0.3))
+            if row == 0 {
+                for k in 0..5u64 {
+                    let p = v(x - 0.56 + 0.28 * k.to_f32(), y, 0.17)
+                    if a == 2 && k > 3 { continue }
+                    cup(mut m, p, true)
+                    if (k + a) % 2 == 0 { cup(mut m, p.add(v(0.0, 0.068, 0.0)), false) }
+                }
+            } else if a == 1 {
+                for k in 0..3u64 { moka(mut m, v(x - 0.45 + 0.27 * k.to_f32(), y, 0.16), 1.0 - 0.09 * k.to_f32()) }
+                jug(mut m, v(x + 0.46, y, 0.16), 1.0, rgb(244.0, 230.0, 206.0))
+            } else {
+                for k in 0..2u64 { jug(mut m, v(x - 0.46 + 0.28 * k.to_f32(), y, 0.16), 0.95 - 0.2 * k.to_f32(), rgb(196.0, 98.0, 58.0)) }
+                cup(mut m, v(x + 0.14, y, 0.16), true)
+                if a == 0 { cup(mut m, v(x + 0.4, y, 0.16), true) }
+            }
+        }
+    }
+    // The plant hangs down past both shelves.
+    m.use(STONE, rgb(202.0, 112.0, 70.0))
+    m.lathe(v(2.42, 1.93, 0.17), [(0.06, 0.0), (0.1, 0.13), (0.11, 0.15), (0.0, 0.14)], 16)
+    m.use(LEAF, rgb(84.0, 138.0, 66.0))
+    m.leaves(v(2.42, 2.13, 0.2), v(0.2, 0.13, 0.14), (120.0 * detail).to_u64(), 0.06, 8101)
+    for k in 0..4u64 { m.leaves(v(2.28 + 0.095 * k.to_f32(), 1.77 - 0.09 * chance(k + 8110), 0.33), v(0.06, 0.3, 0.05), (60.0 * detail).to_u64(), 0.055, 8120 + k) }
+    board(mut m, v(0.0, 3.35, 0.03), 2.7, 0.5, 3)
+    m.place = place(v(0.0, 0.0, 0.0), 0.0)
+}
+
+priv fn moka(mut m: Mesh, at: V, k: f32) {
+    m.use(GOLD, rgb(226.0, 132.0, 82.0))
+    m.lathe(at, [(0.075 * k, 0.0), (0.078 * k, 0.02), (0.05 * k, 0.12 * k), (0.055 * k, 0.13 * k), (0.08 * k, 0.24 * k), (0.05 * k, 0.27 * k), (0.012, 0.285 * k), (0.014, 0.305 * k), (0.0, 0.31 * k)], 8)
+    m.use(LEATHER, rgb(30.0, 24.0, 24.0))
+    m.rod(at.add(v(0.07 * k, 0.23 * k, 0.0)), at.add(v(0.125 * k, 0.2 * k, 0.0)), 0.01, 0.01, 6)
+    m.rod(at.add(v(0.125 * k, 0.2 * k, 0.0)), at.add(v(0.11 * k, 0.1 * k, 0.0)), 0.01, 0.008, 6)
+}
+
+priv fn jug(mut m: Mesh, at: V, k: f32, colour: V) {
+    m.use(STONE, colour)
+    m.lathe(at, [(0.06 * k, 0.0), (0.11 * k, 0.08 * k), (0.115 * k, 0.15 * k), (0.06 * k, 0.24 * k), (0.055 * k, 0.28 * k), (0.075 * k, 0.32 * k), (0.06 * k, 0.32 * k), (0.045 * k, 0.28 * k)], 20)
+    m.rod(at.add(v(0.06 * k, 0.29 * k, 0.0)), at.add(v(0.14 * k, 0.24 * k, 0.0)), 0.012, 0.012, 6)
+    m.rod(at.add(v(0.14 * k, 0.24 * k, 0.0)), at.add(v(0.11 * k, 0.14 * k, 0.0)), 0.012, 0.012, 6)
+}
+
+/// How far forward the counter's front stands at each place along it.
+priv fn front_of(x: f32) -> f32 { -2.72 + 0.13 * std.f32.sin(x * 1.25 + 0.5) }
+
+priv fn curved_counter(mut m: Mesh) {
+    let n: u64 = 64
+    let back: f32 = -3.36
+    for i in 0..n {
+        let (a, b) = (-2.75 + 5.5 * i.to_f32() / n.to_f32(), -2.75 + 5.5 * (i + 1).to_f32() / n.to_f32())
+        let (p, q) = (v(a, 0.0, front_of(a)), v(b, 0.0, front_of(b)))
+        // One painted board, with a shaded groove beside it.
+        let g = b - 0.013
+        let r = v(g, 0.0, front_of(g))
+        let (low, high) = (v(0.0, 0.1, 0.0), v(0.0, 0.93, 0.0))
+        m.use(WOOD, PINE.mul(between(i + 8200, 0.92, 1.1)))
+        m.quad(p.add(low), r.add(low), r.add(high), p.add(high))
+        m.use(WOOD, PINE.mul(0.3))
+        m.quad(r.add(low), q.add(low), q.add(high), r.add(high))
+        for (y0, y1, out, kind, tint) in [(0.0f32, 0.1f32, 0.02f32, WOOD, PINE.mul(0.55)), (0.89f32, 0.965f32, 0.035f32, WOOD, CHESTNUT.mul(1.2)), (0.965f32, 0.98f32, 0.05f32, GOLD, BRONZE), (0.98f32, 1.03f32, 0.09f32, PLASTER, rgb(244.0, 228.0, 200.0))] {
+            m.use(kind, tint)
+            let (c, d) = (v(a, y0, p.z + out), v(b, y0, q.z + out))
+            m.quad(c, d, v(b, y1, d.z), v(a, y1, c.z))
+            m.quad(v(a, y1, c.z), v(b, y1, d.z), v(b, y1, back), v(a, y1, back))
+            m.quad(v(a, y0, back), v(b, y0, back), d, c)
+        }
+        // The brass foot rail follows the curve.
+        m.use(GOLD, BRONZE)
+        m.rod(p.add(v(0.0, 0.17, 0.12)), q.add(v(0.0, 0.17, 0.12)), 0.018, 0.018, 8)
+        if i % 9 == 4 {
+            m.rod(p.add(v(0.0, 0.17, 0.0)), p.add(v(0.0, 0.17, 0.12)), 0.012, 0.012, 6)
+            m.lathe(p.add(v(0.0, 0.0, 0.12)), [(0.035, 0.0), (0.03, 0.02), (0.012, 0.03), (0.012, 0.13), (0.028, 0.15), (0.028, 0.19), (0.0, 0.2)], 10)
+        }
+    }
+    m.use(WOOD, PINE.mul(0.9))
+    for x in [-2.75f32, 2.73f32] { m.block(v(x, 0.0, back), v(x + 0.02, 0.98, front_of(x))) }
+    m.block(v(-2.75, 0.0, back), v(2.75, 0.98, back + 0.03))
+    cup(mut m, v(0.05, 1.03, -2.82), true)
+    // A pot of olive branches at the end, and a stack of plates.
+    m.use(LEATHER, rgb(250.0, 242.0, 228.0))
+    for i in 0..7u64 { m.lathe(v(-2.02, 1.03 + 0.014 * i.to_f32(), -2.95), [(0.06, 0.0), (0.11, 0.012), (0.0, 0.009)], 20) }
+    jug(mut m, v(-2.42, 1.03, -3.0), 0.95, rgb(236.0, 212.0, 176.0))
+    m.use(LEAF, rgb(112.0, 140.0, 88.0))
+    m.leaves(v(-2.42, 1.52, -3.0), v(0.2, 0.2, 0.2), 130, 0.058, 8301)
+}
+
+/// The espresso machine and its grinder.
+priv fn machine(mut m: Mesh, at: V) {
+    m.place = place(at, 0.0)
+    m.use(LEATHER, CREAM)
+    m.box_at(v(0.0, 0.05, -0.05), 0.86, 0.1, 0.34)
+    m.box_at(v(0.0, 0.15, -0.14), 0.86, 0.18, 0.14)
+    m.box_at(v(0.0, 0.33, -0.03), 0.86, 0.14, 0.38)
+    m.use(GOLD, BRONZE)
+    for y in [0.045f32, 0.325f32, 0.47f32] { m.box_at(v(0.0, y, -0.03), 0.9, 0.018, 0.4) }
+    for s in [-1.0f32, 1.0f32] {
+        m.rod(v(s * 0.43, 0.26, -0.03), v(s * 0.475, 0.26, -0.03), 0.2, 0.2, 28)
+        m.rod(v(s * 0.475, 0.26, -0.03), v(s * 0.48, 0.26, -0.03), 0.2, 0.0, 28)
+        for z in [-0.15f32, 0.1f32] { m.rod(v(s * 0.38, 0.0, z), v(s * 0.38, 0.05, z), 0.022, 0.022, 8) }
+        // Group, handle and two spouts, with a cup waiting.
+        let x = s * 0.2
+        m.rod(v(x, 0.33, 0.06), v(x, 0.25, 0.06), 0.05, 0.05, 16)
+        m.rod(v(x, 0.25, 0.06), v(x, 0.225, 0.06), 0.04, 0.03, 12)
+        for k in [-1.0f32, 1.0f32] { m.rod(v(x, 0.225, 0.07), v(x + 0.018 * k, 0.19, 0.07), 0.008, 0.007, 6) }
+        m.use(LEATHER, rgb(40.0, 26.0, 22.0))
+        m.rod(v(x, 0.245, 0.1), v(x, 0.225, 0.25), 0.013, 0.018, 8)
+        cup(mut m, v(x, 0.064, 0.07), false)
+        m.use(GOLD, BRONZE)
+        m.rod(v(s * 0.36, 0.32, 0.1), v(s * 0.37, 0.1, 0.13), 0.007, 0.007, 6)
+        m.rod(v(x, 0.4, 0.16), v(x, 0.4, 0.19), 0.035, 0.035, 16)
+    }
+    for i in 0..7u64 { cup(mut m, v(-0.36 + 0.12 * i.to_f32(), 0.488, -0.04), false) }
+    m.place = place(at.add(v(-0.72, 0.0, 0.0)), 0.0)
+    m.use(GOLD, BRONZE)
+    m.lathe(v(0.0, 0.0, 0.0), [(0.1, 0.0), (0.1, 0.03), (0.07, 0.05), (0.075, 0.22), (0.09, 0.26), (0.04, 0.29)], 18)
+    m.box_at(v(0.0, 0.12, 0.09), 0.05, 0.06, 0.08)
+    // Beans in the hopper.
+    m.use(WOOD, rgb(74.0, 40.0, 24.0))
+    m.lathe(v(0.0, 0.29, 0.0), [(0.04, 0.0), (0.115, 0.13), (0.115, 0.17), (0.0, 0.19)], 18)
+    m.use(LEATHER, rgb(34.0, 28.0, 28.0))
+    m.lathe(v(0.0, 0.47, 0.0), [(0.12, 0.0), (0.12, 0.02), (0.03, 0.04), (0.0, 0.06)], 18)
+    m.place = place(v(0.0, 0.0, 0.0), 0.0)
+}
+
+/// Brass-framed shelves of croissants, tarts and lemon cakes.
+priv fn pastry_case(mut m: Mesh, at: V) {
+    m.place = place(at, 0.0)
+    m.use(GOLD, BRONZE)
+    m.box_at(v(0.0, 0.0, 0.0), 1.3, 0.03, 0.46)
+    for x in [-0.64f32, 0.64f32] {
+        m.rod(v(x, 0.0, -0.21), v(x, 0.52, -0.21), 0.012, 0.012, 8)
+        for i in 0..10u64 {
+            let (s0, c0) = std.f32.sin_cos(std.f32.HALF_PI * i.to_f32() / 10.0)
+            let (s1, c1) = std.f32.sin_cos(std.f32.HALF_PI * (i + 1).to_f32() / 10.0)
+            m.rod(v(x, 0.52 * s0, -0.21 + 0.43 * c0), v(x, 0.52 * s1, -0.21 + 0.43 * c1), 0.012, 0.012, 8)
+        }
+    }
+    m.rod(v(-0.64, 0.52, -0.21), v(0.64, 0.52, -0.21), 0.012, 0.012, 8)
+    m.rod(v(-0.64, 0.02, 0.22), v(0.64, 0.02, 0.22), 0.012, 0.012, 8)
+    m.use(PLASTER, rgb(246.0, 236.0, 216.0))
+    m.box_at(v(0.0, 0.27, -0.05), 1.27, 0.012, 0.31)
+    for shelf in 0..2u64 {
+        let y: f32 = if shelf == 0 { 0.03 } else { 0.282 }
+        for d in 0..2u64 {
+            let p = v(-0.32 + 0.64 * d.to_f32(), y, if shelf == 0 { 0.02 } else { -0.05 })
+            m.use(LEATHER, rgb(250.0, 242.0, 228.0))
+            m.lathe(p, [(0.07, 0.0), (0.03, 0.015), (0.03, 0.03), (0.24, 0.045), (0.24, 0.052), (0.0, 0.05)], 24)
+            for i in 0..7u64 {
+                let t = std.f32.TAU * i.to_f32() / 6.0
+                let far: f32 = if i == 6 { 0.0 } else { 0.145 }
+                let c = p.add(v(std.f32.sin(t) * far, 0.05, std.f32.cos(t) * far * 0.72))
+                if shelf == 1 && d == 0 { croissant(mut m, c.add(v(0.0, if i == 6 { 0.045 } else { 0.0 }, 0.0)), t + 0.5) }
+                else {
+                    m.use(LEATHER, rgb(222.0, 158.0, 84.0))
+                    m.lathe(c, [(0.04, 0.0), (0.056, 0.032), (0.05, 0.034), (0.0, 0.028)], 14)
+                    let top = if shelf == 1 { rgb(134.0, 164.0, 74.0) } else if d == 0 { rgb(250.0, 238.0, 210.0) } else { rgb(248.0, 204.0, 74.0) }
+                    m.use(LEATHER, top)
+                    m.lathe(c.add(v(0.0, 0.03, 0.0)), [(0.048, 0.0), (0.035, 0.02), (0.012, 0.034), (0.0, 0.036)], 12)
+                }
+            }
+        }
+    }
+    m.place = place(v(0.0, 0.0, 0.0), 0.0)
+}
+
+priv fn croissant(mut m: Mesh, at: V, yaw: f32) {
+    for i in 0..7u64 {
+        let a = (i.to_f32() - 3.5) * 0.36
+        let b = a + 0.36
+        let fat = 0.031 * std.f32.cos((i.to_f32() - 3.0) * 0.42)
+        let (s0, c0) = std.f32.sin_cos(a + yaw)
+        let (s1, c1) = std.f32.sin_cos(b + yaw)
+        let (s, c) = std.f32.sin_cos(yaw)
+        let o = at.sub(v(s, 0.0, c).mul(0.05))
+        m.use(LEATHER, rgb(214.0, 138.0, 62.0).mul(if i % 2 == 0 { 1.0 } else { 0.86 }))
+        m.rod(o.add(v(s0 * 0.065, 0.028, c0 * 0.065)), o.add(v(s1 * 0.065, 0.028, c1 * 0.065)), fat, fat * 0.8, 9)
+    }
+}
+
+priv fn globe_lamp(mut m: Mesh, at: V) {
+    m.use(GOLD, BRONZE)
+    m.rod(at.add(v(0.0, 0.3, 0.0)), v(at.x, 4.25, at.z), 0.011, 0.011, 6)
+    m.lathe(at, [(0.03, -0.24), (0.02, -0.2), (0.07, -0.18)], 16)
+    m.lathe(at, [(0.188, -0.012), (0.196, 0.0), (0.188, 0.045), (0.15, 0.12), (0.07, 0.17), (0.04, 0.24), (0.02, 0.32), (0.0, 0.33)], 28)
+    m.use(LAMP, rgb(255.0, 220.0, 164.0).mul(0.62))
+    m.lathe(at, [(0.0, -0.185), (0.08, -0.17), (0.145, -0.115), (0.178, -0.05), (0.182, 0.0)], 28)
+}
+
+/// A round stone table on a brass foot, with flowers and a coffee.
+priv fn bistro_table(mut m: Mesh, at: V, detail: f32) {
+    m.use(GOLD, BRONZE.mul(0.8))
+    m.lathe(at, [(0.24, 0.0), (0.24, 0.03), (0.16, 0.055), (0.05, 0.08), (0.035, 0.12), (0.05, 0.16), (0.032, 0.2), (0.032, 0.6), (0.06, 0.64), (0.16, 0.7), (0.0, 0.71)], 24)
+    m.use(PLASTER, rgb(238.0, 214.0, 178.0))
+    m.lathe(at, [(0.0, 0.7), (0.4, 0.71), (0.42, 0.722), (0.42, 0.738), (0.4, 0.75), (0.0, 0.751)], 40)
+    let p = at.add(v(0.04, 0.75, -0.14))
+    m.use(STONE, rgb(204.0, 104.0, 62.0))
+    m.lathe(p, [(0.035, 0.0), (0.062, 0.05), (0.035, 0.1), (0.045, 0.125), (0.0, 0.11)], 16)
+    let seed = (at.x * 7.0 + at.z * 3.0 + 60.0).to_u64()
+    m.use(LEAF, rgb(86.0, 128.0, 62.0))
+    m.leaves(p.add(v(0.0, 0.17, 0.0)), v(0.1, 0.08, 0.1), (40.0 * detail).to_u64(), 0.05, 8400 + seed)
+    m.use(LEAF, rgb(228.0, 58.0, 124.0))
+    m.leaves(p.add(v(0.0, 0.21, 0.0)), v(0.11, 0.08, 0.11), (60.0 * detail).to_u64(), 0.045, 8500 + seed)
+    cup(mut m, at.add(v(-0.1, 0.75, 0.16)), true)
+}
+
+/// A bent-wood chair with a cane seat, facing its own +z.
+priv fn bentwood(mut m: Mesh, at: V, yaw: f32) {
+    m.place = place(at, yaw)
+    m.use(WOOD, CHESTNUT)
+    m.lathe(v(0.0, 0.44, 0.0), [(0.17, 0.0), (0.205, 0.0), (0.212, 0.018), (0.2, 0.036), (0.17, 0.036)], 28)
+    m.lathe(v(0.0, 0.2, 0.0), [(0.165, 0.0), (0.175, 0.01), (0.165, 0.02), (0.155, 0.01), (0.165, 0.0)], 24)
+    m.use(CLOTH, rgb(222.0, 170.0, 104.0))
+    m.lathe(v(0.0, 0.468, 0.0), [(0.18, 0.0), (0.0, -0.004)], 24)
+    m.use(WOOD, CHESTNUT)
+    for s in [-1.0f32, 1.0f32] {
+        m.rod(v(s * 0.13, 0.45, 0.13), v(s * 0.17, 0.0, 0.18), 0.017, 0.013, 8)
+        m.rod(v(s * 0.13, 0.45, -0.13), v(s * 0.16, 0.0, -0.2), 0.017, 0.013, 8)
+    }
+    for (wide, tall, r) in [(0.2f32, 0.47f32, 0.016f32), (0.115f32, 0.34f32, 0.011f32)] {
+        let n: u64 = 16
+        for i in 0..n {
+            let (s0, c0) = std.f32.sin_cos(std.f32.PI * i.to_f32() / n.to_f32())
+            let (s1, c1) = std.f32.sin_cos(std.f32.PI * (i + 1).to_f32() / n.to_f32())
+            let (h0, h1) = (std.f32.pow(s0, 0.6) * tall, std.f32.pow(std.f32.max(s1, 0.0), 0.6) * tall)
+            m.rod(v(c0 * wide, 0.46 + h0, -0.14 - h0 * 0.17), v(c1 * wide, 0.46 + h1, -0.14 - h1 * 0.17), r, r, 7)
+        }
+    }
+    m.place = place(v(0.0, 0.0, 0.0), 0.0)
+}
+
+/// Green shutters and flowers round the windows, over the benches.
+pub fn window_side(mut m: Mesh, detail: f32) {
+    m.place = place(v(0.0 - HALF_W, 0.0, 0.0), std.f32.HALF_PI)
+    for mid in [-2.0f32, 2.0f32] { for s in [-1.0f32, 1.0f32] {
+        let x = mid + s * 1.33
+        m.use(WOOD, PINE.mul(1.2))
+        for k in [-1.0f32, 1.0f32] { m.box_at(v(x + k * 0.17, 0.86, 0.07), 0.05, 1.3, 0.05) }
+        for y in [0.86f32, 1.48f32, 2.1f32] { m.box_at(v(x, y, 0.07), 0.36, 0.06, 0.05) }
+        for i in 0..18u64 {
+            let y = 0.95 + 0.064 * i.to_f32()
+            m.quad(v(x - 0.15, y, 0.09), v(x + 0.15, y, 0.09), v(x + 0.15, y + 0.052, 0.05), v(x - 0.15, y + 0.052, 0.05))
+        }
+        m.use(WOOD, PINE.mul(0.35))
+        m.quad(v(x - 0.15, 0.9, 0.045), v(x + 0.15, 0.9, 0.045), v(x + 0.15, 2.1, 0.045), v(x - 0.15, 2.1, 0.045))
+    } }
+    m.place = place(v(0.0, 0.0, 0.0), 0.0)
+    for i in 0..30u64 {
+        let f = i.to_f32() / 29.0
+        let z = 4.3 - 7.9 * f
+        let drop: f32 = if i % 7 == 0 || i % 7 == 1 { 0.45 } else { 0.0 }
+        let p = v(0.14 - HALF_W, 2.6 + 0.12 * std.f32.sin(f * 23.0) - drop, z)
+        m.use(LEAF, rgb(86.0, 126.0, 58.0))
+        m.leaves(p, v(0.11, 0.2, 0.22), (46.0 * detail).to_u64(), 0.06, i + 8600)
+        m.use(LEAF, rgb(228.0, 50.0, 124.0))
+        m.leaves(p.add(v(0.05, -0.03, 0.0)), v(0.11, 0.19, 0.21), (54.0 * detail).to_u64(), 0.052, i + 8640)
+    }
+}
+
+/// A buttoned leather seat under a wide stone arch, opposite the windows.
+priv fn leather_corner(mut m: Mesh) {
+    m.place = place(v(HALF_W, 0.0, 0.0), 0.0 - std.f32.HALF_PI)
+    m.use(BLOCKS, rgb(236.0, 206.0, 168.0))
+    m.quad(v(NORTH, 0.0, 0.0), v(SOUTH, 0.0, 0.0), v(SOUTH, SPRING, 0.0), v(NORTH, SPRING, 0.0))
+    m.use(STONE, rgb(222.0, 182.0, 140.0))
+    m.arch_frame(v(1.5, 0.0, 0.0), 3.0, 1.0, 0.24, 0.14)
+    m.arch_frame(v(-2.3, 0.0, 0.0), 1.5, 1.6, 0.2, 0.12)
+    m.use(PLASTER, rgb(226.0, 176.0, 126.0))
+    m.arch(v(1.5, 0.0, 0.0), 3.0, 1.0, 0.012)
+    m.arch(v(-2.3, 0.0, 0.0), 1.5, 1.6, 0.012)
+    // Shelves of coffee tins and jars in the smaller arch.
+    for row in 0..4u64 {
+        let y = 0.5 + 0.44 * row.to_f32()
+        m.use(WOOD, CHESTNUT.mul(1.1))
+        m.block(v(-3.03, y - 0.04, 0.0), v(-1.57, y, 0.27))
+        for k in 0..6u64 {
+            let q = row * 6 + k
+            let p = v(-2.88 + 0.232 * k.to_f32(), y, 0.15)
+            let h = between(q + 8700, 0.17, 0.28)
+            let tin = match q % 4 { 0 => PINE.mul(1.3), 1 => rgb(196.0, 84.0, 54.0), 2 => rgb(238.0, 214.0, 168.0), _ => rgb(222.0, 160.0, 66.0) }
+            m.use(LEATHER, tin)
+            m.lathe(p, [(0.075, 0.0), (0.078, h), (0.0, h)], 18)
+            m.use(GOLD, BRONZE)
+            m.lathe(p.add(v(0.0, h, 0.0)), [(0.08, -0.02), (0.08, 0.012), (0.015, 0.02), (0.015, 0.035), (0.0, 0.04)], 18)
+            m.use(PLASTER, rgb(250.0, 236.0, 208.0))
+            m.box_at(p.add(v(0.0, h * 0.3, 0.075)), 0.075, h * 0.4, 0.012)
+        }
+    }
+    let hide = rgb(158.0, 72.0, 36.0)
+    m.use(WOOD, CHESTNUT.mul(0.7))
+    m.block(v(0.25, 0.0, 0.02), v(2.75, 0.3, 0.6))
+    m.use(LEATHER, hide)
+    for i in 0..3u64 { pillow(mut m, v(0.68 + 0.82 * i.to_f32(), 0.38, 0.34), v(0.41, 0.1, 0.31)) }
+    for i in 0..12u64 { pillow(mut m, v(0.36 + 0.207 * i.to_f32(), 0.76, 0.12), v(0.106, 0.32, 0.1)) }
+    m.use(CLOTH, rgb(238.0, 218.0, 176.0))
+    pillow(mut m, v(0.72, 0.65, 0.28), v(0.2, 0.19, 0.09))
+    pillow(mut m, v(2.3, 0.65, 0.28), v(0.2, 0.19, 0.09))
+    sconce(mut m, v(-0.55, 1.75, 0.0))
+    m.place = place(v(0.0, 0.0, 0.0), 0.0)
+}
+
+priv fn lemon_tree(mut m: Mesh, at: V, detail: f32) {
+    m.use(STONE, rgb(206.0, 108.0, 66.0))
+    m.lathe(at, [(0.18, 0.0), (0.31, 0.16), (0.35, 0.36), (0.28, 0.55), (0.27, 0.6), (0.33, 0.64), (0.33, 0.7), (0.26, 0.7), (0.0, 0.64)], 30)
+    m.use(WOOD, rgb(120.0, 88.0, 58.0))
+    let fork = at.add(v(0.02, 1.25, 0.0))
+    m.rod(at.add(v(0.0, 0.6, 0.0)), fork, 0.035, 0.026, 9)
+    for i in 0..9u64 {
+        let t = std.f32.TAU * i.to_f32() / 9.0 * 2.0
+        let (s, c) = std.f32.sin_cos(t)
+        let tip = fork.add(v(s * between(i + 8800, 0.18, 0.42), between(i + 8820, 0.2, 0.85), c * between(i + 8840, 0.18, 0.42)))
+        m.use(WOOD, rgb(120.0, 88.0, 58.0))
+        m.rod(fork, tip, 0.016, 0.006, 6)
+        m.use(LEAF, rgb(70.0, 118.0, 52.0).mul(between(i + 8860, 0.85, 1.25)))
+        m.leaves(tip, v(0.22, 0.2, 0.22), (90.0 * detail).to_u64(), 0.085, 8880 + i)
+        m.use(LEATHER, rgb(250.0, 204.0, 52.0))
+        if i % 3 != 2 { m.lathe(tip.add(v(s * 0.17, -0.2, c * 0.17)), [(0.0, -0.07), (0.012, -0.06), (0.04, -0.03), (0.046, 0.0), (0.036, 0.032), (0.0, 0.055)], 14) }
+    }
+}
+
+/// Keep a body out of the tables, the seats and the counter.
+pub fn settle_cafe(p: V) -> V {
+    let q = v(std.f32.clamp(p.x, -2.95, 4.4), 0.0, std.f32.clamp(p.z, -2.12, 4.5))
+    q = push_out(q, -1.5, 1.55, 0.95)
+    // The seat, its table and chair, and the tree make one corner to walk round.
+    if q.x > 2.7 && q.z > 0.1 { if q.x - 2.7 < q.z - 0.1 { q.x = 2.7 } else { q.z = 0.1 } }
+    q
+}
+
+test "nobody in the café stands in the furniture" {
+    for i in 0..400u64 {
+        let p = settle_cafe(v(between(i, -7.0, 7.0), 0.0, between(i + 500, -7.0, 7.0)))
+        for (x, z) in [(-4.15f32, -2.0f32), (-4.15f32, 2.0f32), (3.85f32, 1.5f32), (-3.45f32, 2.12f32), (3.15f32, 1.55f32), (4.45f32, 3.95f32)] { assert std.f32.hypot(p.x - x, p.z - z) > 0.4 }
+        assert p.z > front_of(p.x) + 0.3
+    }
+}

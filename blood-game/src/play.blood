@@ -1,0 +1,677 @@
+/// The game itself: walking, the camera, the townsfolk's manners, and doors.
+namespace nervix
+
+/// The player, twelve strollers, and room for eight other players.
+pub const PEOPLE: u64 = 21
+const STROLLERS: u64 = 12
+pub const MATES: u64 = 8
+pub const STATE: u64 = 32 + 12 * 12 + 8 * 13
+/// Matrices and settings, everybody's bones, looks and dyes, then where each other player's name goes.
+pub const FRAME: u64 = 40 + 21 * 15 * 12 + 21 + 21 + 8 * 3
+
+// The player's numbers, twelve for each of the townsfolk, then thirteen for each other player.
+const X: u64 = 0
+const Z: u64 = 1
+const YAW: u64 = 2
+const SPEED: u64 = 3
+const STRIDE_AT: u64 = 4
+const CLOCK: u64 = 5
+const CAM_YAW: u64 = 6
+const CAM_PITCH: u64 = 7
+const CAM_FAR: u64 = 8
+const DOOR: u64 = 9
+const TALK: u64 = 10
+const WAVE: u64 = 11
+// Inside a house: which one, how dark the picture is, where the player is going, whether the button was down, the librarian.
+const INSIDE: u64 = 12
+const DARK: u64 = 13
+const GOING: u64 = 14
+const USED: u64 = 15
+const HELLO: u64 = 16
+const HOST_YAW: u64 = 17
+const STAY: u64 = 18
+/// How far the indoor camera has leaned to the player's other side: 0 is over the right shoulder, 1 over the left.
+const LEAN: u64 = 19
+/// How the player looks, once the server has said so.
+const MY_LOOK: u64 = 20
+const MY_DYE: u64 = 21
+/// Footsteps so far, and doors gone through.
+const STEPS: u64 = 22
+const DOORS: u64 = 23
+const FOLK: u64 = 32
+/// For each other player: x, z, yaw, speed, stride, wave, where they really are (x, z, yaw), look, dye, here or not, time left to wave.
+const MATE: u64 = 32 + 12 * 12
+const MATE_LEN: u64 = 13
+const LIBRARY: u64 = 10
+const CASINO: u64 = 0
+const GAMES: u64 = 1
+const CAFE: u64 = 2
+const MARKET: u64 = 9
+const INN: u64 = 8
+/// The house behind each room, in the order of INSIDE.
+const HOMES: [u64; 6] = [LIBRARY, CASINO, GAMES, CAFE, MARKET, INN]
+
+pub fn start(mut s: [f32]) {
+    for i in 0..s.len() { s[i] = 0.0 }
+    s[X] = 0.6
+    s[Z] = 16.5
+    s[YAW] = std.f32.PI
+    s[CAM_YAW] = std.f32.PI
+    s[CAM_PITCH] = 0.16
+    s[CAM_FAR] = 4.6
+    s[DOOR] = -1.0
+    s[TALK] = -1.0
+    s[GOING] = -1.0
+    for i in 0..STROLLERS {
+        let q = FOLK + i * 12
+        let t = std.f32.TAU * (i.to_f32() + between(i + 300, 0.0, 0.7)) / 12.0
+        let r = between(i + 320, 5.9, 14.0)
+        s[q] = std.f32.sin(t) * r
+        s[q + 1] = std.f32.cos(t) * r
+        s[q + 2] = between(i + 340, 0.0, 6.0)
+        s[q + 4] = between(i + 350, 0.0, 6.0)
+        s[q + 6] = between(i + 360, 0.0, 5.0)
+        s[q + 7] = s[q]
+        s[q + 8] = s[q + 1]
+        s[q + 11] = i.to_f32()
+    }
+}
+
+/// Keep a body out of the fountain, planters, tables, posts and houses.
+pub fn settle(p: V) -> V {
+    let q = push_out(p, 0.0, 0.0, 4.65)
+    for k in 0..4u64 {
+        let t = std.f32.HALF_PI * k.to_f32() + std.f32.PI / 4.0
+        q = push_out(q, std.f32.sin(t) * 8.6, std.f32.cos(t) * 8.6, 1.75)
+    }
+    for k in 0..6u64 {
+        let t = std.f32.TAU * (k.to_f32() + 0.5) / 6.0 + 0.26
+        q = push_out(q, std.f32.sin(t) * 12.4, std.f32.cos(t) * 12.4, 0.5)
+    }
+    for k in 0..5u64 {
+        let t = 1.32 + 0.17 * k.to_f32()
+        let r = 15.6 - (k % 2).to_f32() * 2.3
+        q = push_out(q, std.f32.sin(t) * r, 0.0 - std.f32.cos(t) * r, 1.35)
+    }
+    q = push_out(q, std.f32.sin(4.35) * 14.6, 0.0 - std.f32.cos(4.35) * 14.6, 1.6)
+    let r = q.len()
+    let edge: f32 = if q.z > 0.0 && std.f32.abs(q.x) < 1.7 { 21.6 } else { 19.3 }
+    if q.z < 0.0 && std.f32.abs(q.x) < 6.6 { edge = 18.0 }
+    if r > edge { q = q.mul(edge / r) }
+    q
+}
+pub fn push_out(p: V, x: f32, z: f32, r: f32) -> V {
+    let d = v(p.x - x, 0.0, p.z - z)
+    let far = d.len()
+    if far >= r { p } else { v(x, 0.0, z).add(d.unit().mul(r)) }
+}
+/// The shortest way round from one heading to another.
+pub fn turn_to(a: f32, b: f32) -> f32 {
+    let d = std.f32.rem_euclid(b - a + std.f32.PI, std.f32.TAU) - std.f32.PI
+    d
+}
+priv fn ease(rate: f32, dt: f32) -> f32 { 1.0 - std.f32.exp(0.0 - rate * dt) }
+
+/// One step. Input: right, forward, run, camera turn, camera tilt, camera distance.
+pub fn step(mut s: [f32], input: [f32], dt: f32) {
+    let t = std.f32.clamp(dt, 0.0, 0.05)
+    s[CLOCK] = s[CLOCK] + t
+    let pressed = input[7] > 0.5 && s[USED] < 0.5
+    s[USED] = input[7]
+    let place_now = spot(s)
+    if pressed && s[GOING] < 0.0 { if place_now == 2 { s[GOING] = 0.0 } else if place_now == 1 { s[GOING] = 1.0 } else if place_now >= 4 && place_now % 2 == 0 { s[GOING] = (place_now / 2).to_f32() } }
+    // Asked at a counter with no website, the host nods and waves again.
+    if pressed && place_now >= 9 && place_now % 2 == 1 { s[STAY] = 0.9 }
+    if s[GOING] >= 0.0 {
+        s[DARK] = s[DARK] + t * 3.2
+        if s[DARK] >= 1.0 { let goal = s[GOING]; move_to(mut s, goal); s[GOING] = -1.0 }
+    } else { s[DARK] = std.f32.max(s[DARK] - t * 2.2, 0.0) }
+    s[CAM_YAW] = s[CAM_YAW] + input[3]
+    s[CAM_PITCH] = std.f32.clamp(s[CAM_PITCH] + input[4], -0.12, 0.85)
+    s[CAM_FAR] = std.f32.clamp(s[CAM_FAR] + input[5], 2.2, 8.0)
+    let push = if s[GOING] >= 0.0 { 0.0 } else { std.f32.min(std.f32.hypot(input[0], input[1]), 1.0) }
+    let goal = push * (if input[2] > 0.5 { 4.4 } else { 1.9 })
+    if push > 0.05 {
+        let (sy, cy) = std.f32.sin_cos(s[CAM_YAW])
+        let ahead = std.f32.atan2(sy * input[1] - cy * input[0], cy * input[1] + sy * input[0])
+        s[YAW] = s[YAW] + turn_to(s[YAW], ahead) * ease(9.0, t)
+    }
+    s[SPEED] = s[SPEED] + (goal - s[SPEED]) * ease(8.0, t)
+    let (dx, dz) = std.f32.sin_cos(s[YAW])
+    let want = v(s[X] + dx * s[SPEED] * t, 0.0, s[Z] + dz * s[SPEED] * t)
+    let indoors = s[INSIDE] > 0.5
+    if indoors { for i in 2..4u64 { let (g, turn) = guest(s[INSIDE].to_u64(), i); if g.y > -1.0 { want = push_out(want, g.x, g.z, 0.52) } } }
+    let at = if s[INSIDE] > 5.5 { settle_inn(want) } else if s[INSIDE] > 4.5 { settle_market(want) } else if s[INSIDE] > 3.5 { settle_cafe(want) } else if s[INSIDE] > 2.5 { settle_games(want) } else if s[INSIDE] > 1.5 { settle_salon(want) } else if indoors { settle_in(want) } else { settle(want) }
+    if indoors { at = settle_door(at) }
+    if !indoors { for i in 0..STROLLERS { let q = FOLK + i * 12; at = push_out(at, s[q], s[q + 1], 0.52) } }
+    s[X] = at.x
+    s[Z] = at.z
+    let foot = std.f32.floor(s[STRIDE_AT] / std.f32.PI + 0.5)
+    s[STRIDE_AT] = std.f32.rem_euclid(s[STRIDE_AT] + s[SPEED] * t * (if s[SPEED] > 2.8 { 3.1 } else { 4.3 }), std.f32.TAU)
+    // A foot lands each time the legs are furthest apart.
+    let lands = std.f32.floor(s[STRIDE_AT] / std.f32.PI + 0.5)
+    if s[SPEED] > 0.35 && lands != foot && !(lands == 0.0 && foot == 2.0) { s[STEPS] = std.f32.rem_euclid(s[STEPS] + 1.0, 4096.0) }
+    s[WAVE] = s[WAVE] + ((if input[6] > 0.5 { 1.0f32 } else { 0.0f32 }) - s[WAVE]) * ease(7.0, t)
+    s[TALK] = -1.0
+    s[DOOR] = -1.0
+    for i in 0..MATES { follow(mut s, i, t) }
+    if indoors {
+        // The librarian looks up, turns to the visitor and says hello.
+        s[STAY] = s[STAY] + t
+        // Lean toward whoever runs the room, and stay on that side until they are clearly on the other one.
+        let to_host = host(s[INSIDE]).sub(v(s[X], 0.0, s[Z]))
+        let (look_x, look_z) = std.f32.sin_cos(s[CAM_YAW])
+        let beside = to_host.z * look_x - to_host.x * look_z
+        let facing = to_host.x * look_x + to_host.z * look_z > 0.0
+        let side: f32 = if !facing || beside > -0.3 { 0.0 } else if beside < -0.65 { 1.0 } else if s[LEAN] > 0.5 { 1.0 } else { 0.0 }
+        s[LEAN] = s[LEAN] + (side - s[LEAN]) * ease(3.0, t)
+        let hello: f32 = if s[STAY] > 0.9 && s[STAY] < 3.2 { 1.0 } else { 0.0 }
+        s[HELLO] = s[HELLO] + (hello - s[HELLO]) * ease(6.0, t)
+        let want_yaw = std.f32.clamp(std.f32.atan2(s[X] - host(s[INSIDE]).x, s[Z] - host(s[INSIDE]).z), -0.7, 0.7)
+        s[HOST_YAW] = s[HOST_YAW] + turn_to(s[HOST_YAW], want_yaw) * ease(2.5, t)
+        return
+    }
+    let close: f32 = 2.6
+    for i in 0..STROLLERS { let d = folk(mut s, i, t); if d < close { close = d; s[TALK] = i.to_f32() } }
+    for i in 0..HOUSES {
+        let h = house(i)
+        if h.sign >= 0 {
+            let front = h.place.point(v(0.0, 0.0, if i == 0 { 3.0 } else { 1.6 }))
+            if std.f32.hypot(front.x - s[X], front.z - s[Z]) < 2.3 { s[DOOR] = i.to_f32() }
+        }
+    }
+}
+
+/// Where the person who welcomes visitors stands.
+priv fn host(inside: f32) -> V { if inside > 5.5 { v(-0.85, 0.0, -3.72) } else if inside > 1.5 { v(0.55, 0.0, -3.72) } else { v(1.15, 0.0, -3.62) } }
+
+/// Through a door: put the player just past it, facing on.
+priv fn move_to(mut s: [f32], goal: f32) {
+    let from = HOMES[(std.f32.max(s[INSIDE], 1.0) - 1.0).to_u64()]
+    s[INSIDE] = goal
+    s[DOORS] = s[DOORS] + 1.0
+    s[SPEED] = 0.0
+    s[STAY] = 0.0
+    s[HELLO] = 0.0
+    if goal > 0.5 {
+        s[X] = 0.0
+        s[Z] = 1.9
+        s[YAW] = std.f32.PI
+        s[CAM_PITCH] = 0.1
+    } else {
+        let h = house(from)
+        let out = h.place.point(v(0.0, 0.0, if from == CASINO { 4.4 } else { 2.6 }))
+        let ahead = h.place.dir(v(0.0, 0.0, 1.0))
+        s[X] = out.x
+        s[Z] = out.z
+        s[YAW] = std.f32.atan2(ahead.x, ahead.z)
+        s[CAM_PITCH] = 0.16
+    }
+    s[CAM_YAW] = s[YAW]
+}
+
+/// What the player can do here: 0 nothing, 2 go out, 1 and 3 enter the library and ask at its desk; then an even number enters and the next odd one asks:
+/// 4 and 5 the casino, 6 and 7 the games parlour, 8 and 9 the café, 10 and 11 the market, 12 and 13 the inn.
+pub fn spot(s: [f32]) -> u64 {
+    if s[GOING] >= 0.0 { return 0 }
+    if s[INSIDE] > 0.5 {
+        if s[Z] > 3.5 && std.f32.abs(s[X]) < 1.3 { return 2 }
+        let room = s[INSIDE].to_u64()
+        if room == 1 { return if s[Z] < -0.9 && std.f32.abs(s[X]) < 2.6 { 3 } else { 0 } }
+        let mid: f32 = if room == 6 { -1.3 } else { 0.0 }
+        return if s[Z] < -1.0 && std.f32.abs(s[X] - mid) < 2.2 { room * 2 + 1 } else { 0 }
+    }
+    if s[DOOR] < 0.0 { return 0 }
+    let i = s[DOOR].to_u64()
+    for r in 0..HOMES.len() { if HOMES[r] == i { return if r == 0 { 1 } else { r * 2 + 2 } } }
+    0
+}
+
+/// Townsfolk stroll between spots, and stop, turn and wave when the player comes near.
+priv fn folk(mut s: [f32], i: u64, t: f32) -> f32 {
+    let q = FOLK + i * 12
+    let me = v(s[q], 0.0, s[q + 1])
+    let to_player = v(s[X] - me.x, 0.0, s[Z] - me.z)
+    let near = to_player.len()
+    let to_goal = v(s[q + 7] - me.x, 0.0, s[q + 8] - me.z)
+    let greeting = near < 3.1 && s[q + 9] < 6.0
+    s[q + 9] = if near < 3.1 { s[q + 9] + t } else { std.f32.max(s[q + 9] - t * 0.5, 0.0) }
+    let pace: f32 = 0.0
+    let facing = s[q + 2]
+    if greeting { facing = std.f32.atan2(to_player.x, to_player.z) }
+    else if to_goal.len() < 0.45 {
+        s[q + 6] = s[q + 6] - t
+        if s[q + 6] <= 0.0 {
+            // A new spot a little way round the square.
+            s[q + 10] = s[q + 10] + 1.0
+            let k = i * 97 + s[q + 10].to_u64() * 13
+            let a = std.f32.atan2(me.x, me.z) + between(k, 0.35, 1.1) * (if i % 2 == 0 { 1.0 } else { -1.0 })
+            let r = between(k + 1, 5.9, 15.5)
+            let spot = settle(v(std.f32.sin(a) * r, 0.0, std.f32.cos(a) * r))
+            s[q + 7] = spot.x
+            s[q + 8] = spot.z
+            s[q + 6] = between(k + 2, 1.5, 7.0)
+        }
+    } else {
+        facing = std.f32.atan2(to_goal.x, to_goal.z)
+        pace = between(i + 400, 0.95, 1.35)
+    }
+    s[q + 2] = s[q + 2] + turn_to(s[q + 2], facing) * ease(if greeting { 3.4 } else { 3.0 }, t)
+    s[q + 3] = s[q + 3] + (pace - s[q + 3]) * ease(4.0, t)
+    let (dx, dz) = std.f32.sin_cos(s[q + 2])
+    let at = settle(v(me.x + dx * s[q + 3] * t, 0.0, me.z + dz * s[q + 3] * t))
+    for k in 0..STROLLERS { if k != i { let o = FOLK + k * 12; at = push_out(at, s[o], s[o + 1], 0.6) } }
+    for k in 0..MATES { let o = MATE + k * MATE_LEN; if s[o + 11] > 0.5 { at = push_out(at, s[o], s[o + 1], 0.6) } }
+    // Someone in the way for long: choose another spot.
+    if pace > 0.0 && std.f32.hypot(at.x - me.x, at.z - me.z) < pace * t * 0.25 && s[q + 3] > 0.6 { s[q + 7] = at.x; s[q + 8] = at.z; s[q + 6] = 0.4 }
+    s[q] = at.x
+    s[q + 1] = at.z
+    s[q + 4] = std.f32.rem_euclid(s[q + 4] + s[q + 3] * t * 4.3, std.f32.TAU)
+    let hello: f32 = if greeting && s[q + 9] > 0.5 && s[q + 9] < 2.4 { 1.0 } else { 0.0 }
+    s[q + 5] = s[q + 5] + (hello - s[q + 5]) * ease(6.0, t)
+    near
+}
+
+/// News of another player in the same place: they are here at x, z, or they have left.
+pub fn meet(mut s: [f32], i: u64, here: bool, x: f32, z: f32, yaw: f32, who: f32, dye: f32) {
+    if i >= MATES { return }
+    let q = MATE + i * MATE_LEN
+    if !here { s[q + 11] = 0.0; return }
+    let sane = x > -60.0 && x < 60.0 && z > -60.0 && z < 60.0 && yaw > -10.0 && yaw < 10.0
+    if !sane { return }
+    s[q + 6] = x
+    s[q + 7] = z
+    s[q + 8] = yaw
+    s[q + 9] = std.f32.clamp(std.f32.floor(who), 0.0, LOOKS.to_f32() - 1.0)
+    s[q + 10] = std.f32.clamp(dye, 0.0, 4.5)
+    // Newly arrived, or too far to have walked: be there at once.
+    if s[q + 11] < 0.5 || std.f32.hypot(x - s[q], z - s[q + 1]) > 6.0 {
+        s[q] = x
+        s[q + 1] = z
+        s[q + 2] = yaw
+        for k in 3..6u64 { s[q + k] = 0.0 }
+        s[q + 12] = 0.0
+    }
+    s[q + 11] = 1.0
+}
+pub fn mate_waves(mut s: [f32], i: u64) { if i < MATES { s[MATE + i * MATE_LEN + 12] = 1.9 } }
+pub fn wear(mut s: [f32], who: f32, dye: f32) {
+    s[MY_LOOK] = std.f32.clamp(std.f32.floor(who), 0.0, LOOKS.to_f32() - 1.0)
+    s[MY_DYE] = std.f32.clamp(dye, 0.0, 4.5)
+}
+/// Walk another player to where the last news put them, legs and all.
+priv fn follow(mut s: [f32], i: u64, t: f32) {
+    let q = MATE + i * MATE_LEN
+    if s[q + 11] < 0.5 { return }
+    let (dx, dz) = ((s[q + 6] - s[q]) * ease(8.0, t), (s[q + 7] - s[q + 1]) * ease(8.0, t))
+    s[q] = s[q] + dx
+    s[q + 1] = s[q + 1] + dz
+    let pace = if t > 0.0 { std.f32.min(std.f32.hypot(dx, dz) / t, 5.0) } else { 0.0 }
+    s[q + 3] = s[q + 3] + (pace - s[q + 3]) * ease(7.0, t)
+    s[q + 2] = s[q + 2] + turn_to(s[q + 2], s[q + 8]) * ease(9.0, t)
+    s[q + 4] = std.f32.rem_euclid(s[q + 4] + s[q + 3] * t * (if s[q + 3] > 2.8 { 3.1 } else { 4.3 }), std.f32.TAU)
+    s[q + 12] = std.f32.max(s[q + 12] - t, 0.0)
+    s[q + 5] = s[q + 5] + ((if s[q + 12] > 0.0 { 1.0f32 } else { 0.0f32 }) - s[q + 5]) * ease(7.0, t)
+}
+
+/// What the player hears now: how loud the fountain is and from which side, the open square, the room they are in and
+/// how loud, then counts of footsteps and doors, and how hard a foot lands.
+pub fn hear(s: [f32], mut out: [f32]) {
+    if out.len() < 8 { return }
+    let indoors = s[INSIDE] > 0.5
+    let far = std.f32.hypot(s[X], s[Z])
+    let (look_x, look_z) = std.f32.sin_cos(s[CAM_YAW])
+    out[0] = if indoors { 0.012 } else { std.f32.clamp(3.4 / std.f32.max(far - 1.6, 1.0), 0.0, 1.0) }
+    // The fountain is at the middle, so its direction is minus where the player stands.
+    out[1] = if indoors || far < 0.1 { 0.0 } else { 0.7 * (s[X] * look_z - s[Z] * look_x) / far }
+    out[2] = if indoors { 0.05 } else { 1.0 }
+    out[3] = s[INSIDE]
+    out[4] = 1.0 - std.f32.min(s[DARK], 1.0)
+    out[5] = s[STEPS]
+    out[6] = s[DOORS]
+    out[7] = std.f32.clamp(0.3 + s[SPEED] * 0.16, 0.0, 1.0)
+}
+
+/// Which look and which dye a person wears: in the square (room 0), or as the host (1) and visitors (2 and 3) of a room.
+priv fn dressed(room: u64, i: u64) -> (f32, f32) {
+    if room == 0 || i == 0 || i > 3 { return (((i * 5) % LOOKS).to_f32(), if i < 6 { 0.0 } else { 1.0 + ((i - 6) % 4).to_f32() + (if i > 9 { 0.5 } else { 0.0 }) }) }
+    let looks: [f32; 18] = [5.0, 0.0, 0.0, 3.0, 5.0, 4.0, 2.0, 0.0, 1.0, 4.0, 5.0, 3.0, 1.0, 2.0, 4.0, 5.0, 3.0, 1.0]
+    let dyes: [f32; 18] = [0.0, 0.0, 0.0, 0.0, 3.0, 1.0, 0.0, 2.5, 3.5, 0.0, 2.0, 4.0, 0.0, 1.5, 2.0, 0.0, 1.0, 4.5]
+    let k = (room - 1) * 3 + i - 1
+    (looks[k], dyes[k])
+}
+/// Who is in each room: person 1 welcomes visitors, 2 and 3 look round, and everybody else waits out of sight.
+priv fn guest(room: u64, i: u64) -> (V, f32) {
+    if i == 1 { return (host(room.to_f32()), 0.0) }
+    if room < 2 || i > 3 { return (v(0.0, -60.0, 0.0), 0.0) }
+    let first = i == 2
+    match room {
+        2 => if first { (v(-1.35, 0.0, -1.35), -0.7f32) } else { (v(4.2, 0.0, 3.0), 3.6f32) }
+        3 => if first { (v(-2.3, 0.0, -1.0), -0.35f32) } else { (v(3.86, 0.0, -1.2), std.f32.HALF_PI) }
+        4 => if first { (v(-1.9, 0.0, -1.75), 2.7f32) } else { (v(3.3, 0.0, -0.9), 2.0f32) }
+        5 => if first { (v(-3.75, 0.0, 0.9), 0.0 - std.f32.HALF_PI) } else { (v(3.55, 0.0, -0.45), std.f32.HALF_PI) }
+        _ => if first { (v(-2.75, 0.0, -1.85), 2.75f32) } else { (v(3.75, 0.0, 3.75), 2.55f32) }
+    }
+}
+/// True when a point is close enough to somebody in the room to look through them.
+priv fn beside_someone(room: u64, p: V) -> bool {
+    if p.y > 2.05 { return false }
+    for i in 1..4u64 { let (g, turn) = guest(room, i); if g.y > -1.0 && std.f32.hypot(p.x - g.x, p.z - g.z) < 0.5 { return true } }
+    false
+}
+
+/// What the picture needs: view matrix, eye, light matrix, then everybody's bones and looks.
+pub fn frame(s: [f32], aspect: f32, mut out: [f32]) {
+    let body = v(s[X], 0.0, s[Z])
+    let indoors = s[INSIDE] > 0.5
+    let (sy, cy) = std.f32.sin_cos(s[CAM_YAW])
+    let focus = body.add(v(0.0, 1.38, 0.0))
+    if indoors {
+        // Look past the shoulder, so the player never hides the person they talk to.
+        let aside = (if aspect < 0.8 { 0.36f32 } else { 0.62f32 }) * (1.0 - 2.0 * s[LEAN])
+        focus = v(std.f32.clamp(focus.x - cy * aside, -4.6, 4.4), 1.46, std.f32.clamp(focus.z + sy * aside, -2.1, 4.5))
+    }
+    let (sp, cp) = std.f32.sin_cos(s[CAM_PITCH])
+    let back = v(0.0 - sy * cp, sp, 0.0 - cy * cp)
+    let far = s[CAM_FAR] * (if aspect < 0.8 { 1.18 } else { 1.0 })
+    let eye = focus
+    // Pull the camera in before it leaves the square or enters something solid.
+    for k in 0..24u64 {
+        let p = focus.add(back.mul(far * (k + 1).to_f32() / 24.0))
+        if indoors {
+            if p.y < 0.2 || std.f32.abs(p.x) > (if p.x > 0.0 { 4.7 } else { 4.95 }) || p.z > 4.7 || p.z < (if p.y > 1.3 { -3.2 } else { -2.2 }) || p.y > 2.7 + 1.3 * std.f32.sqrt(std.f32.max(1.0 - p.x * p.x / 25.0, 0.0)) { break }
+            if s[INSIDE] > 5.5 {
+                if (p.x > 1.25 && p.z < -0.55 && p.y < 3.4) || (p.x > 2.3 && p.z > 0.1 && p.y < 1.2) || (p.x > 4.5 && p.z > 0.3) || (p.x < -4.4 && p.y < 1.8 && std.f32.abs(p.z) < 0.6) || (p.x < -4.85 && p.y > 1.9) { break }
+            } else if s[INSIDE] > 4.5 {
+                if (p.x < -4.3 && p.y < 1.4) || (p.y < 1.35 && std.f32.hypot(p.x - 1.55, p.z - 1.5) < 0.8) || (p.x > 4.55 && p.z < 3.0) || (p.x > 4.0 && p.y < 0.75) { break }
+            } else if s[INSIDE] > 3.5 {
+                if (p.x > 2.9 && p.z > 0.2 && (p.y < 1.15 || p.z > 3.0)) || (p.x < -3.0 && p.y < 1.15) || (p.y < 1.1 && std.f32.hypot(p.x + 1.5, p.z - 1.55) < 0.9) || (p.x < -4.85 && p.y > 1.9) || (p.z < -2.3 && p.y < 2.0) { break }
+            } else if s[INSIDE] > 2.5 {
+                let off = std.f32.hypot(std.f32.abs(p.x) - 2.95, p.z - games_table(p.x))
+                if (p.y > 1.8 && off < 0.62) || (p.y < 1.1 && off < 1.6) || (p.y < 2.2 && p.x > 4.0 && p.z < 0.4) { break }
+            } else if s[INSIDE] > 1.5 && ((p.y > 1.8 && std.f32.hypot(std.f32.abs(p.x) - 2.95, p.z - 0.75) < 0.62) || (p.y < 1.1 && std.f32.abs(p.x) > 1.1 && std.f32.abs(p.z - 0.75) < 1.5)) { break }
+            if beside_someone(s[INSIDE].to_u64(), p) || (p.y < 1.1 && p.z > 4.2 && std.f32.abs(p.x) > 1.6) { break }
+            eye = p
+            continue
+        }
+        let flat = v(p.x, 0.0, p.z)
+        let gate = p.z > 0.0 && std.f32.abs(p.x) < 1.6
+        let blocked = p.y < 0.25 || (p.z < -17.0 && std.f32.abs(p.x) < 6.6 && p.y > 3.7) || (flat.len() > 19.7 && !gate) || (p.y < 3.1 && flat.len() < 1.3) || planter_near(p)
+        if blocked { break }
+        eye = p
+    }
+    let view: [f32; 16] = [0.0; 16]
+    let lens: [f32; 16] = [0.0; 16]
+    let both: [f32; 16] = [0.0; 16]
+    // Aim beyond the player, so the view stays level even when a wall pushes the camera right up to them.
+    look_at(eye, focus.sub(back.mul(1.5)).add(v(0.0, 0.18, 0.0)), mut view)
+    perspective(if aspect < 0.8 { 1.05 } else { 0.86 }, aspect, 0.08, 700.0, mut lens)
+    times(lens, view, mut both)
+    for k in 0..16u64 { out[k] = both[k] }
+    out[16] = eye.x
+    out[17] = eye.y
+    out[18] = eye.z
+    out[19] = s[CLOCK]
+    if indoors {
+        look_at(sun().mul(30.0).add(v(0.0, 1.5, 0.0)), v(0.0, 1.5, 0.0), mut view)
+        ortho(8.5, 5.0, 60.0, mut lens)
+    } else {
+        look_at(sun().mul(90.0), v(0.0, 0.0, 0.0), mut view)
+        ortho(33.0, 20.0, 170.0, mut lens)
+    }
+    times(lens, view, mut both)
+    for k in 0..16u64 { out[20 + k] = both[k] }
+    out[36] = std.f32.tan((if aspect < 0.8 { 1.05f32 } else { 0.86f32 }) / 2.0)
+    out[37] = s[INSIDE]
+    out[38] = 1.0 - std.f32.min(s[DARK], 1.0)
+    for i in 0..PEOPLE {
+        let at = 40 + i * BONES * 12
+        if i == 0 {
+            let o = Pose { stride: s[STRIDE_AT], speed: s[SPEED], clock: s[CLOCK], wave: s[WAVE] }
+            bones(o, body, s[YAW], mut out[at..at + BONES * 12])
+        } else if i > STROLLERS {
+            let m = i - 1 - STROLLERS
+            let q = MATE + m * MATE_LEN
+            let o = Pose { stride: s[q + 4], speed: s[q + 3], clock: s[CLOCK] + i.to_f32() * 1.7, wave: s[q + 5] }
+            let hidden = s[q + 11] < 0.5 || (std.f32.hypot(s[q] - eye.x, s[q + 1] - eye.z) < 1.15 && eye.y < 2.1)
+            bones(o, v(s[q], if hidden { -60.0 } else { 0.0 }, s[q + 1]), s[q + 2], mut out[at..at + BONES * 12])
+            // Their name floats just above the head: across and down the picture from 0 to 1, and how clearly it shows.
+            let tag = 40 + PEOPLE * BONES * 12 + PEOPLE * 2 + m * 3
+            let high: f32 = 2.02
+            let w = out[3] * s[q] + out[7] * high + out[11] * s[q + 1] + out[15]
+            let shows = !hidden && w > 0.6
+            out[tag] = if shows { 0.5 + 0.5 * (out[0] * s[q] + out[4] * high + out[8] * s[q + 1] + out[12]) / w } else { 0.0 }
+            out[tag + 1] = if shows { 0.5 - 0.5 * (out[1] * s[q] + out[5] * high + out[9] * s[q + 1] + out[13]) / w } else { 0.0 }
+            out[tag + 2] = if shows { std.f32.smoothstep(17.0, 13.0, w) } else { 0.0 }
+        } else if indoors {
+            let o = Pose { stride: 0.0, speed: 0.0, clock: s[CLOCK] + i.to_f32() * 1.7, wave: if i == 1 { s[HELLO] } else { 0.0 }, look_yaw: 0.0, nod: s[HELLO] * 0.08 * std.f32.max(std.f32.sin(s[CLOCK] * 4.0), 0.0) }
+            let (spot_at, yaw) = guest(s[INSIDE].to_u64(), i)
+            bones(o, spot_at, if i == 1 { s[HOST_YAW] } else { yaw }, mut out[at..at + BONES * 12])
+        } else {
+            let q = FOLK + (i - 1) * 12
+            let d = v(s[X] - s[q], 0.0, s[Z] - s[q + 1])
+            let gaze = if d.len() < 4.5 { std.f32.clamp(turn_to(s[q + 2], std.f32.atan2(d.x, d.z)), -0.85, 0.85) * std.f32.smoothstep(4.5, 3.4, d.len()) } else { 0.0 }
+            let nod = s[q + 5] * 0.1 * std.f32.max(std.f32.sin(s[CLOCK] * 4.0), 0.0)
+            let o = Pose { stride: s[q + 4], speed: s[q + 3], clock: s[CLOCK] + i.to_f32() * 1.7, wave: s[q + 5], look_yaw: gaze, nod }
+            // Somebody right in front of the lens steps out of the picture instead of filling it.
+            let deep: f32 = if std.f32.hypot(s[q] - eye.x, s[q + 1] - eye.z) < 1.15 && eye.y < 2.1 { -60.0 } else { 0.0 }
+            bones(o, v(s[q], deep, s[q + 1]), s[q + 2], mut out[at..at + BONES * 12])
+        }
+        // A different look and dye for everybody, so nobody meets their twin.
+        let (who, dye) = dressed(if indoors { s[INSIDE].to_u64() } else { 0 }, i)
+        if i == 0 { who = s[MY_LOOK]; dye = s[MY_DYE] }
+        if i > STROLLERS { let q = MATE + (i - 1 - STROLLERS) * MATE_LEN; who = s[q + 9]; dye = s[q + 10] }
+        out[40 + PEOPLE * BONES * 12 + i] = who
+        out[40 + PEOPLE * BONES * 12 + PEOPLE + i] = dye
+    }
+}
+priv fn planter_near(p: V) -> bool {
+    if p.y > 1.2 && p.y < 1.9 { return false }
+    for k in 0..4u64 {
+        let t = std.f32.HALF_PI * k.to_f32() + std.f32.PI / 4.0
+        let r: f32 = if p.y > 1.9 { 2.0 } else { 1.4 }
+        if std.f32.hypot(p.x - std.f32.sin(t) * 8.6, p.z - std.f32.cos(t) * 8.6) < r { return true }
+    }
+    false
+}
+
+/// Toward the late-afternoon sun, over the visitor's left shoulder as they arrive.
+pub fn sun() -> V { v(-0.62, 0.46, 0.64).unit() }
+
+test "walking forward from the gate brings the player toward the fountain, never into it" {
+    let s = Vec.filled<f32>(STATE, 0.0f32)
+    start(mut s.slice_mut(0, STATE))
+    let input: [f32; 8] = [0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+    for i in 0..1200u64 {
+        step(mut s.slice_mut(0, STATE), input, 1.0 / 60.0)
+        assert std.f32.hypot(s[X], s[Z]) > 4.5
+        assert std.f32.hypot(s[X], s[Z]) < 22.0
+    }
+    assert s[Z] < 6.0
+}
+test "pressing the button at the library's door goes in, and at its way out comes back" {
+    let s = Vec.filled<f32>(STATE, 0.0f32)
+    start(mut s.slice_mut(0, STATE))
+    let front = house(LIBRARY).place.point(v(0.0, 0.0, 2.4))
+    s[X] = front.x
+    s[Z] = front.z
+    let still: [f32; 8] = [0.0; 8]
+    let press: [f32; 8] = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0]
+    step(mut s.slice_mut(0, STATE), still, 1.0 / 60.0)
+    assert spot(s) == 1
+    step(mut s.slice_mut(0, STATE), press, 1.0 / 60.0)
+    for i in 0..60u64 { step(mut s.slice_mut(0, STATE), still, 1.0 / 60.0) }
+    assert s[INSIDE] == 1.0
+    s[X] = 0.0
+    s[Z] = 4.2
+    step(mut s.slice_mut(0, STATE), press, 1.0 / 60.0)
+    for i in 0..60u64 { step(mut s.slice_mut(0, STATE), still, 1.0 / 60.0) }
+    assert s[INSIDE] == 0.0
+    assert std.f32.hypot(s[X], s[Z]) > 14.0
+    let casino = house(CASINO).place.point(v(0.0, 0.0, 3.4))
+    s[X] = casino.x
+    s[Z] = casino.z
+    step(mut s.slice_mut(0, STATE), still, 1.0 / 60.0)
+    step(mut s.slice_mut(0, STATE), press, 1.0 / 60.0)
+    for i in 0..60u64 { step(mut s.slice_mut(0, STATE), still, 1.0 / 60.0) }
+    assert s[INSIDE] == 2.0
+}
+test "every other named door leads into its room and back out to the same door" {
+    for (door, room, enter, ask) in [(GAMES, 3.0f32, 6u64, 7u64), (CAFE, 4.0f32, 8u64, 9u64), (MARKET, 5.0f32, 10u64, 11u64), (INN, 6.0f32, 12u64, 13u64)] {
+    let s = Vec.filled<f32>(STATE, 0.0f32)
+    start(mut s.slice_mut(0, STATE))
+    let front = house(door).place.point(v(0.0, 0.0, 2.4))
+    s[X] = front.x
+    s[Z] = front.z
+    let still: [f32; 8] = [0.0; 8]
+    let press: [f32; 8] = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0]
+    step(mut s.slice_mut(0, STATE), still, 1.0 / 60.0)
+    assert spot(s) == enter
+    step(mut s.slice_mut(0, STATE), press, 1.0 / 60.0)
+    for i in 0..60u64 { step(mut s.slice_mut(0, STATE), still, 1.0 / 60.0) }
+    assert s[INSIDE] == room
+    s[X] = 0.0
+    s[Z] = -1.6
+    step(mut s.slice_mut(0, STATE), still, 1.0 / 60.0)
+    assert spot(s) == ask
+    s[Z] = 4.2
+    step(mut s.slice_mut(0, STATE), press, 1.0 / 60.0)
+    for i in 0..60u64 { step(mut s.slice_mut(0, STATE), still, 1.0 / 60.0) }
+    assert s[INSIDE] == 0.0
+    assert std.f32.hypot(s[X] - front.x, s[Z] - front.z) < 1.0
+}
+}
+test "someone near the player stops, faces them and waves" {
+    let s = Vec.filled<f32>(STATE, 0.0f32)
+    start(mut s.slice_mut(0, STATE))
+    s[X] = s[FOLK] + 1.8
+    s[Z] = s[FOLK + 1]
+    let input: [f32; 8] = [0.0; 8]
+    let waved: f32 = 0.0
+    for i in 0..150u64 { step(mut s.slice_mut(0, STATE), input, 1.0 / 60.0); waved = std.f32.max(waved, s[FOLK + 5]) }
+    let d = std.f32.atan2(s[X] - s[FOLK], s[Z] - s[FOLK + 1])
+    assert std.f32.abs(turn_to(s[FOLK + 2], d)) < 0.25
+    assert waved > 0.8
+}
+
+test "the view stays level in every corner of every room, whichever way the player looks" {
+    let s = Vec.filled<f32>(STATE, 0.0f32)
+    start(mut s.slice_mut(0, STATE))
+    let out = Vec.filled<f32>(FRAME, 0.0f32)
+    let n = out.len()
+    s[CAM_PITCH] = 0.1
+    s[CAM_FAR] = 3.0
+    for room in 1..7u64 { for a in 0..12u64 { for (x, z) in [(0.0f32, -2.03f32), (-5.0f32, -2.0f32), (4.9f32, 4.4f32), (-5.0f32, 4.4f32), (0.0f32, 1.9f32)] {
+        s[INSIDE] = room.to_f32()
+        s[X] = x
+        s[Z] = z
+        s[CAM_YAW] = std.f32.TAU * a.to_f32() / 12.0
+        frame(s, 1.7, mut out.slice_mut(0, n))
+        assert !beside_someone(room, v(out[16], out[17], out[18]))
+        for i in 0..PEOPLE { assert out[40 + PEOPLE * BONES * 12 + i] < LOOKS.to_f32() }
+        // The far point straight ahead of the player stays near the middle of the picture's height.
+        let (sy, cy) = std.f32.sin_cos(s[CAM_YAW])
+        let p = v(out[16] + sy * 20.0, out[17] - 2.0, out[18] + cy * 20.0)
+        let y = out[1] * p.x + out[5] * p.y + out[9] * p.z + out[13]
+        let w = out[3] * p.x + out[7] * p.y + out[11] * p.z + out[15]
+        assert w > 0.0 && std.f32.abs(y / w) < 0.45
+    } } }
+}
+
+test "nobody meets their twin inside a house, and every room has its own visitors" {
+    for room in 1..7u64 {
+        for i in 1..4u64 { for j in 1..i {
+            let (a, _) = dressed(room, i)
+            let (b, _) = dressed(room, j)
+            assert a < LOOKS.to_f32() && (room == 1 || a != b)
+        } }
+        for other in 2..room { if room > 2 {
+            let (a, da) = dressed(room, 2)
+            let (b, db) = dressed(other, 2)
+            let (c, dc) = dressed(room, 3)
+            let (d, dd) = dressed(other, 3)
+            assert (a != b || da != db) && (c != d || dc != dd)
+        } }
+    }
+}
+
+test "the camera leans toward the innkeeper when they stand to the left" {
+    let s = Vec.filled<f32>(STATE, 0.0f32)
+    start(mut s.slice_mut(0, STATE))
+    s[INSIDE] = 6.0
+    s[X] = 1.0
+    s[Z] = -1.0
+    s[CAM_YAW] = std.f32.PI
+    let input: [f32; 8] = [0.0; 8]
+    for i in 0..120u64 { step(mut s.slice_mut(0, STATE), input, 1.0 / 60.0) }
+    assert s[LEAN] > 0.9
+    s[X] = -1.6
+    for i in 0..120u64 { step(mut s.slice_mut(0, STATE), input, 1.0 / 60.0) }
+    assert s[LEAN] < 0.1
+}
+
+test "another player walks smoothly to where the news puts them, waves, and leaves" {
+    let s = Vec.filled<f32>(STATE, 0.0f32)
+    let out = Vec.filled<f32>(FRAME, 0.0f32)
+    start(mut s.slice_mut(0, STATE))
+    let still: [f32; 8] = [0.0; 8]
+    let q = MATE + 2 * MATE_LEN
+    let bone = 40 + (1 + STROLLERS + 2) * BONES * 12 + 7
+    meet(mut s.slice_mut(0, STATE), 2, true, 0.0, 10.0, 3.14, 3.0, 1.0)
+    assert s[q + 1] == 10.0
+    // Ten pieces of news a second, walking toward the gate.
+    let last = s[q + 1]
+    for i in 0..120u64 {
+        if i % 6 == 0 { meet(mut s.slice_mut(0, STATE), 2, true, 0.0, 10.0 + i.to_f32() / 60.0 * 1.5, 0.0, 3.0, 1.0) }
+        step(mut s.slice_mut(0, STATE), still, 1.0 / 60.0)
+        assert s[q + 1] >= last && s[q + 1] - last < 0.06
+        last = s[q + 1]
+    }
+    assert s[q + 3] > 1.0 && s[q + 3] < 2.0
+    mate_waves(mut s.slice_mut(0, STATE), 2)
+    for i in 0..40u64 { step(mut s.slice_mut(0, STATE), still, 1.0 / 60.0) }
+    assert s[q + 5] > 0.8
+    frame(s, 1.7, mut out.slice_mut(0, FRAME))
+    assert out[bone] > -1.0
+    let tag = 40 + PEOPLE * BONES * 12 + PEOPLE * 2 + 2 * 3
+    assert out[tag] > 0.3 && out[tag] < 0.7 && out[tag + 2] > 0.5
+    meet(mut s.slice_mut(0, STATE), 2, false, 0.0, 0.0, 0.0, 0.0, 0.0)
+    frame(s, 1.7, mut out.slice_mut(0, FRAME))
+    assert out[bone] < -50.0 && out[tag + 2] == 0.0
+}
+test "nonsense from the network moves nobody" {
+    let s = Vec.filled<f32>(STATE, 0.0f32)
+    start(mut s.slice_mut(0, STATE))
+    meet(mut s.slice_mut(0, STATE), 0, true, std.f32.NAN, 2.0, 0.0, 0.0, 0.0)
+    meet(mut s.slice_mut(0, STATE), 1, true, 1000.0, 2.0, 0.0, 0.0, 0.0)
+    meet(mut s.slice_mut(0, STATE), 99, true, 1.0, 2.0, 0.0, 0.0, 0.0)
+    assert s[MATE + 11] == 0.0 && s[MATE + MATE_LEN + 11] == 0.0
+}
+
+test "footsteps keep time with the legs, and the fountain is louder up close and on its own side" {
+    let s = Vec.filled<f32>(STATE, 0.0f32)
+    start(mut s.slice_mut(0, STATE))
+    let ears: [f32; 8] = [0.0; 8]
+    let walk: [f32; 8] = [0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+    let still: [f32; 8] = [0.0; 8]
+    hear(s, mut ears)
+    let away = ears[0]
+    for i in 0..300u64 { step(mut s.slice_mut(0, STATE), walk, 1.0 / 60.0) }
+    hear(s, mut ears)
+    // Five seconds at walking pace is about two and a half steps a second.
+    assert ears[5] >= 10.0 && ears[5] <= 15.0
+    assert ears[0] > away * 1.5
+    let steps = ears[5]
+    for i in 0..120u64 { step(mut s.slice_mut(0, STATE), still, 1.0 / 60.0) }
+    hear(s, mut ears)
+    assert ears[5] - steps <= 1.0
+    // Standing south of the fountain and looking east, the water is on the left; north is minus z.
+    s[X] = 0.0
+    s[Z] = 8.0
+    s[CAM_YAW] = std.f32.HALF_PI
+    hear(s, mut ears)
+    assert ears[1] < -0.5
+    s[CAM_YAW] = 0.0 - std.f32.HALF_PI
+    hear(s, mut ears)
+    assert ears[1] > 0.5
+}

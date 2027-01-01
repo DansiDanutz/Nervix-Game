@@ -1,0 +1,138 @@
+/// Everything you hear, worked out from numbers: water, birds, footsteps, doors, and a quiet background for each house.
+namespace nervix
+
+/// Samples a second, and the length of each background, which repeats without a seam.
+pub const RATE: u64 = 24000
+const LOOP: u64 = 24000 * 12
+
+/// Rough noise from -1 to 1.
+priv fn hiss(k: u64) -> f32 { between(k + 90001, -1.0, 1.0) }
+/// Struck glass, wood or clay: a tone that dies away. It wraps round the end, so a background still joins up.
+priv fn ring(mut out: [f32], at: f32, pitch: f32, fall: f32, loud: f32) {
+    let n = out.len()
+    let from = (at * RATE.to_f32()).to_u64()
+    let long = std.num.min((fall * 7.0 * RATE.to_f32()).to_u64(), n)
+    for i in 0..long {
+        let t = i.to_f32() / RATE.to_f32()
+        let k = (from + i) % n
+        out[k] = out[k] + loud * std.f32.exp(0.0 - t / fall) * std.f32.min(t * 900.0, 1.0) * std.f32.sin(std.f32.TAU * std.f32.rem_euclid(pitch * t, 1.0))
+    }
+}
+/// A short brush of noise: `soft` near 1 is dull, near 0 is bright.
+priv fn puff(mut out: [f32], at: f32, fall: f32, soft: f32, loud: f32, seed: u64) {
+    let n = out.len()
+    let from = (at * RATE.to_f32()).to_u64()
+    let long = std.num.min((fall * 7.0 * RATE.to_f32()).to_u64(), n)
+    let (low, slow): (f32, f32) = (0.0, 0.0)
+    for i in 0..long {
+        let t = i.to_f32() / RATE.to_f32()
+        low = low + (hiss(seed + i) - low) * (1.0 - soft)
+        slow = slow + (low - slow) * 0.02
+        let k = (from + i) % n
+        out[k] = out[k] + loud * (low - slow) * std.f32.exp(0.0 - t / fall) * std.f32.min(t * 400.0, 1.0)
+    }
+}
+/// Steady rushing between two softnesses, slowly rising and falling, joined end to start.
+priv fn rush(mut out: [f32], bright: f32, dull: f32, loud: f32, seed: u64) {
+    let n = out.len()
+    let over: u64 = RATE / 2
+    let (a, b): (f32, f32) = (0.0, 0.0)
+    for i in 0..n + over {
+        let h = hiss(seed + i)
+        a = a + (h - a) * bright
+        b = b + (h - b) * dull
+        let t = i.to_f32() / RATE.to_f32()
+        let x = (a - b) * loud * (1.0 + 0.16 * std.f32.sin(t * 1.9) + 0.1 * std.f32.sin(t * 5.3))
+        if i < over { out[i] = out[i] + x * std.f32.sqrt(i.to_f32() / over.to_f32()) }
+        else if i < n { out[i] = out[i] + x }
+        else { let k = i - n; out[k] = out[k] + x * std.f32.sqrt(1.0 - k.to_f32() / over.to_f32()) }
+    }
+}
+/// A little bird: a few quick notes that slide.
+priv fn bird(mut out: [f32], at: f32, seed: u64, loud: f32) {
+    let n = out.len()
+    let base = between(seed, 2500.0, 4100.0)
+    let notes = 2 + seed % 4
+    for j in 0..notes {
+        let from = ((at + j.to_f32() * between(seed + 1, 0.11, 0.19)) * RATE.to_f32()).to_u64()
+        let long = (between(seed + j + 2, 0.05, 0.1) * RATE.to_f32()).to_u64()
+        let slide = between(seed + j * 3 + 5, -900.0, 1300.0)
+        let turn: f32 = 0.0
+        for i in 0..long {
+            let u = i.to_f32() / long.to_f32()
+            turn = std.f32.rem_euclid(turn + (base + slide * u) / RATE.to_f32(), 1.0)
+            let k = (from + i) % n
+            let up = std.f32.sin(std.f32.PI * u)
+            out[k] = out[k] + loud * up * up * std.f32.sin(std.f32.TAU * turn)
+        }
+    }
+}
+
+/// How many samples a sound has. 0 the fountain, 1 the open square, 2 to 7 the houses in the order of their rooms, 8 to 11 steps on stone, 12 to 15 steps indoors, 16 a door.
+pub fn sound_len(id: u64) -> u64 { if id < 8 { LOOP } else if id < 16 { RATE / 4 } else if id == 16 { RATE } else { 0 } }
+
+pub fn sound(id: u64, mut out: [f32]) {
+    if out.len() == 0 || out.len() != sound_len(id) { return }
+    for i in 0..out.len() { out[i] = 0.0 }
+    let seed = id * 700001
+    if id == 0 {
+        rush(mut out, 0.34, 0.05, 0.36, seed)
+        for k in 0..210u64 { ring(mut out, between(seed + k, 0.0, 11.9), between(seed + k + 400, 620.0, 2100.0), between(seed + k + 800, 0.006, 0.022), between(seed + k + 1200, 0.02, 0.075)) }
+    } else if id == 1 {
+        rush(mut out, 0.03, 0.006, 0.34, seed)
+        for k in 0..9u64 { bird(mut out, k.to_f32() * 1.33 + between(seed + k, 0.0, 0.9), seed + k * 41, between(seed + k + 60, 0.02, 0.075)) }
+    } else if id < 8 {
+        rush(mut out, 0.025, 0.004, 0.2, seed)
+        for k in 0..24u64 {
+            let at = k.to_f32() * 0.5
+            let late = at + between(seed + k, 0.0, 0.42)
+            let some = between(seed + k + 100, 0.0, 1.0)
+            match id {
+                // Fake / Real: a tall clock, and a page turned now and then.
+                2 => { puff(mut out, at, 0.006, 0.3, if k % 2 == 0 { 0.32 } else { 0.22 }, seed + k); ring(mut out, at, if k % 2 == 0 { 1350.0 } else { 1080.0 }, 0.012, 0.035); if k % 11 == 5 { puff(mut out, late, 0.09, 0.45, 0.14, seed + k * 9000) } }
+                // The casino: chips set down in little stacks.
+                3 => { if some > 0.45 { for j in 0..2 + k % 4 { ring(mut out, late + j.to_f32() * 0.062, 3100.0 + between(seed + k * 7 + j, -300.0, 500.0), 0.011, 0.06) } } }
+                // OpenGames: wooden pieces on a board.
+                4 => { if some > 0.5 { ring(mut out, late, between(seed + k + 200, 480.0, 820.0), 0.018, 0.12); puff(mut out, late, 0.008, 0.5, 0.2, seed + k * 900) } }
+                // The café: cups, spoons, and a breath of steam.
+                5 => { if some > 0.6 { ring(mut out, late, between(seed + k + 200, 2300.0, 3400.0), 0.05, 0.035); ring(mut out, late, between(seed + k + 200, 2300.0, 3400.0) * 2.71, 0.025, 0.014) }; if k == 14 { puff(mut out, late, 0.34, 0.15, 0.09, seed) } }
+                // The market: baskets and paper.
+                6 => { if some > 0.55 { puff(mut out, late, between(seed + k + 200, 0.03, 0.08), 0.5, 0.16, seed + k * 5000) } }
+                // The inn: a fire in the grate.
+                _ => { for j in 0..5u64 { let q = seed + k * 5 + j; puff(mut out, at + between(q + 300, 0.0, 0.5), between(q + 600, 0.002, 0.009), 0.35, between(q + 900, 0.05, 0.42), q * 77) } }
+            }
+        }
+    } else if id < 12 {
+        puff(mut out, 0.0, 0.016, 0.55, 0.62, seed)
+        puff(mut out, 0.035, 0.024, 0.35, 0.2, seed + 9000)
+        ring(mut out, 0.0, 105.0 + (id % 4).to_f32() * 9.0, 0.02, 0.24)
+    } else if id < 16 {
+        puff(mut out, 0.0, 0.014, 0.7, 0.55, seed)
+        ring(mut out, 0.0, 150.0 + (id % 4).to_f32() * 13.0, 0.032, 0.32)
+    } else {
+        puff(mut out, 0.0, 0.01, 0.4, 0.4, seed)
+        ring(mut out, 0.0, 1650.0, 0.02, 0.09)
+        puff(mut out, 0.4, 0.05, 0.82, 1.1, seed + 9000)
+        ring(mut out, 0.4, 82.0, 0.07, 0.42)
+    }
+    // Never louder than full.
+    for i in 0..out.len() { out[i] = std.f32.clamp(out[i], -0.95, 0.95) }
+}
+
+test "every sound is audible, never overloaded, and backgrounds join end to start" {
+    for id in 0..17u64 {
+        let n = sound_len(id)
+        let out = Vec.filled<f32>(n, 0.0f32)
+        sound(id, mut out.slice_mut(0, n))
+        let (sum, top, jump): (f32, f32, f32) = (0.0, 0.0, 0.0)
+        for i in 0..n {
+            assert !std.f32.is_nan(out[i])
+            sum = sum + out[i] * out[i]
+            top = std.f32.max(top, std.f32.abs(out[i]))
+            if i > 0 { jump = std.f32.max(jump, std.f32.abs(out[i] - out[i - 1])) }
+        }
+        let level = std.f32.sqrt(sum / n.to_f32())
+        assert level > 0.002 && level < 0.2 && top < 0.95
+        if id < 8 { assert std.f32.abs(out[0] - out[n - 1]) <= jump * 1.01 } else { assert std.f32.abs(out[n - 1]) < 0.01 }
+    }
+}

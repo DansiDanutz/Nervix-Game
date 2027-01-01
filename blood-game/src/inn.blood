@@ -1,0 +1,311 @@
+/// The Inn's hall, from Dan's picture: a desk under the gallery, keys on the wall, a carpeted stair and chairs by the fire.
+namespace nervix
+
+const CHERRY: V = V { x: 0.17, y: 0.062, z: 0.028 }
+const SHEEN: V = V { x: 1.5, y: 0.95, z: 0.36 }
+const FOREST: V = V { x: 0.020, y: 0.115, z: 0.095 }
+const LOFT: f32 = 2.38
+const EDGE: f32 = -3.62
+
+pub fn inn_hall(mut m: Mesh, detail: f32) {
+    shell(mut m, detail, true)
+    window_side(mut m, detail)
+    leaf_border(mut m)
+    key_wall(mut m)
+    inn_desk(mut m, detail)
+    gallery(mut m, detail)
+    stair(mut m)
+    fireside(mut m, detail)
+    trunks(mut m)
+    olive_pot(mut m, v(-4.75, 0.0, 0.0), 1.25, detail, 95)
+    olive_pot(mut m, v(-4.7, 0.0, 4.2), 1.2, detail, 97)
+    lantern(mut m, v(0.0, 3.0, 0.9))
+}
+
+priv fn leaf_border(mut m: Mesh) {
+    for x in [-3.3f32, 1.75f32] {
+        let from: f32 = if x > 0.0 { -0.45 } else { -2.3 }
+        m.use(PLASTER, SHEEN.mul(0.25))
+        m.quad(v(x - 0.2, 0.003, 4.75), v(x + 0.2, 0.003, 4.75), v(x + 0.2, 0.003, from), v(x - 0.2, 0.003, from))
+        m.use(PLASTER, rgb(238.0, 216.0, 176.0))
+        m.quad(v(x - 0.17, 0.005, 4.73), v(x + 0.17, 0.005, 4.73), v(x + 0.17, 0.005, from + 0.02), v(x - 0.17, 0.005, from + 0.02))
+        m.use(PLASTER, rgb(44.0, 104.0, 88.0))
+        let z = from + 0.15
+        while z < 4.6 {
+            let sway = std.f32.sin(z * 5.0) * 0.035
+            let p = v(x + sway, 0.008, z)
+            m.quad(p.add(v(-0.008, 0.0, 0.17)), p.add(v(0.008, 0.0, 0.17)), p.add(v(0.008, 0.0, 0.0)), p.add(v(-0.008, 0.0, 0.0)))
+            for s in [-1.0f32, 1.0f32] { m.quad(p, p.add(v(s * 0.055, 0.0, 0.085 - s * 0.03)), p.add(v(s * 0.13, 0.0, 0.1)), p.add(v(s * 0.075, 0.0, 0.03 + s * 0.03))) }
+            z = z + 0.17
+        }
+    }
+}
+
+/// The desk stands in front of a stone arch with every room's key on its hook.
+priv fn key_wall(mut m: Mesh) {
+    m.place = place(v(-1.3, 0.0, NORTH), 0.0)
+    m.use(STONE, rgb(222.0, 180.0, 134.0))
+    m.arch_frame(v(0.0, 0.0, 0.0), 2.6, 0.88, 0.2, 0.16)
+    m.use(PLASTER, rgb(226.0, 176.0, 124.0))
+    m.arch(v(0.0, 0.0, 0.0), 2.6, 0.88, 0.012)
+    m.use(WOOD, CHERRY.mul(1.5))
+    m.block(v(-0.8, 1.02, 0.0), v(0.8, 1.98, 0.1))
+    m.use(WOOD, CHERRY.mul(0.65))
+    m.block(v(-0.73, 1.08, 0.05), v(0.73, 1.92, 0.104))
+    for row in 0..2u64 {
+        let y = 1.86 - 0.41 * row.to_f32()
+        m.use(WOOD, CHERRY.mul(1.6))
+        m.block(v(-0.73, y - 0.41, 0.1), v(0.73, y - 0.385, 0.16))
+        for i in 0..7u64 {
+            let p = v(-0.6 + 0.2 * i.to_f32(), y, 0.125)
+            m.use(GOLD, SHEEN)
+            m.rod(p.sub(v(0.0, 0.0, 0.02)), p.add(v(0.0, 0.0, 0.025)), 0.008, 0.008, 6)
+            if (i + row * 3) % 5 == 4 { continue }
+            m.box_at(p.add(v(0.0, -0.2, 0.012)), 0.013, 0.2, 0.008)
+            m.box_at(p.add(v(0.018, -0.2, 0.012)), 0.035, 0.018, 0.008)
+            m.box_at(p.add(v(0.014, -0.165, 0.012)), 0.028, 0.014, 0.008)
+            m.rod(p.add(v(0.0, -0.03, 0.008)), p.add(v(0.0, -0.03, 0.018)), 0.028, 0.028, 12)
+            m.use(LEATHER, rgb(240.0, 218.0, 176.0))
+            m.box_at(p.add(v(0.045, -0.13, 0.016)), 0.045, 0.08, 0.008)
+        }
+    }
+    for s in [-1.0f32, 1.0f32] { sconce(mut m, v(s * 1.05, 1.5, 0.0)) }
+    m.place = place(v(0.0, 0.0, 0.0), 0.0)
+}
+
+priv fn inn_desk(mut m: Mesh, detail: f32) {
+    let (x0, x1, z0, z1) = (-2.85f32, 0.25f32, -3.34f32, -2.76f32)
+    m.use(WOOD, CHERRY.mul(1.25))
+    m.block(v(x0, 0.06, z0), v(x1, 0.95, z1))
+    m.use(WOOD, CHERRY.mul(0.8))
+    m.block(v(x0 - 0.06, 0.0, z0), v(x1 + 0.06, 0.1, z1 + 0.06))
+    m.use(WOOD, CHERRY.mul(2.0))
+    m.block(v(x0 - 0.1, 0.95, z0 - 0.04), v(x1 + 0.1, 1.02, z1 + 0.12))
+    m.use(GOLD, SHEEN.mul(0.7))
+    m.block(v(x0 - 0.02, 0.915, z0), v(x1 + 0.02, 0.935, z1 + 0.03))
+    for i in 0..5u64 {
+        let x = x0 + 0.33 + 0.61 * i.to_f32()
+        m.use(WOOD, CHERRY.mul(0.7))
+        m.box_at(v(x, 0.18, z1), 0.52, 0.66, 0.03)
+        m.use(WOOD, CHERRY.mul(1.8))
+        m.box_at(v(x, 0.24, z1 + 0.01), 0.42, 0.54, 0.035)
+    }
+    m.use(CLOTH, FOREST.mul(1.3))
+    m.block(v(-1.9, 1.02, z0 + 0.06), v(-0.7, 1.028, z1 + 0.135))
+    m.block(v(-1.9, 0.36, z1 + 0.12), v(-0.7, 1.028, z1 + 0.135))
+    m.use(GOLD, SHEEN)
+    m.block(v(-1.87, 0.39, z1 + 0.13), v(-0.73, 0.405, z1 + 0.139))
+    laurel(mut m, v(-1.3, 0.55, z1 + 0.14), 0.36)
+    // The guest book lies open, with a pen beside it and a bell.
+    m.use(LEATHER, rgb(110.0, 52.0, 36.0))
+    m.box_at(v(-1.55, 1.028, -2.96), 0.56, 0.012, 0.34)
+    for s in [-1.0f32, 1.0f32] { for i in 0..6u64 {
+        let (a, b) = (0.262 * i.to_f32() / 6.0, 0.262 * (i + 1).to_f32() / 6.0)
+        let (h, k) = (1.042 + 0.035 * std.f32.sin(a * 9.0 + 0.5), 1.042 + 0.035 * std.f32.sin(b * 9.0 + 0.5))
+        m.use(PLASTER, rgb(250.0, 238.0, 212.0))
+        if s > 0.0 { m.quad(v(a - 1.55, h, -2.8), v(b - 1.55, k, -2.8), v(b - 1.55, k, -3.12), v(a - 1.55, h, -3.12)) } else { m.quad(v(-1.55 - b, k, -2.8), v(-1.55 - a, h, -2.8), v(-1.55 - a, h, -3.12), v(-1.55 - b, k, -3.12)) }
+    } }
+    m.use(GOLD, SHEEN)
+    let bell = v(-0.2, 1.02, -2.92)
+    m.lathe(bell, [(0.085, 0.0), (0.085, 0.015), (0.075, 0.03), (0.055, 0.065), (0.02, 0.085), (0.012, 0.1), (0.0, 0.11)], 20)
+    m.lathe(v(-1.12, 1.028, -2.95), [(0.045, 0.0), (0.05, 0.03), (0.025, 0.05), (0.0, 0.04)], 14)
+    m.use(PLASTER, rgb(252.0, 246.0, 232.0))
+    m.rod(v(-1.12, 1.06, -2.95), v(-1.02, 1.32, -2.97), 0.004, 0.016, 5)
+    m.use(STONE, rgb(204.0, 106.0, 64.0))
+    m.lathe(v(-2.5, 1.02, -3.0), [(0.07, 0.0), (0.12, 0.09), (0.09, 0.19), (0.11, 0.22), (0.0, 0.2)], 20)
+    m.use(LEAF, rgb(94.0, 132.0, 74.0))
+    m.leaves(v(-2.5, 1.34, -3.0), v(0.19, 0.13, 0.17), (80.0 * detail).to_u64(), 0.055, 9601)
+    m.use(LEAF, rgb(154.0, 118.0, 208.0))
+    m.leaves(v(-2.5, 1.42, -3.0), v(0.18, 0.13, 0.16), (80.0 * detail).to_u64(), 0.045, 9611)
+}
+
+/// One turned post of a railing.
+priv fn baluster(mut m: Mesh, at: V, tall: f32) {
+    m.lathe(at, [(0.03, 0.0), (0.03, 0.04), (0.016, 0.07), (0.036, tall * 0.3), (0.018, tall * 0.55), (0.016, tall * 0.8), (0.03, tall * 0.92), (0.03, tall)], 8)
+}
+
+/// The gallery over the desk, with the bedroom doors and the inn's name on its beam.
+priv fn gallery(mut m: Mesh, detail: f32) {
+    let (x0, x1) = (-4.6f32, 2.7f32)
+    m.use(WOOD, CHERRY.mul(1.1))
+    m.block(v(x0, LOFT - 0.12, NORTH), v(x1, LOFT, EDGE))
+    m.use(WOOD, CHERRY.mul(1.5))
+    m.block(v(x0, LOFT - 0.26, EDGE - 0.12), v(x1, LOFT + 0.02, EDGE + 0.04))
+    for i in 0..7u64 { m.block(v(-4.2 + 1.05 * i.to_f32(), LOFT - 0.2, NORTH), v(-4.1 + 1.05 * i.to_f32(), LOFT - 0.1, EDGE)) }
+    // The stair arrives through a gap in the rail.
+    let n: u64 = 40
+    for i in 0..n {
+        let x = x0 + 0.1 + (1.4 - x0 - 0.1) * i.to_f32() / (n - 1).to_f32()
+        m.use(WOOD, CHERRY.mul(1.7))
+        baluster(mut m, v(x, LOFT + 0.02, EDGE - 0.04), 0.62)
+    }
+    m.block(v(x0, LOFT + 0.63, EDGE - 0.09), v(1.45, LOFT + 0.69, EDGE + 0.01))
+    m.place = place(v(0.0, LOFT, NORTH), 0.0)
+    for x in [-2.6f32, -0.9f32, 0.8f32] {
+        m.use(STONE, rgb(218.0, 176.0, 132.0))
+        m.arch_frame(v(x, 0.0, 0.0), 0.76, 0.95, 0.12, 0.08)
+        m.use(WOOD, CHERRY.mul(1.6))
+        m.arch(v(x, 0.0, 0.0), 0.76, 0.95, 0.02)
+        m.use(WOOD, CHERRY.mul(0.6))
+        for k in 0..3u64 { m.box_at(v(x - 0.19 + 0.19 * k.to_f32(), 0.0, 0.02), 0.012, 1.2, 0.012) }
+        m.use(GOLD, SHEEN)
+        m.lathe(v(x + 0.28, 0.6, 0.05), [(0.0, -0.025), (0.025, 0.0), (0.0, 0.025)], 10)
+    }
+    for x in [-1.75f32, -0.05f32, 1.6f32] { sconce(mut m, v(x, 0.95, 0.0)) }
+    m.place = place(v(0.0, 0.0, 0.0), 0.0)
+    board(mut m, v(-1.3, LOFT - 0.1, EDGE + 0.05), 2.1, 0.4, 5)
+    for x in [-3.9f32, 1.05f32] {
+        m.use(LEAF, rgb(86.0, 136.0, 62.0))
+        m.leaves(v(x, LOFT + 0.62, EDGE + 0.06), v(0.3, 0.15, 0.14), (120.0 * detail).to_u64(), 0.065, 9640 + (x + 5.0).to_u64())
+        for i in 0..4u64 { m.leaves(v(x - 0.2 + 0.13 * i.to_f32(), LOFT + 0.25 - 0.18 * chance(i + 9660), EDGE + 0.1), v(0.07, 0.36, 0.05), (56.0 * detail).to_u64(), 0.06, 9670 + i + (x + 5.0).to_u64() * 8) }
+    }
+}
+
+/// Fourteen carpeted steps up to the gallery.
+priv fn stair(mut m: Mesh) {
+    let (x0, x1, n) = (1.5f32, 2.65f32, 14u64)
+    let (deep, up) = (std.f32.abs(EDGE + 0.78) / 14.0, LOFT / 14.0)
+    for i in 0..n {
+        let (z, y) = (-0.78 - deep * i.to_f32(), up * (i + 1).to_f32())
+        m.use(WOOD, CHERRY.mul(1.5))
+        m.block(v(x0, 0.0, z - deep), v(x1, y, z))
+        m.use(WOOD, CHERRY.mul(2.0))
+        m.block(v(x0 - 0.03, y - 0.03, z - deep), v(x1 + 0.03, y, z + 0.025))
+        m.use(CLOTH, FOREST.mul(1.35))
+        m.block(v(x0 + 0.2, y - up, z), v(x1 - 0.2, y + 0.008, z + 0.033))
+        m.block(v(x0 + 0.2, y, z - deep), v(x1 - 0.2, y + 0.01, z + 0.03))
+        m.use(GOLD, SHEEN)
+        for s in [x0 + 0.21, x1 - 0.21] { m.block(v(s - 0.012, y, z - deep), v(s + 0.012, y + 0.012, z + 0.036)) }
+        m.use(WOOD, CHERRY.mul(1.7))
+        for x in [x0 + 0.05, x1 - 0.05] { for k in 0..2u64 { baluster(mut m, v(x, y, z - deep * (0.25 + 0.5 * k.to_f32())), 0.68 + up * (0.5 * k.to_f32() - 0.1)) } }
+    }
+    for x in [x0 + 0.05, x1 - 0.05] {
+        m.use(WOOD, CHERRY.mul(1.9))
+        m.rod(v(x, up + 0.72, -0.78), v(x, LOFT + 0.74, EDGE), 0.04, 0.04, 10)
+        for (y, z) in [(0.0f32, -0.72f32), (LOFT, EDGE - 0.05)] {
+            m.box_at(v(x, y, z), 0.13, 1.0, 0.13)
+            m.use(GOLD, SHEEN)
+            m.lathe(v(x, y + 1.0, z), [(0.05, 0.0), (0.04, 0.02), (0.075, 0.07), (0.06, 0.125), (0.0, 0.145)], 16)
+            m.use(WOOD, CHERRY.mul(1.9))
+        }
+    }
+}
+
+/// The fire, its mantel of jars, a rug, and two leather chairs with a table between.
+priv fn fireside(mut m: Mesh, detail: f32) {
+    m.place = place(v(HALF_W, 0.0, 0.0), 0.0 - std.f32.HALF_PI)
+    m.use(BLOCKS, rgb(236.0, 206.0, 168.0))
+    m.quad(v(NORTH, 0.0, 0.0), v(SOUTH, 0.0, 0.0), v(SOUTH, SPRING, 0.0), v(NORTH, SPRING, 0.0))
+    let c: f32 = 1.75
+    m.use(BLOCKS, rgb(240.0, 212.0, 176.0))
+    // The chimney breast is left open round the hearth.
+    m.block(v(c - 1.15, 0.0, 0.0), v(c - 0.55, 1.5, 0.5))
+    m.block(v(c + 0.55, 0.0, 0.0), v(c + 1.15, 1.5, 0.5))
+    m.block(v(c - 0.55, 1.18, 0.0), v(c + 0.55, 1.5, 0.5))
+    for i in 0..10u64 {
+        let y = 1.5 + 0.135 * i.to_f32()
+        let half = 0.95 - 0.045 * i.to_f32()
+        m.block(v(c - half, y, 0.0), v(c + half, y + 0.136, 0.42 - 0.022 * i.to_f32()))
+    }
+    m.use(STONE, rgb(212.0, 168.0, 124.0))
+    m.arch_frame(v(c, 0.12, 0.5), 1.0, 0.5, 0.16, 0.05)
+    m.block(v(c - 1.3, 0.0, 0.0), v(c + 1.3, 0.12, 0.85))
+    m.use(BLOCKS, rgb(92.0, 52.0, 38.0))
+    m.quad(v(c - 0.55, 0.12, 0.03), v(c + 0.55, 0.12, 0.03), v(c + 0.55, 1.18, 0.03), v(c - 0.55, 1.18, 0.03))
+    // Fill the corners above the arch.
+    m.use(BLOCKS, rgb(240.0, 212.0, 176.0))
+    for i in 0..12u64 {
+        let (s0, c0) = std.f32.sin_cos(std.f32.PI * i.to_f32() / 12.0)
+        let (s1, c1) = std.f32.sin_cos(std.f32.PI * (i + 1).to_f32() / 12.0)
+        m.quad(v(c + c1 * 0.5, 0.62 + s1 * 0.5, 0.501), v(c + c0 * 0.5, 0.62 + s0 * 0.5, 0.501), v(c + c0 * 0.56, 1.19, 0.501), v(c + c1 * 0.56, 1.19, 0.501))
+    }
+    // Logs and flames.
+    for i in 0..5u64 {
+        m.use(WOOD, rgb(86.0, 54.0, 38.0))
+        m.rod(v(c - 0.32 + 0.04 * i.to_f32(), 0.2 + 0.08 * (i % 3).to_f32(), 0.2 + 0.06 * (i % 2).to_f32()), v(c + 0.3 - 0.05 * (i % 2).to_f32(), 0.2 + 0.07 * ((i + 1) % 3).to_f32(), 0.24), 0.055, 0.05, 9)
+    }
+    for i in 0..9u64 {
+        let x = c - 0.28 + 0.07 * i.to_f32()
+        let h = between(i + 9700, 0.22, 0.4) * (1.15 - std.f32.abs(x - c) * 1.6)
+        let p = v(x, 0.26, 0.24 + 0.05 * (i % 2).to_f32())
+        m.use(LAMP, rgb(255.0, 122.0, 34.0).mul(1.1))
+        m.lathe(p, [(0.03, 0.0), (0.06, h * 0.25), (0.035, h * 0.65), (0.0, h)], 8)
+        m.use(LAMP, rgb(255.0, 206.0, 92.0).mul(1.7))
+        m.lathe(p.add(v(0.0, 0.0, 0.045)), [(0.015, 0.0), (0.03, h * 0.2), (0.015, h * 0.45), (0.0, h * 0.62)], 8)
+    }
+    m.use(GOLD, SHEEN.mul(0.8))
+    m.rod(v(c - 0.5, 0.36, 0.6), v(c + 0.5, 0.36, 0.6), 0.012, 0.012, 6)
+    for i in 0..9u64 { let x = c - 0.48 + 0.12 * i.to_f32(); m.rod(v(x, 0.12, 0.6), v(x, 0.4, 0.6), 0.008, 0.006, 5) }
+    m.use(WOOD, CHERRY.mul(1.7))
+    m.block(v(c - 1.35, 1.5, 0.0), v(c + 1.35, 1.6, 0.68))
+    for s in [-1.0f32, 1.0f32] { m.block(v(c + s * 1.0 - 0.07, 1.28, 0.4), v(c + s * 1.0 + 0.07, 1.5, 0.62)) }
+    amphora(mut m, v(c - 0.95, 1.6, 0.5), 0.8, rgb(240.0, 218.0, 178.0), true)
+    amphora(mut m, v(c - 0.55, 1.6, 0.52), 0.65, rgb(42.0, 108.0, 80.0), false)
+    amphora(mut m, v(c - 0.22, 1.6, 0.52), 0.5, rgb(206.0, 112.0, 66.0), false)
+    m.use(STONE, rgb(202.0, 104.0, 64.0))
+    m.lathe(v(c + 0.85, 1.6, 0.5), [(0.08, 0.0), (0.13, 0.16), (0.14, 0.19), (0.0, 0.18)], 18)
+    m.use(LEAF, rgb(88.0, 138.0, 62.0))
+    m.leaves(v(c + 0.85, 1.87, 0.52), v(0.26, 0.15, 0.16), (110.0 * detail).to_u64(), 0.065, 9720)
+    m.leaves(v(c + 0.95, 1.5, 0.72), v(0.16, 0.3, 0.05), (90.0 * detail).to_u64(), 0.06, 9730)
+    // A log store beside the hearth.
+    for j in 0..4u64 { for i in 0..4u64 {
+        let p = v(c - 1.75 + 0.15 * i.to_f32() + 0.07 * (j % 2).to_f32(), 0.075 + 0.13 * j.to_f32(), 0.0)
+        m.use(WOOD, rgb(122.0, 82.0, 54.0))
+        m.rod(p, p.add(v(0.0, 0.0, 0.4)), 0.072, 0.072, 10)
+        m.use(PLASTER, rgb(226.0, 178.0, 116.0))
+        m.rod(p.add(v(0.0, 0.0, 0.4)), p.add(v(0.0, 0.0, 0.403)), 0.06, 0.0, 10)
+    } }
+    m.place = place(v(0.0, 0.0, 0.0), 0.0)
+    for (w, d, y, tint) in [(1.12f32, 1.75f32, 0.01f32, rgb(48.0, 92.0, 86.0)), (1.02f32, 1.65f32, 0.013f32, rgb(222.0, 186.0, 130.0)), (0.9f32, 1.53f32, 0.016f32, rgb(74.0, 118.0, 108.0))] {
+        m.use(CLOTH, tint)
+        m.quad(v(3.3 - w, y, 1.75 + d), v(3.3 + w, y, 1.75 + d), v(3.3 + w, y, 1.75 - d), v(3.3 - w, y, 1.75 - d))
+    }
+    chair(mut m, v(3.25, 0.0, 0.78), 0.95, rgb(150.0, 72.0, 38.0))
+    chair(mut m, v(3.25, 0.0, 2.75), 2.2, FOREST.mul(1.4))
+    m.use(GOLD, SHEEN.mul(0.7))
+    let t = v(3.05, 0.0, 1.76)
+    m.lathe(t, [(0.2, 0.0), (0.2, 0.03), (0.06, 0.06), (0.03, 0.12), (0.045, 0.3), (0.028, 0.45), (0.12, 0.52), (0.0, 0.53)], 22)
+    m.use(WOOD, CHERRY.mul(2.0))
+    m.lathe(t, [(0.0, 0.52), (0.32, 0.53), (0.34, 0.545), (0.32, 0.56), (0.0, 0.561)], 32)
+    m.use(STONE, rgb(204.0, 106.0, 64.0))
+    m.lathe(t.add(v(0.0, 0.56, 0.0)), [(0.05, 0.0), (0.08, 0.06), (0.05, 0.13), (0.0, 0.12)], 16)
+    m.use(LEAF, rgb(250.0, 240.0, 216.0))
+    m.leaves(t.add(v(0.0, 0.76, 0.0)), v(0.12, 0.09, 0.12), (90.0 * detail).to_u64(), 0.045, 9750)
+}
+
+/// A traveller's trunks, waiting by the desk.
+priv fn trunks(mut m: Mesh) {
+    for (y, w, h, d, k) in [(0.0f32, 0.74f32, 0.34f32, 0.42f32, 0.95f32), (0.34f32, 0.6f32, 0.2f32, 0.36f32, 1.3f32)] {
+        let at = v(0.8, y, -2.95)
+        m.use(LEATHER, rgb(134.0, 66.0, 40.0).mul(k))
+        m.box_at(at, w, h, d)
+        m.use(LEATHER, rgb(84.0, 42.0, 30.0))
+        for s in [-1.0f32, 1.0f32] { m.box_at(at.add(v(s * w * 0.3, 0.0, 0.0)), 0.05, h + 0.004, d + 0.012) }
+        m.use(GOLD, SHEEN)
+        for s in [-1.0f32, 1.0f32] { m.box_at(at.add(v(s * w * 0.3, h * 0.55, d * 0.5)), 0.035, 0.045, 0.02); for e in [0.0f32, h - 0.05] { m.box_at(at.add(v(s * (w * 0.5 - 0.025), e, d * 0.5 - 0.02)), 0.06, 0.052, 0.05) } }
+    }
+    m.use(CLOTH, rgb(236.0, 212.0, 170.0))
+    m.rod(v(0.54, 0.62, -2.95), v(1.06, 0.62, -2.95), 0.08, 0.08, 16)
+    m.use(CLOTH, FOREST.mul(1.8))
+    for x in [0.66f32, 0.9f32] { m.rod(v(x, 0.62, -2.95), v(x + 0.05, 0.62, -2.95), 0.083, 0.083, 16) }
+}
+
+pub fn settle_inn(p: V) -> V {
+    let q = v(std.f32.clamp(p.x, -4.55, 2.35), 0.0, std.f32.clamp(p.z, -2.15, 4.5))
+    q = push_out(q, -4.75, 0.0, 0.7)
+    q = push_out(q, -4.7, 4.2, 0.7)
+    // The stair is a solid corner; walk round its foot.
+    if q.x > 1.15 && q.z < -0.35 { if q.x - 1.15 < -0.35 - q.z { q.x = 1.15 } else { q.z = -0.35 } }
+    v(std.f32.clamp(q.x, -4.55, 2.35), 0.0, std.f32.clamp(q.z, -2.15, 4.5))
+}
+
+test "nobody in the inn or the market stands in the stair, the fire or the shelves" {
+    for i in 0..400u64 {
+        let w = v(between(i, -7.0, 7.0), 0.0, between(i + 500, -7.0, 7.0))
+        let p = settle_inn(w)
+        assert !(p.x > 1.3 && p.z < -0.6)
+        assert p.x < 2.5 && p.z > -2.4
+        let q = settle_market(w)
+        assert std.f32.abs(q.x) < 4.2 && q.z > -2.4
+    }
+}

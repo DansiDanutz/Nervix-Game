@@ -4,7 +4,7 @@
   "description": "Who owns which paths. docs/operating-model.md explains the lanes; scripts/lane-check.mjs enforces them on every pull request. Rules are tried in order and the first match wins. A rule with lane \"*\" is a shared record any declared lane may update.",
   "lanes": {
     "world-art": "Blender sources and scripts, reference art, textures, kits and the exported slice: everything the player sees that is authored outside the browser.",
-    "client": "The browser game: app/src, app/e2e and the app build config.",
+    "client": "The browser game: app/src, app/e2e and the app build config, and the Blood client in blood-game.",
     "server": "Identity, ownership, payments, catalogues, presence, migrations and the server tests.",
     "contracts": "Data contracts shared by Blender, client and server: shared/.",
     "tooling": "Build and check scripts, CI, the public demo wrapper and repository configuration.",
@@ -16,6 +16,7 @@
     { "pattern": "docs/evidence/**", "lane": "*" },
     { "pattern": "app/public/**", "lane": "world-art" },
     { "pattern": "app/**", "lane": "client" },
+    { "pattern": "blood-game/**", "lane": "client" },
     { "pattern": "server/**", "lane": "server" },
     { "pattern": "shared/**", "lane": "contracts" },
     { "pattern": "blender/**", "lane": "world-art" },

@@ -1,0 +1,204 @@
+/// Shapes the town is built from. Twelve numbers a corner: position, normal, colour, material, two surface coordinates.
+namespace nervix
+
+pub const STRIDE: u64 = 12
+
+/// What a surface is made of; the picture shader reads these numbers.
+pub const PLASTER: f32 = 0.0
+pub const STONE: f32 = 1.0
+pub const PAVING: f32 = 2.0
+pub const TILE: f32 = 3.0
+pub const WOOD: f32 = 4.0
+pub const LEAF: f32 = 5.0
+pub const WINDOW: f32 = 6.0
+pub const WATER: f32 = 7.0
+pub const GOLD: f32 = 8.0
+pub const LAMP: f32 = 9.0
+pub const CLOTH: f32 = 10.0
+pub const SKIN: f32 = 11.0
+pub const HAIR: f32 = 12.0
+pub const EYE: f32 = 13.0
+pub const HILL: f32 = 14.0
+pub const SPRAY: f32 = 15.0
+pub const SIGN: f32 = 16.0
+pub const FLOOR: f32 = 17.0
+pub const RUG: f32 = 18.0
+pub const BLOCKS: f32 = 19.0
+pub const GLASS: f32 = 20.0
+pub const GLOBE: f32 = 21.0
+pub const LEATHER: f32 = 22.0
+pub const STRIPES: f32 = 23.0
+pub const FLOWERS: f32 = 24.0
+/// A garment worn over others: cloth whose edges the picture program trims.
+pub const OVER: f32 = 25.0
+pub const PLAIN: f32 = 26.0
+
+pub struct Mesh {
+    pub data: Vec<f32>
+    pub tris: Vec<u32>
+    pub place: Place = Place { at: V { x: 0.0, y: 0.0, z: 0.0 } }
+    pub colour: V = V { x: 1.0, y: 1.0, z: 1.0 }
+    pub kind: f32 = 0.0
+}
+
+pub fn Mesh.new() -> Mesh { Mesh { data: Vec.new<f32>(), tris: Vec.new<u32>() } }
+pub fn Mesh.count(m: Mesh) -> u32 { (m.data.len() / STRIDE).to_u32() }
+pub fn Mesh.use(mut m: Mesh, kind: f32, colour: V) { m.kind = kind; m.colour = colour }
+
+pub fn Mesh.corner(mut m: Mesh, p: V, n: V, a: f32, b: f32) -> u32 {
+    let at = m.count()
+    let q = m.place.point(p)
+    let d = m.place.dir(n)
+    for x in [q.x, q.y, q.z, d.x, d.y, d.z, m.colour.x, m.colour.y, m.colour.z, m.kind, a, b] { m.data.push(x) }
+    at
+}
+pub fn Mesh.tri(mut m: Mesh, a: u32, b: u32, c: u32) { m.tris.push(a); m.tris.push(b); m.tris.push(c) }
+
+/// Four corners, counter-clockwise from the side people see.
+pub fn Mesh.quad(mut m: Mesh, a: V, b: V, c: V, d: V) {
+    let n = b.sub(a).cross(d.sub(a)).unit()
+    let w = b.sub(a).len()
+    let h = d.sub(a).len()
+    let i = m.corner(a, n, 0.0, 0.0)
+    m.corner(b, n, w, 0.0)
+    m.corner(c, n, w, h)
+    m.corner(d, n, 0.0, h)
+    m.tri(i, i + 1, i + 2)
+    m.tri(i, i + 2, i + 3)
+}
+
+pub fn Mesh.block(mut m: Mesh, lo: V, hi: V) {
+    let (x, y, z) = (lo.x, lo.y, lo.z)
+    let (p, q, r) = (hi.x, hi.y, hi.z)
+    m.quad(v(x, y, r), v(p, y, r), v(p, q, r), v(x, q, r))
+    m.quad(v(p, y, z), v(x, y, z), v(x, q, z), v(p, q, z))
+    m.quad(v(p, y, r), v(p, y, z), v(p, q, z), v(p, q, r))
+    m.quad(v(x, y, z), v(x, y, r), v(x, q, r), v(x, q, z))
+    m.quad(v(x, q, r), v(p, q, r), v(p, q, z), v(x, q, z))
+    m.quad(v(x, y, z), v(p, y, z), v(p, y, r), v(x, y, r))
+}
+/// A block by its middle, bottom and size.
+pub fn Mesh.box_at(mut m: Mesh, at: V, w: f32, h: f32, d: f32) {
+    m.block(v(at.x - w / 2.0, at.y, at.z - d / 2.0), v(at.x + w / 2.0, at.y + h, at.z + d / 2.0))
+}
+
+/// A turned shape: (radius, height) pairs from bottom to top.
+pub fn Mesh.lathe(mut m: Mesh, at: V, profile: [(f32, f32)], around: u64) {
+    for k in 0..profile.len() - 1 {
+        let (r0, y0) = profile[k]
+        let (r1, y1) = profile[k + 1]
+        let slope = v(y1 - y0, r0 - r1, 0.0).unit()
+        let base = m.count()
+        for i in 0..around + 1 {
+            let t = std.f32.TAU * i.to_f32() / around.to_f32()
+            let (s, c) = std.f32.sin_cos(t)
+            let n = v(s * slope.x, slope.y, c * slope.x)
+            m.corner(at.add(v(s * r0, y0, c * r0)), n, t * std.f32.max(r0, r1), y0)
+            m.corner(at.add(v(s * r1, y1, c * r1)), n, t * std.f32.max(r0, r1), y1)
+        }
+        for i in 0..around {
+            let j = base + (i * 2).to_u32()
+            m.tri(j, j + 2, j + 3)
+            m.tri(j, j + 3, j + 1)
+        }
+    }
+}
+
+/// A rod between two points.
+pub fn Mesh.rod(mut m: Mesh, a: V, b: V, r0: f32, r1: f32, around: u64) {
+    let along = b.sub(a).unit()
+    let side = if std.f32.abs(along.y) > 0.9 { v(1.0, 0.0, 0.0) } else { v(0.0, 1.0, 0.0) }
+    let u = along.cross(side).unit()
+    let w = along.cross(u)
+    let base = m.count()
+    for i in 0..around + 1 {
+        let (s, c) = std.f32.sin_cos(std.f32.TAU * i.to_f32() / around.to_f32())
+        let n = u.mul(c).add(w.mul(s))
+        m.corner(a.add(n.mul(r0)), n, i.to_f32() * 0.1, 0.0)
+        m.corner(b.add(n.mul(r1)), n, i.to_f32() * 0.1, b.sub(a).len())
+    }
+    for i in 0..around {
+        let j = base + (i * 2).to_u32()
+        m.tri(j, j + 1, j + 3)
+        m.tri(j, j + 3, j + 2)
+    }
+}
+
+/// An arched panel facing +z: straight sides to `spring`, then a round top.
+pub fn Mesh.arch(mut m: Mesh, at: V, w: f32, spring: f32, deep: f32) {
+    let steps: u64 = 14
+    let r = w / 2.0
+    let mid = m.corner(at.add(v(0.0, spring * 0.6, deep)), v(0.0, 0.0, 1.0), r, spring * 0.6)
+    let first = m.count()
+    m.corner(at.add(v(0.0 - r, 0.0, deep)), v(0.0, 0.0, 1.0), 0.0, 0.0)
+    m.corner(at.add(v(r, 0.0, deep)), v(0.0, 0.0, 1.0), w, 0.0)
+    for i in 0..steps + 1 {
+        let (s, c) = std.f32.sin_cos(std.f32.PI * i.to_f32() / steps.to_f32())
+        m.corner(at.add(v(c * r, spring + s * r, deep)), v(0.0, 0.0, 1.0), r + c * r, spring + s * r)
+    }
+    let last = m.count() - 1
+    for k in first..last { m.tri(mid, k, k + 1) }
+    m.tri(mid, last, first)
+}
+/// A stone surround standing proud of the wall, following the same arch.
+pub fn Mesh.arch_frame(mut m: Mesh, at: V, w: f32, spring: f32, band: f32, deep: f32) {
+    let r = w / 2.0
+    let out = r + band
+    for s in [-1.0f32, 1.0f32] {
+        let x = at.x + s * (r + band / 2.0)
+        m.box_at(v(x, at.y, at.z + deep / 2.0), band, spring, deep)
+    }
+    let steps: u64 = 12
+    for i in 0..steps {
+        let (s0, c0) = std.f32.sin_cos(std.f32.PI * i.to_f32() / steps.to_f32())
+        let (s1, c1) = std.f32.sin_cos(std.f32.PI * (i + 1).to_f32() / steps.to_f32())
+        let p = at.add(v(0.0, spring, 0.0))
+        let front = v(0.0, 0.0, deep)
+        let (a, b) = (p.add(v(c0 * r, s0 * r, 0.0)), p.add(v(c1 * r, s1 * r, 0.0)))
+        let (c, d) = (p.add(v(c0 * out, s0 * out, 0.0)), p.add(v(c1 * out, s1 * out, 0.0)))
+        m.quad(a.add(front), c.add(front), d.add(front), b.add(front))
+        m.quad(c.add(front), c, d, d.add(front))
+        m.quad(b.add(front), b, a, a.add(front))
+    }
+}
+
+/// Leaves as small bent diamonds scattered through a ball, lit as if the ball were solid.
+pub fn Mesh.leaves(mut m: Mesh, at: V, size: V, count: u64, leaf: f32, seed: u64) {
+    let base_colour = m.colour
+    for i in 0..count {
+        let k = seed * 7919 + i * 5
+        let up = between(k, -1.0, 1.0)
+        let t = between(k + 1, 0.0, std.f32.TAU)
+        let flat = std.f32.sqrt(std.f32.max(1.0 - up * up, 0.0))
+        let n = v(flat * std.f32.cos(t), up, flat * std.f32.sin(t))
+        let depth = std.f32.pow(chance(k + 2), 0.4)
+        let p = at.add(v(n.x * size.x * depth, n.y * size.y * depth, n.z * size.z * depth))
+        let spin = between(k + 3, 0.0, std.f32.TAU)
+        let side = n.cross(v(0.31, 0.9, 0.2)).unit()
+        let other = n.cross(side)
+        let a = side.mul(std.f32.cos(spin)).add(other.mul(std.f32.sin(spin))).add(n.mul(between(k + 4, -0.5, 0.7))).unit()
+        let b = n.cross(a).unit()
+        let shade = 0.45 + 0.55 * depth
+        m.colour = base_colour.mul(shade * between(k + 9, 0.75, 1.25))
+        let lift = n.add(v(0.0, 0.35, 0.0)).unit()
+        // Each leaf is folded along its middle and its tip hangs, so it never looks like cut paper.
+        let c = p.add(n.mul(leaf * 0.12))
+        let i0 = m.corner(c.sub(a.mul(leaf)), lift, depth, chance(k + 6))
+        m.corner(p.add(b.mul(leaf * 0.5)).sub(a.mul(leaf * 0.12)), lift.add(b.mul(0.75)).unit(), depth, chance(k + 6))
+        m.corner(c.add(a.mul(leaf)).sub(v(0.0, leaf * 0.35, 0.0)), lift.add(a.mul(0.35)).unit(), depth, chance(k + 6))
+        m.corner(p.sub(b.mul(leaf * 0.5)).sub(a.mul(leaf * 0.12)), lift.sub(b.mul(0.75)).unit(), depth, chance(k + 6))
+        m.tri(i0, i0 + 1, i0 + 2)
+        m.tri(i0, i0 + 2, i0 + 3)
+    }
+    m.colour = base_colour
+}
+
+test "a block has six faces that point outward" {
+    let m = Mesh.new()
+    m.block(v(-1.0, -1.0, -1.0), v(1.0, 1.0, 1.0))
+    assert m.count() == 24 && m.tris.len() == 36
+    for k in 0..24u64 {
+        let j = k * STRIDE
+        assert m.data[j] * m.data[j + 3] + m.data[j + 1] * m.data[j + 4] + m.data[j + 2] * m.data[j + 5] > 0.9
+    }
+}

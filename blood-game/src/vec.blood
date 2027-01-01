@@ -1,0 +1,77 @@
+/// Small vector maths shared by the town, its people and the camera. Metres, y up.
+namespace nervix
+
+@derive(Copy)
+pub struct V { pub x: f32, pub y: f32, pub z: f32 }
+
+pub fn v(x: f32, y: f32, z: f32) -> V { V { x, y, z } }
+pub fn V.add(a: V, b: V) -> V { V { x: a.x + b.x, y: a.y + b.y, z: a.z + b.z } }
+pub fn V.sub(a: V, b: V) -> V { V { x: a.x - b.x, y: a.y - b.y, z: a.z - b.z } }
+pub fn V.mul(a: V, k: f32) -> V { V { x: a.x * k, y: a.y * k, z: a.z * k } }
+pub fn V.dot(a: V, b: V) -> f32 { a.x * b.x + a.y * b.y + a.z * b.z }
+pub fn V.len(a: V) -> f32 { std.f32.sqrt(a.dot(a)) }
+pub fn V.unit(a: V) -> V { a.mul(1.0 / std.f32.max(a.len(), 0.000001)) }
+pub fn V.cross(a: V, b: V) -> V {
+    V { x: a.y * b.z - a.z * b.y, y: a.z * b.x - a.x * b.z, z: a.x * b.y - a.y * b.x }
+}
+pub fn V.mix(a: V, b: V, t: f32) -> V { a.add(b.sub(a).mul(t)) }
+
+/// sRGB bytes to linear light.
+pub fn rgb(r: f32, g: f32, b: f32) -> V { V { x: linear(r), y: linear(g), z: linear(b) } }
+priv fn linear(c: f32) -> f32 { std.f32.pow(c / 255.0, 2.2) }
+
+/// Repeatable noise in 0..1: the same town every time, on every device.
+@overflow(wrap)
+pub fn chance(seed: u64) -> f32 {
+    let h: u64 = seed + 1
+    h = (h ^ (h >> 30)) * 13787848793156543929
+    h = (h ^ (h >> 27)) * 10723151780598845931
+    h = h ^ (h >> 31)
+    (h % 1000003).to_f32() / 1000003.0
+}
+pub fn between(seed: u64, lo: f32, hi: f32) -> f32 { lo + (hi - lo) * chance(seed) }
+
+/// A turn about the upright axis, then a move. Local +z is a house's front.
+@derive(Copy)
+pub struct Place { pub at: V, pub c: f32 = 1.0, pub s: f32 = 0.0 }
+
+pub fn place(at: V, yaw: f32) -> Place { Place { at, c: std.f32.cos(yaw), s: std.f32.sin(yaw) } }
+pub fn Place.dir(p: Place, d: V) -> V { v(d.x * p.c + d.z * p.s, d.y, d.z * p.c - d.x * p.s) }
+pub fn Place.point(p: Place, q: V) -> V { p.dir(q).add(p.at) }
+
+/// Column-major 4x4 matrices, as WebGL reads them.
+pub fn look_at(eye: V, to: V, mut m: [f32; 16]) {
+    let f = to.sub(eye).unit()
+    let r = f.cross(v(0.0, 1.0, 0.0)).unit()
+    let u = r.cross(f)
+    m = [r.x, u.x, 0.0 - f.x, 0.0, r.y, u.y, 0.0 - f.y, 0.0, r.z, u.z, 0.0 - f.z, 0.0,
+        0.0 - r.dot(eye), 0.0 - u.dot(eye), f.dot(eye), 1.0]
+}
+pub fn perspective(fov_y: f32, aspect: f32, near: f32, far: f32, mut m: [f32; 16]) {
+    let f = 1.0 / std.f32.tan(fov_y / 2.0)
+    m = [f / aspect, 0.0, 0.0, 0.0, 0.0, f, 0.0, 0.0, 0.0, 0.0, (far + near) / (near - far), -1.0,
+        0.0, 0.0, 2.0 * far * near / (near - far), 0.0]
+}
+pub fn ortho(half: f32, near: f32, far: f32, mut m: [f32; 16]) {
+    m = [1.0 / half, 0.0, 0.0, 0.0, 0.0, 1.0 / half, 0.0, 0.0, 0.0, 0.0, 2.0 / (near - far), 0.0,
+        0.0, 0.0, (far + near) / (near - far), 1.0]
+}
+pub fn times(a: [f32], b: [f32], mut m: [f32; 16]) {
+    for c in 0..4u64 {
+        for r in 0..4u64 {
+            let sum: f32 = 0.0
+            for k in 0..4u64 { sum = sum + a[k * 4 + r] * b[c * 4 + k] }
+            m[c * 4 + r] = sum
+        }
+    }
+}
+
+test "a house's front turns toward the way it faces" {
+    let p = place(v(0.0, 0.0, 0.0), std.f32.HALF_PI)
+    let d = p.dir(v(0.0, 0.0, 1.0))
+    assert std.f32.abs(d.x - 1.0) < 0.001 && std.f32.abs(d.z) < 0.001
+}
+test "chance stays in range and repeats" {
+    for i in 0..500u64 { assert chance(i) >= 0.0 && chance(i) < 1.0 }
+    assert chance(7) == chance(7)
+}

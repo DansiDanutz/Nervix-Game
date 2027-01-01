@@ -1,0 +1,293 @@
+/// The OpenPlayers Casino from the square: two floors, a loggia, and the gold spade in its round gable.
+namespace nervix
+
+const HONEY: V = V { x: 0.80, y: 0.54, z: 0.29 }
+const TRIM: V = V { x: 0.86, y: 0.62, z: 0.37 }
+const PLUM: V = V { x: 0.068, y: 0.011, z: 0.036 }
+const BRIGHT: V = V { x: 0.78, y: 0.44, z: 0.12 }
+const FLOOR_2: f32 = 4.55
+const EAVES: f32 = 8.35
+
+pub fn casino(mut m: Mesh, h: House, detail: f32) {
+    m.place = h.place
+    let half: f32 = 6.0
+    m.use(BLOCKS, HONEY)
+    m.block(v(0.0 - half, 0.0, -9.0), v(half, FLOOR_2, 0.0))
+    m.block(v(0.0 - half, FLOOR_2, -9.0), v(half, EAVES, -2.0))
+    // The two corner towers either side of the loggia, with proud edges.
+    for s in [-1.0f32, 1.0f32] {
+        m.use(BLOCKS, HONEY)
+        m.block(v(std.f32.min(s * 3.45, s * half), FLOOR_2, -2.0), v(std.f32.max(s * 3.45, s * half), EAVES, 0.0))
+        for x in [s * 3.75, s * 5.75] {
+            m.box_at(v(x, 0.0, 0.12), 0.62, FLOOR_2, 0.3)
+            m.box_at(v(x, FLOOR_2, 0.12), 0.56, EAVES - FLOOR_2, 0.26)
+            m.use(STONE, TRIM)
+            m.box_at(v(x, 0.0, 0.16), 0.76, 0.7, 0.42)
+            m.box_at(v(x, EAVES - 0.62, 0.16), 0.72, 0.16, 0.42)
+            m.use(BLOCKS, HONEY)
+        }
+        // A window below and a banner above.
+        let x = s * 4.75
+        m.use(STONE, TRIM)
+        m.arch_frame(v(x, 0.95, 0.0), 1.0, 1.35, 0.17, 0.12)
+        m.box_at(v(x, 0.82, 0.08), 1.5, 0.13, 0.26)
+        m.use(WINDOW, rgb(255.0, 178.0, 76.0))
+        m.arch(v(x, 0.95, 0.0), 1.0, 1.35, 0.02)
+        m.use(WOOD, rgb(84.0, 40.0, 34.0))
+        for k in 0..5u64 {
+            let a = -0.4 + 0.2 * k.to_f32()
+            m.rod(v(x + a, 1.0 + 0.2 * chance(k), 0.05), v(x + a, 2.3 + 0.3 * std.f32.cos(a * 3.0), 0.05), 0.012, 0.012, 4)
+        }
+        for k in 0..5u64 { m.box_at(v(x, 1.15 + 0.3 * k.to_f32(), 0.05), 0.94, 0.02, 0.02) }
+        banner(mut m, v(x, 6.7, 0.36))
+        wall_lamp(mut m, v(s * 2.2, 2.65, 0.05))
+        climber(mut m, v(s * 6.05, 0.0, 0.2), if s < 0.0 { 8.0 } else { 5.0 }, s, if s < 0.0 { 40 } else { 42 }, detail)
+        // A gold urn on a pedestal by the steps.
+        m.use(STONE, TRIM)
+        m.box_at(v(s * 3.2, 0.0, 0.85), 0.8, 0.14, 0.8)
+        m.box_at(v(s * 3.2, 0.14, 0.85), 0.66, 0.66, 0.66)
+        m.box_at(v(s * 3.2, 0.8, 0.85), 0.78, 0.1, 0.78)
+        m.use(GOLD, BRIGHT)
+        m.lathe(v(s * 3.2, 0.9, 0.85), [(0.16, 0.0), (0.16, 0.04), (0.06, 0.09), (0.2, 0.18), (0.31, 0.32), (0.3, 0.4), (0.34, 0.44), (0.28, 0.44), (0.0, 0.4)], 24)
+        m.use(LEAF, rgb(112.0, 136.0, 82.0))
+        m.leaves(v(s * 3.2, 1.72, 0.85), v(0.46, 0.46, 0.46), (330.0 * detail).to_u64(), 0.07, if s < 0.0 { 611 } else { 613 })
+    }
+    // Bands at each floor and the eaves.
+    m.use(STONE, TRIM)
+    m.box_at(v(0.0, FLOOR_2 - 0.3, 0.16), 12.5, 0.16, 0.66)
+    m.box_at(v(0.0, FLOOR_2 - 0.14, 0.22), 12.7, 0.14, 0.84)
+    m.box_at(v(0.0, EAVES - 0.32, 0.12), 12.4, 0.16, 0.6)
+    m.box_at(v(0.0, EAVES - 0.16, 0.2), 12.8, 0.2, 0.9)
+    loggia(mut m)
+    gable(mut m)
+    entrance(mut m)
+    roof(mut m, 12.0, EAVES, 0.1, -9.0, 1.9, HONEY)
+    board(mut m, v(0.0, FLOOR_2 - 0.36, 0.62), 4.6, 0.68, h.sign)
+}
+
+/// Ring of stone wedges, open at the bottom, from an inner to an outer radius.
+priv fn wedges(mut m: Mesh, at: V, r0: f32, r1: f32, deep: f32, n: u64, seed: u64) {
+    for i in 0..n {
+        let (s0, c0) = std.f32.sin_cos(std.f32.PI * (i.to_f32() + 0.015) / n.to_f32())
+        let (s1, c1) = std.f32.sin_cos(std.f32.PI * (i.to_f32() + 0.985) / n.to_f32())
+        m.use(STONE, TRIM.mul(between(seed + i, 0.9, 1.1)))
+        let f = v(0.0, 0.0, deep)
+        let (a, b) = (at.add(v(c0 * r0, s0 * r0, 0.0)), at.add(v(c1 * r0, s1 * r0, 0.0)))
+        let (c, d) = (at.add(v(c0 * r1, s0 * r1, 0.0)), at.add(v(c1 * r1, s1 * r1, 0.0)))
+        m.quad(a.add(f), c.add(f), d.add(f), b.add(f))
+        m.quad(c.add(f), c, d, d.add(f))
+        m.quad(b.add(f), b, a, a.add(f))
+    }
+}
+
+priv fn loggia(mut m: Mesh) {
+    let (spring, r, top) = (6.5f32, 0.98f32, EAVES - 0.3)
+    // The room behind: warm walls, a small door, a lantern.
+    m.use(PLASTER, rgb(222.0, 152.0, 104.0))
+    m.quad(v(-3.45, FLOOR_2, -1.98), v(3.45, FLOOR_2, -1.98), v(3.45, top, -1.98), v(-3.45, top, -1.98))
+    m.use(WOOD, rgb(150.0, 92.0, 58.0))
+    m.quad(v(-3.45, top, -2.0), v(3.45, top, -2.0), v(3.45, top, 0.0), v(-3.45, top, 0.0))
+    m.use(WOOD, PLUM.mul(1.4))
+    m.arch(v(0.0, FLOOR_2, -1.96), 1.2, 1.5, 0.0)
+    m.use(GOLD, BRIGHT)
+    m.rod(v(0.0, top, -0.8), v(0.0, 7.15, -0.8), 0.015, 0.015, 5)
+    m.lathe(v(0.0, 6.6, -0.8), [(0.1, 0.0), (0.17, 0.03), (0.2, 0.42), (0.1, 0.52), (0.02, 0.6)], 6)
+    m.use(LAMP, rgb(255.0, 190.0, 104.0))
+    m.lathe(v(0.0, 6.64, -0.8), [(0.0, 0.0), (0.21, 0.04), (0.23, 0.34), (0.0, 0.36)], 6)
+    for mid in [-2.36f32, 0.0f32, 2.36f32] {
+        let steps: u64 = 18
+        for i in 0..steps {
+            let (s0, c0) = std.f32.sin_cos(std.f32.PI * i.to_f32() / steps.to_f32())
+            let (s1, c1) = std.f32.sin_cos(std.f32.PI * (i + 1).to_f32() / steps.to_f32())
+            let (a, b) = (v(mid + c0 * r, spring + s0 * r, 0.0), v(mid + c1 * r, spring + s1 * r, 0.0))
+            m.use(BLOCKS, HONEY)
+            m.quad(b, a, v(a.x, top, 0.0), v(b.x, top, 0.0))
+            m.quad(b, v(b.x, b.y, -0.5), v(a.x, a.y, -0.5), a)
+        }
+        wedges(mut m, v(mid, spring, 0.0), r, r + 0.2, 0.07, 13, 1500 + (mid + 3.0).to_u64())
+    }
+    m.use(BLOCKS, HONEY)
+    for x in [-3.4f32, -1.18f32, 1.18f32, 3.4f32] {
+        let w = 0.4f32
+        m.block(v(x - w / 2.0, spring, -0.5), v(x + w / 2.0, top, 0.002))
+        m.use(STONE, TRIM)
+        m.lathe(v(x, FLOOR_2, -0.22), [(0.28, 0.0), (0.28, 0.12), (0.2, 0.2), (0.2, 0.3), (0.17, 1.62), (0.21, 1.7), (0.28, 1.8), (0.28, 1.95)], 20)
+        m.use(BLOCKS, HONEY)
+    }
+    // Balusters under a rail.
+    m.use(STONE, TRIM)
+    m.box_at(v(0.0, FLOOR_2 + 0.84, 0.05), 6.6, 0.12, 0.3)
+    m.box_at(v(0.0, FLOOR_2, 0.05), 6.6, 0.1, 0.3)
+    for i in 0..23u64 {
+        let x = -3.08 + 0.28 * i.to_f32()
+        m.lathe(v(x, FLOOR_2 + 0.1, 0.05), [(0.06, 0.0), (0.05, 0.08), (0.1, 0.24), (0.09, 0.36), (0.045, 0.52), (0.07, 0.66), (0.07, 0.74)], 10)
+    }
+    drape(mut m, -2.36, -1.0)
+    drape(mut m, 2.36, 1.0)
+}
+
+/// A plum curtain filling one arch of the loggia, gathered to its outer side.
+priv fn drape(mut m: Mesh, mid: f32, s: f32) {
+    let (cols, rows) = (26u64, 14u64)
+    m.use(CLOTH, PLUM.mul(1.5))
+    let base = m.count()
+    for i in 0..cols + 1 {
+        let f = i.to_f32() / cols.to_f32()
+        let from = 0.98 - 1.75 * f
+        let high = 6.5 + std.f32.sqrt(std.f32.max(0.96 - from * from, 0.0))
+        for k in 0..rows + 1 {
+            let t = k.to_f32() / rows.to_f32()
+            let (x, y) = if t < 0.7 { let u = t / 0.7; (from + (0.96 - 0.24 * f - from) * (1.0 - (1.0 - u) * (1.0 - u)), high + (5.85 - high) * u) }
+                else { let u = (t - 0.7) / 0.3; (0.96 - 0.24 * f - 0.18 * f * u, 5.85 - 1.05 * u) }
+            let turn = f * 30.0 + t
+            m.corner(v(mid + s * x, y, -0.62 + 0.05 * std.f32.sin(turn)), v(std.f32.cos(turn) * -0.8 * s, 0.1, 0.75).unit(), f, t)
+        }
+    }
+    let up = (rows + 1).to_u32()
+    for i in 0..cols { for k in 0..rows { let a = base + (i * (rows + 1) + k).to_u32(); m.tri(a, a + 1, a + 1 + up); m.tri(a, a + 1 + up, a + up) } }
+    m.use(GOLD, BRIGHT)
+    m.rod(v(mid + s * 0.98, 5.92, -0.55), v(mid + s * 0.68, 5.8, -0.55), 0.04, 0.04, 8)
+}
+
+priv fn gable(mut m: Mesh) {
+    let at = v(0.0, EAVES + 0.02, 0.0)
+    let r: f32 = 3.0
+    // A round-topped wall, plum inside a wide stone arch, running back into the roof.
+    m.use(PLASTER, PLUM.mul(1.35))
+    m.arch(at, r * 2.0, 0.01, 0.12)
+    wedges(mut m, at.add(v(0.0, 0.0, -0.35)), r - 0.02, r + 0.5, 0.75, 25, 1600)
+    wedges(mut m, at.add(v(0.0, 0.0, -0.4)), r + 0.42, r + 0.62, 0.95, 25, 1640)
+    let steps: u64 = 20
+    for i in 0..steps {
+        let (s0, c0) = std.f32.sin_cos(std.f32.PI * i.to_f32() / steps.to_f32())
+        let (s1, c1) = std.f32.sin_cos(std.f32.PI * (i + 1).to_f32() / steps.to_f32())
+        m.use(TILE, rgb(190.0, 100.0, 64.0).mul(between(i + 1700, 0.8, 1.12)))
+        let big = r + 0.45
+        m.quad(at.add(v(c0 * big, s0 * big, 0.0)), at.add(v(c0 * big, s0 * big, -4.5)), at.add(v(c1 * big, s1 * big, -4.5)), at.add(v(c1 * big, s1 * big, 0.0)))
+        m.use(GOLD, BRIGHT)
+        m.rod(at.add(v(c0 * (r - 0.03), s0 * (r - 0.03), 0.16)), at.add(v(c1 * (r - 0.03), s1 * (r - 0.03), 0.16)), 0.035, 0.035, 6)
+    }
+    for k in 0..4u64 { spade_mark(mut m, at.add(v(0.0, 1.32, 0.13 + 0.03 * k.to_f32())), 1.0 - 0.02 * k.to_f32()) }
+    // Painted gold over the metal, so it shines from every side of the square.
+    m.place = h_forward(m.place)
+    spade_mark(mut m, at.add(v(0.0, 1.32, 0.13)), 0.96)
+    for k in m.data.len() / STRIDE - 53..m.data.len() / STRIDE { m.data[k * STRIDE + 9] = CLOTH }
+    m.place = h_back(m.place)
+    // The finial.
+    m.use(GOLD, BRIGHT)
+    m.lathe(v(0.0, EAVES + r + 0.6, 0.0), [(0.5, 0.0), (0.5, 0.1), (0.2, 0.16), (0.14, 0.34), (0.26, 0.42), (0.36, 0.62), (0.34, 0.82), (0.2, 0.98), (0.07, 1.04), (0.09, 1.14), (0.0, 1.24)], 24)
+}
+
+priv fn h_forward(p: Place) -> Place { Place { at: p.at.add(p.dir(v(0.0, 0.0, 0.12))), c: p.c, s: p.s } }
+priv fn h_back(p: Place) -> Place { Place { at: p.at.sub(p.dir(v(0.0, 0.0, 0.12))), c: p.c, s: p.s } }
+
+priv fn banner(mut m: Mesh, at: V) {
+    m.use(GOLD, BRIGHT)
+    m.rod(at.add(v(-0.62, 0.05, 0.0)), at.add(v(0.62, 0.05, 0.0)), 0.035, 0.035, 8)
+    for x in [-0.66f32, 0.66f32] { m.lathe(at.add(v(x, 0.05, 0.0)), [(0.0, -0.08), (0.08, 0.0), (0.0, 0.08)], 10) }
+    for (w, long, z, c) in [(0.48f32, 2.1f32, 0.0f32, BRIGHT.mul(0.9)), (0.42f32, 2.02f32, 0.008f32, PLUM.mul(1.5))] {
+        m.use(CLOTH, c)
+        m.quad(at.add(v(0.0 - w, 0.0 - long, z)), at.add(v(w, 0.0 - long, z)), at.add(v(w, 0.02, z)), at.add(v(0.0 - w, 0.02, z)))
+        let n = v(0.0, 0.0, 1.0)
+        let a = m.corner(at.add(v(0.0 - w, 0.0 - long, z)), n, 0.0, 0.0)
+        m.corner(at.add(v(0.0, 0.0 - long - w * 0.9, z)), n, 0.0, 0.0)
+        m.corner(at.add(v(w, 0.0 - long, z)), n, 0.0, 0.0)
+        m.tri(a, a + 1, a + 2)
+    }
+    m.use(GOLD, BRIGHT)
+    let d = at.add(v(0.0, -1.95, 0.02))
+    m.quad(d.add(v(-0.15, 0.0, 0.0)), d.add(v(0.0, -0.21, 0.0)), d.add(v(0.15, 0.0, 0.0)), d.add(v(0.0, 0.21, 0.0)))
+}
+
+priv fn entrance(mut m: Mesh) {
+    // Three round steps with a plum runner edged in gold.
+    m.use(STONE, TRIM)
+    let c = v(0.0, 0.0, -0.1)
+    for (r, y) in [(2.75f32, 0.15f32), (2.4f32, 0.3f32), (2.05f32, 0.45f32)] { m.lathe(c, [(r, y - 0.15), (r, y - 0.03), (r + 0.03, y - 0.02), (r + 0.02, y), (0.0, y)], 48) }
+    for (w, lift, colour) in [(1.0f32, 0.006f32, BRIGHT), (0.9f32, 0.011f32, PLUM.mul(1.3))] {
+        m.use(CLOTH, colour)
+        let last: f32 = 0.0
+        for (y, reach) in [(0.45f32, 2.0f32), (0.3f32, 2.35f32), (0.15f32, 2.7f32), (0.0f32, 5.2f32)] {
+            m.block(v(0.0 - w, std.f32.max(y - 0.16, 0.0), last - 0.02), v(w, y + lift, reach + lift))
+            last = reach
+        }
+    }
+    // Double doors under a plum canopy.
+    let at = v(0.0, 0.45, 0.0)
+    m.use(STONE, TRIM)
+    m.arch_frame(at, 2.3, 1.35, 0.3, 0.3)
+    m.use(WOOD, PLUM.mul(1.9))
+    m.arch(at, 2.3, 1.35, 0.05)
+    m.use(WOOD, rgb(112.0, 52.0, 38.0))
+    m.box_at(v(0.0, 0.45, 0.07), 0.1, 2.44, 0.06)
+    for s in [-1.0f32, 1.0f32] {
+        m.box_at(v(s * 1.09, 0.45, 0.07), 0.12, 1.5, 0.05)
+        // A sweeping rail across each leaf.
+        for i in 0..10u64 {
+            let (a, b) = (i.to_f32() / 10.0, (i + 1).to_f32() / 10.0)
+            m.rod(v(s * (0.06 + 1.0 * a), 1.0 + 0.42 * std.f32.sin(a * 2.4), 0.09), v(s * (0.06 + 1.0 * b), 1.0 + 0.42 * std.f32.sin(b * 2.4), 0.09), 0.06, 0.06, 6)
+        }
+        m.use(GOLD, BRIGHT)
+        m.rod(v(s * 0.16, 1.3, 0.16), v(s * 0.16, 1.95, 0.16), 0.035, 0.035, 8)
+        m.box_at(v(s * 0.57, 0.47, 0.08), 1.02, 0.2, 0.03)
+        m.use(WOOD, rgb(112.0, 52.0, 38.0))
+    }
+    let mid = v(0.0, 1.8, 0.0)
+    let steps: u64 = 22
+    for i in 0..steps {
+        let (s0, c0) = std.f32.sin_cos(std.f32.PI * i.to_f32() / steps.to_f32())
+        let (s1, c1) = std.f32.sin_cos(std.f32.PI * (i + 1).to_f32() / steps.to_f32())
+        m.use(CLOTH, PLUM.mul(if i % 2 == 0 { 1.6 } else { 1.35 }))
+        m.quad(mid.add(v(c0 * 1.72, s0 * 1.72, 0.95)), mid.add(v(c0 * 2.05, s0 * 2.05, 0.1)), mid.add(v(c1 * 2.05, s1 * 2.05, 0.1)), mid.add(v(c1 * 1.72, s1 * 1.72, 0.95)))
+        m.use(CLOTH, BRIGHT)
+        m.quad(mid.add(v(c0 * 1.62, s0 * 1.62, 0.96)), mid.add(v(c0 * 1.73, s0 * 1.73, 0.955)), mid.add(v(c1 * 1.73, s1 * 1.73, 0.955)), mid.add(v(c1 * 1.62, s1 * 1.62, 0.96)))
+    }
+    wedges(mut m, mid, 2.05, 2.36, 0.16, 19, 1800)
+}
+
+/// The old town climbing the hill behind the square, with a domed church at its top.
+pub fn hill_town(mut m: Mesh) {
+    let walls: [V; 5] = [rgb(240.0, 214.0, 172.0), rgb(232.0, 178.0, 138.0), rgb(246.0, 230.0, 204.0), rgb(226.0, 160.0, 122.0), rgb(238.0, 205.0, 150.0)]
+    for i in 0..110u64 {
+        // Rows that follow the slope, thickest behind the casino.
+        let row = i % 8
+        let t = (-64.0 + 128.0 * ((i / 8).to_f32() + between(i + 3000, 0.1, 0.9)) / 14.0) * std.f32.PI / 180.0
+        let r = 62.0 + 11.0 * row.to_f32() + between(i + 3100, -3.0, 3.0)
+        let x = std.f32.sin(t) * r
+        let z = 0.0 - std.f32.cos(t) * r
+        m.place = place(v(x, height(x, z) - 1.5, z), 0.0 - t + between(i + 3200, -0.35, 0.35))
+        let (w, deep) = (between(i + 3300, 5.0, 8.0), between(i + 3400, 5.0, 7.0))
+        let tall = between(i + 3500, 5.5, 9.5)
+        m.use(PLASTER, walls[(i * 7 + row) % 5])
+        m.block(v(0.0 - w / 2.0, 0.0, 0.0 - deep), v(w / 2.0, tall, 0.0))
+        for s in [-1.0f32, 1.0f32] {
+            let n = v(s, 0.0, 0.0)
+            let a = m.corner(v(s * w / 2.0, tall, 0.0), n, 0.0, 0.0)
+            m.corner(v(s * w / 2.0, tall, 0.0 - deep), n, deep, 0.0)
+            m.corner(v(s * w / 2.0, tall + 1.7, deep / -2.0), n, deep / 2.0, 1.7)
+            if s > 0.0 { m.tri(a, a + 1, a + 2) } else { m.tri(a + 1, a, a + 2) }
+        }
+        m.use(TILE, rgb(196.0, 104.0, 66.0).mul(between(i + 3600, 0.8, 1.15)))
+        let e = w / 2.0 + 0.3
+        m.quad(v(0.0 - e, tall - 0.2, 0.4), v(e, tall - 0.2, 0.4), v(e, tall + 1.8, deep / -2.0), v(0.0 - e, tall + 1.8, deep / -2.0))
+        m.quad(v(e, tall - 0.2, -0.4 - deep), v(0.0 - e, tall - 0.2, -0.4 - deep), v(0.0 - e, tall + 1.8, deep / -2.0), v(e, tall + 1.8, deep / -2.0))
+        for k in 0..6u64 {
+            let q = i * 6 + k
+            m.use(if chance(q + 3700) < 0.3 { LAMP } else { WINDOW }, if chance(q + 3700) < 0.3 { rgb(255.0, 184.0, 96.0).mul(0.35) } else { rgb(150.0, 112.0, 80.0) })
+            let (a, b) = (((k % 3).to_f32() - 1.0) * w * 0.3, tall - 1.9 - 2.4 * (k / 3).to_f32())
+            m.quad(v(a - 0.42, b, 0.03), v(a + 0.42, b, 0.03), v(a + 0.42, b + 1.2, 0.03), v(a - 0.42, b + 1.2, 0.03))
+        }
+    }
+    let (x, z) = (-34.0f32, -132.0f32)
+    m.place = place(v(x, height(x, z) - 1.0, z), 0.25)
+    m.use(STONE, rgb(240.0, 214.0, 176.0))
+    m.box_at(v(0.0, 0.0, 0.0), 14.0, 11.0, 12.0)
+    m.lathe(v(0.0, 11.0, 0.0), [(5.2, 0.0), (5.2, 3.4), (5.6, 3.6), (5.6, 4.0)], 24)
+    for x in [-6.2f32, 6.2f32] { m.box_at(v(x, 0.0, 5.0), 3.0, 17.0, 3.0) }
+    m.use(TILE, rgb(204.0, 112.0, 72.0))
+    m.lathe(v(0.0, 15.0, 0.0), [(5.4, 0.0), (5.1, 1.8), (4.2, 3.6), (2.6, 5.0), (0.9, 5.7), (0.0, 5.8)], 24)
+    for x in [-6.2f32, 6.2f32] { m.lathe(v(x, 17.0, 5.0), [(2.2, 0.0), (0.0, 3.2)], 4) }
+    m.use(GOLD, BRIGHT)
+    m.lathe(v(0.0, 20.7, 0.0), [(0.4, 0.0), (0.1, 0.6), (0.35, 1.2), (0.0, 1.9)], 10)
+    m.place = place(v(0.0, 0.0, 0.0), 0.0)
+}

@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Ccircle cx=%2716%27 cy=%2716%27 r=%2715%27 fill=%27%23147a72%27/%3E%3Cpath d=%27M10 23V9l12 14V9%27 fill=%27none%27 stroke=%27%23ffd98a%27 stroke-width=%273.4%27/%3E%3C/svg%3E">
+<title>Nervix World</title>
+<style>
+html,body{margin:0;height:100%;background:#2a1d1a;overflow:hidden;font:600 16px/1.35 ui-rounded,"SF Pro Rounded",system-ui,sans-serif;color:#fff3dd;-webkit-user-select:none;user-select:none}
+canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:none;outline:none}
+#load{position:fixed;inset:0;display:grid;place-items:center;background:#2a1d1a;transition:opacity .7s;letter-spacing:.02em}
+#load.gone{opacity:0;pointer-events:none}
+#hint,#door{position:fixed;left:50%;transform:translateX(-50%);background:rgba(43,26,20,.82);border-radius:14px;padding:11px 18px;text-align:center;max-width:min(86vw,440px);box-sizing:border-box}
+#hint{pointer-events:none;bottom:calc(22px + env(safe-area-inset-bottom));font-weight:500;font-size:15px;transition:opacity .6s}
+#door{bottom:calc(84px + env(safe-area-inset-bottom));font-size:18px}
+button#door{border:0;color:inherit;font-family:inherit;font-weight:inherit;min-height:48px;touch-action:manipulation}button#door:enabled{background:#e9b45f;color:#2b1a14;cursor:pointer}
+#stick{position:fixed;left:calc(22px + env(safe-area-inset-left));bottom:calc(26px + env(safe-area-inset-bottom));width:124px;height:124px;border-radius:50%;background:rgba(43,26,20,.34);border:2px solid rgba(255,236,200,.5);box-sizing:border-box;touch-action:none}
+#knob{position:absolute;left:50%;top:50%;width:54px;height:54px;margin:-27px;border-radius:50%;background:rgba(255,236,200,.85)}
+#wave{position:fixed;right:calc(22px + env(safe-area-inset-right));bottom:calc(40px + env(safe-area-inset-bottom));min-width:88px;height:56px;border:0;border-radius:28px;background:#e9b45f;color:#2b1a14;font:inherit;touch-action:none}
+@media (pointer:coarse) and (min-height:481px){#door{bottom:calc(176px + env(safe-area-inset-bottom));white-space:nowrap}}
+@media (max-height:480px){#hint{pointer-events:none;bottom:auto!important;top:calc(12px + env(safe-area-inset-top))}#door{bottom:calc(20px + env(safe-area-inset-bottom))}}
+#who{position:fixed;top:calc(14px + env(safe-area-inset-top));right:calc(14px + env(safe-area-inset-right));display:flex;gap:10px;align-items:center;max-width:calc(100vw - 28px)}
+#who button,#sign button{min-height:44px;border:0;border-radius:22px;padding:0 18px;font:inherit;background:#e9b45f;color:#2b1a14;cursor:pointer;touch-action:manipulation}
+#me{max-width:min(46vw,170px);box-sizing:border-box;background:rgba(43,26,20,.82);border-radius:22px;padding:10px 16px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#mute{position:fixed;top:calc(14px + env(safe-area-inset-top));left:calc(14px + env(safe-area-inset-left));width:44px;height:44px;border:0;border-radius:22px;display:grid;place-items:center;background:rgba(43,26,20,.82);color:#fff3dd;cursor:pointer;touch-action:manipulation}
+#mute .off,#mute[aria-pressed=true] .on{display:none}#mute[aria-pressed=true] .off{display:inline}
+#names span{position:fixed;left:0;top:0;padding:3px 10px;border-radius:11px;background:rgba(43,26,20,.72);font-size:14px;white-space:nowrap;max-width:180px;overflow:hidden;text-overflow:ellipsis;pointer-events:none;will-change:transform}
+#sign{border:0;border-radius:20px;padding:24px;width:min(90vw,380px);max-height:92dvh;overflow:auto;box-sizing:border-box;background:#fff6e6;color:#2b1a14}
+#sign::backdrop{background:rgba(30,18,14,.55)}
+#sign h2{margin:0 0 6px;font-size:22px}#sign p{margin:0 0 14px;font-weight:500}#sign label{display:block;margin:0 0 14px}
+#sign input{display:block;width:100%;box-sizing:border-box;margin-top:6px;min-height:46px;border:2px solid #8a6a4c;border-radius:12px;padding:0 12px;font:500 17px system-ui,sans-serif;background:#fff;color:#2b1a14;-webkit-user-select:text;user-select:text}
+#sign .row{display:flex;flex-wrap:wrap;gap:10px}#sign button.plain{background:none;color:#6b3d1c;text-decoration:underline;padding:0 2px}#sign button:disabled{opacity:.6}
+#wrong{color:#a3201a}
+:focus-visible{outline:3px solid #147a72;outline-offset:2px}canvas:focus-visible{outline:none}
+[hidden]{display:none!important}
+</style></head>
+<body><canvas id="view" tabindex="0" aria-label="Nervix World"></canvas>
+<button id="door" type="button" hidden></button><div id="hint"></div>
+<div id="stick" hidden><div id="knob"></div></div><button id="wave" type="button" hidden>Wave</button>
+<button id="mute" type="button" aria-pressed="false" aria-label="Sound"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z" fill="currentColor"/><path class="on" d="M15 9.2a4 4 0 0 1 0 5.6M17.6 6.6a7.6 7.6 0 0 1 0 10.8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path class="off" d="M15.5 9.5l5 5m0-5l-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+<div id="names" aria-hidden="true"></div>
+<div id="who" hidden><span id="me" hidden></span><button id="enter" type="button">Sign in</button></div>
+<dialog id="sign" aria-labelledby="sign-title"><form id="sign-form" method="dialog" novalidate>
+<h2 id="sign-title"></h2><p id="sign-text"></p>
+<label id="name-row">Name other players see<input id="name" autocomplete="nickname" maxlength="24"></label>
+<label id="email-row">Email<input id="email" type="email" autocomplete="email" inputmode="email"></label>
+<label id="code-row">6-digit code<input id="code" autocomplete="one-time-code" inputmode="numeric" maxlength="6"></label>
+<p id="wrong" role="alert" hidden></p>
+<div class="row"><button id="go" type="submit"></button><button id="swap" class="plain" type="button"></button><button id="close" class="plain" type="button">Close</button></div>
+</form></dialog>
+<div id="load" role="status">Building the square…</div>
+<script type="module" src="./page.js"></script></body></html>

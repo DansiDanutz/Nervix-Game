@@ -1,0 +1,145 @@
+/// What greets a visitor on the way out: a mat, paintings and a seat or crates beside each door, different in every house.
+namespace nervix
+
+const TEAK: V = V { x: 0.155, y: 0.064, z: 0.030 }
+
+pub fn by_the_door(mut m: Mesh, room: u64, detail: f32) {
+    let cloths: [V; 7] = [rgb(120.0, 60.0, 50.0), rgb(44.0, 98.0, 88.0), rgb(116.0, 26.0, 40.0), rgb(38.0, 96.0, 104.0), rgb(34.0, 106.0, 78.0), rgb(142.0, 42.0, 48.0), rgb(46.0, 104.0, 92.0)]
+    let cloth = cloths[room % 7]
+    // The mat, just inside.
+    m.use(CLOTH, cloth.mul(0.8))
+    m.block(v(-0.8, 0.0, 3.75), v(0.8, 0.014, 4.6))
+    m.use(CLOTH, rgb(232.0, 204.0, 156.0))
+    m.block(v(-0.72, 0.0, 3.83), v(0.72, 0.017, 4.52))
+    m.use(CLOTH, cloth)
+    m.block(v(-0.66, 0.0, 3.89), v(0.66, 0.02, 4.46))
+    m.place = place(v(0.0, 0.0, SOUTH), std.f32.PI)
+    painting(mut m, v(-2.55, 1.35, 0.0), 1.15, 0.85, room % 3, room)
+    painting(mut m, v(2.45, 1.35, 0.0), 0.8, 1.0, (room + 1) % 3, room + 10)
+    if room == 3 { painting(mut m, v(3.45, 1.5, 0.0), 0.62, 0.7, (room + 2) % 3, room + 20) }
+    if room == 5 { crates(mut m, 2.5, detail); crates(mut m, -2.6, detail) }
+    else if room != 1 {
+        settle_bench(mut m, -2.55, cloth)
+        if room == 4 || room == 6 { coat_hooks(mut m, 3.55, cloth) } else { settle_bench(mut m, 2.55, cloth) }
+    }
+    m.place = place(v(0.0, 0.0, 0.0), 0.0)
+}
+
+/// A framed painting: hills at sunset, a sailing boat, or a jug of flowers.
+priv fn painting(mut m: Mesh, at: V, w: f32, h: f32, theme: u64, seed: u64) {
+    let (x, y) = (at.x, at.y)
+    m.use(GOLD, rgb(226.0, 172.0, 90.0))
+    m.block(v(x - w / 2.0 - 0.07, y - 0.07, 0.0), v(x + w / 2.0 + 0.07, y + h + 0.07, 0.045))
+    m.use(WOOD, TEAK)
+    m.block(v(x - w / 2.0 - 0.02, y - 0.02, 0.0), v(x + w / 2.0 + 0.02, y + h + 0.02, 0.05))
+    let (l, r, z) = (x - w / 2.0, x + w / 2.0, 0.052f32)
+    let top = if theme == 2 { rgb(74.0, 92.0, 92.0) } else { rgb(126.0, 160.0, 184.0) }
+    let low = if theme == 2 { rgb(48.0, 62.0, 64.0) } else { rgb(246.0, 204.0, 150.0) }
+    for i in 0..8u64 {
+        let (a, b) = (h * i.to_f32() / 8.0, h * (i + 1).to_f32() / 8.0)
+        m.use(PLASTER, low.mix(top, i.to_f32() / 7.0))
+        m.quad(v(l, y + a, z), v(r, y + a, z), v(r, y + b, z), v(l, y + b, z))
+    }
+    if theme == 2 {
+        m.use(PLASTER, rgb(150.0, 104.0, 70.0))
+        m.quad(v(l, y, z + 0.001), v(r, y, z + 0.001), v(r, y + h * 0.2, z + 0.001), v(l, y + h * 0.2, z + 0.001))
+        m.use(PLASTER, rgb(224.0, 206.0, 170.0))
+        m.arch(v(x, y + h * 0.1, 0.0), w * 0.26, h * 0.16, z + 0.002)
+        for i in 0..22u64 {
+            let p = v(x + between(seed * 60 + i + 9800, -0.3, 0.3) * w, y + h * between(seed * 60 + i + 9830, 0.42, 0.86), z + 0.003 + 0.0003 * i.to_f32())
+            let k = w * 0.06
+            m.use(PLASTER, if i % 3 == 0 { rgb(94.0, 128.0, 74.0) } else if i % 3 == 1 { rgb(222.0, 96.0, 104.0) } else { rgb(248.0, 224.0, 178.0) })
+            m.quad(p.add(v(0.0 - k, 0.0, 0.0)), p.add(v(0.0, 0.0 - k, 0.0)), p.add(v(k, 0.0, 0.0)), p.add(v(0.0, k, 0.0)))
+        }
+        return
+    }
+    let tints: [V; 3] = if theme == 0 { [rgb(120.0, 134.0, 132.0), rgb(134.0, 144.0, 86.0), rgb(84.0, 104.0, 58.0)] } else { [rgb(110.0, 140.0, 156.0), rgb(58.0, 122.0, 136.0), rgb(38.0, 96.0, 112.0)] }
+    for k in 0..3u64 {
+        m.use(PLASTER, tints[k])
+        let lift = z + 0.001 * (k + 1).to_f32()
+        for i in 0..12u64 {
+            let (a, b) = (i.to_f32() / 12.0, (i + 1).to_f32() / 12.0)
+            let rise: f32 = if theme == 0 { 0.07 } else if k == 0 { 0.05 } else { 0.008 }
+            let f = k.to_f32()
+            let hill = h * (0.5 - 0.15 * f)
+            let (p, q) = (hill + h * rise * std.f32.sin(a * 7.0 + f * 2.0 + seed.to_f32()), hill + h * rise * std.f32.sin(b * 7.0 + f * 2.0 + seed.to_f32()))
+            m.quad(v(l + w * a, y, lift), v(l + w * b, y, lift), v(l + w * b, y + q, lift), v(l + w * a, y + p, lift))
+        }
+    }
+    if theme == 1 {
+        m.use(PLASTER, rgb(250.0, 238.0, 214.0))
+        let c = v(x + w * 0.1, y + h * 0.3, z + 0.006)
+        for s in [-1.0f32, 1.0f32] { m.quad(c.add(v(s * 0.01, 0.0, 0.0)), c.add(v(s * w * 0.14, 0.0, 0.0)), c.add(v(s * 0.012, h * 0.4, 0.0)), c.add(v(s * 0.01, h * 0.4, 0.0))); m.quad(c.add(v(s * 0.01, h * 0.4, 0.0)), c.add(v(s * 0.012, h * 0.4, 0.0)), c.add(v(s * w * 0.14, 0.0, 0.0)), c.add(v(s * 0.01, 0.0, 0.0))) }
+        m.use(PLASTER, rgb(140.0, 66.0, 44.0))
+        m.quad(c.add(v(w * -0.1, -0.05, 0.0)), c.add(v(w * 0.1, -0.05, 0.0)), c.add(v(w * 0.16, -0.01, 0.0)), c.add(v(w * -0.16, -0.01, 0.0)))
+    }
+}
+
+/// A wooden bench with a turned back and two cushions.
+priv fn settle_bench(mut m: Mesh, x: f32, cloth: V) {
+    m.use(WOOD, TEAK.mul(1.3))
+    m.box_at(v(x, 0.36, 0.26), 1.5, 0.05, 0.42)
+    for s in [-1.0f32, 1.0f32] {
+        for z in [0.09f32, 0.43f32] { m.rod(v(x + s * 0.7, 0.0, z), v(x + s * 0.7, if z < 0.2 { 0.98 } else { 0.62 }, z), 0.026, 0.026, 8) }
+        m.rod(v(x + s * 0.7, 0.62, 0.07), v(x + s * 0.7, 0.62, 0.46), 0.024, 0.024, 8)
+    }
+    for y in [0.6f32, 0.95f32] { m.rod(v(x - 0.72, y, 0.09), v(x + 0.72, y, 0.09), 0.022, 0.022, 8) }
+    for i in 0..13u64 { let a = x - 0.6 + 0.1 * i.to_f32(); m.rod(v(a, 0.6, 0.09), v(a, 0.95, 0.09), 0.01, 0.01, 6) }
+    m.use(CLOTH, cloth)
+    pillow(mut m, v(x, 0.44, 0.27), v(0.68, 0.055, 0.2))
+    m.use(CLOTH, cloth.mix(rgb(244.0, 220.0, 176.0), 0.8))
+    for s in [-1.0f32, 1.0f32] { pillow(mut m, v(x + s * 0.44, 0.63, 0.2), v(0.18, 0.16, 0.075)) }
+}
+
+/// A rail of hooks with a coat, a scarf and a straw hat.
+priv fn coat_hooks(mut m: Mesh, x: f32, cloth: V) {
+    m.use(WOOD, TEAK.mul(1.4))
+    m.block(v(x - 0.5, 1.62, 0.0), v(x + 0.5, 1.74, 0.04))
+    for i in 0..4u64 { m.use(GOLD, rgb(214.0, 160.0, 82.0)); let a = x - 0.36 + 0.24 * i.to_f32(); m.rod(v(a, 1.67, 0.04), v(a, 1.69, 0.12), 0.012, 0.016, 6) }
+    m.use(CLOTH, cloth.mul(0.8))
+    m.lathe(v(x - 0.36, 0.72, 0.13), [(0.15, 0.0), (0.14, 0.3), (0.12, 0.62), (0.13, 0.8), (0.04, 0.94), (0.0, 0.96)], 14)
+    m.use(CLOTH, rgb(222.0, 152.0, 74.0))
+    m.box_at(v(x + 0.1, 0.95, 0.1), 0.13, 0.75, 0.04)
+    m.use(CLOTH, rgb(232.0, 200.0, 132.0))
+    m.lathe(v(x + 0.36, 1.6, 0.14), [(0.2, 0.0), (0.2, 0.012), (0.1, 0.02), (0.095, 0.1), (0.0, 0.12)], 20)
+}
+
+/// A barrel and stacked crates of lemons and apples.
+priv fn crates(mut m: Mesh, x: f32, detail: f32) {
+    m.use(WOOD, TEAK.mul(1.7))
+    m.lathe(v(x - 0.62, 0.0, 0.32), [(0.22, 0.0), (0.27, 0.2), (0.285, 0.38), (0.27, 0.56), (0.22, 0.76), (0.2, 0.76), (0.0, 0.73)], 22)
+    m.use(GOLD, rgb(150.0, 126.0, 96.0))
+    for y in [0.12f32, 0.62f32] { m.lathe(v(x - 0.62, y, 0.32), [(0.255, -0.02), (0.264, 0.0), (0.258, 0.02)], 22) }
+    for (dx, y, fruit) in [(0.05f32, 0.0f32, 0u64), (0.62f32, 0.0f32, 1u64), (0.33f32, 0.3f32, 1u64)] {
+        let c = v(x + dx, y, 0.3)
+        m.use(WOOD, TEAK.mul(2.2))
+        m.box_at(c, 0.5, 0.025, 0.4)
+        for k in 0..3u64 { for s in [-1.0f32, 1.0f32] { m.box_at(c.add(v(0.0, 0.02 + 0.085 * k.to_f32(), s * 0.19)), 0.52, 0.07, 0.018); m.box_at(c.add(v(s * 0.25, 0.02 + 0.085 * k.to_f32(), 0.0)), 0.018, 0.07, 0.4) } }
+        for i in 0..18u64 {
+            m.use(LEATHER, (if fruit == 0 { rgb(250.0, 204.0, 62.0) } else { rgb(206.0, 62.0, 44.0) }).mul(between(i + 9900, 0.85, 1.1)))
+            let p = c.add(v(-0.19 + 0.076 * (i % 6).to_f32(), 0.225 + 0.02 * chance(i + 9930), -0.13 + 0.13 * (i / 6).to_f32()))
+            m.lathe(p, [(0.0, -0.045), (0.036, -0.028), (0.045, 0.0), (0.034, 0.03), (0.0, 0.04)], 10)
+        }
+    }
+}
+
+/// A soft woven rug in the middle of a room.
+pub fn hall_rug(mut m: Mesh, at: V, w: f32, d: f32, dark: V, light: V) {
+    for (k, tint) in [(0.0f32, dark), (0.1f32, light), (0.16f32, dark), (0.42f32, light), (0.46f32, dark.mul(1.25))] {
+        m.use(CLOTH, tint)
+        let y = 0.01 + 0.004 * k * 10.0
+        m.quad(at.add(v(k - w, y, d - k)), at.add(v(w - k, y, d - k)), at.add(v(w - k, y, k - d)), at.add(v(k - w, y, k - d)))
+    }
+    m.use(CLOTH, light)
+    for i in 0..5u64 {
+        let c = at.add(v(0.0, 0.034, (i.to_f32() - 2.0) * (d - 0.55) * 0.42))
+        m.quad(c.add(v(-0.2, 0.0, 0.0)), c.add(v(0.0, 0.0, 0.2)), c.add(v(0.2, 0.0, 0.0)), c.add(v(0.0, 0.0, -0.2)))
+    }
+}
+
+/// Keep a body off the benches beside the door.
+pub fn settle_door(p: V) -> V {
+    let (x, z) = (std.f32.abs(p.x), p.z)
+    if x < 1.55 || z < 4.0 { return p }
+    if x - 1.55 < z - 4.0 { v(if p.x < 0.0 { -1.55 } else { 1.55 }, 0.0, z) } else { v(p.x, 0.0, 4.0) }
+}

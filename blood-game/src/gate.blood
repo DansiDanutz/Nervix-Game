@@ -1,0 +1,55 @@
+/// The doors between this module and the page that shows it.
+namespace nervix
+
+priv fn hand_over(m: Mesh, mut corners: [f32], mut tris: [u32]) -> u64 {
+    let (a, b) = (m.data.len(), m.tris.len())
+    if a <= corners.len() && b <= tris.len() {
+        for i in 0..a { corners[i] = m.data[i] }
+        for i in 0..b { tris[i] = m.tris[i] }
+    }
+    a / STRIDE * 4294967296 + b
+}
+
+/// Part 0 is the town, 1 and up are people, 101 is the inside of the Fake / Real house, 102 of the casino, 103 of the games parlour, 104 of the café, 105 of the market, 106 of the inn. Returns corners in the high half and triangle corners in the low half.
+/// Nothing is written when the space is too small, so a first call with none asks for the size.
+@export("nervix_build") pub fn nervix_build(part: u32, detail: f32, mut corners: [f32], mut tris: [u32]) -> u64 {
+    let m = Mesh.new()
+    if part == 0 { town(mut m, detail) } else if part == 101 { library_room(mut m, detail) } else if part == 102 { poker_room(mut m, detail) } else if part == 103 { games_room(mut m, detail) } else if part == 104 { coffee_room(mut m, detail) } else if part == 105 { market_room(mut m, detail) } else if part == 106 { inn_hall(mut m, detail) } else { person(mut m, part.to_u64() - 1, detail) }
+    if part > 100 { by_the_door(mut m, (part - 100).to_u64(), detail) }
+    hand_over(m, mut corners, mut tris)
+}
+@export("nervix_state_len") pub fn nervix_state_len() -> u32 { STATE.to_u32() }
+@export("nervix_frame_len") pub fn nervix_frame_len() -> u32 { FRAME.to_u32() }
+@export("nervix_people") pub fn nervix_people() -> u32 { PEOPLE.to_u32() }
+@export("nervix_looks") pub fn nervix_looks() -> u32 { LOOKS.to_u32() }
+@export("nervix_start") pub fn nervix_start(mut s: [f32]) { start(mut s) }
+@export("nervix_step") pub fn nervix_step(mut s: [f32], input: [f32], dt: f32) { step(mut s, input, dt) }
+@export("nervix_frame") pub fn nervix_frame(s: [f32], aspect: f32, mut out: [f32]) { frame(s, aspect, mut out) }
+/// Sound: how long each is, the sound itself, how many samples a second, and what the player hears now.
+@export("nervix_sound_len") pub fn nervix_sound_len(id: u32) -> u32 { sound_len(id.to_u64()).to_u32() }
+@export("nervix_sound") pub fn nervix_sound(id: u32, mut out: [f32]) { sound(id.to_u64(), mut out) }
+@export("nervix_sound_rate") pub fn nervix_sound_rate() -> u32 { RATE.to_u32() }
+@export("nervix_hear") pub fn nervix_hear(s: [f32], mut out: [f32]) { hear(s, mut out) }
+/// Other players: news of one, a wave from one, and how the player themselves is dressed.
+@export("nervix_mates") pub fn nervix_mates() -> u32 { MATES.to_u32() }
+@export("nervix_meet") pub fn nervix_meet(mut s: [f32], i: u32, here: u32, x: f32, z: f32, yaw: f32, who: f32, dye: f32) { meet(mut s, i.to_u64(), here > 0, x, z, yaw, who, dye) }
+@export("nervix_mate_waves") pub fn nervix_mate_waves(mut s: [f32], i: u32) { mate_waves(mut s, i.to_u64()) }
+@export("nervix_wear") pub fn nervix_wear(mut s: [f32], who: f32, dye: f32) { wear(mut s, who, dye) }
+@export("nervix_sun") pub fn nervix_sun(axis: u32) -> f32 { let d = sun(); if axis == 0 { d.x } else if axis == 1 { d.y } else { d.z } }
+
+/// Shaders (0 to 7), the houses' names (10 and up), sites, buttons, and what the server calls each place (60 and up).
+@export("nervix_text") pub fn nervix_text(id: u32, mut out: [u8]) -> u32 {
+    let t: str = match id {
+        0 => solid_vertex(), 1 => solid_fragment(), 2 => shadow_fragment(), 3 => screen_vertex(), 4 => sky_fragment(), 5 => glow_fragment(), 6 => final_fragment(), 7 => contact_fragment()
+        10 => "OpenPlayers Casino", 11 => "Fake / Real", 12 => "OpenGames", 13 => "Corner Café", 14 => "Market House", 15 => "The Inn", 16 => "Real", 17 => "Fake"
+        41 => "Go into Fake / Real", 42 => "Go outside", 43 => "Check a link with Fake / Real", 44 => "Go into OpenPlayers Casino", 45 => "Open OpenPlayers", 46 => "Go into OpenGames", 47 => "Play on OpenGames"
+        48 => "Go into the Corner Café", 49 => "Ask for a coffee", 50 => "Go into the Market House", 51 => "Greet the shopkeeper", 52 => "Go into the Inn", 53 => "Ask for a room"
+        60 => "blood_square", 61 => "blood_library", 62 => "blood_casino", 63 => "blood_parlour", 64 => "blood_cafe", 65 => "blood_market", 66 => "blood_inn"
+        33 => "https://www.fake-real.live/", 35 => "https://openplayers.live/", 37 => "https://play.opengames.live/play", _ => ""
+    }
+    let n = std.num.min(t.len(), out.len())
+    for i in 0..n { out[i] = t.byte(i) }
+    t.len().to_u32()
+}
+/// What the player can do here; see `spot`.
+@export("nervix_spot") pub fn nervix_spot(s: [f32]) -> u32 { spot(s).to_u32() }

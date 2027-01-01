@@ -1,0 +1,345 @@
+/// The Market House, from Dan's picture: cloth and bags on tall shelves, painted jars by the windows, gold scales on the counter.
+namespace nervix
+
+const NUT: V = V { x: 0.165, y: 0.066, z: 0.031 }
+const GILT: V = V { x: 1.5, y: 0.93, z: 0.34 }
+const DAMSON: V = V { x: 0.085, y: 0.009, z: 0.020 }
+
+pub fn market_room(mut m: Mesh, detail: f32) {
+    shell(mut m, detail, false)
+    diamond_border(mut m)
+    trade_arch(mut m)
+    trade_counter(mut m)
+    cloth_wall(mut m, detail)
+    jar_steps(mut m, detail)
+    hall_rug(mut m, v(0.0, 0.0, 1.0), 2.2, 2.0, rgb(122.0, 36.0, 44.0), rgb(232.0, 200.0, 146.0))
+    show_table(mut m, v(1.55, 0.0, 1.5), detail)
+    olive_pot(mut m, v(-3.2, 0.0, -3.9), 1.25, detail, 83)
+    olive_pot(mut m, v(3.1, 0.0, -3.95), 1.1, detail, 89)
+    lantern(mut m, v(0.0, 3.05, 0.6))
+    for x in [-2.2f32, 2.2f32] { lantern(mut m, v(x, 2.75, -1.9)) }
+}
+
+priv fn diamond_border(mut m: Mesh) {
+    for x in [-3.05f32, 3.05f32] {
+        m.use(PLASTER, NUT.mul(1.6))
+        m.quad(v(x - 0.21, 0.003, 4.75), v(x + 0.21, 0.003, 4.75), v(x + 0.21, 0.003, -2.35), v(x - 0.21, 0.003, -2.35))
+        m.use(PLASTER, rgb(238.0, 214.0, 176.0))
+        m.quad(v(x - 0.17, 0.005, 4.73), v(x + 0.17, 0.005, 4.73), v(x + 0.17, 0.005, -2.33), v(x - 0.17, 0.005, -2.33))
+        for i in 0..22u64 {
+            let p = v(x, 0.008, -2.17 + 0.32 * i.to_f32())
+            m.use(PLASTER, rgb(142.0, 42.0, 48.0).mul(between(i + 9000, 0.85, 1.15)))
+            m.quad(p.add(v(0.0, 0.0, 0.155)), p.add(v(0.14, 0.0, 0.0)), p.add(v(0.0, 0.0, -0.155)), p.add(v(-0.14, 0.0, 0.0)))
+        }
+    }
+}
+
+/// Two gold sprigs curling up from the middle: the mark on cloths and panels.
+pub fn laurel(mut m: Mesh, at: V, wide: f32) {
+    m.use(LEATHER, V { x: 0.72, y: 0.42, z: 0.12 })
+    for s in [-1.0f32, 1.0f32] { for i in 0..9u64 {
+        let f = (i + 1).to_f32() / 9.0
+        let p = at.add(v(s * wide * f, wide * 0.5 * f * f, 0.0))
+        let q = at.add(v(s * wide * (f - 0.111), wide * 0.5 * (f - 0.111) * (f - 0.111), 0.0))
+        m.rod(q, p, wide * 0.012, wide * 0.012, 4)
+        for up in [-1.0f32, 1.0f32] {
+            let l = wide * 0.15
+            let tip = p.add(v(s * l * 0.7, up * l * 0.75, 0.002))
+            let mid = p.mix(tip, 0.5)
+            let side = v(0.0 - up * l * 0.2, s * l * 0.2, 0.0)
+            m.quad(p, mid.add(side), tip, mid.sub(side))
+            m.quad(p, mid.sub(side), tip, mid.add(side))
+        }
+    } }
+}
+
+/// The arch behind the counter: small drawers, painted jars, and a gathered curtain along its edge.
+priv fn trade_arch(mut m: Mesh) {
+    m.place = place(v(0.0, 0.0, NORTH), 0.0)
+    let (r, spring) = (2.15f32, 0.92f32)
+    m.use(STONE, rgb(222.0, 180.0, 134.0))
+    m.arch_frame(v(0.0, 0.0, 0.0), r * 2.0, spring, 0.3, 0.2)
+    m.use(WOOD, NUT.mul(0.6))
+    m.arch(v(0.0, 0.0, 0.0), r * 2.0, spring, 0.015)
+    m.use(WOOD, NUT)
+    m.block(v(-1.0, 0.0, 0.0), v(1.0, 1.72, 0.3))
+    for i in 0..7u64 { for j in 0..4u64 {
+        let p = v(-0.843 + 0.281 * i.to_f32(), 0.93 + 0.19 * j.to_f32(), 0.3)
+        m.use(WOOD, NUT.mul(between(i * 5 + j + 9050, 1.25, 1.6)))
+        m.box_at(p, 0.255, 0.165, 0.03)
+        m.use(GOLD, GILT)
+        m.lathe(p.add(v(0.0, 0.082, 0.035)), [(0.0, -0.014), (0.014, 0.0), (0.0, 0.014)], 8)
+    } }
+    m.use(WOOD, NUT.mul(1.7))
+    m.block(v(-2.05, 1.72, 0.0), v(2.05, 1.77, 0.34))
+    for s in [-1.0f32, 1.0f32] { m.block(v(s * 1.52 - 0.52, 1.24, 0.0), v(s * 1.52 + 0.52, 1.285, 0.3)) }
+    let greens: [V; 5] = [rgb(238.0, 216.0, 176.0), rgb(44.0, 112.0, 82.0), rgb(204.0, 104.0, 62.0), rgb(30.0, 128.0, 130.0), rgb(146.0, 38.0, 78.0)]
+    for i in 0..7u64 {
+        let x = -1.35 + 0.45 * i.to_f32()
+        amphora(mut m, v(x, 1.77, 0.17), if i == 3 { 1.2 } else { between(i + 9080, 0.72, 0.98) }, greens[(i * 3 + 1) % 5], i % 3 == 0)
+    }
+    for s in [-1.0f32, 1.0f32] {
+        amphora(mut m, v(s * 1.68, 1.285, 0.16), 0.75, greens[if s < 0.0 { 1u64 } else { 0u64 }], s > 0.0)
+        casket(mut m, v(s * 1.3, 1.285, 0.15), 0.26, 0.15, 0.18)
+        casket(mut m, v(s * 1.45, 0.96, 0.15), 0.4, 0.2, 0.22)
+    }
+    // The curtain: gathered into four swags under the arch, then a tail at each side.
+    m.use(CLOTH, DAMSON.mul(1.25))
+    let (cols, rows) = (96u64, 8u64)
+    let base = m.count()
+    for i in 0..cols + 1 {
+        let f = i.to_f32() / cols.to_f32()
+        let (s, c) = std.f32.sin_cos(std.f32.PI * f)
+        let fall = 0.2 + 0.36 * std.f32.abs(std.f32.sin(std.f32.PI * f * 4.0))
+        for k in 0..rows + 1 {
+            let t = k.to_f32() / rows.to_f32()
+            let far = r + 0.02 - fall * t
+            let fold = std.f32.sin(t * 15.0 + std.f32.sin(std.f32.PI * f * 8.0) * 0.6)
+            m.corner(v(c * far, spring + s * far - 0.1 * t, 0.3 + 0.035 * fold), v(c * fold * -0.6, 0.0 - s * std.f32.cos(t * 15.0) * 0.6, 0.8).unit(), f, t)
+        }
+    }
+    let up = (rows + 1).to_u32()
+    for i in 0..cols { for k in 0..rows { let a = base + (i * (rows + 1) + k).to_u32(); m.tri(a, a + 1, a + 1 + up); m.tri(a, a + 1 + up, a + up); m.tri(a, a + 1 + up, a + 1); m.tri(a, a + up, a + 1 + up) } }
+    m.use(CLOTH, DAMSON.mul(1.4))
+    for s in [-1.0f32, 1.0f32] { for i in 0..5u64 { m.rod(v(s * (2.13 - 0.05 * i.to_f32()), 1.2, 0.32), v(s * (2.15 - 0.045 * i.to_f32()), 0.55 + 0.03 * i.to_f32(), 0.32), 0.03, 0.045, 8) } }
+    board(mut m, v(0.0, 3.62, 0.03), 2.6, 0.44, 4)
+    m.place = place(v(0.0, 0.0, 0.0), 0.0)
+}
+
+/// A jar with two handles; a painted one carries a green sprig.
+pub fn amphora(mut m: Mesh, at: V, k: f32, colour: V, painted: bool) {
+    m.use(LEATHER, colour)
+    m.lathe(at, [(0.075 * k, 0.0), (0.07 * k, 0.02 * k), (0.14 * k, 0.14 * k), (0.155 * k, 0.24 * k), (0.12 * k, 0.33 * k), (0.06 * k, 0.38 * k), (0.058 * k, 0.43 * k), (0.085 * k, 0.46 * k), (0.07 * k, 0.465 * k), (0.045 * k, 0.42 * k)], 26)
+    for s in [-1.0f32, 1.0f32] {
+        m.rod(at.add(v(s * 0.06 * k, 0.42 * k, 0.0)), at.add(v(s * 0.15 * k, 0.4 * k, 0.0)), 0.013 * k, 0.013 * k, 6)
+        m.rod(at.add(v(s * 0.15 * k, 0.4 * k, 0.0)), at.add(v(s * 0.14 * k, 0.29 * k, 0.0)), 0.013 * k, 0.013 * k, 6)
+    }
+    if painted {
+        m.use(LEAF, rgb(52.0, 110.0, 70.0))
+        for i in 0..14u64 {
+            let t = std.f32.TAU * i.to_f32() / 14.0
+            let (s, c) = std.f32.sin_cos(t)
+            let y: f32 = if i % 2 == 0 { 0.2 } else { 0.25 }
+            let p = at.add(v(s * 0.16 * k, y * k, c * 0.16 * k))
+            let (a, b) = (v(c, 0.0, 0.0 - s).mul(0.02 * k), v(0.0, 0.035 * k, 0.0))
+            m.quad(p.sub(b), p.add(a), p.add(b), p.sub(a))
+        }
+    }
+}
+
+priv fn casket(mut m: Mesh, at: V, w: f32, h: f32, d: f32) {
+    m.use(WOOD, NUT.mul(2.0))
+    m.box_at(at, w, h, d)
+    m.use(GOLD, GILT)
+    for s in [-1.0f32, 1.0f32] { m.box_at(at.add(v(s * w * 0.36, 0.0, 0.0)), 0.022, h + 0.004, d + 0.008) }
+    m.box_at(at.add(v(0.0, h * 0.5, d * 0.5)), 0.04, 0.05, 0.016)
+    m.use(WOOD, NUT.mul(0.7))
+    m.box_at(at.add(v(0.0, h * 0.68, 0.0)), w + 0.003, 0.008, d + 0.003)
+}
+
+priv fn trade_counter(mut m: Mesh) {
+    let (z0, z1) = (-3.36f32, -2.76f32)
+    m.use(WOOD, NUT.mul(1.2))
+    m.block(v(-1.95, 0.06, z0), v(1.95, 0.95, z1))
+    m.use(WOOD, NUT.mul(0.8))
+    m.block(v(-2.02, 0.0, z0), v(2.02, 0.1, z1 + 0.07))
+    m.use(WOOD, NUT.mul(1.9))
+    m.block(v(-2.08, 0.95, z0 - 0.05), v(2.08, 1.02, z1 + 0.13))
+    m.use(GOLD, GILT.mul(0.8))
+    m.block(v(-1.97, 0.915, z0), v(1.97, 0.935, z1 + 0.03))
+    for x in [-1.27f32, 1.27f32] {
+        m.use(WOOD, NUT.mul(0.7))
+        m.box_at(v(x, 0.18, z1), 1.06, 0.66, 0.03)
+        m.use(WOOD, NUT.mul(1.7))
+        m.box_at(v(x, 0.23, z1 + 0.01), 0.96, 0.56, 0.03)
+        laurel(mut m, v(x, 0.4, z1 + 0.032), 0.38)
+    }
+    for x in [-1.9f32, -0.68f32, 0.68f32, 1.9f32] { m.use(WOOD, NUT.mul(1.6)); m.lathe(v(x, 0.1, z1 + 0.01), [(0.07, 0.0), (0.07, 0.06), (0.05, 0.09), (0.05, 0.68), (0.07, 0.72), (0.07, 0.8)], 14) }
+    // The runner falls over the front, with a gold edge.
+    m.use(CLOTH, DAMSON.mul(1.35))
+    m.block(v(-0.56, 1.02, z0 + 0.08), v(0.56, 1.028, z1 + 0.145))
+    m.block(v(-0.56, 0.38, z1 + 0.13), v(0.56, 1.028, z1 + 0.145))
+    m.use(GOLD, GILT)
+    m.block(v(-0.53, 0.41, z1 + 0.14), v(0.53, 0.425, z1 + 0.149))
+    for i in 0..23u64 { let x = -0.55 + 0.05 * i.to_f32(); m.rod(v(x, 0.38, z1 + 0.137), v(x, 0.34, z1 + 0.137), 0.007, 0.01, 4) }
+    laurel(mut m, v(0.0, 0.56, z1 + 0.15), 0.34)
+    scales(mut m, v(-0.12, 1.028, -3.05))
+    // An open chest of coins on the left, a wrapped parcel on the right.
+    casket(mut m, v(-1.45, 1.02, -3.02), 0.56, 0.2, 0.34)
+    m.use(WOOD, NUT.mul(1.8))
+    m.block(v(-1.73, 1.2, -3.22), v(-1.17, 1.46, -3.17))
+    m.use(GOLD, GILT)
+    for i in 0..34u64 { m.lathe(v(-1.45 + between(i + 9100, -0.23, 0.23), 1.215 + 0.03 * chance(i + 9140), -3.02 + between(i + 9180, -0.12, 0.13)), [(0.035, 0.0), (0.035, 0.008), (0.0, 0.009)], 10) }
+    m.use(PLASTER, rgb(214.0, 178.0, 126.0))
+    m.box_at(v(1.42, 1.02, -2.98), 0.44, 0.2, 0.3)
+    m.use(CLOTH, rgb(150.0, 52.0, 44.0))
+    m.box_at(v(1.42, 1.02, -2.98), 0.025, 0.204, 0.306)
+    m.box_at(v(1.42, 1.02, -2.98), 0.446, 0.204, 0.025)
+    for s in [-1.0f32, 1.0f32] { m.rod(v(1.42, 1.225, -2.98), v(1.42 + s * 0.07, 1.27, -2.98), 0.008, 0.02, 6) }
+}
+
+priv fn scales(mut m: Mesh, at: V) {
+    m.use(GOLD, GILT)
+    m.lathe(at, [(0.13, 0.0), (0.13, 0.02), (0.06, 0.05), (0.022, 0.08), (0.03, 0.2), (0.018, 0.24), (0.018, 0.5), (0.035, 0.53), (0.012, 0.56), (0.02, 0.6), (0.0, 0.63)], 22)
+    for s in [-1.0f32, 1.0f32] {
+        let tip = at.add(v(s * 0.32, 0.5, 0.0))
+        m.rod(at.add(v(0.0, 0.54, 0.0)), at.add(v(s * 0.17, 0.545, 0.0)), 0.013, 0.011, 8)
+        m.rod(at.add(v(s * 0.17, 0.545, 0.0)), tip, 0.011, 0.008, 8)
+        let pan = tip.sub(v(0.0, 0.36, 0.0))
+        for k in 0..3u64 { let (a, b) = std.f32.sin_cos(std.f32.TAU * k.to_f32() / 3.0 + 0.5); m.rod(tip, pan.add(v(a * 0.12, 0.02, b * 0.12)), 0.003, 0.003, 4) }
+        m.lathe(pan, [(0.0, -0.015), (0.08, -0.008), (0.13, 0.02), (0.125, 0.022), (0.0, 0.0)], 22)
+    }
+}
+
+/// Tall shelves along the east wall: folded cloth, rolls, bags and boxes, with trunks at their feet.
+priv fn cloth_wall(mut m: Mesh, detail: f32) {
+    m.place = place(v(HALF_W, 0.0, 0.0), 0.0 - std.f32.HALF_PI)
+    m.use(BLOCKS, rgb(236.0, 206.0, 168.0))
+    m.quad(v(NORTH, 0.0, 0.0), v(SOUTH, 0.0, 0.0), v(SOUTH, SPRING, 0.0), v(NORTH, SPRING, 0.0))
+    let dyes: [V; 6] = [rgb(148.0, 40.0, 54.0), rgb(238.0, 214.0, 170.0), rgb(56.0, 116.0, 92.0), rgb(214.0, 150.0, 74.0), rgb(48.0, 104.0, 124.0), rgb(196.0, 98.0, 66.0)]
+    m.use(WOOD, NUT.mul(0.7))
+    m.block(v(-2.75, 0.0, 0.0), v(2.75, 2.5, 0.04))
+    m.use(WOOD, NUT.mul(1.35))
+    for i in 0..4u64 { let x = -2.75 + 1.833 * i.to_f32(); m.block(v(x - 0.05, 0.0, 0.0), v(x + 0.05, 2.5, 0.5)) }
+    m.block(v(-2.88, 2.5, 0.0), v(2.88, 2.6, 0.58))
+    for y in [0.62f32, 1.16f32, 1.78f32] { m.block(v(-2.75, y - 0.045, 0.0), v(2.75, y, 0.48)) }
+    for bay in 0..3u64 {
+        let mid = -1.833 + 1.833 * bay.to_f32()
+        for row in 0..4u64 {
+            let y: f32 = match row { 0 => 0.0, 1 => 0.62, 2 => 1.16, _ => 1.78 }
+            match (bay * 2 + row) % 5 {
+                0 => for i in 0..8u64 {
+                    // Rolls of cloth standing up, each on a gold-capped stick.
+                    let p = v(mid - 0.72 + 0.205 * i.to_f32(), y, 0.25)
+                    let h: f32 = if row == 3 { 0.6 } else { 0.42 }
+                    m.use(CLOTH, dyes[(i + bay) % 6])
+                    m.lathe(p, [(0.085, 0.0), (0.09, h * 0.5), (0.085, h), (0.0, h)], 14)
+                    m.use(GOLD, GILT)
+                    m.lathe(p, [(0.02, h), (0.024, h + 0.04), (0.0, h + 0.06)], 8)
+                }
+                1 | 3 => for c in 0..2u64 { for i in 0..4u64 {
+                    // Folded lengths with a rounded front edge.
+                    let p = v(mid - 0.42 + 0.84 * c.to_f32(), y + 0.047 + 0.088 * i.to_f32(), 0.25)
+                    m.use(CLOTH, dyes[(i * 2 + c + row + bay) % 6])
+                    pillow(mut m, p, v(0.36 - 0.012 * i.to_f32(), 0.046, 0.2))
+                } }
+                2 => for i in 0..2u64 { satchel(mut m, v(mid - 0.42 + 0.84 * i.to_f32(), y, 0.27), if i == 0 { rgb(152.0, 82.0, 44.0) } else { rgb(110.0, 44.0, 40.0) }) }
+                _ => for i in 0..4u64 {
+                    if i % 2 == 0 { casket(mut m, v(mid - 0.6 + 0.4 * i.to_f32(), y, 0.25), 0.34, 0.24, 0.28) } else {
+                        // A tied cloth bag.
+                        let p = v(mid - 0.6 + 0.4 * i.to_f32(), y, 0.25)
+                        m.use(CLOTH, dyes[(i + 1) % 6])
+                        m.lathe(p, [(0.09, 0.0), (0.13, 0.07), (0.11, 0.19), (0.035, 0.27), (0.075, 0.34), (0.0, 0.32)], 16)
+                        m.use(GOLD, GILT)
+                        m.lathe(p.add(v(0.0, 0.27, 0.0)), [(0.036, -0.012), (0.046, 0.0), (0.036, 0.012)], 12)
+                    }
+                }
+            }
+        }
+    }
+    for (x, k, paint) in [(-2.3f32, 0.8f32, 1u64), (-0.4f32, 1.0f32, 2u64), (1.2f32, 0.85f32, 0u64)] { amphora(mut m, v(x, 2.6, 0.3), k, dyes[paint], paint == 1) }
+    m.use(STONE, rgb(202.0, 112.0, 70.0))
+    m.lathe(v(2.2, 2.6, 0.32), [(0.09, 0.0), (0.15, 0.18), (0.16, 0.21), (0.0, 0.2)], 18)
+    m.use(LEAF, rgb(92.0, 142.0, 62.0))
+    m.leaves(v(2.2, 2.9, 0.34), v(0.3, 0.17, 0.2), (130.0 * detail).to_u64(), 0.07, 9301)
+    for i in 0..4u64 { m.leaves(v(1.98 + 0.15 * i.to_f32(), 2.42 - 0.13 * chance(i + 9310), 0.6), v(0.07, 0.36, 0.05), (56.0 * detail).to_u64(), 0.062, 9320 + i) }
+    // Trunks with gold sprigs, one with a blanket thrown over.
+    for x in [-1.8f32, 0.9f32] {
+        m.use(WOOD, NUT.mul(1.6))
+        m.box_at(v(x, 0.0, 0.85), 0.95, 0.42, 0.5)
+        m.use(WOOD, NUT.mul(2.0))
+        m.box_at(v(x, 0.42, 0.85), 0.99, 0.13, 0.54)
+        m.use(GOLD, GILT)
+        for s in [-1.0f32, 1.0f32] { m.box_at(v(x + s * 0.45, 0.0, 0.85), 0.05, 0.555, 0.548) }
+        m.box_at(v(x, 0.34, 1.1), 0.1, 0.14, 0.03)
+        laurel(mut m, v(x, 0.12, 1.108), 0.33)
+    }
+    m.use(CLOTH, rgb(58.0, 128.0, 120.0))
+    m.block(v(0.62, 0.55, 0.57), v(1.1, 0.572, 1.135))
+    m.block(v(0.62, 0.24, 1.122), v(1.1, 0.572, 1.14))
+    m.use(CLOTH, rgb(232.0, 190.0, 112.0))
+    for i in 0..12u64 { let x = 0.64 + 0.04 * i.to_f32(); m.rod(v(x, 0.24, 1.13), v(x, 0.18, 1.13), 0.006, 0.01, 4) }
+    m.place = place(v(0.0, 0.0, 0.0), 0.0)
+}
+
+/// A leather bag with a flap, straps and a round gold clasp.
+pub fn satchel(mut m: Mesh, at: V, hide: V) {
+    m.use(LEATHER, hide)
+    pillow(mut m, at.add(v(0.0, 0.16, 0.0)), v(0.24, 0.16, 0.1))
+    m.use(LEATHER, hide.mul(0.72))
+    pillow(mut m, at.add(v(0.0, 0.23, 0.02)), v(0.245, 0.1, 0.1))
+    for s in [-1.0f32, 1.0f32] {
+        m.box_at(at.add(v(s * 0.14, 0.04, 0.108)), 0.03, 0.2, 0.014)
+        m.rod(at.add(v(s * 0.07, 0.32, 0.0)), at.add(v(s * 0.05, 0.39, 0.0)), 0.011, 0.011, 6)
+    }
+    m.rod(at.add(v(-0.05, 0.39, 0.0)), at.add(v(0.05, 0.39, 0.0)), 0.011, 0.011, 6)
+    m.use(GOLD, GILT)
+    m.rod(at.add(v(0.0, 0.18, 0.1)), at.add(v(0.0, 0.18, 0.13)), 0.035, 0.032, 16)
+}
+
+/// Two broad steps below the windows with painted jars, glass and copper.
+priv fn jar_steps(mut m: Mesh, detail: f32) {
+    m.place = place(v(0.0 - HALF_W, 0.0, 0.0), std.f32.HALF_PI)
+    m.use(WOOD, NUT.mul(1.2))
+    m.block(v(-3.2, 0.0, 0.0), v(3.2, 0.7, 0.42))
+    m.block(v(-3.2, 0.0, 0.42), v(3.2, 0.38, 0.92))
+    m.use(WOOD, NUT.mul(1.9))
+    m.block(v(-3.24, 0.7, 0.0), v(3.24, 0.735, 0.46))
+    m.block(v(-3.24, 0.38, 0.4), v(3.24, 0.415, 0.96))
+    m.use(WOOD, NUT.mul(0.8))
+    for i in 0..8u64 { m.box_at(v(-2.8 + 0.8 * i.to_f32(), 0.07, 0.92), 0.7, 0.25, 0.02) }
+    let glaze: [V; 6] = [rgb(240.0, 218.0, 178.0), rgb(42.0, 108.0, 80.0), rgb(206.0, 112.0, 66.0), rgb(34.0, 134.0, 136.0), rgb(236.0, 200.0, 140.0), rgb(150.0, 52.0, 62.0)]
+    for i in 0..9u64 { if i != 4 { amphora(mut m, v(-2.9 + 0.72 * i.to_f32(), 0.735, 0.22), between(i + 9400, 0.8, 1.15), glaze[(i * 2 + i / 3) % 6], i % 3 != 1) } }
+    for i in 0..8u64 {
+        let p = v(-2.7 + 0.76 * i.to_f32(), 0.415, 0.7)
+        if i == 2 || i == 5 {
+            // A tray of gold bracelets on velvet.
+            m.use(WOOD, NUT.mul(1.6))
+            m.box_at(p, 0.56, 0.05, 0.3)
+            m.use(CLOTH, DAMSON.mul(1.4))
+            m.box_at(p.add(v(0.0, 0.03, 0.0)), 0.5, 0.03, 0.25)
+            m.use(GOLD, GILT)
+            for k in 0..5u64 { for j in 0..10u64 {
+                let c = p.add(v(-0.19 + 0.095 * k.to_f32(), 0.075, 0.0))
+                let (a, b) = std.f32.sin_cos(std.f32.PI * j.to_f32() / 10.0 - std.f32.HALF_PI)
+                let (a1, b1) = std.f32.sin_cos(std.f32.PI * (j + 1).to_f32() / 10.0 - std.f32.HALF_PI)
+                m.rod(c.add(v(0.0, b * 0.07, a * 0.08)), c.add(v(0.0, b1 * 0.07, a1 * 0.08)), 0.012, 0.012, 6)
+            } }
+        } else if i % 3 == 1 {
+            m.use(LEATHER, glaze[3])
+            m.lathe(p, [(0.09, 0.0), (0.13, 0.06), (0.12, 0.12), (0.03, 0.2), (0.025, 0.34), (0.04, 0.36), (0.0, 0.36)], 20)
+            m.use(GOLD, GILT)
+            m.lathe(p, [(0.026, 0.36), (0.032, 0.39), (0.0, 0.43)], 12)
+        } else { amphora(mut m, p, between(i + 9430, 0.55, 0.75), glaze[(i + 4) % 6], i % 2 == 0) }
+    }
+    m.use(STONE, rgb(202.0, 104.0, 64.0))
+    m.lathe(v(-0.02, 0.735, 0.22), [(0.1, 0.0), (0.16, 0.2), (0.17, 0.24), (0.0, 0.22)], 20)
+    m.use(LEAF, rgb(88.0, 130.0, 60.0))
+    m.leaves(v(-0.02, 1.08, 0.24), v(0.24, 0.16, 0.17), (90.0 * detail).to_u64(), 0.06, 9460)
+    m.use(LEAF, rgb(228.0, 56.0, 126.0))
+    m.leaves(v(-0.02, 1.13, 0.26), v(0.25, 0.16, 0.18), (120.0 * detail).to_u64(), 0.055, 9470)
+    m.place = place(v(0.0, 0.0, 0.0), 0.0)
+}
+
+pub fn settle_market(p: V) -> V {
+    let q = v(std.f32.clamp(p.x, -4.1, 4.1), 0.0, std.f32.clamp(p.z, -2.15, 4.5))
+    if q.z > -2.6 && q.z < 3.0 { q.x = std.f32.min(q.x, 3.85) }
+    push_out(q, 1.55, 1.5, 1.0)
+}
+
+/// A round table in the middle with the week's best pieces on a cloth.
+priv fn show_table(mut m: Mesh, at: V, detail: f32) {
+    m.use(WOOD, NUT.mul(1.5))
+    m.lathe(at, [(0.34, 0.0), (0.32, 0.05), (0.09, 0.1), (0.07, 0.5), (0.14, 0.68), (0.0, 0.7)], 28)
+    m.use(CLOTH, DAMSON.mul(2.2))
+    m.lathe(at, [(0.68, 0.5), (0.665, 0.6), (0.65, 0.745), (0.62, 0.765), (0.0, 0.767)], 40)
+    m.use(GOLD, GILT)
+    m.lathe(at, [(0.683, 0.5), (0.689, 0.512), (0.681, 0.525)], 40)
+    let top = at.add(v(0.0, 0.767, 0.0))
+    amphora(mut m, top.add(v(-0.05, 0.0, -0.2)), 1.05, rgb(238.0, 214.0, 172.0), true)
+    amphora(mut m, top.add(v(-0.34, 0.0, 0.12)), 0.6, rgb(34.0, 134.0, 136.0), false)
+    satchel(mut m, top.add(v(0.27, 0.0, 0.1)), rgb(158.0, 86.0, 44.0))
+    casket(mut m, top.add(v(-0.05, 0.0, 0.3)), 0.26, 0.13, 0.17)
+    m.use(LEAF, rgb(96.0, 130.0, 70.0))
+    m.leaves(top.add(v(-0.05, 0.6, -0.2)), v(0.2, 0.14, 0.2), (80.0 * detail).to_u64(), 0.055, 9560)
+}

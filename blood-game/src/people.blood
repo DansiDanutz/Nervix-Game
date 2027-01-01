@@ -1,0 +1,654 @@
+/// People, modelled as one smooth skin from rounded shapes, then bent by fifteen bones.
+namespace nervix
+
+pub const BONES: u64 = 15
+pub const LOOKS: u64 = 6
+
+// Bones: 0 hips, 1 chest, 2 head, 3/4 left arm, 5/6 right arm, 7/8/9 left leg and foot, 10/11/12 right leg and foot, 13 left hand, 14 right hand.
+@derive(Copy)
+pub struct Look {
+    pub skin: V
+    pub hair: V
+    pub top: V
+    pub bottom: V
+    pub shoes: V
+    pub iris: V
+    pub dress: bool
+    pub long_hair: bool
+    pub beard: bool
+    pub weave: f32
+    /// How broad the jaw and the nose are, and how long the nose is, beside the middle face.
+    pub jaw: f32
+    pub nose: f32
+    pub long_nose: f32
+    /// Width of the mouth and of the cheeks, and how far down the chin comes.
+    pub smile: f32
+    pub cheek: f32
+    pub chin: f32
+    /// Hair: 0 short curls, 1 a wavy bob, 2 a bun.
+    pub style: u64
+    pub vest: V
+    /// What is worn on top: 0 nothing more, 1 a traveller's cape, 2 a café apron, 3 a long coat.
+    pub garb: u64
+    /// How far the sides of the face come in, 0 to 1.
+    pub slim: f32
+}
+
+pub fn look(i: u64) -> Look {
+    let skins: [V; 6] = [rgb(228.0, 166.0, 124.0), rgb(226.0, 164.0, 124.0), rgb(200.0, 136.0, 98.0), rgb(230.0, 172.0, 132.0), rgb(152.0, 98.0, 70.0), rgb(234.0, 178.0, 142.0)]
+    let hairs: [V; 6] = [rgb(50.0, 35.0, 29.0), rgb(58.0, 38.0, 31.0), rgb(34.0, 25.0, 24.0), rgb(64.0, 45.0, 37.0), rgb(28.0, 21.0, 20.0), rgb(62.0, 40.0, 36.0)]
+    let tops: [V; 6] = [rgb(222.0, 196.0, 152.0), rgb(240.0, 230.0, 210.0), rgb(168.0, 90.0, 68.0), rgb(240.0, 230.0, 206.0), rgb(224.0, 186.0, 118.0), rgb(238.0, 224.0, 198.0)]
+    let bottoms: [V; 6] = [rgb(122.0, 100.0, 74.0), rgb(94.0, 128.0, 154.0), rgb(168.0, 90.0, 68.0), rgb(188.0, 148.0, 100.0), rgb(62.0, 72.0, 98.0), rgb(232.0, 214.0, 182.0)]
+    let vests: [V; 6] = [rgb(48.0, 98.0, 104.0), rgb(90.0, 60.0, 44.0), rgb(90.0, 60.0, 44.0), rgb(104.0, 112.0, 76.0), rgb(58.0, 66.0, 96.0), rgb(90.0, 60.0, 44.0)]
+    let eyes: [V; 6] = [rgb(88.0, 60.0, 38.0), rgb(84.0, 110.0, 126.0), rgb(62.0, 40.0, 28.0), rgb(96.0, 112.0, 82.0), rgb(54.0, 34.0, 24.0), rgb(96.0, 72.0, 40.0)]
+    let jaws: [f32; 6] = [0.98, 0.9, 1.06, 1.3, 1.0, 1.04]
+    let noses: [f32; 6] = [1.05, 0.78, 0.92, 1.42, 1.22, 0.72]
+    let lengths: [f32; 6] = [0.002, -0.003, 0.0005, 0.005, -0.001, -0.0038]
+    let smiles: [f32; 6] = [1.0, 0.95, 1.06, 1.04, 1.1, 0.9]
+    let cheeks: [f32; 6] = [1.0, 0.95, 1.03, 1.13, 0.97, 1.01]
+    let slims: [f32; 6] = [0.95, 0.9, 0.85, 0.3, 0.85, 0.9]
+    let chins: [f32; 6] = [-0.002, -0.001, 0.001, 0.014, 0.007, -0.003]
+    let k = i % LOOKS
+    Look { skin: skins[k], hair: hairs[k], top: tops[k], bottom: bottoms[k], shoes: rgb(96.0, 62.0, 42.0), iris: eyes[k],
+        dress: k == 2, long_hair: k == 1 || k == 2 || k == 5, beard: k == 3, weave: if k == 1 || k == 4 { STRIPES } else { 0.0 },
+        jaw: jaws[k], nose: noses[k], long_nose: lengths[k], smile: smiles[k], cheek: cheeks[k], chin: chins[k], slim: slims[k],
+        vest: vests[k], garb: if k == 0 { 1 } else if k == 3 { 2 } else if k == 5 { 3 } else { 0 }, style: if k == 1 { 2 } else if k == 2 || k == 5 { 1 } else { 0 } }
+}
+
+/// Where each bone turns, in the standing pose.
+pub fn joint(b: u64) -> V {
+    let at: [V; 15] = [v(0.0, 0.95, 0.0), v(0.0, 1.12, 0.0), v(0.0, 1.5, 0.0), v(0.185, 1.4, 0.0), v(0.245, 1.14, 0.0), v(-0.185, 1.4, 0.0), v(-0.245, 1.14, 0.0),
+        v(0.09, 0.93, 0.0), v(0.1, 0.5, 0.0), v(0.1, 0.09, -0.01), v(-0.09, 0.93, 0.0), v(-0.1, 0.5, 0.0), v(-0.1, 0.09, -0.01), v(0.262, 0.935, 0.024), v(-0.262, 0.935, 0.024)]
+    at[b]
+}
+pub fn parent(b: u64) -> u64 {
+    let of: [u64; 15] = [0, 0, 1, 1, 3, 1, 5, 0, 7, 8, 0, 10, 11, 4, 6]
+    of[b]
+}
+
+pub fn ball(p: V, at: V, r: V) -> f32 {
+    let q = v((p.x - at.x) / r.x, (p.y - at.y) / r.y, (p.z - at.z) / r.z)
+    let k = q.len()
+    (k - 1.0) * std.f32.min(r.x, std.f32.min(r.y, r.z)) * (0.6 + 0.4 * std.f32.min(k, 1.0))
+}
+pub fn limb(p: V, a: V, b: V, r0: f32, r1: f32) -> f32 {
+    let ab = b.sub(a)
+    let t = std.f32.clamp(p.sub(a).dot(ab) / ab.dot(ab), 0.0, 1.0)
+    p.sub(a.add(ab.mul(t))).len() - (r0 + (r1 - r0) * t)
+}
+pub fn join(a: f32, b: f32, k: f32) -> f32 {
+    let h = std.f32.max(k - std.f32.abs(a - b), 0.0) / k
+    std.f32.min(a, b) - h * h * k * 0.25
+}
+pub fn carve(a: f32, b: f32, k: f32) -> f32 { 0.0 - join(0.0 - a, b, k) }
+
+
+priv fn clothes(p: V, l: Look) -> f32 {
+    let q = v(std.f32.abs(p.x), p.y, p.z)
+    let fold = 0.0021 * std.f32.sin(p.y * 44.0 + std.f32.sin(p.x * 21.0) * 2.4 + p.z * 16.0) * std.f32.smoothstep(1.42, 1.1, p.y)
+    let d = ball(q, v(0.0, 1.28, -0.006), v(if l.long_hair { 0.136 } else { 0.158 }, 0.185, 0.104))
+    if l.long_hair { d = join(d, ball(q, v(0.062, 1.268, 0.062), v(0.058, 0.06, 0.046)), 0.045) } else { d = join(d, ball(q, v(0.066, 1.305, 0.052), v(0.075, 0.055, 0.05)), 0.05) }
+    d = join(d, ball(q, v(0.0, 1.06, 0.0), v(if l.long_hair { 0.1 } else { 0.13 }, 0.17, 0.088)), 0.09)
+    d = join(d, limb(q, v(0.05, 1.418, -0.014), v(0.158, 1.392, -0.008), 0.042, 0.045), 0.055)
+    d = join(d, limb(q, v(0.028, 1.475, -0.026), v(0.14, 1.418, -0.012), 0.03, 0.034), 0.05)
+    // Cloth and skin rise a little way up the neck, so no gap shows there.
+    d = join(d, limb(p, v(0.0, 1.4, -0.026), v(0.0, 1.485, -0.025), neck_of(l) + 0.0065, neck_of(l) + 0.0035), 0.035)
+    if l.dress {
+        let t = std.f32.clamp((1.06 - p.y) / 0.6, 0.0, 1.0)
+        let round = std.f32.atan2(p.x, p.z)
+        let r = 0.115 + 0.15 * t + 0.013 * t * std.f32.sin(round * 11.0)
+        let skirt = std.f32.max((std.f32.sqrt(p.x * p.x + p.z * p.z * 1.35) - r) * 0.85, std.f32.max(0.46 - p.y, p.y - 1.1))
+        d = join(d, skirt, 0.05)
+    } else if l.garb == 1 {
+        // A tunic to the middle of the thigh.
+        let t = std.f32.clamp((1.05 - p.y) / 0.33, 0.0, 1.0)
+        let r = 0.128 + 0.056 * t + 0.008 * t * std.f32.sin(std.f32.atan2(p.x, p.z) * 9.0)
+        d = join(d, std.f32.max((std.f32.sqrt(p.x * p.x + p.z * p.z * 1.5) - r) * 0.85, std.f32.max(0.735 - p.y, p.y - 1.08)), 0.04)
+    } else {
+        d = join(d, ball(q, v(0.0, 0.99, -0.004), v(0.135, 0.1, 0.1)), 0.04)
+        d = std.f32.max(d, 0.985 - p.y)
+    }
+    d + fold
+}
+/// Sleeves are their own skin, so a raised arm never pulls the shirt with it.
+priv fn sleeves(p: V, l: Look) -> f32 {
+    let q = v(std.f32.abs(p.x), p.y, p.z)
+    let fold = 0.0018 * std.f32.sin(p.y * 70.0 + p.z * 30.0) * std.f32.smoothstep(0.09, 0.0, std.f32.abs(p.y - 1.15))
+    let d = limb(q, v(0.164, 1.39, -0.004), v(0.228, 1.17, 0.0), if l.long_hair { 0.051 } else { 0.0575 }, if l.long_hair { 0.04 } else { 0.0445 })
+    if l.dress { return std.f32.max(d + fold, 1.235 - p.y) }
+    // Rolled to the elbow, with a thick turned cuff.
+    if l.garb == 1 || l.garb == 2 { return std.f32.max(d + fold - 0.007 * std.f32.smoothstep(0.022, 0.016, std.f32.abs(p.y - 1.178)), 1.158 - p.y) }
+    d = join(d, limb(q, v(0.228, 1.17, 0.0), v(0.26, 0.955, 0.022), 0.0395, 0.0295), 0.02)
+    d = std.f32.min(d, limb(q, v(0.2575, 0.972, 0.02), v(0.26, 0.955, 0.022), 0.0325, 0.032))
+    if l.garb == 3 { d = d - 0.008 * std.f32.smoothstep(0.034, 0.027, std.f32.abs(p.y - 1.005)) }
+    d + fold
+}
+/// How low the cape hangs: to the waist behind, off one shoulder in front. The picture program uses the same line.
+priv fn cape_hem(p: V) -> f32 { 1.0 + 0.27 * std.f32.smoothstep(-0.05, 0.07, p.z) + 0.16 * p.x * std.f32.smoothstep(-0.02, 0.06, p.z) + 0.014 * std.f32.sin(p.x * 30.0) }
+/// The garment over the clothes.
+priv fn over(p: V, l: Look) -> f32 {
+    let q = v(std.f32.abs(p.x), p.y, p.z)
+    let round = std.f32.atan2(p.x, p.z)
+    let body = clothes(p, l)
+    if l.garb == 1 {
+        let arms = limb(q, v(0.164, 1.39, -0.004), v(0.228, 1.17, 0.0), 0.0575, 0.0445)
+        let hug = join(join(body, arms, 0.09), ball(p, v(0.0, 1.16, -0.05), v(0.19, 0.27, 0.1)), 0.07)
+        let fold = 0.0085 * std.f32.sin(round * 10.0 + p.y * 16.0 + std.f32.sin(p.y * 23.0)) * std.f32.smoothstep(1.45, 1.3, p.y)
+        // Folds gather at the brooch and fan out over the chest and the far shoulder.
+        let (gx, gy) = (p.x + 0.062, p.y - 1.397)
+        let far = std.f32.hypot(gx, gy)
+        let fan = std.f32.sin(std.f32.atan2(gy, gx) * 9.0 + 0.6 * std.f32.sin(far * 30.0))
+        let pull = 0.0115 * std.f32.smoothstep(0.02, 0.1, far) * std.f32.smoothstep(0.34, 0.16, far) * std.f32.smoothstep(-0.02, 0.05, p.z)
+        fold = fold * (1.0 - 0.8 * std.f32.smoothstep(0.3, 0.15, far) * std.f32.smoothstep(-0.02, 0.05, p.z)) + pull * fan
+        let d = std.f32.max(std.f32.max(hug - 0.0275 + fold, 0.0 - (hug - 0.001)), std.f32.max((cape_hem(p) - p.y) * 0.8, (0.072 + 0.9 * (p.y - 1.43) - std.f32.hypot(p.x, p.z + 0.012)) * 0.7))
+        // The cowl: cloth wound loosely round the neck.
+        let (ring, up) = (std.f32.hypot(p.x, (p.z + 0.01) * 0.92) - 0.088, p.y - 1.455 + 0.3 * p.z)
+        return join(d, std.f32.hypot(ring, up * 0.95) - 0.0315 + 0.0082 * std.f32.sin(round * 2.0 + up * 120.0 + ring * 50.0), 0.012)
+    }
+    if l.garb == 2 {
+        let bib = std.f32.max(body - 0.0095, std.f32.max(std.f32.max(q.x - 0.104, p.y - 1.335), std.f32.max(1.05 - p.y, 0.015 - p.z)))
+        let strap = std.f32.max(body - 0.0105, std.f32.max(std.f32.abs(q.x - 0.0915 + 0.05 * std.f32.max(0.0 - p.z, 0.0)) - 0.0135, 1.09 - p.y))
+        let t = std.f32.clamp((1.08 - p.y) / 0.5, 0.0, 1.0)
+        let cone = (std.f32.sqrt(p.x * p.x + p.z * p.z * 1.45) - (0.139 + 0.05 * t + 0.006 * t * std.f32.sin(round * 8.0))) * 0.88
+        let skirt = std.f32.max(std.f32.abs(cone) - 0.0085, std.f32.max(std.f32.max(0.62 - p.y, p.y - 1.085), -0.035 - p.z))
+        let sash = std.f32.max(body - 0.0165 + 0.002 * std.f32.sin(p.y * 240.0), std.f32.abs(p.y - 1.07) - 0.027)
+        return std.f32.min(std.f32.min(bib, strap), std.f32.min(skirt, sash))
+    }
+    // A long coat, nipped at the waist, open in front and swinging out behind.
+    let open = if p.z > 0.0 { coat_edge(p.y) - q.x } else { -1.0 }
+    let top = std.f32.max(std.f32.max(body - 0.0125, 1.07 - p.y), std.f32.max(open, (0.064 + 0.9 * (p.y - 1.43) - std.f32.hypot(p.x, p.z + 0.016)) * 0.7))
+    let t = std.f32.clamp((1.1 - p.y) / 0.6, 0.0, 1.0)
+    let cone = (std.f32.sqrt(p.x * p.x + p.z * p.z * 1.3) - (0.117 + 0.14 * std.f32.pow(t, 0.8) + 0.012 * t * std.f32.sin(round * 9.0))) * 0.85
+    let skirt = std.f32.max(std.f32.abs(cone) - 0.0085, std.f32.max(std.f32.max(coat_hem(p.z) - p.y, p.y - 1.1), open))
+    let belt = std.f32.max(body - 0.0185, std.f32.max(std.f32.abs(p.y - 1.09) - 0.019, -1.0))
+    join(top, std.f32.min(skirt, belt), 0.004)
+}
+/// Where the coat opens at each height, and where it ends. The picture program uses the same lines.
+priv fn coat_edge(y: f32) -> f32 { if y > 1.1 { 0.012 + 0.2 * (y - 1.1) } else { 0.012 + 0.36 * (1.1 - y) } }
+priv fn coat_hem(z: f32) -> f32 { 0.5 + 0.16 * std.f32.smoothstep(-0.05, 0.16, z) }
+/// The traveller's bag at the hip.
+priv fn bag(p: V) -> f32 {
+    let q = v(std.f32.abs(p.x + 0.182) - 0.018, std.f32.abs(p.y - 0.915) - 0.04, std.f32.abs(p.z - 0.03) - 0.046)
+    let out = v(std.f32.max(q.x, 0.0), std.f32.max(q.y, 0.0), std.f32.max(q.z, 0.0)).len() + std.f32.min(std.f32.max(q.x, std.f32.max(q.y, q.z)), 0.0) - 0.012
+    // The flap stands a little proud.
+    if p.y > 0.915 - 0.3 * std.f32.max(0.03 - std.f32.abs(p.z - 0.03), 0.0) { out - 0.004 } else { out }
+}
+/// A small gold disc: a brooch, a buckle or a button.
+priv fn stud(mut m: Mesh, at: V, face: V, wide: f32, deep: f32, bone: f32) {
+    m.use(GOLD, rgb(236.0, 184.0, 98.0))
+    let side = v(0.0, 1.0, 0.0).cross(face).unit()
+    let up = face.cross(side)
+    let base = m.count()
+    for j in 0..7u64 { let (sj, cj) = std.f32.sin_cos(std.f32.HALF_PI * j.to_f32() / 6.0); for i in 0..17u64 {
+        let (s, c) = std.f32.sin_cos(std.f32.TAU * i.to_f32() / 16.0)
+        // A raised rim round a smooth dome.
+        let rim = 1.0 + 0.35 * std.f32.exp(0.0 - (sj - 0.8) * (sj - 0.8) * 90.0)
+        let p = at.add(side.mul(c * sj * wide)).add(up.mul(s * sj * wide)).add(face.mul(cj * deep * rim))
+        // A coin with a groove inside its rim.
+        let lean: f32 = if sj < 0.6 { 0.3 * sj } else { if sj < 0.8 { -0.7 } else { 0.5 + 5.0 * (sj - 0.8) } }
+        m.corner(p, side.mul(c * lean).add(up.mul(s * lean)).add(face).unit(), bone, 0.0)
+    } }
+    for j in 0..6u32 { for i in 0..16u32 { let a = base + j * 17 + i; m.tri(a, a + 17, a + 18); m.tri(a, a + 18, a + 1) } }
+}
+/// Collar, button strip or sash: the clothes themselves, a little thicker in chosen places.
+priv fn trims(p: V, l: Look) -> f32 {
+    let x = std.f32.abs(p.x)
+    let body = clothes(p, l)
+    let d: f32 = 1.0
+    if l.dress {
+        return std.f32.min(d, std.f32.max(body - 0.008, std.f32.abs(p.y - 1.085) - 0.03))
+    }
+    if l.garb > 0 { return if l.garb == 1 { 1.0 } else { d } }
+    if !l.long_hair {
+        // A waistcoat, open in a V at the neck, with points at the front.
+        let hem = 0.99 + 0.35 * std.f32.max(0.05 - std.f32.abs(x - 0.05), 0.0) * (if p.z > 0.0 { -1.0 } else { 0.0 })
+        let neckline = if p.z > 0.0 { p.y - (1.2 + x * 2.6) } else { p.y - 1.462 }
+        let vest = std.f32.max(body - 0.0085, std.f32.max(std.f32.max(neckline * 0.36, hem - p.y), (x - (0.2 - 0.075 * std.f32.smoothstep(1.17, 1.33, p.y) + 0.03 * std.f32.smoothstep(1.37, 1.45, p.y))) * 0.8))
+        let seam = if p.z > 0.0 { 0.0022 - x } else { -1.0 }
+        d = std.f32.min(d, std.f32.max(vest, seam))
+        let rung = std.f32.floor((p.y - 1.03) / 0.055 + 0.5) * 0.055 + 1.03
+        return std.f32.min(d, std.f32.max(body - 0.0125, std.f32.max(std.f32.hypot(p.x - 0.014, p.y - rung) - 0.0062, std.f32.max(p.y - 1.2, 0.03 - p.z))))
+    }
+    let strip = std.f32.max(x - 0.015, std.f32.max(p.y - 1.305, 0.995 - p.y))
+    d = std.f32.min(d, std.f32.max(body - 0.0045, std.f32.max(strip, 0.03 - p.z)))
+    let step = std.f32.floor((p.y - 1.03) / 0.075 + 0.5) * 0.075 + 1.03
+    std.f32.min(d, std.f32.max(body - 0.009, std.f32.max(std.f32.hypot(p.x, p.y - step) - 0.0068, std.f32.max(p.y - 1.29, 0.03 - p.z))))
+}
+priv fn trousers(p: V, l: Look) -> f32 {
+    if l.dress { return 1.0 }
+    let q = v(std.f32.abs(p.x), p.y, p.z)
+    let fold = 0.0016 * std.f32.sin(p.y * 48.0 + p.z * 22.0) * std.f32.smoothstep(0.75, 0.2, p.y)
+    let d = limb(q, v(0.08, 0.9, -0.006), v(0.097, 0.5, 0.006), 0.087, 0.058)
+    d = join(d, limb(q, v(0.097, 0.5, 0.006), v(0.1, 0.1, -0.014), 0.058, 0.052), 0.05)
+    // The seat, a pressed crease, and cloth breaking over the shoe.
+    d = join(d, ball(q, v(0.062, 0.915, -0.055), v(0.07, 0.085, 0.062)), 0.05)
+    d = d - 0.004 * std.f32.exp(0.0 - (q.x - 0.098) * (q.x - 0.098) * 9000.0) * std.f32.smoothstep(0.86, 0.7, p.y) * (if p.z > 0.0 { 1.0 } else { 0.3 })
+    d = d + 0.003 * std.f32.sin(p.y * 95.0 + p.z * 40.0) * std.f32.smoothstep(0.24, 0.12, p.y)
+    d = join(d, ball(q, v(0.0, 0.95, -0.006), v(0.137, 0.12, 0.104)), 0.04)
+    if l.garb == 1 || l.garb == 3 {
+        // Full at the knee and tucked into boots.
+        d = join(d, ball(q, v(0.1, 0.47, 0.004), v(0.083, 0.09, 0.08)), 0.05) + 0.0025 * std.f32.sin(std.f32.atan2(q.x - 0.1, p.z) * 9.0) * std.f32.smoothstep(0.6, 0.45, p.y)
+        return std.f32.max(std.f32.max(d + fold, 0.385 - p.y), p.y - (if l.garb == 1 { 0.8 } else { 1.008 }))
+    }
+    std.f32.max(std.f32.max(d + fold, 0.1 - p.y), p.y - 1.008)
+}
+priv fn bare(p: V, l: Look) -> f32 {
+    let q = v(std.f32.abs(p.x), p.y, p.z)
+    let d = limb(q, v(0.2, 1.29, 0.0), v(0.232, 1.14, 0.004), 0.037, 0.0335)
+    d = join(d, limb(q, v(0.232, 1.14, 0.004), v(0.26, 0.95, 0.022), 0.0345, 0.0225), 0.03)
+    if l.dress {
+        d = std.f32.min(d, join(limb(q, v(0.09, 0.62, 0.0), v(0.098, 0.44, -0.012), 0.058, 0.05), limb(q, v(0.098, 0.4, -0.016), v(0.1, 0.1, -0.012), 0.048, 0.028), 0.05))
+    }
+    // Leather guards on the traveller's forearms.
+    if l.garb == 1 { d = d - 0.007 * std.f32.smoothstep(0.066, 0.06, std.f32.abs(p.y - 1.045)) }
+    d
+}
+/// A relaxed hand hanging with its palm to the thigh: four fingers with a soft curl and a real thumb.
+priv fn hand(p: V, l: Look) -> f32 {
+    let q = v(std.f32.abs(p.x), p.y, p.z)
+    let slim: f32 = if l.long_hair { 0.92 } else { 1.04 }
+    let d = limb(q, v(0.258, 0.985, 0.02), v(0.264, 0.915, 0.027), 0.0225 * slim, 0.0195 * slim)
+    if q.y > 0.95 { return d }
+    d = join(d, ball(q, v(0.2655, 0.877, 0.031), v(0.0165 * slim, 0.045, 0.0375 * slim)), 0.03)
+    d = join(d, limb(q, v(0.2645, 0.85, 0.056), v(0.2645, 0.846, 0.008), 0.0118 * slim, 0.0105 * slim), 0.016)
+    let long: [f32; 4] = [0.071, 0.079, 0.073, 0.057]
+    for k in 0..4u64 {
+        let f = k.to_f32()
+        let (z, spread) = (0.0605 - 0.0186 * f, 0.0052 - 0.0042 * f)
+        let curl = 0.0145 + 0.0035 * f
+        let base = v(0.2655, 0.848 + 0.003 * std.f32.min(f, 1.0) - 0.0025 * std.f32.max(f - 1.0, 0.0), z)
+        let mid = base.add(v(0.0 - curl * 0.22, long[k] * -0.5, spread * 0.55))
+        let tip = mid.add(v(0.0 - curl, long[k] * -0.44, spread * 0.45))
+        let r = (if k == 3 { 0.0072f32 } else { 0.0082f32 }) * slim
+        d = join(d, std.f32.min(limb(q, base, mid, r * 1.05, r), limb(q, mid, tip, r, r * 0.8)), 0.005)
+    }
+    let knuckle = v(0.249, 0.862, 0.0785)
+    d = join(d, limb(q, v(0.26, 0.902, 0.05), knuckle, 0.0145 * slim, 0.0098 * slim), 0.014)
+    join(d, limb(q, knuckle, v(0.243, 0.829, 0.087), 0.0095 * slim, 0.0074 * slim), 0.004)
+}
+priv fn shoes(p: V, l: Look) -> f32 {
+    let q = v(std.f32.abs(p.x), p.y, p.z)
+    let d = join(ball(q, v(0.1, 0.045, 0.075), v(0.043, 0.04, 0.085)), ball(q, v(0.1, 0.055, -0.02), v(0.04, 0.055, 0.052)), 0.03)
+    if l.garb == 1 || l.garb == 3 {
+        let leg = limb(q, v(0.1, 0.08, -0.012), v(0.099, 0.4, 0.002), 0.046, 0.066) + 0.0025 * std.f32.sin(p.y * 62.0 + p.z * 30.0) * std.f32.smoothstep(0.3, 0.15, p.y)
+        for y in [0.2f32, 0.385f32] { leg = leg - 0.006 * std.f32.smoothstep(0.019, 0.013, std.f32.abs(p.y - y)) }
+        d = join(d, std.f32.max(leg, p.y - 0.402), 0.03)
+    }
+    std.f32.max(d, 0.004 - p.y)
+}
+
+priv enum Part { Face, Hair, Clothes, Trousers, Bare, Shoes }
+@derive(Copy)
+priv struct Shape { part: u64, look: Look }
+priv fn field(s: Shape, p: V) -> f32 {
+    match s.part { 0 => face(p, s.look), 1 => cap(p, s.look), 2 => clothes(p, s.look), 3 => trousers(p, s.look), 4 => bare(p, s.look), 6 => sleeves(p, s.look), 7 => trims(p, s.look), 8 => hand(p, s.look), 9 => over(p, s.look), 10 => bag(p), _ => shoes(p, s.look) }
+}
+
+/// Which bone moves a point, and how much of a second one.
+priv fn hold(part: u64, garb: u64, p: V) -> (f32, f32) {
+    if part == 0 || part == 1 {
+        let w = std.f32.smoothstep(1.55, 1.47, p.y)
+        return if part == 1 && p.y < 1.52 { (2.0 + 1.0 * 32.0, std.f32.smoothstep(1.54, 1.38, p.y) * 0.8) } else { (2.0 + 1.0 * 32.0, w) }
+    }
+    let left = p.x > 0.0
+    let x = std.f32.abs(p.x)
+    if part == 5 { let foot = if left { 9.0f32 } else { 12.0f32 }; return (foot + (foot - 1.0) * 32.0, std.f32.smoothstep(0.09, 0.17, p.y)) }
+    if part == 10 { return (0.0, 0.0) }
+    if part == 9 && x > 0.12 && (p.y > 1.14 || garb == 1) { let k = if left { 3.0f32 } else { 5.0f32 }; return (1.0 + k * 32.0, 0.72 * std.f32.smoothstep(0.13, 0.215, x) * std.f32.smoothstep(1.47, 1.36, p.y)) }
+    if part == 8 {
+        let k = if left { 4.0f32 } else { 6.0f32 }
+        return ((if left { 13.0 } else { 14.0 }) + k * 32.0, std.f32.smoothstep(0.915, 0.958, p.y))
+    }
+    if part == 4 && p.y < 0.72 {
+        let k = if left { 7.0f32 } else { 10.0f32 }
+        return (k + 1.0 + k * 32.0, std.f32.smoothstep(0.45, 0.55, p.y))
+    }
+    if part == 3 {
+        let k = if left { 7.0f32 } else { 10.0f32 }
+        if p.y > 0.62 { return (k + 0.0 * 32.0, std.f32.smoothstep(0.82, 0.95, p.y) * 0.7) }
+        return (k + 1.0 + k * 32.0, std.f32.smoothstep(0.43, 0.57, p.y))
+    }
+    if part == 4 || part == 6 {
+        let k = if left { 3.0f32 } else { 5.0f32 }
+        if p.y < 1.24 { return (k + 1.0 + k * 32.0, std.f32.smoothstep(1.09, 1.19, p.y)) }
+        return (k + 1.0 * 32.0, std.f32.smoothstep(1.36, 1.44, p.y) * 0.45)
+    }
+    // Short cloth in front of the thighs rides on them, so no step cuts through it.
+    if p.y < 1.0 && ((part == 2 && garb == 1) || (part == 9 && garb == 2)) {
+        let k = if left { 7.0f32 } else { 10.0f32 }
+        return (0.0 + k * 32.0, std.f32.smoothstep(0.99, 0.84, p.y) * 0.96 * std.f32.smoothstep(-0.015, 0.05, x))
+    }
+    // A skirt swings out with the step; `garb` 9 is a dress.
+    if part == 2 && garb == 9 && p.y < 1.0 {
+        let k = if left { 7.0f32 } else { 10.0f32 }
+        return (0.0 + k * 32.0, std.f32.smoothstep(0.98, 0.74, p.y) * 0.9 * std.f32.smoothstep(-0.02, 0.07, x))
+    }
+    if p.y < 0.86 {
+        let k = if left { 7.0f32 } else { 10.0f32 }
+        return (0.0 + k * 32.0, std.f32.smoothstep(0.86, 0.5, p.y) * 0.6 * std.f32.smoothstep(0.0, 0.09, x))
+    }
+    (1.0 + 0.0 * 32.0, std.f32.smoothstep(1.16, 0.98, p.y))
+}
+
+priv fn paint(mut m: Mesh, part: u64, l: Look, p: V) {
+    let q = v(std.f32.abs(p.x), p.y - 1.63, p.z)
+    if part == 1 { m.use(HAIR, l.hair.mul(0.42)); return }
+    if part == 9 { m.use(OVER, if l.garb == 3 { rgb(92.0, 42.0, 54.0) } else { rgb(62.0, 98.0, 102.0) }); return }
+    if part == 10 { m.use(LEATHER, rgb(112.0, 68.0, 42.0)); return }
+    if part == 6 && l.garb == 3 { m.use(CLOTH, rgb(92.0, 42.0, 54.0)); return }
+    if part == 4 && l.garb == 1 && std.f32.abs(p.y - 1.045) < 0.063 { m.use(LEATHER, rgb(104.0, 64.0, 42.0)); return }
+    if part == 2 || part == 6 {
+        m.use(if l.weave > 0.0 { l.weave } else { CLOTH }, l.top)
+        return
+    }
+    if part == 7 {
+        let deep = clothes(p, l)
+        let collar = p.y > 1.425 && deep > -0.02 && limb(p, v(0.0, 1.43, 0.0), v(0.0, 1.6, 0.03), 0.048, 0.1) < 0.0135
+        if l.dress { m.use(CLOTH, if l.style == 1 && l.jaw > 1.0 { rgb(120.0, 74.0, 44.0) } else { rgb(58.0, 112.0, 112.0) }) }
+        else if collar { m.use(CLOTH, l.top.mul(1.15)) }
+        else if l.long_hair { m.use(CLOTH, if deep > 0.0062 { rgb(74.0, 50.0, 36.0) } else { l.top.mul(1.1) }) }
+        else if deep > 0.0105 { m.use(GOLD, rgb(214.0, 170.0, 96.0)) }
+        else if p.z < 0.0 && std.f32.abs(p.y - 1.115 - 0.12 * std.f32.max(q.x - 0.03, 0.0)) < 0.011 { m.use(LEATHER, rgb(120.0, 78.0, 48.0)) }
+        else if p.z < 0.0 { m.use(CLOTH, l.vest.mul(0.9)) }
+        else { m.use(CLOTH, l.vest) }
+        return
+    }
+    if part == 3 { if p.y > 0.968 { m.use(WOOD, rgb(92.0, 56.0, 36.0)); m.kind = LEATHER } else { m.use(CLOTH, l.bottom) }; return }
+    if part == 5 { if p.y < 0.017 { m.use(LEATHER, rgb(52.0, 36.0, 28.0)) } else { m.use(LEATHER, if l.garb == 1 || l.garb == 3 { rgb(104.0, 64.0, 42.0) } else { l.shoes }) }; return }
+    let c = l.skin
+    m.use(SKIN, c)
+}
+
+/// Wrap a skin around a shape: walk a grid, put one corner in every cell the surface crosses, join neighbours.
+priv fn wrap_skin(mut m: Mesh, s: Shape, lo: V, hi: V, step: f32) {
+    let nx = std.f32.ceil((hi.x - lo.x) / step).to_u64() + 1
+    let ny = std.f32.ceil((hi.y - lo.y) / step).to_u64() + 1
+    let nz = std.f32.ceil((hi.z - lo.z) / step).to_u64() + 1
+    let far = Vec.with_capacity<f32>(nx * ny * nz)
+    for k in 0..nz { for j in 0..ny { for i in 0..nx {
+        far.push(field(s, v(lo.x + i.to_f32() * step, lo.y + j.to_f32() * step, lo.z + k.to_f32() * step)))
+    } } }
+    let cell = Vec.filled<u32>(nx * ny * nz, 0u32)
+    let e = step * 0.4
+    for k in 0..nz - 1 { for j in 0..ny - 1 { for i in 0..nx - 1 {
+        let at = i + nx * (j + ny * k)
+        let inside: u64 = 0
+        let sum = v(0.0, 0.0, 0.0)
+        let hits: f32 = 0.0
+        for q in 0..8u64 {
+            let (a, b, c) = (q & 1, (q >> 1) & 1, q >> 2)
+            let da = far[at + a + nx * (b + ny * c)]
+            if da < 0.0 { inside = inside + 1 }
+            for w in [1u64, 2u64, 4u64] {
+                if q & w == 0 {
+                    let r = q | w
+                    let (a2, b2, c2) = (r & 1, (r >> 1) & 1, r >> 2)
+                    let db = far[at + a2 + nx * (b2 + ny * c2)]
+                    if (da < 0.0) != (db < 0.0) {
+                        let t = da / (da - db)
+                        sum = sum.add(v(a.to_f32(), b.to_f32(), c.to_f32()).mix(v(a2.to_f32(), b2.to_f32(), c2.to_f32()), t))
+                        hits = hits + 1.0
+                    }
+                }
+            }
+        }
+        if inside > 0 && inside < 8 {
+            let p = lo.add(v(i.to_f32(), j.to_f32(), k.to_f32()).add(sum.mul(1.0 / hits)).mul(step))
+            let n = v(field(s, p.add(v(e, 0.0, 0.0))) - field(s, p.sub(v(e, 0.0, 0.0))),
+                field(s, p.add(v(0.0, e, 0.0))) - field(s, p.sub(v(0.0, e, 0.0))),
+                field(s, p.add(v(0.0, 0.0, e))) - field(s, p.sub(v(0.0, 0.0, e)))).unit()
+            p = p.sub(n.mul(field(s, p)))
+            paint(mut m, s.part, s.look, p)
+            let (bones, share) = hold(s.part, if s.look.dress { 9 } else { s.look.garb }, p)
+            cell[at] = m.corner(p, n, bones, share) + 1
+        }
+    } } }
+    for k in 1..nz - 1 { for j in 1..ny - 1 { for i in 1..nx - 1 {
+        let at = i + nx * (j + ny * k)
+        let here = far[at] < 0.0
+        let steps: [(u64, u64, u64); 3] = [(1, nx, nx * ny), (nx, nx * ny, 1), (nx * ny, 1, nx)]
+        for (along, u, w) in steps {
+            if here != (far[at + along] < 0.0) {
+                let (a, b, c, d) = (cell[at], cell[at - u], cell[at - u - w], cell[at - w])
+                if a > 0 && b > 0 && c > 0 && d > 0 {
+                    if here { m.tri(a - 1, b - 1, c - 1); m.tri(a - 1, c - 1, d - 1) }
+                    else { m.tri(a - 1, c - 1, b - 1); m.tri(a - 1, d - 1, c - 1) }
+                }
+            }
+        }
+    } } }
+}
+
+/// One person in the standing pose.
+pub fn person(mut m: Mesh, i: u64, detail: f32) {
+    let l = look(i)
+    m.place = place(v(0.0, 0.0, 0.0), 0.0)
+    let k = 1.0 / detail
+    wrap_skin(mut m, Shape { part: 0, look: l }, v(-0.1, 1.42, -0.12), v(0.1, 1.76, 0.12), 0.0026 * k)
+    wrap_skin(mut m, Shape { part: 1, look: l }, v(-0.12, 1.36, -0.14), v(0.12, 1.79, 0.12), 0.0058 * k)
+    comb(mut m, l, i % LOOKS, detail)
+    for s in [-1.0f32, 1.0f32] { eye(mut m, v(s * EYE_X, 1.63 + EYE_Y, EYE_Z), i % LOOKS) }
+    // A slightly larger head reads as friendlier from the walking camera.
+    for k in 0..m.count().to_u64() {
+        let q = k * STRIDE
+        let grow = 1.0 + (HEAD - 1.0) * std.f32.smoothstep(1.455, 1.525, m.data[q + 1])
+        m.data[q] = m.data[q] * grow
+        m.data[q + 1] = 1.5 + (m.data[q + 1] - 1.5) * grow
+        m.data[q + 2] = m.data[q + 2] * grow
+    }
+    wrap_skin(mut m, Shape { part: 2, look: l }, v(-0.33, 0.43, -0.28), v(0.33, 1.49, 0.28), 0.0125 * k)
+    wrap_skin(mut m, Shape { part: 6, look: l }, v(-0.31, if l.dress { 1.2 } else { 0.9 }, -0.07), v(0.31, 1.46, 0.08), 0.0105 * k)
+    wrap_skin(mut m, Shape { part: 7, look: l }, v(-0.17, 0.96, -0.13), v(0.17, 1.5, 0.14), 0.0062 * k)
+    if !l.dress { wrap_skin(mut m, Shape { part: 3, look: l }, v(-0.22, 0.06, -0.17), v(0.22, 1.03, 0.14), 0.0125 * k) }
+    if l.dress || l.garb == 1 || l.garb == 2 { wrap_skin(mut m, Shape { part: 4, look: l }, v(-0.31, 0.07, -0.08), v(0.31, 1.34, 0.08), 0.0078 * k) }
+    for s in [-1.0f32, 1.0f32] { wrap_skin(mut m, Shape { part: 8, look: l }, v(if s < 0.0 { -0.297 } else { 0.225 }, 0.752, -0.022), v(if s < 0.0 { -0.225 } else { 0.297 }, 0.985, 0.105), 0.0036 * k) }
+    wrap_skin(mut m, Shape { part: 5, look: l }, v(-0.18, -0.01, -0.09), v(0.18, if l.garb == 1 || l.garb == 3 { 0.43 } else { 0.13 }, 0.18), 0.009 * k)
+    dress_up(mut m, l, detail)
+    tailor(mut m, l)
+}
+
+/// The garment on top, with its bag, brooch and buckles.
+priv fn dress_up(mut m: Mesh, l: Look, detail: f32) {
+    if l.garb == 0 { return }
+    let k = 1.0 / detail
+    let low: f32 = if l.garb == 1 { 0.95 } else if l.garb == 2 { 0.58 } else { 0.46 }
+    wrap_skin(mut m, Shape { part: 9, look: l }, v(-0.33, low, -0.3), v(0.33, 1.56, 0.3), 0.0088 * k)
+    if l.garb == 1 {
+        wrap_skin(mut m, Shape { part: 10, look: l }, v(-0.23, 0.84, -0.05), v(-0.13, 0.99, 0.11), 0.0068 * k)
+        stud(mut m, v(-0.062, 1.397, 0.133), v(-0.35, 0.25, 0.9).unit(), 0.031, 0.008, 1.0)
+        stud(mut m, v(-0.216, 0.9, 0.03), v(-1.0, 0.0, 0.0), 0.011, 0.006, 0.0)
+    }
+    if l.garb == 2 { for s in [-1.0f32, 1.0f32] { stud(mut m, v(s * 0.0915, 1.326, 0.105), v(s * 0.3, 0.2, 0.93).unit(), 0.0095, 0.006, 1.0) } }
+    if l.garb == 3 { stud(mut m, v(0.0, 1.09, 0.108), v(0.0, 0.0, 1.0), 0.0275, 0.012, 1.0) }
+}
+
+/// A smooth piece of cloth laid on the front of the body: four corners seen from the front, `lift` above the skin.
+/// `inset` shrinks it toward its middle, so pieces can be stacked into a trim.
+priv fn sheet(mut m: Mesh, l: Look, side: f32, at: [(f32, f32); 4], inset: f32, lift: f32, kind: f32, tint: V) {
+    let n: u64 = 14
+    let base = m.count()
+    let mid = ((at[0].0 + at[1].0 + at[2].0 + at[3].0) * 0.25, (at[0].1 + at[1].1 + at[2].1 + at[3].1) * 0.25)
+    m.use(kind, tint)
+    for j in 0..n + 1 { for i in 0..n + 1 {
+        // The outer ring turns down to the cloth below and closes the edge.
+        let rim = i == 0 || j == 0 || i == n || j == n
+        let u = std.f32.clamp((i.to_f32() - 1.0) / (n.to_f32() - 2.0), 0.0, 1.0)
+        let w = std.f32.clamp((j.to_f32() - 1.0) / (n.to_f32() - 2.0), 0.0, 1.0)
+        let x = (at[0].0 * (1.0 - u) + at[3].0 * u) * (1.0 - w) + (at[1].0 * (1.0 - u) + at[2].0 * u) * w
+        let y = (at[0].1 * (1.0 - u) + at[3].1 * u) * (1.0 - w) + (at[1].1 * (1.0 - u) + at[2].1 * u) * w
+        let (x2, y2) = (x + toward(mid.0 - x, mid.1 - y, inset), y + toward(mid.1 - y, mid.0 - x, inset))
+        let p = v(side * x2, y2, 0.2)
+        let level = if rim { lift - 0.005 } else { lift }
+        for step in 0..40u64 { p.z = p.z - (clothes(p, l) - level) * 0.7 }
+        let e = 0.004
+        let q = v(clothes(p.add(v(e, 0.0, 0.0)), l) - clothes(p.sub(v(e, 0.0, 0.0)), l), clothes(p.add(v(0.0, e, 0.0)), l) - clothes(p.sub(v(0.0, e, 0.0)), l), clothes(p.add(v(0.0, 0.0, e)), l) - clothes(p.sub(v(0.0, 0.0, e)), l)).unit()
+        let (bones, share) = hold(2, l.garb, p)
+        m.corner(p, q, bones, share)
+    } }
+    let wide = (n + 1).to_u32()
+    for j in 0..n.to_u32() { for i in 0..n.to_u32() {
+        let a = base + j * wide + i
+        if side > 0.0 { m.tri(a, a + 1, a + wide + 1); m.tri(a, a + wide + 1, a + wide) } else { m.tri(a, a + wide + 1, a + 1); m.tri(a, a + wide, a + wide + 1) }
+    } }
+}
+/// A step of length `inset` along one axis of the way (a, b) to the middle.
+priv fn toward(a: f32, b: f32, inset: f32) -> f32 { a / std.f32.max(std.f32.hypot(a, b), 0.001) * inset }
+/// One point of a folded shirt collar. `round` goes from the throat (0) to the nape (1); `down` goes up the
+/// stand, over the fold, down the leaf and back underneath it.
+priv fn collar_at(l: Look, side: f32, round: f32, down: f32) -> V {
+    let front = 1.0 - std.f32.smoothstep(0.0, 0.5, round)
+    let az = 0.36 + (std.f32.PI - 0.36) * round
+    let (s, c) = std.f32.sin_cos(az)
+    let top = 1.522 - 0.03 * std.f32.smoothstep(1.0, 0.0, round) - 0.012 * front
+    if down < 0.3 {
+        let t = down / 0.3
+        return v(side * s * (neck_of(l) + 0.006 + 0.002 * t), top - 0.04 * (1.0 - t), -0.024 + c * (neck_of(l) + 0.006 + 0.002 * t))
+    }
+    // How far down the leaf this is, and whether it is the underside.
+    let under: f32 = if down > 0.8 { 1.0 } else { 0.0 }
+    let t = if down > 0.8 { (1.0 - down) / 0.2 } else { (down - 0.3) / 0.5 }
+    let (s2, c2) = std.f32.sin_cos(az + 0.5 * front * front * t)
+    let spread = neck_of(l) + 0.008 + 0.006 * std.f32.sin(std.f32.PI * std.f32.min(t * 1.4, 1.0)) + (0.013 + 0.018 * front) * t
+    let p = v(side * s2 * spread, top + 0.004 * std.f32.sin(std.f32.PI * std.f32.min(t * 2.5, 1.0)) - (0.044 + 0.052 * front * front * front) * t, -0.024 + c2 * spread)
+    let clear = (if l.garb == 2 { 0.0165 } else { 0.0125 }) - 0.005 * under * std.f32.smoothstep(0.0, 0.08, round)
+    // The leaf rests on the cloth below and never sinks into it.
+    for step in 0..6u64 {
+        let deep = clear * std.f32.min(t * 2.0, 1.0) - clothes(p, l)
+        if deep > 0.0 { p = p.add(v(side * s2 * 0.5, 0.5, c2 * 0.7).unit().mul(deep)) }
+    }
+    p
+}
+/// Half a shirt collar, folded over, with a pointed tip at the throat.
+priv fn collar(mut m: Mesh, l: Look, side: f32) {
+    let (n, k): (u64, u64) = (26, 20)
+    let base = m.count()
+    m.use(PLAIN, l.top.mul(1.08))
+    for i in 0..n + 1 { for j in 0..k + 1 {
+        let (a, b) = (i.to_f32() / n.to_f32(), j.to_f32() / k.to_f32())
+        let p = collar_at(l, side, a, b)
+        let along = collar_at(l, side, std.f32.min(a + 0.01, 1.0), b).sub(collar_at(l, side, std.f32.max(a - 0.01, 0.0), b))
+        let over = collar_at(l, side, a, std.f32.min(b + 0.02, 1.0)).sub(collar_at(l, side, a, std.f32.max(b - 0.02, 0.0)))
+        let (bones, share) = hold(2, l.garb, p)
+        m.corner(p, along.cross(over).mul(0.0 - side).unit(), bones, share)
+    } }
+    let wide = (k + 1).to_u32()
+    for i in 0..n.to_u32() { for j in 0..k.to_u32() {
+        let a = base + i * wide + j
+        if side > 0.0 { m.tri(a, a + 1, a + wide + 1); m.tri(a, a + wide + 1, a + wide) } else { m.tri(a, a + wide + 1, a + 1); m.tri(a, a + wide, a + wide + 1) }
+    } }
+}
+/// Collars, lapels and straps with clean edges.
+priv fn tailor(mut m: Mesh, l: Look) {
+    for s in [-1.0f32, 1.0f32] {
+        if l.garb == 2 || (l.garb == 0 && !l.long_hair) {
+            collar(mut m, l, s)
+            if l.garb == 2 { sheet(mut m, l, s, [(0.077, 1.318), (0.077, 1.452), (0.106, 1.452), (0.106, 1.318)], 0.0, 0.0132, PLAIN, rgb(104.0, 66.0, 44.0)) }
+        }
+        if l.garb == 3 {
+            let (gold, wine) = (rgb(214.0, 164.0, 92.0), rgb(92.0, 42.0, 54.0))
+            let low: [(f32, f32); 4] = [(0.03, 1.13), (0.068, 1.366), (0.128, 1.372), (0.062, 1.215)]
+            let high: [(f32, f32); 4] = [(0.0695, 1.378), (0.082, 1.474), (0.112, 1.47), (0.119, 1.392)]
+            for piece in [low, high] {
+                sheet(mut m, l, s, piece, -0.0018, 0.0150, PLAIN, wine.mul(0.45))
+                sheet(mut m, l, s, piece, 0.0, 0.0172, PLAIN, wine)
+                sheet(mut m, l, s, piece, 0.005, 0.0184, PLAIN, gold)
+                sheet(mut m, l, s, piece, 0.0105, 0.0196, PLAIN, wine)
+            }
+        }
+    }
+}
+
+/// How a body stands at one moment. Angles in radians.
+@derive(Copy)
+pub struct Pose {
+    pub stride: f32 = 0.0
+    pub speed: f32 = 0.0
+    pub clock: f32 = 0.0
+    pub wave: f32 = 0.0
+    pub look_yaw: f32 = 0.0
+    pub nod: f32 = 0.0
+}
+
+/// A bone's turn: about x (forward and back), then z (sideways), then y.
+@derive(Copy)
+priv struct Turn { x: f32 = 0.0, y: f32 = 0.0, z: f32 = 0.0 }
+
+/// Twelve numbers a bone (three rows of a 3x4 matrix), for a body standing at `at` and facing `yaw`.
+pub fn bones(o: Pose, at: V, yaw: f32, mut out: [f32]) {
+    let g = std.f32.clamp(o.speed / 1.5, 0.0, 1.0)
+    let run = std.f32.clamp((o.speed - 2.2) / 2.6, 0.0, 1.0)
+    let (s, c) = std.f32.sin_cos(o.stride)
+    let breath = std.f32.sin(o.clock * 1.6)
+    let sway = std.f32.sin(o.clock * 0.63)
+    let swing = g * (0.44 + 0.26 * run)
+    let knee_l = g * (0.12 + (0.62 + 0.55 * run) * std.f32.max(0.0, std.f32.cos(o.stride + 0.35)))
+    let knee_r = g * (0.12 + (0.62 + 0.55 * run) * std.f32.max(0.0, 0.0 - std.f32.cos(o.stride + 0.35)))
+    let bend = 0.1 + 0.13 * (1.0 - g) + g * 0.16 + run * 0.95
+    // Forearms swing a little later and further than the arms, and hands trail behind them.
+    let (ahead_l, ahead_r) = (g * 0.24 * (0.5 - 0.5 * std.f32.sin(o.stride - 0.4)), g * 0.24 * (0.5 + 0.5 * std.f32.sin(o.stride - 0.4)))
+    let trail = g * 0.16 * std.f32.sin(o.stride - 0.95)
+    let ease_l = 0.05 * std.f32.sin(o.clock * 0.47) * (1.0 - g)
+    let arm_l = Turn { x: 0.0 - swing * 0.85 * s * -1.0 + 0.02 * breath + ease_l, y: -0.06, z: -0.085 + 0.01 * breath }
+    let arm_r = Turn { x: 0.0 - swing * 0.85 * s + 0.02 * breath - ease_l * 0.6, y: 0.06, z: 0.085 - 0.01 * breath }
+    let fore_l = Turn { x: 0.0 - bend - ahead_l - ease_l, z: -0.05 }
+    let fore_r = Turn { x: 0.0 - bend - ahead_r + ease_l * 0.5, z: 0.05 }
+    let hand_l = Turn { x: trail - 0.06, y: -0.3 - 0.1 * breath * (1.0 - g), z: 0.04 }
+    let hand_r = Turn { x: 0.0 - trail - 0.06, y: 0.3, z: -0.04 }
+    if o.wave > 0.0 {
+        let w = o.wave
+        arm_r = Turn { x: arm_r.x * (1.0 - w) - 0.35 * w, y: arm_r.y * (1.0 - w), z: arm_r.z * (1.0 - w) - 1.15 * w }
+        fore_r = Turn { x: fore_r.x * (1.0 - w) - 0.3 * w, z: w * (-1.55 + 0.26 * std.f32.sin(o.clock * 8.5)) }
+        // Turn the palm to the person being greeted; the hand follows a beat behind the arm.
+        hand_r = Turn { x: hand_r.x * (1.0 - w) + w * 0.24 * std.f32.sin(o.clock * 8.5 - 0.8), y: hand_r.y * (1.0 - w) - 1.35 * w, z: hand_r.z * (1.0 - w) }
+    }
+    let turns: [Turn; 15] = [
+        Turn { y: g * 0.09 * s, z: 0.018 * sway * (1.0 - g) + g * 0.03 * c },
+        Turn { x: 0.03 * g + 0.16 * run + 0.008 * breath, y: 0.0 - g * 0.17 * s, z: 0.0 - 0.022 * sway * (1.0 - g) - g * 0.03 * c },
+        Turn { x: o.nod - 0.02 * g - 0.12 * run, y: o.look_yaw + g * 0.08 * s, z: 0.02 * std.f32.sin(o.clock * 0.41) },
+        arm_l, fore_l, arm_r, fore_r,
+        Turn { x: 0.0 - swing * s - 0.06 * g }, Turn { x: knee_l }, Turn { x: swing * s * 0.35 - knee_l * 0.3 },
+        Turn { x: swing * s - 0.06 * g }, Turn { x: knee_r }, Turn { x: 0.0 - swing * s * 0.35 - knee_r * 0.3 }, hand_l, hand_r]
+    let bob = g * (0.018 + 0.03 * run) * std.f32.cos(o.stride * 2.0) - 0.014 * g
+    let root = place(v(at.x, at.y + bob, at.z), yaw)
+    for b in 0..BONES {
+        let t = turns[b]
+        let (sx, cx) = std.f32.sin_cos(t.x)
+        let (sy, cy) = std.f32.sin_cos(t.y)
+        let (sz, cz) = std.f32.sin_cos(t.z)
+        // R = Ry * Rz * Rx, written out.
+        let r: [f32; 9] = [cy * cz, sy * sx - cy * sz * cx, cy * sz * sx + sy * cx, sz, cz * cx, 0.0 - cz * sx, 0.0 - sy * cz, sy * sz * cx + cy * sx, cy * cx - sy * sz * sx]
+        let j = joint(b)
+        let base: [f32; 12] = [root.c, 0.0, root.s, root.at.x, 0.0, 1.0, 0.0, root.at.y, 0.0 - root.s, 0.0, root.c, root.at.z]
+        if b > 0 { let q = parent(b) * 12; for k in 0..12u64 { base[k] = out[q + k] } }
+        // Turn about the joint, in the standing pose's space.
+        let move_x = j.x - (r[0] * j.x + r[1] * j.y + r[2] * j.z)
+        let move_y = j.y - (r[3] * j.x + r[4] * j.y + r[5] * j.z)
+        let move_z = j.z - (r[6] * j.x + r[7] * j.y + r[8] * j.z)
+        for row in 0..3u64 {
+            for col in 0..3u64 {
+                out[b * 12 + row * 4 + col] = base[row * 4] * r[col] + base[row * 4 + 1] * r[3 + col] + base[row * 4 + 2] * r[6 + col]
+            }
+            out[b * 12 + row * 4 + 3] = base[row * 4] * move_x + base[row * 4 + 1] * move_y + base[row * 4 + 2] * move_z + base[row * 4 + 3]
+        }
+    }
+}
+
+test "a still body keeps its joints where they are" {
+    let out = Vec.filled<f32>(BONES * 12, 0.0f32)
+    bones(Pose {}, v(3.0, 0.0, 2.0), 0.0, mut out.slice_mut(0, BONES * 12))
+    let j = joint(9)
+    let q = 9 * 12
+    let x = out[q] * j.x + out[q + 1] * j.y + out[q + 2] * j.z + out[q + 3]
+    let y = out[q + 4] * j.x + out[q + 5] * j.y + out[q + 6] * j.z + out[q + 7]
+    assert std.f32.abs(x - (3.0 + j.x)) < 0.05 && std.f32.abs(y - j.y) < 0.05
+}
+test "every corner of a person follows real bones" {
+    let m = Mesh.new()
+    person(mut m, 2, 0.4)
+    assert m.tris.len() > 3000
+    for k in 0..m.count().to_u64() {
+        let two = m.data[k * STRIDE + 10].to_u64()
+        assert two % 32 < BONES && two / 32 < BONES
+        assert m.data[k * STRIDE + 11] >= 0.0 && m.data[k * STRIDE + 11] <= 1.0
+    }
+}

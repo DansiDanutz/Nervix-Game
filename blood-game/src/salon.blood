@@ -1,0 +1,355 @@
+/// The poker room of the OpenPlayers Casino: two tables, a counter under a curtained arch, sun across the floor.
+namespace nervix
+
+const WINE: V = V { x: 0.105, y: 0.013, z: 0.022 }
+const DARK_WOOD: V = V { x: 0.115, y: 0.048, z: 0.024 }
+const BRASS: V = V { x: 0.74, y: 0.42, z: 0.13 }
+const TABLE_X: f32 = 2.95
+const TABLE_Z: f32 = 0.75
+
+pub fn poker_room(mut m: Mesh, detail: f32) {
+    shell(mut m, detail, false)
+    // Pale stone bands lead from the door to the counter.
+    for s in [-1.0f32, 1.0f32] {
+        m.use(STONE, rgb(236.0, 206.0, 162.0))
+        m.quad(v(s * 0.98 - 0.11, 0.006, SOUTH), v(s * 0.98 + 0.11, 0.006, SOUTH), v(s * 0.98 + 0.11, 0.006, -2.6), v(s * 0.98 - 0.11, 0.006, -2.6))
+        m.use(LEAF, rgb(178.0, 128.0, 62.0))
+        for i in 0..36u64 {
+            let z = -2.5 + 0.2 * i.to_f32()
+            let lean = if i % 2 == 0 { 0.05f32 } else { -0.05f32 }
+            let up = v(0.0, 1.0, 0.0)
+            let j = m.corner(v(s * 0.98, 0.009, z + 0.07), up, 1.0, 0.0)
+            m.corner(v(s * 0.98 + lean * 1.3, 0.009, z + 0.02), up, 1.0, 0.0)
+            m.corner(v(s * 0.98 + lean, 0.009, z - 0.06), up, 1.0, 0.0)
+            m.corner(v(s * 0.98 + lean * 0.3, 0.009, z), up, 1.0, 0.0)
+            m.tri(j, j + 1, j + 2)
+            m.tri(j, j + 2, j + 3)
+        }
+        carpet(mut m, v(s * TABLE_X, 0.012, TABLE_Z), 2.0, 1.75)
+        poker_table(mut m, v(s * TABLE_X, 0.0, TABLE_Z), if s < 0.0 { 1 } else { 2 })
+        pendant(mut m, v(s * TABLE_X, 2.02, TABLE_Z))
+        sofa(mut m, s)
+        olive_pot(mut m, v(s * 2.35, 0.0, -3.95), 1.0, detail, if s < 0.0 { 21 } else { 25 })
+        olive_pot(mut m, v(s * 4.7, 0.0, 4.25), 1.1, detail, if s < 0.0 { 31 } else { 35 })
+        m.place = place(v(0.0, 0.0, NORTH), 0.0)
+        sconce(mut m, v(s * 2.35, 2.15, 0.0))
+        m.place = place(v(0.0, 0.0, 0.0), 0.0)
+    }
+    counter(mut m)
+    niches(mut m, detail)
+    lantern(mut m, v(0.0, 3.18, 1.5))
+}
+
+/// A turned shape stretched into an oval; the pairs are (outward from the oval's edge, height).
+priv fn oval(mut m: Mesh, at: V, hx: f32, hz: f32, profile: [(f32, f32)], around: u64) {
+    for k in 0..profile.len() - 1 {
+        let (r0, y0) = profile[k]
+        let (r1, y1) = profile[k + 1]
+        let slope = v(y1 - y0, r0 - r1, 0.0).unit()
+        let base = m.count()
+        for i in 0..around + 1 {
+            let (s, c) = std.f32.sin_cos(std.f32.TAU * i.to_f32() / around.to_f32())
+            // Between a circle and a box: straight-ish sides, round ends.
+            let (px, pz) = (soft(s), soft(c))
+            let d = v(s / hx, 0.0, c / hz).unit()
+            let n = v(d.x * slope.x, slope.y, d.z * slope.x)
+            m.corner(at.add(v(px * (hx + r0), y0, pz * (hz + r0))), n, i.to_f32() * 0.12, y0)
+            m.corner(at.add(v(px * (hx + r1), y1, pz * (hz + r1))), n, i.to_f32() * 0.12, y1)
+        }
+        for i in 0..around { let j = base + (i * 2).to_u32(); m.tri(j, j + 2, j + 3); m.tri(j, j + 3, j + 1) }
+    }
+}
+priv fn soft(x: f32) -> f32 { (if x < 0.0 { -1.0f32 } else { 1.0f32 }) * std.f32.pow(std.f32.abs(x), 0.78) }
+
+priv fn poker_table(mut m: Mesh, at: V, seed: u64) {
+    let (hx, hz) = (1.12f32, 0.68f32)
+    m.use(WOOD, DARK_WOOD.mul(1.6))
+    m.lathe(at, [(0.42, 0.06), (0.42, 0.12), (0.3, 0.17), (0.27, 0.45), (0.33, 0.62), (0.5, 0.7)], 28)
+    m.use(GOLD, BRASS)
+    m.lathe(at, [(0.45, 0.0), (0.46, 0.04), (0.42, 0.07)], 28)
+    for i in 0..14u64 {
+        let (s, c) = std.f32.sin_cos(std.f32.TAU * i.to_f32() / 14.0)
+        m.use(WOOD, DARK_WOOD.mul(2.3))
+        m.rod(at.add(v(s * 0.29, 0.17, c * 0.29)), at.add(v(s * 0.31, 0.6, c * 0.31)), 0.026, 0.026, 6)
+    }
+    m.use(WOOD, DARK_WOOD.mul(1.3))
+    oval(mut m, at, hx, hz, [(-0.5, 0.69), (-0.02, 0.69), (0.0, 0.76)], 56)
+    // The padded rail, a brass line inside it, and the cloth.
+    m.use(LEATHER, WINE.mul(0.95))
+    oval(mut m, at, hx, hz, [(0.0, 0.74), (0.035, 0.765), (0.045, 0.795), (0.025, 0.83), (-0.03, 0.848), (-0.09, 0.838), (-0.125, 0.81), (-0.13, 0.79)], 56)
+    m.use(GOLD, BRASS)
+    oval(mut m, at, hx, hz, [(-0.125, 0.797), (-0.14, 0.801), (-0.15, 0.794)], 56)
+    m.use(CLOTH, rgb(26.0, 112.0, 74.0))
+    oval(mut m, at, hx, hz, [(-0.14, 0.795), (-0.679, 0.7955)], 56)
+    m.quad(at.add(v(-0.5, 0.7952, 0.04)), at.add(v(0.5, 0.7952, 0.04)), at.add(v(0.5, 0.7952, -0.04)), at.add(v(-0.5, 0.7952, -0.04)))
+    m.use(CLOTH, rgb(196.0, 176.0, 104.0))
+    oval(mut m, at, hx, hz, [(-0.3, 0.7965), (-0.308, 0.7965)], 56)
+    let chips: [V; 5] = [rgb(196.0, 44.0, 44.0), rgb(38.0, 82.0, 156.0), rgb(242.0, 232.0, 208.0), rgb(36.0, 34.0, 38.0), rgb(38.0, 130.0, 74.0)]
+    for i in 0..7u64 {
+        let t = std.f32.TAU * (i.to_f32() + 0.5) / 7.0
+        let (s, c) = std.f32.sin_cos(t)
+        let p = at.add(v(soft(s) * (hx - 0.24), 0.796, soft(c) * (hz - 0.24)))
+        for k in 0..3u64 {
+            let q = seed * 70 + i * 5 + k
+            let n = 2 + (chance(q) * 8.0).to_u64()
+            for j in 0..n {
+                m.use(CLOTH, chips[(q + (if j % 4 == 3 { 2 } else { 0 })) % 5])
+                m.lathe(p.add(v((k.to_f32() - 1.0) * 0.046, 0.0065 * j.to_f32(), (k % 2).to_f32() * 0.03)), [(0.0205, 0.0), (0.0205, 0.0058), (0.0, 0.0058)], 12)
+            }
+        }
+        // Two cards for each player.
+        for k in 0..2u64 { card(mut m, at.add(v(soft(s) * (hx - 0.42) + 0.035 * k.to_f32(), 0.797 + 0.001 * k.to_f32(), soft(c) * (hz - 0.4))), t + 0.2 * k.to_f32(), true) }
+        chair(mut m, at.add(v(s * (hx + 0.36), 0.0, c * (hz + 0.4))), t + std.f32.PI, WINE)
+    }
+    for k in 0..5u64 { card(mut m, at.add(v(-0.2 + 0.1 * k.to_f32(), 0.798, 0.02)), 0.02 * k.to_f32(), false) }
+    m.place = place(v(0.0, 0.0, 0.0), 0.0)
+}
+priv fn card(mut m: Mesh, at: V, yaw: f32, back: bool) {
+    m.place = place(at, yaw)
+    m.use(PLASTER, rgb(252.0, 246.0, 232.0))
+    m.quad(v(-0.036, 0.0, 0.052), v(0.036, 0.0, 0.052), v(0.036, 0.0, -0.052), v(-0.036, 0.0, -0.052))
+    if back {
+        m.use(CLOTH, rgb(150.0, 34.0, 48.0))
+        m.quad(v(-0.03, 0.0008, 0.046), v(0.03, 0.0008, 0.046), v(0.03, 0.0008, -0.046), v(-0.03, 0.0008, -0.046))
+    } else {
+        m.use(PLASTER, if chance((at.x * 1000.0 + 9000.0).to_u64()) > 0.5 { rgb(190.0, 30.0, 36.0) } else { rgb(24.0, 22.0, 26.0) })
+        m.quad(v(-0.014, 0.0008, 0.0), v(0.0, 0.0008, 0.02), v(0.014, 0.0008, 0.0), v(0.0, 0.0008, -0.02))
+        m.quad(v(-0.031, 0.0008, -0.03), v(-0.021, 0.0008, -0.03), v(-0.021, 0.0008, -0.045), v(-0.031, 0.0008, -0.045))
+    }
+    m.place = place(v(0.0, 0.0, 0.0), 0.0)
+}
+
+/// A leather tub chair facing its own +z.
+pub fn chair(mut m: Mesh, at: V, yaw: f32, hide: V) {
+    m.place = place(at, yaw)
+    m.use(LEATHER, hide)
+    pillow(mut m, v(0.0, 0.43, 0.02), v(0.22, 0.07, 0.22))
+    m.use(LEATHER, hide.mul(0.8))
+    let steps: u64 = 18
+    let base = m.count()
+    // The back wraps round from arm to arm, highest behind.
+    for i in 0..steps + 1 {
+        let f = i.to_f32() / steps.to_f32() * 2.0 - 1.0
+        let (s, c) = std.f32.sin_cos(f * 1.95)
+        let top = 0.6 + 0.25 * std.f32.smoothstep(1.0, 0.35, std.f32.abs(f))
+        let out = v(s, 0.0, 0.0 - c)
+        for (r, y, nx, ny) in [(0.21f32, 0.36f32, -1.0f32, 0.0f32), (0.225f32, top - 0.03, -0.9f32, 0.4f32), (0.25f32, top, 0.0f32, 1.0f32), (0.285f32, top - 0.035, 0.9f32, 0.4f32), (0.255f32, 0.34f32, 1.0f32, -0.1f32)] {
+            m.corner(out.mul(r).add(v(0.0, y, 0.0)), v(out.x * nx, ny, out.z * nx).unit(), f, y)
+        }
+    }
+    for i in 0..steps { for k in 0..4u64 {
+        let a = base + (i * 5 + k).to_u32()
+        m.tri(a, a + 1, a + 6)
+        m.tri(a, a + 6, a + 5)
+    } }
+    m.lathe(v(0.0, 0.0, 0.0), [(0.18, 0.33), (0.255, 0.35), (0.25, 0.4)], 20)
+    for x in [-0.15f32, 0.15f32] { for z in [-0.15f32, 0.15f32] {
+        m.use(WOOD, DARK_WOOD.mul(1.5))
+        m.rod(v(x * 1.25, 0.07, z * 1.25), v(x, 0.36, z), 0.014, 0.024, 7)
+        m.use(GOLD, BRASS)
+        m.rod(v(x * 1.31, 0.0, z * 1.31), v(x * 1.25, 0.075, z * 1.25), 0.012, 0.015, 7)
+    } }
+    m.place = place(v(0.0, 0.0, 0.0), 0.0)
+}
+
+pub fn pendant(mut m: Mesh, at: V) {
+    m.use(GOLD, BRASS)
+    m.rod(at.add(v(0.0, 0.36, 0.0)), v(at.x, 4.1, at.z), 0.012, 0.012, 6)
+    m.lathe(at, [(0.42, -0.012), (0.43, 0.0), (0.42, 0.014)], 32)
+    m.lathe(at, [(0.13, 0.21), (0.13, 0.25), (0.07, 0.29), (0.05, 0.38), (0.0, 0.4)], 20)
+    m.use(TILE, rgb(18.0, 92.0, 62.0))
+    m.kind = EYE
+    m.lathe(at, [(0.42, 0.01), (0.37, 0.09), (0.25, 0.17), (0.12, 0.215)], 32)
+    m.use(LAMP, rgb(255.0, 214.0, 150.0).mul(0.6))
+    m.lathe(at, [(0.0, -0.09), (0.16, -0.07), (0.29, -0.02), (0.36, 0.01)], 28)
+}
+
+priv fn carpet(mut m: Mesh, at: V, w: f32, h: f32) {
+    m.use(RUG, v(0.95, 0.95, 0.95))
+    let up = v(0.0, 1.0, 0.0)
+    let j = m.corner(at.add(v(0.0 - w, 0.0, h)), up, -2.75, -1.95)
+    m.corner(at.add(v(w, 0.0, h)), up, 2.75, -1.95)
+    m.corner(at.add(v(w, 0.0, 0.0 - h)), up, 2.75, 1.95)
+    m.corner(at.add(v(0.0 - w, 0.0, 0.0 - h)), up, -2.75, 1.95)
+    m.tri(j, j + 1, j + 2)
+    m.tri(j, j + 2, j + 3)
+}
+
+priv fn sofa(mut m: Mesh, side: f32) {
+    let x = side * 4.0
+    m.use(WOOD, DARK_WOOD)
+    m.box_at(v(x, 0.0, -4.1), 2.0, 0.14, 0.76)
+    m.use(LEATHER, WINE.mul(0.95))
+    pillow(mut m, v(x, 0.33, -4.02), v(1.02, 0.13, 0.42))
+    for k in 0..7u64 { pillow(mut m, v(x - 0.87 + 0.29 * k.to_f32(), 0.75, -4.42), v(0.155, 0.36, 0.13)) }
+    m.use(CLOTH, rgb(232.0, 206.0, 150.0))
+    pillow(mut m, v(x - side * 0.6, 0.62, -4.16), v(0.2, 0.18, 0.09))
+    m.use(CLOTH, rgb(46.0, 100.0, 76.0))
+    pillow(mut m, v(x + side * 0.55, 0.61, -4.17), v(0.19, 0.17, 0.09))
+}
+
+priv fn counter(mut m: Mesh) {
+    // A deep arch in the end wall, lined with dark wood and shelves of chips.
+    m.place = place(v(0.0, 0.0, NORTH), 0.0)
+    m.use(STONE, rgb(222.0, 180.0, 134.0))
+    m.arch_frame(v(0.0, 0.0, 0.0), 3.3, 1.45, 0.28, 0.2)
+    m.use(WOOD, DARK_WOOD.mul(0.75))
+    m.arch(v(0.0, 0.0, 0.0), 3.3, 1.45, 0.02)
+    let chips: [V; 5] = [rgb(196.0, 44.0, 44.0), rgb(38.0, 82.0, 156.0), rgb(242.0, 232.0, 208.0), rgb(150.0, 40.0, 92.0), rgb(38.0, 130.0, 74.0)]
+    for row in 0..4u64 {
+        let y = 1.12 + 0.4 * row.to_f32()
+        let half: f32 = if row == 3 { 0.95 } else { 1.3 }
+        m.use(WOOD, DARK_WOOD.mul(1.8))
+        m.block(v(0.0 - half, y - 0.035, 0.02), v(half, y, 0.3))
+        for i in 0..11u64 {
+            let x = -1.2 + 0.24 * i.to_f32()
+            if std.f32.abs(x) > half - 0.08 { continue }
+            m.use(CLOTH, chips[(i / 3 + row * 2) % 5])
+            for j in 0..2u64 { m.lathe(v(x - 0.045 + 0.09 * j.to_f32(), y, 0.2), [(0.04, 0.0), (0.04, 0.15 + 0.05 * chance(row * 20 + i * 2 + j)), (0.0, 0.2)], 12) }
+        }
+    }
+    // Curtains tied back to each side.
+    for s in [-1.0f32, 1.0f32] {
+        m.use(CLOTH, WINE.mul(1.25))
+        let (cols, rows) = (22u64, 16u64)
+        let base = m.count()
+        for i in 0..cols + 1 {
+            let f = i.to_f32() / cols.to_f32()
+            let topx = 1.64 * (1.0 - f)
+            let topy = 1.45 + std.f32.sqrt(std.f32.max(1.64 * 1.64 - topx * topx, 0.0))
+            for k in 0..rows + 1 {
+                let t = k.to_f32() / rows.to_f32()
+                let (x, y) = if t < 0.72 {
+                    let u = t / 0.72
+                    let e = 1.0 - (1.0 - u) * (1.0 - u)
+                    (topx + (1.6 - 0.2 * f - topx) * e, topy + (1.32 - topy) * u)
+                } else { let u = (t - 0.72) / 0.28; (1.6 - 0.2 * f - 0.09 * f * u, 1.32 - 0.62 * u) }
+                let wave = std.f32.sin(f * 34.0 + t * 1.5)
+                let n = v(std.f32.cos(f * 34.0 + t * 1.5) * -0.75 * s, 0.1, 0.8).unit()
+                m.corner(v(s * x, y, 0.36 + 0.035 * wave), n, f, t)
+            }
+        }
+        let up = (rows + 1).to_u32()
+        for i in 0..cols { for k in 0..rows { let a = base + (i * (rows + 1) + k).to_u32(); m.tri(a, a + 1, a + 1 + up); m.tri(a, a + 1 + up, a + up) } }
+        m.use(GOLD, BRASS)
+        m.rod(v(s * 1.63, 1.36, 0.4), v(s * 1.38, 1.28, 0.42), 0.03, 0.03, 8)
+    }
+    board(mut m, v(0.0, 3.5, 0.02), 2.7, 0.44, 0)
+    m.place = place(v(0.0, 0.0, 0.0), 0.0)
+    let (z0, z1) = (-3.35f32, -2.75f32)
+    m.use(WOOD, DARK_WOOD.mul(1.3))
+    m.block(v(-1.6, 0.08, z0), v(1.6, 0.96, z1))
+    m.use(WOOD, DARK_WOOD)
+    m.block(v(-1.7, 0.0, z0), v(1.7, 0.1, z1 + 0.06))
+    m.use(WOOD, DARK_WOOD.mul(1.9))
+    m.block(v(-1.78, 0.96, z0 - 0.05), v(1.78, 1.03, z1 + 0.12))
+    m.use(GOLD, BRASS)
+    m.block(v(-1.62, 0.925, z1), v(1.62, 0.95, z1 + 0.05))
+    for i in 0..5u64 {
+        let x = -1.16 + 0.58 * i.to_f32()
+        m.use(WOOD, DARK_WOOD.mul(0.8))
+        m.box_at(v(x, 0.2, z1), 0.48, 0.64, 0.04)
+        m.use(WOOD, DARK_WOOD.mul(2.3))
+        m.box_at(v(x, 0.26, z1 + 0.01), 0.37, 0.52, 0.045)
+    }
+    spade_mark(mut m, v(0.0, 0.52, z1 + 0.046), 0.19)
+    for x in [-1.62f32, 1.62f32] {
+        m.use(GOLD, BRASS)
+        m.lathe(v(x, 0.0, z1), [(0.13, 0.0), (0.13, 0.1), (0.085, 0.13), (0.08, 0.84), (0.12, 0.88), (0.12, 0.96)], 20)
+        m.lathe(v(x * 0.82, 1.03, -2.98), [(0.08, 0.0), (0.08, 0.015), (0.015, 0.03), (0.012, 0.24)], 16)
+        m.lathe(v(x * 0.82, 1.03, -2.98), [(0.13, 0.2), (0.12, 0.27), (0.05, 0.33), (0.0, 0.34)], 20)
+        m.use(LAMP, rgb(255.0, 210.0, 140.0).mul(0.7))
+        m.lathe(v(x * 0.82, 1.03, -2.98), [(0.0, 0.17), (0.07, 0.2), (0.1, 0.21)], 16)
+    }
+    // The bell.
+    m.use(GOLD, BRASS)
+    m.lathe(v(-0.45, 1.03, -2.86), [(0.075, 0.0), (0.075, 0.015), (0.065, 0.03), (0.05, 0.06), (0.02, 0.078), (0.012, 0.09), (0.0, 0.1)], 18)
+}
+/// A flat gold spade facing +z.
+pub fn spade_mark(mut m: Mesh, at: V, r: f32) {
+    m.use(GOLD, BRASS.mul(1.1))
+    let front = v(0.0, 0.0, 1.0)
+    let mid = m.corner(at.add(v(0.0, r * 0.1, 0.0)), front, 0.0, 0.0)
+    let n: u32 = 48
+    for i in 0..n + 1 {
+        let t = std.f32.TAU * i.to_f32() / n.to_f32()
+        // A heart turned over: its point is up.
+        let s = std.f32.sin(t)
+        let x = s * s * s
+        let y = 0.0 - (13.0 * std.f32.cos(t) - 5.0 * std.f32.cos(2.0 * t) - 2.0 * std.f32.cos(3.0 * t) - std.f32.cos(4.0 * t)) / 16.0
+        m.corner(at.add(v(x * r * 0.9, y * r + r * 0.12, 0.0)), front, 0.0, 0.0)
+    }
+    for i in 1..n + 1 { m.tri(mid, mid + i, mid + i + 1); m.tri(mid, mid + i + 1, mid + i) }
+    let a = at.add(v(0.0, r * -0.35, 0.0))
+    let j = m.corner(a.add(v(0.0, r * 0.3, 0.0)), front, 0.0, 0.0)
+    m.corner(a.add(v(r * -0.42, r * -0.75, 0.0)), front, 0.0, 0.0)
+    m.corner(a.add(v(r * 0.42, r * -0.75, 0.0)), front, 0.0, 0.0)
+    m.tri(j, j + 1, j + 2)
+}
+
+/// Arched niches along the east wall with hanging plants, a lamp and a long sideboard.
+priv fn niches(mut m: Mesh, detail: f32) {
+    m.place = place(v(HALF_W, 0.0, 0.0), 0.0 - std.f32.HALF_PI)
+    m.use(BLOCKS, rgb(236.0, 206.0, 168.0))
+    m.quad(v(NORTH, 0.0, 0.0), v(SOUTH, 0.0, 0.0), v(SOUTH, SPRING, 0.0), v(NORTH, SPRING, 0.0))
+    for i in 0..3u64 {
+        let x = -2.2 + 2.35 * i.to_f32()
+        m.use(STONE, rgb(214.0, 172.0, 130.0))
+        m.arch_frame(v(x, 0.85, 0.0), 1.5, 0.85, 0.17, 0.1)
+        m.use(PLASTER, rgb(226.0, 178.0, 128.0))
+        m.arch(v(x, 0.85, 0.0), 1.5, 0.85, 0.012)
+        m.use(WOOD, DARK_WOOD.mul(1.5))
+        m.box_at(v(x, 1.72, 0.13), 1.46, 0.05, 0.26)
+        for k in 0..3u64 {
+            let p = v(x - 0.42 + 0.42 * k.to_f32(), 1.77, 0.15)
+            m.use(STONE, rgb(202.0, 112.0, 70.0))
+            m.lathe(p, [(0.05, 0.0), (0.08, 0.11), (0.09, 0.13), (0.0, 0.12)], 14)
+            m.use(LEAF, rgb(82.0, 128.0, 60.0).mul(between(i * 3 + k + 60, 0.85, 1.2)))
+            m.leaves(p.add(v(0.0, 0.17, 0.03)), v(0.2, 0.13, 0.13), (80.0 * detail).to_u64(), 0.055, i * 3 + k + 2100)
+            m.leaves(p.add(v(0.0, -0.13, 0.12)), v(0.13, 0.28, 0.06), (80.0 * detail).to_u64(), 0.052, i * 3 + k + 2150)
+        }
+        sconce(mut m, v(x, 1.18, 0.0))
+        m.use(WOOD, DARK_WOOD.mul(1.2))
+        m.box_at(v(x, 0.0, 0.2), 1.7, 0.74, 0.4)
+        m.use(WOOD, DARK_WOOD.mul(1.9))
+        m.box_at(v(x, 0.74, 0.21), 1.8, 0.05, 0.46)
+        for k in 0..3u64 { m.box_at(v(x - 0.55 + 0.55 * k.to_f32(), 0.12, 0.4), 0.44, 0.5, 0.03) }
+    }
+    m.place = place(v(0.0, 0.0, 0.0), 0.0)
+    // Flowers climbing round the windows.
+    for i in 0..26u64 {
+        let f = i.to_f32() / 25.0
+        let z = 4.3 - 7.6 * f
+        let p = v(0.12 - HALF_W, 2.62 + 0.14 * std.f32.sin(f * 21.0) - (if i % 6 == 0 { 0.4 } else { 0.0 }), z)
+        m.use(LEAF, rgb(86.0, 122.0, 58.0))
+        m.leaves(p, v(0.1, 0.2, 0.24), (46.0 * detail).to_u64(), 0.06, i + 2300)
+        m.use(LEAF, rgb(226.0, 52.0, 128.0))
+        m.leaves(p.add(v(0.05, -0.03, 0.0)), v(0.1, 0.19, 0.23), (44.0 * detail).to_u64(), 0.05, i + 2340)
+    }
+}
+
+/// Keep a body off the tables, the counter and the pots.
+pub fn settle_salon(p: V) -> V {
+    let q = p
+    for (x, z, w, d) in [(0.0f32, -3.0f32, 2.1f32, 0.72f32), (5.2f32, 0.0f32, 0.85f32, 3.4f32)] {
+        let (a, b) = (q.x - x, q.z - z)
+        if std.f32.abs(a) < w && std.f32.abs(b) < d {
+            if w - std.f32.abs(a) < d - std.f32.abs(b) { q.x = x + (if a < 0.0 { 0.0 - w } else { w }) } else { q.z = z + (if b < 0.0 { 0.0 - d } else { d }) }
+        }
+    }
+    for s in [-1.0f32, 1.0f32] { q = push_out(q, s * 4.7, 4.25, 0.65) }
+    // Round a table on the aisle side or past its ends, never between it and the wall.
+    let (over, along) = (std.f32.abs(q.x) - 1.0, std.f32.abs(q.z - TABLE_Z))
+    if over > 0.0 && along < 1.55 {
+        if over < 1.55 - along { q.x = if q.x < 0.0 { -1.0 } else { 1.0 } } else { q.z = TABLE_Z + (if q.z < TABLE_Z { -1.55 } else { 1.55 }) }
+    }
+    v(std.f32.clamp(q.x, -5.0, 4.9), 0.0, std.f32.clamp(q.z, -2.28, 4.5))
+}
+
+test "nobody in the poker room stands in a table or behind the counter" {
+    for i in 0..400u64 {
+        let p = settle_salon(v(between(i, -7.0, 7.0), 0.0, between(i + 500, -7.0, 7.0)))
+        assert !(std.f32.abs(std.f32.abs(p.x) - TABLE_X) < 1.9 && std.f32.abs(p.z - TABLE_Z) < 1.5)
+        assert p.z > -2.3 && p.z < 4.6
+    }
+}
