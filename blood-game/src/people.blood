@@ -135,14 +135,20 @@ priv fn over(p: V, l: Look) -> f32 {
         let arms = limb(q, v(0.164, 1.39, -0.004), v(0.228, 1.17, 0.0), 0.0575, 0.0445)
         let hug = join(join(body, arms, 0.09), ball(p, v(0.0, 1.16, -0.05), v(0.19, 0.27, 0.1)), 0.07)
         let fold = 0.0085 * std.f32.sin(round * 10.0 + p.y * 16.0 + std.f32.sin(p.y * 23.0)) * std.f32.smoothstep(1.45, 1.3, p.y)
-        let d = std.f32.max(std.f32.max(hug - 0.0215 + fold, 0.0 - (hug - 0.003)), std.f32.max((cape_hem(p) - p.y) * 0.8, (0.072 + 0.9 * (p.y - 1.43) - std.f32.hypot(p.x, p.z + 0.012)) * 0.7))
+        // Folds gather at the brooch and fan out over the chest and the far shoulder.
+        let (gx, gy) = (p.x + 0.062, p.y - 1.397)
+        let far = std.f32.hypot(gx, gy)
+        let fan = std.f32.sin(std.f32.atan2(gy, gx) * 9.0 + 0.6 * std.f32.sin(far * 30.0))
+        let pull = 0.0115 * std.f32.smoothstep(0.02, 0.1, far) * std.f32.smoothstep(0.34, 0.16, far) * std.f32.smoothstep(-0.02, 0.05, p.z)
+        fold = fold * (1.0 - 0.8 * std.f32.smoothstep(0.3, 0.15, far) * std.f32.smoothstep(-0.02, 0.05, p.z)) + pull * fan
+        let d = std.f32.max(std.f32.max(hug - 0.0275 + fold, 0.0 - (hug - 0.001)), std.f32.max((cape_hem(p) - p.y) * 0.8, (0.072 + 0.9 * (p.y - 1.43) - std.f32.hypot(p.x, p.z + 0.012)) * 0.7))
         // The cowl: cloth wound loosely round the neck.
         let (ring, up) = (std.f32.hypot(p.x, (p.z + 0.01) * 0.92) - 0.088, p.y - 1.455 + 0.3 * p.z)
-        return join(d, std.f32.hypot(ring, up * 0.95) - 0.0285 + 0.0062 * std.f32.sin(round * 2.0 + up * 150.0 + ring * 60.0), 0.012)
+        return join(d, std.f32.hypot(ring, up * 0.95) - 0.0315 + 0.0082 * std.f32.sin(round * 2.0 + up * 120.0 + ring * 50.0), 0.012)
     }
     if l.garb == 2 {
         let bib = std.f32.max(body - 0.0095, std.f32.max(std.f32.max(q.x - 0.104, p.y - 1.335), std.f32.max(1.05 - p.y, 0.015 - p.z)))
-        let strap = std.f32.max(body - 0.0105, std.f32.max(std.f32.abs(q.x - 0.083 + 0.05 * std.f32.max(0.0 - p.z, 0.0)) - 0.0135, 1.09 - p.y))
+        let strap = std.f32.max(body - 0.0105, std.f32.max(std.f32.abs(q.x - 0.0915 + 0.05 * std.f32.max(0.0 - p.z, 0.0)) - 0.0135, 1.09 - p.y))
         let t = std.f32.clamp((1.08 - p.y) / 0.5, 0.0, 1.0)
         let cone = (std.f32.sqrt(p.x * p.x + p.z * p.z * 1.45) - (0.139 + 0.05 * t + 0.006 * t * std.f32.sin(round * 8.0))) * 0.88
         let skirt = std.f32.max(std.f32.abs(cone) - 0.0085, std.f32.max(std.f32.max(0.62 - p.y, p.y - 1.085), -0.035 - p.z))
@@ -188,13 +194,8 @@ priv fn stud(mut m: Mesh, at: V, face: V, wide: f32, deep: f32, bone: f32) {
 /// Collar, button strip or sash: the clothes themselves, a little thicker in chosen places.
 priv fn trims(p: V, l: Look) -> f32 {
     let x = std.f32.abs(p.x)
-    let neck = limb(p, v(0.0, 1.43, 0.0), v(0.0, 1.6, 0.03), 0.048, 0.1)
     let body = clothes(p, l)
-    let ring = std.f32.max(std.f32.abs(neck - 0.005) - 0.006, std.f32.max((if p.z < 0.0 { 1.395 } else { 1.425 }) - p.y - 0.35 * std.f32.max(p.z, 0.0), p.y - 1.487 + 0.3 * std.f32.max(p.z, 0.0)))
-    let d = if l.long_hair { 1.0 } else {
-        // A shirt collar standing at the back of the neck.
-        std.f32.max(std.f32.max(ring, body - 0.03), p.z + 0.004)
-    }
+    let d: f32 = 1.0
     if l.dress {
         return std.f32.min(d, std.f32.max(body - 0.008, std.f32.abs(p.y - 1.085) - 0.03))
     }
@@ -458,7 +459,7 @@ priv fn dress_up(mut m: Mesh, l: Look, detail: f32) {
         stud(mut m, v(-0.062, 1.397, 0.133), v(-0.35, 0.25, 0.9).unit(), 0.031, 0.008, 1.0)
         stud(mut m, v(-0.216, 0.9, 0.03), v(-1.0, 0.0, 0.0), 0.011, 0.006, 0.0)
     }
-    if l.garb == 2 { for s in [-1.0f32, 1.0f32] { stud(mut m, v(s * 0.083, 1.326, 0.108), v(s * 0.3, 0.2, 0.93).unit(), 0.0095, 0.006, 1.0) } }
+    if l.garb == 2 { for s in [-1.0f32, 1.0f32] { stud(mut m, v(s * 0.0915, 1.326, 0.105), v(s * 0.3, 0.2, 0.93).unit(), 0.0095, 0.006, 1.0) } }
     if l.garb == 3 { stud(mut m, v(0.0, 1.09, 0.108), v(0.0, 0.0, 1.0), 0.0275, 0.012, 1.0) }
 }
 
@@ -493,15 +494,56 @@ priv fn sheet(mut m: Mesh, l: Look, side: f32, at: [(f32, f32); 4], inset: f32, 
 }
 /// A step of length `inset` along one axis of the way (a, b) to the middle.
 priv fn toward(a: f32, b: f32, inset: f32) -> f32 { a / std.f32.max(std.f32.hypot(a, b), 0.001) * inset }
+/// One point of a folded shirt collar. `round` goes from the throat (0) to the nape (1); `down` goes up the
+/// stand, over the fold, down the leaf and back underneath it.
+priv fn collar_at(l: Look, side: f32, round: f32, down: f32) -> V {
+    let front = 1.0 - std.f32.smoothstep(0.0, 0.5, round)
+    let az = 0.36 + (std.f32.PI - 0.36) * round
+    let (s, c) = std.f32.sin_cos(az)
+    let top = 1.522 - 0.03 * std.f32.smoothstep(1.0, 0.0, round) - 0.012 * front
+    if down < 0.3 {
+        let t = down / 0.3
+        return v(side * s * (0.0515 + 0.002 * t), top - 0.04 * (1.0 - t), -0.024 + c * (0.0515 + 0.002 * t))
+    }
+    // How far down the leaf this is, and whether it is the underside.
+    let under: f32 = if down > 0.8 { 1.0 } else { 0.0 }
+    let t = if down > 0.8 { (1.0 - down) / 0.2 } else { (down - 0.3) / 0.5 }
+    let (s2, c2) = std.f32.sin_cos(az + 0.5 * front * front * t)
+    let spread = 0.0535 + 0.006 * std.f32.sin(std.f32.PI * std.f32.min(t * 1.4, 1.0)) + (0.013 + 0.018 * front) * t
+    let p = v(side * s2 * spread, top + 0.004 * std.f32.sin(std.f32.PI * std.f32.min(t * 2.5, 1.0)) - (0.044 + 0.052 * front * front * front) * t, -0.024 + c2 * spread)
+    let clear = (if l.garb == 2 { 0.0165 } else { 0.0125 }) - 0.005 * under * std.f32.smoothstep(0.0, 0.08, round)
+    // The leaf rests on the cloth below and never sinks into it.
+    for step in 0..6u64 {
+        let deep = clear * std.f32.min(t * 2.0, 1.0) - clothes(p, l)
+        if deep > 0.0 { p = p.add(v(side * s2 * 0.5, 0.5, c2 * 0.7).unit().mul(deep)) }
+    }
+    p
+}
+/// Half a shirt collar, folded over, with a pointed tip at the throat.
+priv fn collar(mut m: Mesh, l: Look, side: f32) {
+    let (n, k): (u64, u64) = (26, 20)
+    let base = m.count()
+    m.use(PLAIN, l.top.mul(1.08))
+    for i in 0..n + 1 { for j in 0..k + 1 {
+        let (a, b) = (i.to_f32() / n.to_f32(), j.to_f32() / k.to_f32())
+        let p = collar_at(l, side, a, b)
+        let along = collar_at(l, side, std.f32.min(a + 0.01, 1.0), b).sub(collar_at(l, side, std.f32.max(a - 0.01, 0.0), b))
+        let over = collar_at(l, side, a, std.f32.min(b + 0.02, 1.0)).sub(collar_at(l, side, a, std.f32.max(b - 0.02, 0.0)))
+        let (bones, share) = hold(2, l.garb, p)
+        m.corner(p, along.cross(over).mul(0.0 - side).unit(), bones, share)
+    } }
+    let wide = (k + 1).to_u32()
+    for i in 0..n.to_u32() { for j in 0..k.to_u32() {
+        let a = base + i * wide + j
+        if side > 0.0 { m.tri(a, a + 1, a + wide + 1); m.tri(a, a + wide + 1, a + wide) } else { m.tri(a, a + wide + 1, a + 1); m.tri(a, a + wide, a + wide + 1) }
+    } }
+}
 /// Collars, lapels and straps with clean edges.
 priv fn tailor(mut m: Mesh, l: Look) {
     for s in [-1.0f32, 1.0f32] {
         if l.garb == 2 || (l.garb == 0 && !l.long_hair) {
-            let lift: f32 = if l.garb == 2 { 0.0095 } else { 0.0125 }
-            // A dark line of shadow under the wing.
-            sheet(mut m, l, s, [(0.029, 1.404), (0.06, 1.482), (0.094, 1.476), (0.079, 1.366)], -0.0018, lift - 0.0028, PLAIN, l.top.mul(0.5))
-            sheet(mut m, l, s, [(0.029, 1.404), (0.06, 1.482), (0.094, 1.476), (0.079, 1.366)], 0.0, lift, PLAIN, l.top.mul(1.08))
-            if l.garb == 2 { sheet(mut m, l, s, [(0.0685, 1.318), (0.0685, 1.462), (0.0975, 1.462), (0.0975, 1.318)], 0.0, 0.0132, PLAIN, rgb(104.0, 66.0, 44.0)) }
+            collar(mut m, l, s)
+            if l.garb == 2 { sheet(mut m, l, s, [(0.077, 1.318), (0.077, 1.452), (0.106, 1.452), (0.106, 1.318)], 0.0, 0.0132, PLAIN, rgb(104.0, 66.0, 44.0)) }
         }
         if l.garb == 3 {
             let (gold, wine) = (rgb(214.0, 164.0, 92.0), rgb(92.0, 42.0, 54.0))
