@@ -127,6 +127,11 @@ pub fn comb(mut m: Mesh, l: Look, who: u64, fine: f32) {
     match l.style { 0 => curls(mut m, l, who, fine), 1 => bob(mut m, l, who, fine), _ => bun(mut m, l, who, fine) }
 }
 
+/// A loose curl that leaves the head and hooks back up at its tip. `turn` is the way it goes round.
+priv fn hook(mut m: Mesh, l: Look, fine: f32, az: f32, up: f32, turn: f32, big: f32, wide: f32, seed: u64) {
+    lock(mut m, fine, [skull(az - 0.08 * turn, up + 0.2, 1.06), skull(az + 0.04 * turn, up + 0.02, 1.25 + 0.06 * big), skull(az + 0.2 * turn, up - 0.15 * big, 1.34 + 0.08 * big), skull(az + 0.4 * turn, up - 0.16 * big, 1.42 + 0.15 * big), skull(az + 0.46 * turn, up + 0.03 * big, 1.4 + 0.18 * big)], wide, 0.58, l.hair, seed)
+}
+
 /// Short thick curls swept back from the face, tips flicking out, with big ones tumbling over the brow.
 priv fn curls(mut m: Mesh, l: Look, who: u64, fine: f32) {
     let rows: [(f32, u64, f32); 6] = [(1.3, 6, 0.0), (0.98, 10, 0.0), (0.66, 12, 0.95), (0.36, 10, 1.42), (0.04, 9, 2.05), (-0.28, 8, 2.15)]
@@ -137,13 +142,20 @@ priv fn curls(mut m: Mesh, l: Look, who: u64, fine: f32) {
             let f = (i.to_f32() + 0.5 + between(seed, -0.18, 0.18)) / n.to_f32()
             let az = if from > 0.0 { from + f * (std.f32.TAU - 2.0 * from) } else { f * std.f32.TAU + 0.3 * r.to_f32() }
             // Back along the head, with a few locks that go their own way.
-            let turn: f32 = (if f < 0.5 { 1.0 } else { -1.0 }) * (if chance(seed + 5) < 0.2 { -1.0 } else { 1.0 })
+            let turn: f32 = (if f < 0.5 { 1.0 } else { -1.0 }) * (if r < 4 && chance(seed + 5) < 0.2 { -1.0 } else { 1.0 })
             let long = between(seed + 9, 0.88, 1.16)
             let lift = between(seed + 3, 0.0, 0.1)
             lock(mut m, fine, [skull(az - 0.1 * turn, up + 0.26, 0.98), skull(az, up + 0.1, 1.2 + lift), skull(az + 0.2 * turn, up - 0.18 * long, 1.25 + lift), skull(az + 0.46 * turn, up - 0.34 * long, 1.15 + lift), skull(az + 0.72 * turn, up - 0.28 * long, 1.34 + lift)],
                 between(seed + 13, 0.0215, 0.027), 0.52, l.hair, seed)
         }
     }
+    // Loose curls round the outline: over the ears, at the nape and on the crown.
+    for s in [-1.0f32, 1.0f32] { for i in 0..9u64 {
+        let seed = who * 1000 + 600 + i + (if s > 0.0 { 20 } else { 0 })
+        let places: [(f32, f32); 9] = [(1.22, 0.62), (1.5, 0.42), (1.75, 0.22), (1.95, -0.02), (2.15, -0.28), (2.5, -0.36), (1.35, 0.86), (1.9, 0.6), (2.3, 0.2)]
+        let (az, up) = places[i]
+        hook(mut m, l, fine, s * (az + between(seed, -0.08, 0.08)), up + between(seed + 3, -0.05, 0.05), s * (if i % 3 == 1 { -1.0 } else { 1.0 }), between(seed + 5, 0.75, 1.15), between(seed + 7, 0.0145, 0.019), seed)
+    } }
     // The front: thick locks thrown up and over from a side parting, curling at the temple.
     for i in 0..6u64 {
         let f = i.to_f32() - 0.7
@@ -205,6 +217,14 @@ priv fn bob(mut m: Mesh, l: Look, who: u64, fine: f32) {
         let more = between(seed, -0.008, 0.008)
         lock(mut m, fine, [v(s * 0.1, 1.7, 0.034 - 0.024 * f), v(s * (0.126 + 0.004 * f), 1.65 + more, 0.044 - 0.03 * f), v(s * (0.113 + 0.005 * f), 1.598 + more, 0.05 - 0.034 * f), v(s * (0.112 + 0.006 * f), 1.566 + more, 0.042 - 0.034 * f), v(s * (0.146 + 0.004 * f), 1.568 + more * 2.0, 0.05 - 0.038 * f)], 0.0245 + 0.25 * more, 0.55, l.hair, seed)
     } }
+    // Waves that break away at the sides and curl up again.
+    for s in [-1.0f32, 1.0f32] { for i in 0..9u64 {
+        let seed = who * 1000 + 700 + i + (if s > 0.0 { 20 } else { 0 })
+        let az = s * (1.2 + 0.2 * i.to_f32() + between(seed, -0.06, 0.06))
+        let y = (if i % 2 == 0 { 1.572f32 } else { 1.625f32 }) + between(seed + 3, -0.008, 0.008)
+        let way = s * (if i % 3 == 2 { -1.0f32 } else { 1.0f32 })
+        lock(mut m, fine, [round_at(az - 0.1 * way, y + 0.085, 1.42), round_at(az, y + 0.04, 1.58), round_at(az + 0.1 * way, y + 0.002, 1.6), round_at(az + 0.24 * way, y - 0.006, 1.84), round_at(az + 0.3 * way, y + 0.024, 1.9)], between(seed + 7, 0.019, 0.025), 0.55, l.hair, seed)
+    } }
     earrings(mut m, 1.35)
 }
 
@@ -238,7 +258,7 @@ priv fn bun(mut m: Mesh, l: Look, who: u64, fine: f32) {
     for j in 0..25u64 { let (s, c) = std.f32.sin_cos(std.f32.TAU * j.to_f32() / 24.0); for i in 0..9u64 {
         let (u, w) = std.f32.sin_cos(std.f32.TAU * i.to_f32() / 8.0)
         let n = v(s * w, u, c * w)
-        m.corner(knot.add(v(s * 0.0475, 0.004 + 0.008 * c, c * 0.0475)).add(v(n.x * 0.006, u * 0.0075, n.z * 0.006)), n, 2.0 + 32.0, 0.0)
+        m.corner(knot.add(v(s * 0.067, 0.001 + 0.008 * c, c * 0.067)).add(v(n.x * 0.008, u * 0.0115, n.z * 0.008)), n, 2.0 + 32.0, 0.0)
     } }
     for j in 0..24u32 { for i in 0..8u32 { let a = base + j * 9 + i; m.tri(a, a + 9, a + 10); m.tri(a, a + 10, a + 1) } }
     earrings(mut m, 1.1)
@@ -271,7 +291,9 @@ pub fn eye(mut m: Mesh, at: V, who: u64) {
             let (s, c) = std.f32.sin_cos(std.f32.TAU * i.to_f32() / around.to_f32())
             let n = v(c * sa, s * sa, ca)
             // Lids are lit as part of the face, not as the edge of a ball.
-            m.corner(at.add(n.mul(EYE_R)), v(n.x * 0.55, n.y * 0.4, std.f32.max(n.z, 0.0) + 0.12).unit(), 2.0 + 32.0 * who.to_f32(), 0.0)
+            // Fuller toward the nose, where the lids stand away from the ball.
+            let nose = if at.x > 0.0 { 0.0 - n.x } else { n.x }
+            m.corner(at.add(n.mul(EYE_R * (1.0 + 0.13 * std.f32.smoothstep(0.6, 0.95, nose)))), v(n.x * 0.55, n.y * 0.4, std.f32.max(n.z, 0.0) + 0.12).unit(), 2.0 + 32.0 * who.to_f32(), 0.0)
         }
     }
     let wide = (around + 1).to_u32()
