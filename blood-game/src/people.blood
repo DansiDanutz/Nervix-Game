@@ -150,7 +150,7 @@ priv fn over(p: V, l: Look) -> f32 {
     let open = if p.z > 0.0 { coat_edge(p.y) - q.x } else { -1.0 }
     let top = std.f32.max(std.f32.max(body - 0.0125, 1.07 - p.y), std.f32.max(open, (0.064 + 0.9 * (p.y - 1.43) - std.f32.hypot(p.x, p.z + 0.016)) * 0.7))
     // Lapels lie on top of the coat.
-    let lapel = std.f32.max(body - 0.0205, std.f32.max(std.f32.max(open, 1.16 - p.y), std.f32.max(q.x - coat_edge(p.y) - 0.012 - 0.17 * (p.y - 1.16), std.f32.max(p.y - 1.425, 0.0 - p.z))))
+    let lapel = std.f32.max(body - 0.0225, std.f32.max(std.f32.max(open, 1.16 - p.y), std.f32.max(q.x - coat_edge(p.y) - 0.014 - 0.25 * (p.y - 1.16), std.f32.max(p.y - 1.425, 0.0 - p.z))))
     let t = std.f32.clamp((1.1 - p.y) / 0.6, 0.0, 1.0)
     let cone = (std.f32.sqrt(p.x * p.x + p.z * p.z * 1.3) - (0.117 + 0.14 * std.f32.pow(t, 0.8) + 0.012 * t * std.f32.sin(round * 9.0))) * 0.85
     let skirt = std.f32.max(std.f32.abs(cone) - 0.0085, std.f32.max(std.f32.max(coat_hem(p.z) - p.y, p.y - 1.1), open))
@@ -184,6 +184,12 @@ priv fn stud(mut m: Mesh, at: V, face: V, wide: f32, deep: f32, bone: f32) {
     } }
     for j in 0..6u32 { for i in 0..16u32 { let a = base + j * 17 + i; m.tri(a, a + 17, a + 18); m.tri(a, a + 18, a + 1) } }
 }
+/// One wing of an open shirt collar, lying beside the V of the neck.
+priv fn collar_leaf(p: V, body: f32) -> f32 {
+    let x = std.f32.abs(p.x)
+    let out = (1.352 + 1.9 * x - p.y) * 0.46
+    std.f32.max(body - 0.0115, std.f32.max(std.f32.max(0.0015 - out, out - 0.031), std.f32.max((1.412 - 0.75 * (x - 0.03) - p.y) * 0.8, 0.0 - p.z)))
+}
 /// Collar, button strip or sash: the clothes themselves, a little thicker in chosen places.
 priv fn trims(p: V, l: Look) -> f32 {
     let x = std.f32.abs(p.x)
@@ -192,7 +198,7 @@ priv fn trims(p: V, l: Look) -> f32 {
     let ring = std.f32.max(std.f32.abs(neck - 0.005) - 0.006, std.f32.max((if p.z < 0.0 { 1.395 } else { 1.425 }) - p.y - 0.35 * std.f32.max(p.z, 0.0), p.y - 1.487 + 0.3 * std.f32.max(p.z, 0.0)))
     let d = if l.long_hair { 1.0 } else {
         // A shirt collar standing at the back of the neck.
-        std.f32.max(std.f32.max(ring, body - 0.03), p.z + 0.004)
+        std.f32.min(std.f32.max(std.f32.max(ring, body - 0.03), p.z + 0.004), collar_leaf(p, body))
     }
     if l.dress {
         return std.f32.min(d, std.f32.max(body - 0.008, std.f32.abs(p.y - 1.085) - 0.03))
@@ -293,7 +299,7 @@ priv fn hold(part: u64, garb: u64, p: V) -> (f32, f32) {
     let x = std.f32.abs(p.x)
     if part == 5 { let foot = if left { 9.0f32 } else { 12.0f32 }; return (foot + (foot - 1.0) * 32.0, std.f32.smoothstep(0.09, 0.17, p.y)) }
     if part == 10 { return (0.0, 0.0) }
-    if part == 9 && p.y > 1.14 && x > 0.12 { let k = if left { 3.0f32 } else { 5.0f32 }; return (1.0 + k * 32.0, 0.72 * std.f32.smoothstep(0.13, 0.215, x) * std.f32.smoothstep(1.47, 1.36, p.y)) }
+    if part == 9 && x > 0.12 && (p.y > 1.14 || garb == 1) { let k = if left { 3.0f32 } else { 5.0f32 }; return (1.0 + k * 32.0, 0.72 * std.f32.smoothstep(0.13, 0.215, x) * std.f32.smoothstep(1.47, 1.36, p.y)) }
     if part == 8 {
         let k = if left { 4.0f32 } else { 6.0f32 }
         return ((if left { 13.0 } else { 14.0 }) + k * 32.0, std.f32.smoothstep(0.915, 0.958, p.y))
@@ -317,6 +323,11 @@ priv fn hold(part: u64, garb: u64, p: V) -> (f32, f32) {
         let k = if left { 7.0f32 } else { 10.0f32 }
         return (0.0 + k * 32.0, std.f32.smoothstep(0.99, 0.84, p.y) * 0.96 * std.f32.smoothstep(-0.015, 0.05, x))
     }
+    // A skirt swings out with the step; `garb` 9 is a dress.
+    if part == 2 && garb == 9 && p.y < 1.0 {
+        let k = if left { 7.0f32 } else { 10.0f32 }
+        return (0.0 + k * 32.0, std.f32.smoothstep(0.98, 0.74, p.y) * 0.9 * std.f32.smoothstep(-0.02, 0.07, x))
+    }
     if p.y < 0.86 {
         let k = if left { 7.0f32 } else { 10.0f32 }
         return (0.0 + k * 32.0, std.f32.smoothstep(0.86, 0.5, p.y) * 0.6 * std.f32.smoothstep(0.0, 0.09, x))
@@ -339,7 +350,7 @@ priv fn paint(mut m: Mesh, part: u64, l: Look, p: V) {
         let deep = clothes(p, l)
         let collar = p.y > 1.425 && deep > -0.02 && limb(p, v(0.0, 1.43, 0.0), v(0.0, 1.6, 0.03), 0.048, 0.1) < 0.0135
         if l.dress { m.use(CLOTH, if l.style == 1 && l.jaw > 1.0 { rgb(120.0, 74.0, 44.0) } else { rgb(58.0, 112.0, 112.0) }) }
-        else if collar { m.use(CLOTH, l.top.mul(1.15)) }
+        else if collar || (!l.long_hair && collar_leaf(p, deep) < 0.004) { m.use(CLOTH, l.top.mul(1.15)) }
         else if l.long_hair { m.use(CLOTH, if deep > 0.0062 { rgb(74.0, 50.0, 36.0) } else { l.top.mul(1.1) }) }
         else if deep > 0.0105 { m.use(GOLD, rgb(214.0, 170.0, 96.0)) }
         else if p.z < 0.0 && std.f32.abs(p.y - 1.115 - 0.12 * std.f32.max(q.x - 0.03, 0.0)) < 0.011 { m.use(LEATHER, rgb(120.0, 78.0, 48.0)) }
@@ -393,7 +404,7 @@ priv fn wrap_skin(mut m: Mesh, s: Shape, lo: V, hi: V, step: f32) {
                 field(s, p.add(v(0.0, 0.0, e))) - field(s, p.sub(v(0.0, 0.0, e)))).unit()
             p = p.sub(n.mul(field(s, p)))
             paint(mut m, s.part, s.look, p)
-            let (bones, share) = hold(s.part, s.look.garb, p)
+            let (bones, share) = hold(s.part, if s.look.dress { 9 } else { s.look.garb }, p)
             cell[at] = m.corner(p, n, bones, share) + 1
         }
     } } }

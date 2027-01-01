@@ -178,7 +178,7 @@ priv fn bob(mut m: Mesh, l: Look, who: u64, fine: f32) {
         let full = (1.0 + 0.045 * g) * between(seed, 0.95, 1.07)
         let low = 0.026 * g + between(seed + 3, -0.01, 0.014)
         let bend = between(seed + 7, -0.12, 0.12)
-        lock(mut m, fine, [v(part + 0.016 * s, 1.752 - 0.002 * g, -0.015 + 0.055 * c), skull(az, 0.85, 1.24 * full), round_at(az + bend * 0.5, 1.682, 1.5 * full), round_at(az + bend, 1.585 + low, 1.36 * full), round_at(az + bend * 2.2, 1.546 + low, 1.68 * full)], between(seed + 11, 0.029, 0.036), 0.46, l.hair, seed)
+        lock(mut m, fine, [v(part + 0.016 * s, 1.752 - 0.002 * g, -0.015 + 0.055 * c), skull(az, 0.85, 1.24 * full), round_at(az + bend * 0.5, 1.682, 1.5 * full), round_at(az + bend, 1.585 + low, 1.36 * full), round_at(az + bend * 2.2, 1.546 + low, 1.5 * full)], between(seed + 11, 0.029, 0.036), 0.46, l.hair, seed)
     } }
     // An inner layer hides the neck from behind.
     for i in 0..9u64 {

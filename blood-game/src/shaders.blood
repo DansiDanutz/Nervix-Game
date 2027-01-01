@@ -139,13 +139,13 @@ void attire(inout int K, inout vec3 tint, inout float lift){
     else if(uLook==3){ if(abs(p.y-1.07)<.029){ tint*=.86; return; } if(p.y>1.07){ if(p.y>1.338||p.z<.01){ tint=srgb(104.,66.,44.); K=22; return; } e=min(.104-x,1.335-p.y); if(x>.0695&&x<.0965&&p.y>1.318){ tint=srgb(104.,66.,44.); } }
       else { e=min(p.y-.62,p.z+.035); along=p.x*36.; vine=e==p.y-.62; float pk=max(x-.058,abs(p.y-.925)-.046); if(p.z>0.&&abs(pk)<.0016) tint*=.55; if(p.z>0.&&abs(pk+.006)<.0009) tint=cream*.8; } }
     else { float ed=p.y>1.1?.012+.2*(p.y-1.1):.012+.36*(1.1-p.y), hem=.5+.16*smoothstep(-.05,.16,p.z); if(abs(p.y-1.09)<.0195){ K=22; tint=srgb(98.,58.,40.); return; }
-      e=p.z>0.?x-ed:1.; if(p.y<1.07) e=min(e,p.y-hem); else if(p.z>0.&&p.y>1.16&&p.y<1.43){ float lp=ed+.012+.17*(p.y-1.16)-x; if(lp>0.) e=min(e,lp); } along=a9*8.; vine=p.y<1.07&&p.y-hem<.06; if(vine) e=p.y-hem; }
+      e=p.z>0.?x-ed:1.; if(p.y<1.07) e=min(e,p.y-hem); else if(p.z>0.&&p.y>1.16&&p.y<1.43){ float lp=ed+.014+.25*(p.y-1.16)-x; if(lp>0.) e=min(e,lp); } along=a9*8.; vine=p.y<1.07&&p.y-hem<.06; if(vine) e=p.y-hem; }
     vec3 trim=uLook==5?gold:cream; if(e>.004&&e<.0105){ tint=trim; lift=.0010; } else if(vine&&e<.05){ float wv=.0052*sin(along*3.1416), vy=e-.0285-wv; vec2 l=vec2(fract(along*2.)-.5,(vy)/.0105-(fract(along)<.5?.72:-.72)); if(abs(vy)<.0012||length(l*vec2(2.2,1.35))<.62){ tint=trim; lift=.0008; } } return; }
   if(uLook==0){ // Belt, buckle and the strap of the bag.
     if(abs(p.y-1.045)<.021){ K=22; tint=srgb(96.,58.,38.); if(p.z>0.&&x<.03){ float b=max(x-.024,abs(p.y-1.045)-.0165); if(abs(b)<.0042){ K=8; tint=gold; } } return; }
     if(abs(p.x*.72-(p.y-1.235)*.69)<.0135&&p.y>1.05){ K=22; tint=srgb(104.,64.,42.); return; }
     if(p.y<.775){ float e=p.y-.735; if(e<.007||e>.033){ tint=e<.007?tint*.8:srgb(62.,98.,102.); } else { float al=a9*6., vy=e-.02-.004*sin(al*3.1416); vec2 l=vec2(fract(al*2.)-.5,vy/.008-(fract(al)<.5?.7:-.7)); if(abs(vy)<.0011||length(l*vec2(2.2,1.35))<.6) tint=srgb(62.,98.,102.); } return; } }
-  if(her&&p.y>1.447+.25*max(x-.05,0.)&&vKind!=25){ K=11; tint=skintone(); painted=true; return; }
+  if(her&&p.y>1.447+.25*max(x-.05,0.)-.022*smoothstep(.01,-.03,p.z)&&vKind!=25){ K=11; tint=skintone(); painted=true; return; }
   if(p.z>0.&&x<.13&&p.y>1.2){ if(v>0.){ K=11; tint=skintone()*mix(.72,1.,smoothstep(0.,.012,v)); painted=true; return; } if(v>-.0125&&uLook!=0&&uLook!=3&&uLook!=5){ tint=cream; lift=.0012*smoothstep(-.0125,-.010,v); } }
   if(uLook==2){
     float w=(uLook==2?.052:.030)+(uLook==2?.105:.15)*(1.06-p.y);
@@ -223,7 +223,7 @@ void main(){
   if(uRoom>0&&vPos.x>-5.9) amb=indoors(vPos,n);
   if(K==17){ rough=.34; gloss=.045; } if(K==21) rough=.3; if(K==22){ rough=.4; gloss=.05; } if(uRoom>0&&K==4) rough=.36;
   vec3 col;
-  if(uBody&&(K==11||K==12)&&vKind!=10){ float y=vRest.y, neck=smoothstep(1.528,1.505,y+.10*max(vRest.z-.02,0.))*smoothstep(1.38,1.49,y); if(K==11) amb*=1.-.5*neck; }
+  if(uBody&&(K==11||K==12)){ float y=vRest.y, neck=smoothstep(1.528,1.505,y+.10*max(vRest.z-.02,0.))*smoothstep(1.38,1.49,y); if(K==11) amb*=1.-.5*neck; }
   if(K==5){ float thin=pow(max(dot(-w,uSun),0.),3.); float wrap=clamp(dot(n,uSun)*.6+.4,0.,1.); col=base*(amb*mix(.55,1.05,vUv.x)+sunC*sh*(wrap*.62+thin*.9)*mix(.4,1.,vUv.x)); }
   else if(K==11){ vec3 wrap=clamp((vec3(dot(n,uSun))+vec3(.42,.20,.12))/(1.+vec3(.42,.20,.12)),0.,1.); wrap*=wrap; col=base*(amb*1.12+sunC*.70*wrap*mix(.0,1.,sh)); float rim=pow(1.-max(dot(n,w),0.),3.5); col+=base*vec3(1.,.55,.36)*rim*.32; }
   else col=base*(1.-metal)*(amb+sunC*nl*sh);
