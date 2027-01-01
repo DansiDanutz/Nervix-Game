@@ -29,6 +29,8 @@ pub const GLOBE: f32 = 21.0
 pub const LEATHER: f32 = 22.0
 pub const STRIPES: f32 = 23.0
 pub const FLOWERS: f32 = 24.0
+/// A garment worn over others: cloth whose edges the picture program trims.
+pub const OVER: f32 = 25.0
 
 pub struct Mesh {
     pub data: Vec<f32>
