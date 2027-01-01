@@ -160,11 +160,11 @@ priv fn curls(mut m: Mesh, l: Look, who: u64, fine: f32) {
         }
     }
     // Loose curls round the outline: over the ears, at the nape and on the crown.
-    for s in [-1.0f32, 1.0f32] { for i in 0..9u64 {
+    for s in [-1.0f32, 1.0f32] { for i in 0..14u64 {
         let seed = who * 1000 + 600 + i + (if s > 0.0 { 20 } else { 0 })
-        let places: [(f32, f32); 9] = [(1.22, 0.62), (1.5, 0.42), (1.75, 0.22), (1.95, -0.02), (2.15, -0.28), (2.5, -0.36), (1.35, 0.86), (1.9, 0.6), (2.3, 0.2)]
+        let places: [(f32, f32); 14] = [(1.22, 0.62), (1.5, 0.42), (1.72, 0.26), (1.9, 0.06), (2.1, -0.16), (2.5, -0.34), (1.35, 0.84), (1.9, 0.6), (2.3, 0.2), (1.6, 0.56), (1.78, 0.4), (1.96, 0.22), (2.08, 0.02), (2.28, -0.24)]
         let (az, up) = places[i]
-        hook(mut m, l, fine, s * (az + between(seed, -0.08, 0.08)), up + between(seed + 3, -0.05, 0.05), s * (if i % 3 == 1 { -1.0 } else { 1.0 }), between(seed + 5, 0.75, 1.15), between(seed + 7, 0.0145, 0.019), seed)
+        hook(mut m, l, fine, s * (az + between(seed, -0.08, 0.08)), up + between(seed + 3, -0.05, 0.05), s * (if i % 3 == 1 { -1.0 } else { 1.0 }), between(seed + 5, 0.7, 1.05), between(seed + 7, 0.0185, 0.0235), seed)
     } }
     // The front: thick locks thrown up and over from a side parting, curling at the temple.
     for i in 0..6u64 {
@@ -193,53 +193,50 @@ priv fn curls(mut m: Mesh, l: Look, who: u64, fine: f32) {
     for s in [-1.0f32, 1.0f32] { lock(mut m, fine, [v(s * 0.073, 1.69, 0.022), v(s * 0.0775, 1.67, 0.022), v(s * 0.0765, 1.65, 0.02), v(s * 0.073, 1.63, 0.016), v(s * 0.0685, 1.612, 0.012)], 0.0125, 0.42, l.hair, who * 1000 + 530) }
 }
 
-/// A full wavy bob from a deep side parting: one great sweep over the brow, waves at the cheek, tips turned out.
+/// Several locks that run side by side and share one wave, each a step further along `step`.
+priv fn bundle(mut m: Mesh, l: Look, fine: f32, pts: [V; 5], step: V, n: u64, wide: f32, seed: u64) {
+    for i in 0..n {
+        let f = i.to_f32() - 0.5 * (n.to_f32() - 1.0)
+        let (a, b) = (between(seed + i * 7, -0.004, 0.004), between(seed + i * 7 + 3, -0.006, 0.006))
+        lock(mut m, fine, [pts[0].add(step.mul(f * 0.45)), pts[1].add(step.mul(f * 0.9)).add(v(0.0, a, 0.0)), pts[2].add(step.mul(f)).add(v(a, 0.0, 0.0)), pts[3].add(step.mul(f)).add(v(0.0, b, 0.0)), pts[4].add(step.mul(f * 1.1)).add(v(b, a, 0.0))], wide * between(seed + i * 7 + 5, 0.9, 1.1), 0.55, l.hair, seed + i)
+    }
+}
+
+/// A full wavy bob from a deep side parting: one great sweep over the brow, a round wave at the cheek, ends turned under.
 priv fn bob(mut m: Mesh, l: Look, who: u64, fine: f32) {
     let part: f32 = -0.03
-    // Three layers from the crown, the under ones longer.
-    for layer in 0..3u64 { let n: u64 = 13 - layer; for i in 0..n {
-        let seed = who * 1000 + layer * 60 + i
+    let id = who * 1000
+    // Two layers from the crown that swell at the jaw and round under at the nape.
+    for layer in 0..2u64 { let n: u64 = 12 - layer; for i in 0..n {
+        let seed = id + layer * 60 + i
         let g = layer.to_f32()
-        let az = 1.2 + (std.f32.TAU - 2.4) * (i.to_f32() + 0.25 * g + between(seed + 17, -0.16, 0.16)) / (n.to_f32() - 0.5)
+        let az = 1.35 + (std.f32.TAU - 2.7) * (i.to_f32() + 0.5 * g) / (n.to_f32() - 1.0 + g)
         let (s, c) = std.f32.sin_cos(az)
-        let full = (1.0 + 0.045 * g) * between(seed, 0.95, 1.07)
-        let low = 0.026 * g + between(seed + 3, -0.01, 0.014)
-        let bend = between(seed + 7, -0.12, 0.12)
-        lock(mut m, fine, [v(part + 0.016 * s, 1.752 - 0.002 * g, -0.015 + 0.055 * c), skull(az, 0.85, 1.24 * full), round_at(az + 0.1 + bend * 0.5, 1.676, 1.56 * full), round_at(az - 0.08 + bend, 1.602 + low, 1.27 * full), round_at(az + bend * 2.2, 1.552 + low, 1.58 * full)], between(seed + 11, 0.029, 0.036), 0.46, l.hair, seed)
+        let full = between(seed, 0.97, 1.05)
+        let bend: f32 = if i % 2 == 0 { 0.07 } else { -0.03 }
+        lock(mut m, fine, [v(part + 0.016 * s, 1.754, -0.015 + 0.055 * c), skull(az, 0.85, 1.25 * full), round_at(az + bend, 1.672, 1.46 * full), round_at(az - bend, 1.592 + 0.03 * g, 1.62 * full), round_at(az + bend, 1.545 + 0.032 * g, 1.2 * full)], between(seed + 11, 0.033, 0.039), 0.5, l.hair, seed)
     } }
     // An inner layer hides the neck from behind.
     for i in 0..9u64 {
-        let az = 1.55 + (std.f32.TAU - 3.1) * i.to_f32() / 8.0
-        lock(mut m, fine, [round_at(az, 1.68, 1.1), round_at(az, 1.64, 1.16), round_at(az, 1.6, 1.14), round_at(az, 1.565, 1.05), round_at(az, 1.535, 0.98)], 0.03, 0.4, l.hair.mul(0.8), who * 1000 + 300 + i)
+        let az = 1.62 + (std.f32.TAU - 3.24) * i.to_f32() / 8.0
+        lock(mut m, fine, [round_at(az, 1.68, 1.1), round_at(az, 1.64, 1.16), round_at(az, 1.6, 1.16), round_at(az, 1.565, 1.1), round_at(az, 1.538, 0.98)], 0.03, 0.4, l.hair.mul(0.8), id + 300 + i)
     }
-    // The great sweep across the brow, and a smaller one on the near side.
-    for i in 0..6u64 {
-        let f = i.to_f32() - 0.8
-        let seed = who * 1000 + 200 + i
-        let more = between(seed, -0.006, 0.006)
-        lock(mut m, fine, [v(part - 0.016, 1.736 + 0.006 * f, 0.056 - 0.017 * f), v(part + 0.024, 1.737 + 0.007 * std.f32.min(f, 2.5), 0.08 - 0.018 * f), v(0.054 + 0.002 * f, 1.711 + 0.008 * f, 0.09 - 0.017 * f), v(0.094 + 0.004 * f, 1.684 + more, 0.056 - 0.016 * f), v(0.095 + 0.005 * f + more, 1.642 + 0.006 * f, 0.008 - 0.018 * f)], 0.0315, 0.5, l.hair, seed)
+    // The great sweep across the brow, and a smaller one on the near side; both go behind the ear.
+    bundle(mut m, l, fine, [v(part - 0.014, 1.75, 0.03), v(part + 0.03, 1.768, 0.064), v(0.064, 1.735, 0.064), v(0.108, 1.682, 0.03), v(0.102, 1.63, -0.01)], v(0.0015, 0.009, -0.0165), 5, 0.032, id + 200)
+    bundle(mut m, l, fine, [v(part - 0.004, 1.742, 0.05), v(part + 0.034, 1.747, 0.08), v(0.056, 1.716, 0.084), v(0.088, 1.684, 0.058), v(0.094, 1.642, 0.016)], v(0.002, 0.008, -0.012), 2, 0.024, id + 210)
+    bundle(mut m, l, fine, [v(part + 0.014, 1.746, 0.03), v(part - 0.02, 1.758, 0.056), v(-0.088, 1.722, 0.05), v(-0.114, 1.676, 0.02), v(-0.103, 1.63, -0.014)], v(-0.0015, 0.007, -0.017), 5, 0.03, id + 220)
+    // The round wave at each cheek, rolling under at the jaw.
+    for s in [-1.0f32, 1.0f32] {
+        let side: u64 = if s > 0.0 { 40 } else { 0 }
+        bundle(mut m, l, fine, [v(s * 0.06, 1.752, 0.004), v(s * 0.112, 1.706, 0.01), v(s * 0.128, 1.64, 0.004), v(s * 0.122, 1.578, 0.0), v(s * 0.09, 1.556, 0.006)], v(s * 0.001, -0.002, -0.02), 5, 0.031, id + 260 + side)
+        // Curls that break out of the outline and hook up.
+        bundle(mut m, l, fine, [v(s * 0.11, 1.64, 0.004), v(s * 0.134, 1.604, 0.008), v(s * 0.139, 1.574, 0.006), v(s * 0.152, 1.56, 0.002), v(s * 0.162, 1.568, 0.0)], v(0.0, 0.003, -0.026), 3, 0.021, id + 520 + side)
     }
     for i in 0..5u64 {
-        let f = i.to_f32() - 0.8
-        let seed = who * 1000 + 220 + i
-        let more = between(seed, -0.006, 0.006)
-        lock(mut m, fine, [v(part + 0.016, 1.736 + 0.006 * f, 0.052 - 0.017 * f), v(part - 0.018, 1.742 + 0.005 * f, 0.075 - 0.018 * f), v(-0.084 - 0.002 * f, 1.704 + 0.007 * f, 0.07 - 0.018 * f), v(-0.1 - 0.003 * f, 1.68 + more, 0.04 - 0.018 * f), v(-0.1 - 0.004 * f + more, 1.625 + 0.006 * f, -0.014 - 0.014 * f)], 0.029, 0.46, l.hair, seed)
+        let az = 2.3 + 0.42 * i.to_f32()
+        let way: f32 = if i < 2 { 1.0 } else { -1.0 }
+        lock(mut m, fine, [round_at(az - 0.1 * way, 1.66, 1.5), round_at(az, 1.61, 1.64), round_at(az + 0.1 * way, 1.572, 1.64), round_at(az + 0.25 * way, 1.56, 1.84), round_at(az + 0.3 * way, 1.584, 1.9)], 0.02, 0.58, l.hair, id + 700 + i)
     }
-    // Locks that turn out beside the jaw.
-    for s in [-1.0f32, 1.0f32] { for i in 0..4u64 {
-        let f = i.to_f32() - 0.5
-        let seed = who * 1000 + 260 + i + (if s > 0.0 { 5 } else { 0 })
-        let more = between(seed, -0.008, 0.008)
-        lock(mut m, fine, [v(s * 0.088, 1.706, 0.03 - 0.022 * f), v(s * (0.128 + 0.004 * f), 1.668 + more, 0.014 - 0.022 * f), v(s * (0.118 + 0.005 * f), 1.618 + more, -0.004 - 0.022 * f), v(s * (0.132 + 0.006 * f), 1.572 + more, 0.004 - 0.022 * f), v(s * (0.156 + 0.004 * f), 1.59 + more * 2.0, 0.012 - 0.024 * f)], 0.0265 + 0.25 * more, 0.55, l.hair, seed)
-    } }
-    // Waves that break away at the sides and curl up again.
-    for s in [-1.0f32, 1.0f32] { for i in 0..9u64 {
-        let seed = who * 1000 + 700 + i + (if s > 0.0 { 20 } else { 0 })
-        let az = s * (1.55 + 0.17 * i.to_f32() + between(seed, -0.06, 0.06))
-        let y = (if i % 2 == 0 { 1.572f32 } else { 1.625f32 }) + between(seed + 3, -0.008, 0.008)
-        let way = s * (if i == 5 || i == 8 { -1.0f32 } else { 1.0f32 })
-        lock(mut m, fine, [round_at(az - 0.1 * way, y + 0.085, 1.42), round_at(az, y + 0.04, 1.58), round_at(az + 0.1 * way, y + 0.002, 1.6), round_at(az + 0.24 * way, y - 0.006, 1.84), round_at(az + 0.3 * way, y + 0.024, 1.9)], between(seed + 7, 0.019, 0.025), 0.55, l.hair, seed)
-    } }
     earrings(mut m, 1.35)
 }
 

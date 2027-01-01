@@ -497,10 +497,10 @@ priv fn toward(a: f32, b: f32, inset: f32) -> f32 { a / std.f32.max(std.f32.hypo
 priv fn tailor(mut m: Mesh, l: Look) {
     for s in [-1.0f32, 1.0f32] {
         if l.garb == 2 || (l.garb == 0 && !l.long_hair) {
-            let lift: f32 = if l.garb == 2 { 0.0075 } else { 0.0125 }
+            let lift: f32 = if l.garb == 2 { 0.0095 } else { 0.0125 }
             // A dark line of shadow under the wing.
-            sheet(mut m, l, s, [(0.03, 1.415), (0.06, 1.478), (0.09, 1.474), (0.071, 1.382)], -0.0018, lift - 0.0028, PLAIN, l.top.mul(0.5))
-            sheet(mut m, l, s, [(0.03, 1.415), (0.06, 1.478), (0.09, 1.474), (0.071, 1.382)], 0.0, lift, PLAIN, l.top.mul(1.08))
+            sheet(mut m, l, s, [(0.029, 1.404), (0.06, 1.482), (0.094, 1.476), (0.079, 1.366)], -0.0018, lift - 0.0028, PLAIN, l.top.mul(0.5))
+            sheet(mut m, l, s, [(0.029, 1.404), (0.06, 1.482), (0.094, 1.476), (0.079, 1.366)], 0.0, lift, PLAIN, l.top.mul(1.08))
             if l.garb == 2 { sheet(mut m, l, s, [(0.0685, 1.318), (0.0685, 1.462), (0.0975, 1.462), (0.0975, 1.318)], 0.0, 0.0132, PLAIN, rgb(104.0, 66.0, 44.0)) }
         }
         if l.garb == 3 {
