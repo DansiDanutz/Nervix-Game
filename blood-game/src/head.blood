@@ -23,7 +23,7 @@ pub fn face(p: V, l: Look) -> f32 {
     // Jaw: broad and square, or narrowing to a small chin.
     d = join(d, ball(q, v(0.0, -0.049 - 0.004 * (1.0 - soft), 0.021), v((0.0555 - 0.0235 * soft) * l.jaw, 0.043, 0.051)), 0.04)
     d = join(d, ball(q, v(0.0, -0.0865 + 0.001 * soft - l.chin, 0.052), v((0.0265 - 0.0125 * soft) * l.jaw, 0.0165 - 0.002 * soft, 0.0185)), 0.034)
-    if soft < 0.5 { d = join(d, limb(q, v(0.0525, -0.053, -0.002), v(0.0205, -0.0875 - l.chin, 0.044), 0.0125, 0.0135), 0.026) }
+    if soft < 0.5 { d = join(d, limb(q, v(0.0545, -0.056, -0.002), v(0.0205, -0.0885 - l.chin, 0.044), 0.0138, 0.0135), 0.022) }
     d = join(d, ball(q, v(0.0415, -0.029, 0.0545), v(0.0205, 0.0185, 0.0165)), 0.032)
     d = join(d, limb(q, v(0.0, 0.045, 0.0745), v(0.045, 0.045, 0.059), 0.0062 - 0.002 * soft, 0.005), 0.03)
     // Nose: a straight bridge into a rounded tip with soft wings.
@@ -34,7 +34,7 @@ pub fn face(p: V, l: Look) -> f32 {
     // Mouth: a smile pressed into round cheeks, with a full lower lip.
     if q.z > 0.03 && q.y < -0.03 && q.y > -0.09 {
         d = join(d, ball(q, v(0.0, -0.057, 0.0605), v(0.0285, 0.021, 0.019)), 0.018)
-        let w = (if l.long_hair { 0.0268f32 } else { 0.0325f32 }) * l.smile
+        let w = (if l.long_hair { 0.0305f32 } else { 0.0325f32 }) * l.smile
         let t = q.x / w
         let part = q.y + 0.0565 - 9.0 * q.x * q.x
         let room = std.f32.smoothstep(1.15, 0.75, t)
@@ -63,15 +63,18 @@ pub fn face(p: V, l: Look) -> f32 {
     d = carve(d, ball(q, v(0.0945 - 0.007 * soft, -0.001, -0.007), v(0.0085, 0.0165 * ear, 0.0092 * ear)), 0.004)
     // The small ridge inside the ear and the flap at its front.
     d = join(d, limb(q, v(0.0875 - 0.007 * soft, 0.008, -0.012), v(0.0875 - 0.007 * soft, -0.012, -0.017), 0.0022, 0.0026), 0.004)
-    let neck = limb(p, v(0.0, 1.4, -0.026), v(0.0, 1.57, -0.022), 0.0475 - 0.0165 * soft, 0.0435 - 0.014 * soft)
+    let neck = limb(p, v(0.0, 1.4, -0.026), v(0.0, 1.57, -0.022), neck_of(l), neck_of(l) - 0.004)
     join(d, neck, 0.014)
 }
 
-/// A close cap under the locks, cut to the hairline.
+/// How thick the neck is; the collars and the cloth round it follow.
+pub fn neck_of(l: Look) -> f32 { if l.long_hair { 0.0345 } else { 0.0525 + 0.03 * std.f32.max(l.jaw - 1.06, 0.0) } }
+
+/// A close cap under the locks, cut to the hairline. The picture program draws fine hairs on the skin along the same line.
 pub fn cap(p: V, l: Look) -> f32 {
     let q = v(std.f32.abs(p.x), p.y - 1.63, p.z)
     let d = ball(q, v(0.0, 0.042, -0.02), v(0.0815, 0.098, 0.0985)) 
-    let line = (if l.long_hair { 0.071f32 } else { 0.08f32 }) - 0.9 * (0.055 - q.z) * std.f32.smoothstep(0.066, 0.01, q.z) - 5.0 * std.f32.max(q.x - 0.045, 0.0) * std.f32.smoothstep(0.0, 0.03, q.z)
+    let line = (if l.long_hair { 0.086f32 } else { 0.090f32 }) - 0.9 * (0.055 - q.z) * std.f32.smoothstep(0.066, 0.01, q.z) - 5.0 * std.f32.max(q.x - 0.045, 0.0) * std.f32.smoothstep(0.0, 0.03, q.z)
     let above = q.y - std.f32.max(line, if l.long_hair { -0.06 } else { -0.072 })
     // Thin out to nothing at the hairline.
     d = d + 0.0062 * std.f32.smoothstep(0.03, 0.0, above) * std.f32.smoothstep(-0.03, 0.02, q.z)
@@ -237,7 +240,7 @@ priv fn bob(mut m: Mesh, l: Look, who: u64, fine: f32) {
         let way: f32 = if i < 2 { 1.0 } else { -1.0 }
         lock(mut m, fine, [round_at(az - 0.1 * way, 1.66, 1.5), round_at(az, 1.61, 1.64), round_at(az + 0.1 * way, 1.572, 1.64), round_at(az + 0.25 * way, 1.56, 1.84), round_at(az + 0.3 * way, 1.584, 1.9)], 0.02, 0.58, l.hair, id + 700 + i)
     }
-    earrings(mut m, 1.35)
+    earrings(mut m, 1.45)
 }
 
 /// Hair gathered into a high loose bun with a gold band, soft wings over the temples and curls that escaped.
@@ -285,7 +288,7 @@ priv fn earrings(mut m: Mesh, size: f32) {
         for j in 0..9u64 { let (sj, cj) = std.f32.sin_cos(std.f32.PI * j.to_f32() / 8.0); for i in 0..13u64 {
             let (si, ci) = std.f32.sin_cos(std.f32.TAU * i.to_f32() / 12.0)
             let n = v(sj * ci, cj, sj * si)
-            m.corner(at.add(v(n.x * wide * size * 0.6, n.y * tall * size, n.z * wide * size)), n, 2.0 + 32.0, 0.0)
+            m.corner(at.add(v(n.x * wide * size, n.y * tall * size, n.z * wide * size * 0.5)), n, 2.0 + 32.0, 0.0)
         } }
         for j in 0..8u32 { for i in 0..12u32 { let a = base + j * 13 + i; m.tri(a, a + 13, a + 14); m.tri(a, a + 14, a + 1) } }
     } }
