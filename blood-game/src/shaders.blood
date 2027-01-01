@@ -160,18 +160,18 @@ void features(inout int K, inout vec3 tint, vec3 n){
   const float G=1.27; vec3 r=vec3(vRest.x/G,(vRest.y-1.5)/G-.13,vRest.z/G); bool her=uLook==1||uLook==2||uLook==5; if(r.y<-.004) r.y=-.004+(r.y+.004)*(her?1.14:1.05); vec3 q=vec3(abs(r.x),r.yz);
   if(K==11&&(q.y<-.122||q.z<-.04)) return;
   vec3 skin=skintone();
-  vec3 hair=uLook==0?srgb(50.,35.,29.):uLook==1?srgb(58.,38.,31.):uLook==2?srgb(34.,25.,24.):uLook==3?srgb(88.,62.,46.):uLook==4?srgb(28.,21.,20.):srgb(62.,40.,36.); hair=hairdye(hair);
+  vec3 hair=uLook==0?srgb(50.,35.,29.):uLook==1?srgb(58.,38.,31.):uLook==2?srgb(34.,25.,24.):uLook==3?srgb(64.,45.,37.):uLook==4?srgb(28.,21.,20.):srgb(62.,40.,36.); hair=hairdye(hair);
   painted=true;
   // The opening between the lids: an almond, higher above than below; both lids meet for a blink.
-  vec2 e=vec2(q.x-.0345,q.y-.012); float W=(her?.0228:.0212)*eyeW[uLook], H=(her?.0156:.0140)*eyeH[uLook]; float u=e.x/W, arc=sqrt(max(1.-u*u,0.)); float tilt=slant[uLook]*e.x;
+  vec2 e=vec2(q.x-.0345,q.y-.012); float W=(her?.0228:.0212)*eyeW[uLook], H=(her?.0149:.0131)*eyeH[uLook]; float u=e.x/W, arc=sqrt(max(1.-u*u,0.)); float tilt=slant[uLook]*e.x;
   float top=H*pow(arc,.82)+tilt, bot=-.80*H*pow(arc,.95)+tilt; float at=mod(uTime+uDye*2.3+float(uLook)*.31,4.3), shut=1.-smoothstep(.05,.13,abs(at-.13)); top=mix(top,bot+.0004,shut);
   float over=e.y-top, under=bot-e.y; bool open=abs(u)<1.&&over<0.&&under<0.;
-  if(K==11&&open&&q.z>.05&&length(vec3(e,q.z-0.0560))<.0292) discard;
+  if(K==11&&open&&q.z>.05&&length(vec3(e,q.z-0.0560))<.0281) discard;
   if(K==13){ if(length(vec2(e.x<0.?e.x*.6:e.x,e.y)/vec2(W,H))>1.3) discard;
-    vec2 g=vec2(e.x-.0004,e.y-.0006); float d=length(g), a=atan(g.y,g.x), px=.0005; vec3 iris=uLook==0?srgb(96.,52.,26.):uLook==1?srgb(92.,50.,26.):uLook==2?srgb(80.,42.,24.):uLook==3?srgb(84.,98.,66.):uLook==4?srgb(70.,38.,24.):srgb(100.,58.,28.);
+    vec2 g=vec2(e.x-.0004,e.y-.0006); float d=length(g), a=atan(g.y,g.x), px=.0005; vec3 iris=uLook==0?srgb(96.,52.,26.):uLook==1?srgb(92.,50.,26.):uLook==2?srgb(80.,42.,24.):uLook==3?srgb(90.,52.,30.):uLook==4?srgb(70.,38.,24.):srgb(100.,58.,28.);
     vec3 white=vec3(.80,.76,.72)*mix(vec3(1.),vec3(.92,.70,.66),smoothstep(.70,1.,abs(u)));
-    float R=.0129; vec3 c=iris*(.75+.35*vn(vec2(a*9.,d*300.)))*mix(1.9,.75,smoothstep(-.8,.7,g.y/R)); c=mix(c,iris*.16,smoothstep(.72,1.,d/R)); c=mix(vec3(.006,.005,.005),c,smoothstep(.0062-px,.0062+px,d));
-    tint=mix(c,white,smoothstep(R-px,R+px,d)); tint*=mix(.42,1.,smoothstep(0.,.0062,-over)); return; }
+    float R=.0143; vec3 c=iris*.72*(.75+.35*vn(vec2(a*9.,d*300.)))*mix(1.9,.75,smoothstep(-.8,.7,g.y/R)); c=mix(c,iris*.16,smoothstep(.72,1.,d/R)); c=mix(vec3(.006,.005,.005),c,smoothstep(.0072-px,.0072+px,d));
+    tint=mix(c,white,smoothstep(R-px,R+px,d)); tint*=mix(.42,1.,smoothstep(0.,.0062,-over)); tint=mix(tint,vec3(1.5),smoothstep(.0026,.0020,length(vec2(e.x*sign(r.x)-.0046,e.y-.0052)))*(1.-shut)); return; }
   vec3 c=skin; bool lid=K==13; K=11;
   float cheek=exp(-dot(vec2(q.x-.047,(q.y+.025)*1.25),vec2(q.x-.047,(q.y+.025)*1.25))/.00034);
   c=mix(c,c*vec3(1.05,.60,.52),cheek*(her?.50:.38)); c=mix(c,c*vec3(1.02,.70,.62),exp(-dot(vec3(q.x,q.y+.028,q.z-.097),vec3(q.x,q.y+.028,q.z-.097))/.00016)*.42);
@@ -179,19 +179,19 @@ void features(inout int K, inout vec3 tint, vec3 n){
   if(q.z>.0||lid){
     // Around the eye: a warm shadow in the fold, then a dark lash line that ends in a small wing.
     float near=length(e/vec2(W,H)); c=mix(c,c*(her?vec3(.70,.46,.42):vec3(.80,.62,.56)),smoothstep(1.75,1.0,near)*smoothstep(-.006,.002,e.y)*(her?.62:.45)); c*=1.-.16*smoothstep(1.35,1.,near)*smoothstep(-.002,-.008,e.y);
-    float thick=(her?.0040:.0023)*(.55+.45*smoothstep(-1.,.6,u)); float ink=0.; if(abs(u)<1.) ink=smoothstep(thick+.0004,thick-.0004,over)*step(-.0001,over)*step(0.,e.y-bot);
+    float thick=(her?.0085:.0042)*(.55+.45*smoothstep(-1.,.6,u)); float ink=0.; if(abs(u)<1.) ink=smoothstep(thick+.0004,thick-.0004,over)*step(-.0001,over)*step(0.,e.y-bot);
     if(abs(u)<1.) ink=max(ink,smoothstep(her?.0012:.0008,.0002,under)*step(0.,under)*.55);
     if(her){ vec2 w=vec2(e.x-W*.93,e.y-.0026), dir=normalize(vec2(.72,.69)); float t=clamp(dot(w,dir)/.0105,0.,1.); ink=max(ink,smoothstep(.0004,-.0004,length(w-dir*t*.0105)-.0024*(1.-t))); }
     c=mix(c,vec3(.018,.010,.008),ink*.95);
     // Brows: full, tapering outward, a little lifted.
-    float t=(q.x-(her?.0165:.0135))/(her?.040:.0405), yb=(her?.0440:.0425)+browY[uLook]+(her?.0080:.0055)*sin(clamp(t,0.,1.)*2.5)+(browS[uLook]-.003)*t, th=(her?.0056:.0080)*(1.-.72*smoothstep(.45,1.,t))*(.45+.55*smoothstep(-.05,.3,t))*smoothstep(-.05,.02,t);
-    float brow=smoothstep(.0007,-.0007,abs(q.y-yb)-th)*step(-.05,t)*step(t,1.02)*(.86+.14*vn(vec2(r.x*900.+q.y*500.,q.y*260.))); c=mix(c,hair*.5,brow*step(.03,q.z));
+    float t=(q.x-(her?.0145:.0125))/(her?.043:.0435), yb=(her?.0440:.0425)+browY[uLook]+(her?.0080:.0055)*sin(clamp(t,0.,1.)*2.5)+(browS[uLook]-.003)*t, th=(her?.0070:.0100)*(1.-.72*smoothstep(.45,1.,t))*(.45+.55*smoothstep(-.05,.3,t))*smoothstep(-.05,.02,t);
+    float brow=smoothstep(.0007,-.0007,abs(q.y-yb)-th)*step(-.05,t)*step(t,1.02)*(.86+.14*vn(vec2(r.x*900.+q.y*500.,q.y*260.))); c=mix(c,hair*vec3(.09,.10,.13),brow*step(.03,q.z));
     // Nostrils, lips and the smile between them.
     float drop=noseL[uLook]; c=mix(c,c*vec3(.35,.18,.15),smoothstep(1.,.5,length(vec2((q.x-.0062)/.0036,(q.y+.0362+drop)/.0017)))*.8*step(.07,q.z));
-    float w=(her?.0235:.0272)*smileW[uLook], s=q.x/w, part=q.y+.0565-11.*q.x*q.x, rnd=max(1.-s*s,0.); float upper=(her?.0050:.0032)*pow(rnd,.8)*(1.-.22*exp(-q.x*q.x/.000012)), lower=(her?.0078:.0056)*pow(max(1.-s*s*1.25,0.),.7);
+    float w=(her?.0268:.0325)*smileW[uLook], s=q.x/w, part=q.y+.0565-9.*q.x*q.x, rnd=max(1.-s*s,0.); float upper=(her?.0050:.0032)*pow(rnd,.8)*(1.-.22*exp(-q.x*q.x/.000012)), lower=(her?.0078:.0056)*pow(max(1.-s*s*1.25,0.),.7);
     float lips=(part>0.?smoothstep(.0005,-.0005,part-upper):smoothstep(.0006,-.0006,-part-lower))*step(s,1.)*step(.03,q.z); vec3 lipc=her?c*vec3(.86,.36,.34):c*vec3(.92,.58,.52); c=mix(c,part>0.?lipc*.86:lipc,lips*(her?.92:.7));
     c=mix(c,c*vec3(.22,.09,.08),smoothstep(.0011,.0002,abs(part)-.0004*(1.-s))*smoothstep(1.12,1.0,s)*step(.03,q.z)*.9);
-    if(!her&&uLook!=0){ float rag=(vn(r.xy*170.)-.5)*.016+(vn(vec2(q.x*620.,q.y*160.))-.5)*.010, hairs=vn(vec2(r.x*1500.+r.y*300.,r.y*330.)); float jaw=smoothstep(-.036,-.060,q.y-.62*max(q.x-.026,0.)+rag)*smoothstep(-.02,.01,q.z)*smoothstep(-.115,-.098,q.y)*smoothstep(.0,.004,max(abs(part)-lower-.001,q.x-w*1.05)); float must=smoothstep(.0060,.0020,abs(q.y+.0430+5.4*q.x*q.x)+rag*.12)*smoothstep(.034,.024,q.x); float full=(uLook==3?.86:.26)*(.42+.75*hairs); c=mix(c,hair*(.55+.9*hairs),max(jaw,must*(uLook==3?1.:.5))*full*step(lips,.5)); }
+    if(!her&&uLook!=0){ float rag=(vn(r.xy*170.)-.5)*.016+(vn(vec2(q.x*620.,q.y*160.))-.5)*.010, hairs=vn(vec2(r.x*1500.+r.y*300.,r.y*330.)); float jaw=smoothstep(-.036,-.060,q.y-.62*max(q.x-.026,0.)+rag)*smoothstep(-.02,.01,q.z)*smoothstep(-.115,-.098,q.y)*smoothstep(.0,.004,max(abs(part)-lower-.001,q.x-w*1.05)); float must=smoothstep(.0060,.0020,abs(q.y+.0430+5.4*q.x*q.x)+rag*.12)*smoothstep(.034,.024,q.x); float full=(uLook==3?.50:.22)*(.42+.75*hairs); c=mix(c,hair*(.55+.9*hairs),max(jaw,must*(uLook==3?1.:.5))*full*step(lips,.5)); }
     if(uLook==5||uLook==1) c*=1.-.20*smoothstep(.80,.90,vn(r.xy*330.+4.))*cheek;
   }
   tint=c; }
@@ -207,6 +207,7 @@ void main(){
     if(K==12){ tint=hairdye(tint); }
     if(K==11&&!painted) tint*=mix(vec3(1.06,1.05,1.04),vec3(.80,.74,.70),fract(uDye*.61));
   }
+  if(uBody&&K==12) tint*=vec3(.66,.80,1.); // Brown, not red, under the evening sun.
   vec3 base=tint*pat.rgb;
   vec3 dx=dFdx(vPos), dy=dFdy(vPos); float hx=dFdx(pat.a), hy=dFdy(pat.a);
   vec3 r1=cross(dy,n), r2=cross(n,dx); float det=dot(dx,r1);
